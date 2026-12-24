@@ -318,10 +318,7 @@ defmodule Valimc.Player.Mining do
       :ok ->
         Noise.make_at(state.player, :block_destroy, position, block)
 
-        # Breaking what piglins guard angers those around (VMC-043d,
-        # `Block.playerWillDestroy`).
-        if guarded?(block),
-          do: Region.mob_event(owner, {:anger, {:player, state.player.uuid}, false})
+        Valimc.Player.Placement.anger_guards(owner, block, state.player.uuid)
 
         # `ItemStack.mineBlock`, then `Block.playerDestroy` of a harvest.
         if before != nil and ItemStack.has_component?(before, "minecraft:tool"),
@@ -388,10 +385,4 @@ defmodule Valimc.Player.Mining do
       state
     end
   end
-
-  @guarded MapSet.new(
-             Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:guarded_by_piglins"]
-           )
-
-  defp guarded?(state), do: MapSet.member?(@guarded, Valimc.Data.Blocks.block_id(state))
 end

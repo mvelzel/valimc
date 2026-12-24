@@ -501,7 +501,13 @@ pub trait Kind: Hooks + Family {
     }
 
     /// `preferred_weapons/1`: item ids.
-    fn preferred_weapons(&self, _type_id: u16) -> Option<&[i32]> {
+    fn preferred_weapons(&self, _body: &Body) -> Option<&[i32]> {
+        None
+    }
+
+    /// Its own say of `canReplaceCurrentItem` before the usual: whether
+    /// `new` takes `current`'s place.
+    fn replaces(&self, _body: &Body, _new: &Value, _current: &Value) -> Option<bool> {
         None
     }
 

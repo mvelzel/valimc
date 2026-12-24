@@ -464,6 +464,8 @@ defmodule Valimc.Native do
   def mob_oracle_ai_egg(_parent, _random), do: :erlang.nif_error(:nif_not_loaded)
   def mob_oracle_ai_breed(_parent, _partner, _random), do: :erlang.nif_error(:nif_not_loaded)
   def mob_oracle_ai_finalize(_entries, _randoms), do: :erlang.nif_error(:nif_not_loaded)
+  # What a type's family registers for its AI, for the `mob_list` stage.
+  def mob_oracle_ai_list(_type, _data), do: :erlang.nif_error(:nif_not_loaded)
 
   ## Path search (VMC-041b)
 

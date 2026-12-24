@@ -44,6 +44,7 @@ on their own; the ones a player hears or sees come first.
   counts as away.
 - **Burning things** hit by water: projectiles in a cauldron, stands under a splash,
   entities on powder snow.
+- **Cushions** (new in 26.3): placed in sixteen colours and sat on.
 - **Mobs' small habits:** golems that weather while dying, snow left by a dying snow
   golem, chorus fruit and stew on foxes, a parrot's gift, babies of pack spawns, the
   equipment of a structure's zombies and drowned.

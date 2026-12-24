@@ -534,6 +534,10 @@ impl BrainFamily for Sniffer {
 struct Interrupts<T>(T);
 
 impl<T: Timer> Timer for Interrupts<T> {
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         self.0.extra(t)
     }
@@ -560,6 +564,10 @@ impl<T: Timer> Timer for Interrupts<T> {
 struct FeelingHappy;
 
 impl Timer for FeelingHappy {
+    fn name(&self) -> &'static str {
+        "FeelingHappy"
+    }
+
     fn still(&mut self, _t: &mut Turn) -> bool {
         true
     }
@@ -593,6 +601,10 @@ fn scenting() -> Box<dyn Behavior> {
 }
 
 impl Timer for Scenting {
+    fn name(&self) -> &'static str {
+        "Scenting"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         !t.has(Mem::TemptingPlayer)
     }
@@ -628,6 +640,10 @@ fn sniffing() -> Box<dyn Behavior> {
 }
 
 impl Timer for Sniffing {
+    fn name(&self) -> &'static str {
+        "Sniffing"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         age(t.data()) >= 0 && can_sniff(t)
     }
@@ -670,6 +686,10 @@ fn searching() -> Box<dyn Behavior> {
 }
 
 impl Timer for Searching {
+    fn name(&self) -> &'static str {
+        "Searching"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         can_sniff(t)
     }
@@ -719,6 +739,10 @@ fn digging() -> Box<dyn Behavior> {
 }
 
 impl Timer for Digging {
+    fn name(&self) -> &'static str {
+        "Digging"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         can_sniff(t)
     }
@@ -755,6 +779,10 @@ fn finished() -> Box<dyn Behavior> {
 }
 
 impl Timer for Finished {
+    fn name(&self) -> &'static str {
+        "FinishedDigging"
+    }
+
     fn still(&mut self, t: &mut Turn) -> bool {
         t.has(Mem::SnifferDigging)
     }

@@ -208,4 +208,21 @@ defmodule Valimc.GameModeConnectionTest do
 
     close(ctx, client)
   end
+
+  test "breaking gold in creative is minded as in survival", ctx do
+    seed(ctx, GameMode.new(:creative), false)
+    client = login(ctx)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    target = {floor(ctx.pose.x) + 1, 64, floor(ctx.pose.z)}
+    events = fn -> Valimc.TestRegion.section(owner).mob_events end
+
+    for {block, minded} <- [{"stone", []}, {"gold_block", [{:anger, {:player, ctx.uuid}, false}]}] do
+      :ok = Valimc.TestBlocks.set(target, Valimc.Data.Blocks.default_state(block))
+      action(client, "start_destroy_block", target)
+      wait(fn -> Valimc.TestBlocks.get(target) == 0 end)
+      wait(fn -> events.() == minded end)
+    end
+
+    close(ctx, client)
+  end
 end

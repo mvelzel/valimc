@@ -1104,6 +1104,13 @@ defmodule Valimc.World.Section.Shots do
          # A body or a native mob's row (VMC-081d).
          %{body: %{type: type}} <- store.entries[sid],
          {:ok, hit} <- mob_melee(state, leaving, id, uuid, type) do
+      # A hoglin's throw, with what `HoglinBase.throwTarget` draws.
+      own =
+        with %{throw: power} when is_float(power) <- own do
+          drawn = {:rand.uniform(21) - 1, :rand.uniform(), :rand.uniform()}
+          %{own | throw: {power, drawn}}
+        end
+
       {hurt, state} = projectile_hurt(state, %{ref: {:mob, sid}}, Map.merge(hit, own))
 
       # What its sting does to a bee (VMC-043j1).

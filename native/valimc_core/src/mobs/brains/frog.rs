@@ -597,6 +597,10 @@ fn croak() -> Box<dyn Behavior> {
 }
 
 impl Timer for Croak {
+    fn name(&self) -> &'static str {
+        "Croak"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         t.mind.pose.is_none()
     }
@@ -706,6 +710,10 @@ impl ShootTongue {
 }
 
 impl Timer for ShootTongue {
+    fn name(&self) -> &'static str {
+        "ShootTongue"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let Some(target) = t.remembered(Mem::AttackTarget) else {
             return false;
@@ -829,6 +837,10 @@ impl TryFindLand {
 }
 
 impl Trigger for TryFindLand {
+    fn name(&self) -> &'static str {
+        "TryFindLand"
+    }
+
     fn conditions(&self) -> Conds {
         FREE_TO_GO
     }
@@ -878,6 +890,10 @@ impl TryFindShore {
 }
 
 impl Trigger for TryFindShore {
+    fn name(&self) -> &'static str {
+        "TryFindLandNearLiquid"
+    }
+
     fn conditions(&self) -> Conds {
         FREE_TO_GO
     }
@@ -918,6 +934,10 @@ fn open_top(level: &Level, pos: [i32; 3]) -> bool {
 }
 
 impl Trigger for TryLaySpawn {
+    fn name(&self) -> &'static str {
+        "TryLaySpawnOnFluidNearLand"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AttackTarget, Absent),

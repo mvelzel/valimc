@@ -204,6 +204,10 @@ fn entity_distance_sq(t: &Turn, e: Entity<'_, Extra>) -> f64 {
 pub struct LookSink;
 
 impl Timer for LookSink {
+    fn name(&self) -> &'static str {
+        "LookAtTargetSink"
+    }
+
     fn still(&mut self, t: &mut Turn) -> bool {
         match t.mem_tracker(Mem::LookTarget) {
             None => false,
@@ -306,6 +310,10 @@ impl MoveSink {
 }
 
 impl Timer for MoveSink {
+    fn name(&self) -> &'static str {
+        "MoveToTargetSink"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         if !self.may.holds(t) {
             return false;
@@ -423,6 +431,10 @@ pub fn look_target(pick: Pick, distance: f64) -> Box<dyn Behavior> {
 }
 
 impl Trigger for LookTarget {
+    fn name(&self) -> &'static str {
+        "SetEntityLookTarget"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::LookTarget, Absent),
@@ -459,6 +471,10 @@ pub fn look_and_interact(pick: Pick, range: i32) -> Box<dyn Behavior> {
 }
 
 impl Trigger for LookAndInteract {
+    fn name(&self) -> &'static str {
+        "SetLookAndInteract"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::LookTarget, Registered),
@@ -494,6 +510,10 @@ pub fn trigger_if<T: Trigger>(test: Test, inner: T) -> Box<dyn Behavior> {
 }
 
 impl<T: Trigger> Trigger for TriggerIf<T> {
+    fn name(&self) -> &'static str {
+        self.inner.name()
+    }
+
     fn conditions(&self) -> Conds {
         self.inner.conditions()
     }
@@ -519,6 +539,10 @@ pub fn check(test: Test) -> Box<dyn Behavior> {
 }
 
 impl Trigger for Check {
+    fn name(&self) -> &'static str {
+        "triggerIf"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }
@@ -540,6 +564,10 @@ pub fn become_passive(memory: Mem, duration: i64) -> Box<dyn Behavior> {
 }
 
 impl Trigger for BecomePassive {
+    fn name(&self) -> &'static str {
+        "BecomePassiveIfMemoryPresent"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AttackTarget, Registered),
@@ -581,6 +609,10 @@ const LOOK_SOMETIMES: Conds = Conds::new(&[
 ]);
 
 impl Behavior for LookSometimes {
+    fn name(&self) -> &'static str {
+        "SetEntityLookTargetSometimes"
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         if !t.conditions(&LOOK_SOMETIMES) {
             return false;
@@ -652,6 +684,10 @@ pub fn baby_follow_eyes(min: i32, max: i32, speed: Speed, whom: Mem) -> Box<dyn 
 }
 
 impl Trigger for BabyFollowAdult {
+    fn name(&self) -> &'static str {
+        "BabyFollowAdult"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (self.whom, Present),
@@ -695,6 +731,10 @@ pub fn swim_stroll(speed: f64) -> Box<dyn Behavior> {
 }
 
 impl Trigger for SwimStroll {
+    fn name(&self) -> &'static str {
+        "RandomStroll"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Absent)])
     }
@@ -720,6 +760,10 @@ pub fn fly_stroll() -> Box<dyn Behavior> {
 }
 
 impl Trigger for FlyStroll {
+    fn name(&self) -> &'static str {
+        "RandomStroll"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Absent)])
     }
@@ -747,6 +791,10 @@ pub fn stroll(speed: f64, h: i32, v: i32, may: Test) -> Box<dyn Behavior> {
 }
 
 impl Trigger for Stroll {
+    fn name(&self) -> &'static str {
+        "RandomStroll"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Absent)])
     }
@@ -776,6 +824,10 @@ pub fn walk_to_look_target(test: Test, speed: Speed, close: i32) -> Box<dyn Beha
 }
 
 impl Trigger for WalkToLookTarget {
+    fn name(&self) -> &'static str {
+        "SetWalkTargetFromLookTarget"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }
@@ -818,6 +870,10 @@ pub fn interact_with(kind: Pick, range: i32, speed: f64, stop: i32) -> InteractW
 }
 
 impl Trigger for InteractWith {
+    fn name(&self) -> &'static str {
+        "InteractWith"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (self.memory, Registered),
@@ -874,6 +930,10 @@ pub fn go_to_wanted_item(
 }
 
 impl Trigger for GoToWantedItem {
+    fn name(&self) -> &'static str {
+        "GoToWantedItem"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::LookTarget, Registered),
@@ -923,6 +983,10 @@ pub fn deep(t: &Turn) -> bool {
 }
 
 impl Timer for Swim {
+    fn name(&self) -> &'static str {
+        "Swim"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         self.may.holds(t) && deep(t)
     }
@@ -984,6 +1048,10 @@ pub fn interact_with_door() -> Box<dyn Behavior> {
 }
 
 impl Trigger for InteractWithDoor {
+    fn name(&self) -> &'static str {
+        "InteractWithDoor"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::Path, Present),
@@ -1137,6 +1205,10 @@ pub fn walk_away_from(
 }
 
 impl Trigger for WalkAwayFrom {
+    fn name(&self) -> &'static str {
+        "SetWalkTargetAwayFrom"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Registered), (self.memory, Present)])
     }

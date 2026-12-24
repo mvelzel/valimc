@@ -224,6 +224,10 @@ impl LongJump {
 }
 
 impl Timer for LongJump {
+    fn name(&self) -> &'static str {
+        "LongJump"
+    }
+
     /// `canRun`.
     fn extra(&mut self, t: &mut Turn) -> bool {
         if !t.on_ground() && !t.in_water() || bs::deep(t) {
@@ -377,6 +381,10 @@ impl Shoot {
 }
 
 impl Timer for Shoot {
+    fn name(&self) -> &'static str {
+        "Shoot"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         if !standing(t) {
             return false;
@@ -441,6 +449,10 @@ fn shoot_when_stuck() -> Box<dyn Behavior> {
 }
 
 impl Timer for ShootWhenStuck {
+    fn name(&self) -> &'static str {
+        "ShootWhenStuck"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let lifted = t
             .level
@@ -481,6 +493,10 @@ fn close(t: &Turn, [x, y, z]: [f64; 3]) -> bool {
 }
 
 impl Timer for Slide {
+    fn name(&self) -> &'static str {
+        "Slide"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         t.on_ground() && !t.in_water() && standing(t)
     }
@@ -522,6 +538,10 @@ fn slide_sink() -> Box<dyn Behavior> {
 }
 
 impl Timer for SlideSink {
+    fn name(&self) -> &'static str {
+        "SlideToTargetSink"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         self.0.extra(t)
     }

@@ -22,9 +22,7 @@
 //!
 //! Hurt, it gives up its peace; a baby flees the attacker, an adult turns on
 //! it with the adult hoglins it sees. Its hit on a piglin while piglins
-//! outnumber them would send them all fleeing, else join them in the
-//! attack: those changes of others ride its think's effects, which the
-//! Elixir leaves unapplied.
+//! outnumber them sends them all fleeing, else they join in the attack.
 
 use crate::mobs::ai::brain::behavior::{self as b, Behavior};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
@@ -34,11 +32,11 @@ use crate::mobs::ai::brain::{
     Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Reaction, Sensor,
 };
 use crate::mobs::ai::effect::Effect;
-use crate::mobs::ai::fmath::{self, f};
+use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::ai::{think, Opaque};
-use crate::mobs::combat::Family;
+use crate::mobs::combat::{Family, Throw};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::facts::Slot;
 use crate::mobs::kinds::{Kind, Registered};
@@ -231,7 +229,7 @@ impl Hoglin {
         }
     }
 
-    // `HoglinBase.throwTarget`: its attack knockback less the target's
+    // `HoglinBase.throwTarget` of a player: its attack knockback less the
     // resistance (a tenth for each netherite piece a player wears), away
     // from it and turned a whole number of radians, and up.
     fn throw(&self, t: &mut Turn, target: &Seen) -> Option<[f64; 3]> {
@@ -239,20 +237,16 @@ impl Hoglin {
         if power <= 0.0 {
             return None;
         }
-        let (xd, zd) = (target.x() - t.x(), target.z() - t.z());
-        let n = t.level_int(21);
-        let r = t.level_float();
-        let g = t.level_float();
-        let angle = f((n - 10) as f64);
-        let horizontal = power * f(f(r * 0.5) + f(0.2));
-        let length = (xd * xd + zd * zd).sqrt();
-        let (x, z) = if length < 1.0e-5 {
-            (0.0, 0.0)
-        } else {
-            (xd / length * horizontal, zd / length * horizontal)
-        };
-        let (cos, sin) = (fmath::cos(angle), fmath::sin(angle));
-        Some([x * cos + z * sin, power * g * 0.5, z * cos - x * sin])
+        let drawn = Throw(
+            t.level_int(21),
+            t.level_float() as f32,
+            t.level_float() as f32,
+        );
+        Some(drawn.push(
+            power,
+            [t.x(), t.y(), t.z()],
+            [target.x(), target.y(), target.z()],
+        ))
     }
 
     fn resistance(&self, t: &Turn, target: &Seen) -> f64 {
@@ -302,10 +296,7 @@ fn set_avoid_target(t: &mut Turn, r: Ref) {
 fn broadcast(t: &mut Turn, change: Change) {
     for r in t.mem_refs(Mem::NearestVisibleAdultHoglins) {
         if r.kind == RefKind::Mob {
-            t.effect(Effect::Brain {
-                mob: r.uuid,
-                change: Box::new(change.clone()),
-            });
+            t.change_brain(r.uuid, Box::new(change.clone()));
         }
     }
 }
@@ -423,6 +414,7 @@ impl BrainFamily for Hoglin {
         if let Reaction::HurtBy(r) = event {
             if let Some(attacker) = t.entity(Some(&r)) {
                 self.hurt_by(t, &attacker);
+                fight::follow_brain(t);
             }
         }
     }
@@ -433,6 +425,7 @@ impl BrainFamily for Hoglin {
             Some(Change::RetreatFromNearest(r)) => self.retreat_from_nearest(t, *r),
             None => {}
         }
+        fight::follow_brain(t);
     }
 
     /// `HoglinSpecificSensor`: the nearest repellent eight blocks around and
@@ -514,7 +507,14 @@ impl Hooks for Hoglin {
         } else {
             damage
         };
-        let push = if adult { self.throw(t, target) } else { None };
+        // A mob is thrown where the hit lands, past its own reaction.
+        let player = target.kind() == RefKind::Player;
+        let push = if adult && player {
+            self.throw(t, target)
+        } else {
+            None
+        };
+        let throw = (adult && !player).then(|| t.attribute("minecraft:attack_knockback"));
         let extras = Map::from_atoms([
             ("amount", Value::Float(amount)),
             (
@@ -525,6 +525,7 @@ impl Hooks for Hoglin {
                 ]),
             ),
             ("push", push.map_or(NIL, Value::vec3)),
+            ("throw", throw.map_or(NIL, Value::Float)),
         ]);
         t.effect(Effect::AttackExtra(target.reference, Value::Map(extras)));
     }

@@ -416,12 +416,19 @@ pub fn tagged(tag: &'static str, v: Value) -> Value {
 /// `MobTicks.extras/2` merged into a melee hit: what its family adds to a
 /// hit on `target` (the first `{:attack_extra, target, extras}` it made: an
 /// iron golem's amount and throw, a mob's extra knockback).
-pub fn with_extras(mut hit: combat::Hit, made: &[AiEffect], target: &Ref) -> combat::Hit {
-    let extras = made.iter().find_map(|e| match e {
+fn extras<'e>(made: &'e [AiEffect], target: &Ref) -> Option<&'e super::term::Map> {
+    made.iter().find_map(|e| match e {
         AiEffect::AttackExtra(r, Value::Map(m)) if r == target => Some(m),
         _ => None,
-    });
-    let Some(m) = extras else {
+    })
+}
+
+fn extra<'e>(made: &'e [AiEffect], target: &Ref, key: &str) -> Option<&'e Value> {
+    extras(made, target)?.get_atom(key)
+}
+
+pub fn with_extras(mut hit: combat::Hit, made: &[AiEffect], target: &Ref) -> combat::Hit {
+    let Some(m) = extras(made, target) else {
         return hit;
     };
     let number = |key: &str| m.get_atom(key).and_then(Value::as_number);
@@ -1136,6 +1143,37 @@ pub struct TurnState {
     pub start: Physical,
 }
 
+impl TurnState {
+    /// Its turn is still to come.
+    fn waits(&self) -> bool {
+        !self.stepped && !self.refused
+    }
+}
+
+/// `hit` on a mob: its timers ran down as the tick began, so where its turn
+/// is still to come (`early`) the hit finds them as they were, and they run
+/// down after it.
+fn before_its_tick<T>(
+    mob: &mut NativeMob,
+    early: bool,
+    hit: impl FnOnce(&mut NativeMob) -> (T, bool),
+) -> (T, bool) {
+    use super::living::health;
+    if early {
+        health::rewind(&mut mob.body.mob.living.health);
+    }
+    let (out, hurt) = hit(mob);
+    if early {
+        let h = &mut mob.body.mob.living.health;
+        if hurt {
+            health::tick(h);
+        } else {
+            health::cool(h);
+        }
+    }
+    (out, hurt)
+}
+
 impl Tick {
     /// The tick of `order` (one entry per ticker index) at game tick
     /// `tick`. A native mob whose turn may leave the section or meet a
@@ -1558,7 +1596,7 @@ impl Tick {
             let mut outside = SectionOutside {
                 tw,
                 ticker: &*ticker,
-                section: &*section,
+                section: &mut *section,
                 i,
             };
             ai.think(mob, id, Some(&mut outside), steer)
@@ -1668,7 +1706,7 @@ impl Tick {
             let mut outside = SectionOutside {
                 tw,
                 ticker: &*ticker,
-                section: &*section,
+                section: &mut *section,
                 i,
             };
             ai.settle(mob, id, [from[0], from[2]], moves, Some(&mut outside))
@@ -1858,10 +1896,10 @@ impl Tick {
                             position: Some(mob.position),
                             ..combat::Hit::new(source, *amount)
                         };
-                        let (events, hurt) = combat::hit_body(rules, &mut slot.mob, &hit);
-                        if hurt && !state.stepped && !state.refused {
-                            super::living::health::tick(&mut slot.mob.body.mob.living.health);
-                        }
+                        let early = state.waits();
+                        let (events, _) = before_its_tick(&mut slot.mob, early, |mob| {
+                            combat::hit_body(rules, mob, &hit)
+                        });
                         state.out.events.extend(events);
                     }
                     struck(ticker, state.index, &slot.mob);
@@ -2007,10 +2045,10 @@ impl Tick {
                     direct: me,
                     ..combat::Hit::new(contact.kind, contact.amount)
                 };
-                let (events, hurt) = combat::hit_body(tw.rules, &mut slot.mob, &hit);
-                if hurt && !state.stepped && !state.refused {
-                    super::living::health::tick(&mut slot.mob.body.mob.living.health);
-                }
+                let early = state.waits();
+                let (events, _) = before_its_tick(&mut slot.mob, early, |mob| {
+                    combat::hit_body(tw.rules, mob, &hit)
+                });
                 state.out.events.extend(events);
             }
             struck(ticker, state.index, &slot.mob);
@@ -2043,10 +2081,10 @@ impl Tick {
         let state = self.turns.get_mut(&id)?;
         let slot = section.get_mut(id)?;
         slot.mob.body.velocity = ticker.current[state.index].velocity;
-        let (events, outcome) = combat::resolve(tw.rules, &mut slot.mob, hit);
-        if outcome.hurt && !state.stepped && !state.refused {
-            super::living::health::tick(&mut slot.mob.body.mob.living.health);
-        }
+        let (events, _) = before_its_tick(&mut slot.mob, state.waits(), |mob| {
+            let (events, outcome) = combat::resolve(tw.rules, mob, hit);
+            (events, outcome.hurt)
+        });
         struck(ticker, state.index, &slot.mob);
         state.out.events.extend(events);
         if *dismounts {
@@ -2125,7 +2163,10 @@ impl Tick {
             };
             let state = self.turns.get_mut(&tid).expect("turn");
             slot.mob.body.velocity = ticker.current[state.index].velocity;
-            let (events, hurt) = combat::hit_body(rules, &mut slot.mob, &hit);
+            let early = state.waits();
+            let (events, hurt) = before_its_tick(&mut slot.mob, early, |mob| {
+                combat::hit_body(rules, mob, &hit)
+            });
             // Its weapon's and the target's post-attack effects on the
             // target (VMC-037q); those on an attacking mob are not run.
             if hurt {
@@ -2139,12 +2180,26 @@ impl Tick {
             if let Some((_, power, direction)) = ram {
                 combat::knockback(rules, &mut slot.mob, power, direction);
             }
-            if hurt && !state.stepped && !state.refused {
-                super::living::health::tick(&mut slot.mob.body.mob.living.health);
-            }
             struck(ticker, state.index, &slot.mob);
             state.out.events.extend(events);
             ai.moved(&slot.mob);
+            // A brain mob reacts as the hit lands (`wasHurtBy`).
+            for (uuid, change) in ai.struck(&mut slot.mob, tid) {
+                let other = section.id_of(&uuid);
+                if let Some((oid, other)) = other.and_then(|o| Some((o, section.get_mut(o)?))) {
+                    ai.brain_change(&mut other.mob, oid, change.as_ref());
+                }
+            }
+            // A hoglin's throw draws after all that.
+            if let (true, Some(power)) = (hurt, extra(&all, r, "throw").and_then(Value::as_number))
+            {
+                let slot = section.get_mut(tid).expect("struck");
+                combat::throw_target(rules, &mut slot.mob, mob.position, power, || {
+                    let random = &mut ai.level.random;
+                    combat::Throw(random.int(21), random.float(), random.float())
+                });
+                struck(ticker, self.turns[&tid].index, &slot.mob);
+            }
         }
         kept
     }
@@ -2156,7 +2211,7 @@ impl Tick {
 struct SectionOutside<'s, 'a, 'w> {
     tw: &'s TurnWorld<'a, 'w>,
     ticker: &'s Ticker,
-    section: &'s MobSection,
+    section: &'s mut MobSection,
     i: usize,
 }
 
@@ -2200,6 +2255,11 @@ impl Outside for SectionOutside<'_, '_, '_> {
         let mut target = slot.mob.clone();
         let hurt = combat::resolve(self.tw.rules, &mut target, hit).1.hurt;
         (hurt, hurt && !living_mob::alive(&target.body.mob))
+    }
+
+    fn other(&mut self, uuid: &RefUuid) -> Option<(i32, &mut NativeMob)> {
+        let id = self.section.id_of(uuid)?;
+        Some((id, &mut self.section.get_mut(id)?.mob))
     }
 
     fn melee(&mut self, t: &mut super::ai::Turn, target: &Ref) -> bool {

@@ -349,3 +349,73 @@ fn mob_oracle_ai_finalize<'a>(
 ) -> NifResult<Term<'a>> {
     ms::finalize(env, entries, randoms, true)
 }
+
+/// What mobs of `type_name` register for their AI (VMC-043n), as the
+/// `mob_list` stage reads it of vanilla: `{goals, targets, brain}`, each
+/// goal `{priority, vanilla's name, flags, whether it is built}`, the brain
+/// nil or `{how many sensors, [{activity, [memory:condition], [memory it
+/// erases], [{priority, behaviour}]}]}`, a behaviour not built "inert ...".
+/// Nil for a type without a family. `data` replaces fields of a new mob's
+/// data (a baby's age, a villager's profession).
+#[rustler::nif]
+fn mob_oracle_ai_list<'a>(
+    env: Env<'a>,
+    type_name: &str,
+    data: Vec<(String, Term<'a>)>,
+) -> NifResult<Term<'a>> {
+    use valimc_core::mobs::ai::brain::Cond;
+    use valimc_core::mobs::ai::goals::Idle;
+    use valimc_core::mobs::kinds::Registration;
+    let rules = ms::rules()?;
+    let ctx = ms::ctx(&rules)?;
+    let id = rules.facts.entities.id(type_name).ok_or_else(bad)?;
+    let Some(kind) = ctx.kinds.kind(id) else {
+        return Ok(rustler::types::atom::nil().encode(env));
+    };
+    let list = |goals: &[Registration]| -> Vec<(i32, String, u8, bool)> {
+        goals
+            .iter()
+            .map(|r| (r.priority, r.name.to_owned(), r.flags, !r.goal.is::<Idle>()))
+            .collect()
+    };
+    let mut fields = kind.data(id);
+    for (key, value) in data {
+        if !fields.set(&key, mob_term::decode(value)?) {
+            return Err(bad());
+        }
+    }
+    let registered = kind.goals(rules.facts, id);
+    let brain = kind.brain().map(|family| {
+        let mut random = LegacyRandom::new(1);
+        let brain = family.brain(rules.facts, &[0; 16], &fields, &mut random);
+        let activities: Vec<_> = brain
+            .activities
+            .iter()
+            .map(|rule| {
+                let asks: Vec<String> = rule
+                    .requirements
+                    .list()
+                    .iter()
+                    .map(|(m, c)| {
+                        let c = match c {
+                            Cond::Present => "value_present",
+                            Cond::Absent => "value_absent",
+                            Cond::Registered => "registered",
+                        };
+                        format!("{}:{c}", m.name())
+                    })
+                    .collect();
+                let erases: Vec<&str> = rule.erase.iter().map(|m| m.name()).collect();
+                let behaviors: Vec<(i32, String)> = brain
+                    .behaviors
+                    .iter()
+                    .filter(|e| e.activity == rule.name)
+                    .filter_map(|e| Some((e.priority, e.behavior.as_ref()?.described())))
+                    .collect();
+                (rule.name.name(), asks, erases, behaviors)
+            })
+            .collect();
+        (brain.sensors.len(), activities)
+    });
+    Ok((list(&registered.goals), list(&registered.targets), brain).encode(env))
+}

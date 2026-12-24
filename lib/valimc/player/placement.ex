@@ -829,11 +829,26 @@ defmodule Valimc.Player.Placement do
 
       done = Region.destroy_block(owner, observed.fence, position, deadline())
 
-      if done == :ok or match?({:ok, _}, done),
-        do: Noise.make_at(state.player, :block_destroy, position, observed.blocks[position])
+      if done == :ok or match?({:ok, _}, done) do
+        Noise.make_at(state.player, :block_destroy, position, observed.blocks[position])
+        anger_guards(owner, observed.blocks[position], state.player.uuid)
+      end
     end
 
     acknowledge(state, %{position: position, sequence: sequence}, [position])
+  end
+
+  @guarded MapSet.new(
+             Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:guarded_by_piglins"]
+           )
+
+  @doc """
+  Breaking what piglins guard angers those around, whoever breaks it
+  (`Block.playerWillDestroy`).
+  """
+  def anger_guards(owner, block, player) do
+    if MapSet.member?(@guarded, Valimc.Data.Blocks.block_id(block)),
+      do: Region.mob_event(owner, {:anger, {:player, player}, false})
   end
 
   # The clicked and adjacent blocks go back to the client (with preserved

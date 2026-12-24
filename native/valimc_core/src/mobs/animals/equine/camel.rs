@@ -613,6 +613,10 @@ impl<B: Of> BrainFamily for Equine<B> {
 struct CamelPanic(Breed, AnimalPanic);
 
 impl Timer for CamelPanic {
+    fn name(&self) -> &'static str {
+        "CamelPanic"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         self.1.extra(t) && !mob_controlled(t, self.0)
     }
@@ -644,6 +648,10 @@ fn sitting(breed: Breed) -> Box<dyn Behavior> {
 }
 
 impl Timer for Sitting {
+    fn name(&self) -> &'static str {
+        "RandomSitting"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let riding = &t.mob.body.mob.riding;
         let steered = riding.controller.is_some() || riding.driven.is_some();

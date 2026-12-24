@@ -105,7 +105,7 @@ struct Target {
 }
 
 /// `Node.createHash`, the `Target`'s hash code.
-fn node_hash([x, y, z]: [i32; 3]) -> i32 {
+pub(super) fn node_hash([x, y, z]: [i32; 3]) -> i32 {
     (y & 0xFF)
         | (x & 32767) << 8
         | (z & 32767) << 24

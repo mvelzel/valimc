@@ -30,6 +30,7 @@ use super::random_pos;
 use super::selector::{self, Which};
 use super::turn::{Outside, Turn};
 use super::Extra;
+use super::Opaque;
 use crate::mobs::combat::Rules;
 use crate::mobs::facts::ai::AiMob;
 use crate::mobs::kinds::{self, Kind, Registry};
@@ -429,6 +430,37 @@ pub fn other(effect: &Effect) -> Option<Uuid> {
     }
 }
 
+/// What another brain mob asks of the brain of mob `id` (`Effect::Brain`),
+/// through its family; what it makes is its own, for its next think.
+pub fn brain_change<'w>(
+    ctx: &Ctx<'w>,
+    mob: &mut NativeMob,
+    id: i32,
+    level: &mut Level<'w>,
+    sensing: &mut Sensing<Extra>,
+    change: &dyn Opaque,
+) {
+    let Some(ty) = ctx.ty(mob) else { return };
+    let kinds: &'w Registry = ctx.kinds;
+    let Some((kind, family)) = kinds.kind(ty.id).and_then(|k| Some((k, k.brain()?))) else {
+        return;
+    };
+    let state = mob.body.mob.ai.as_ref().and_then(|m| m.state.as_ref());
+    if !state.is_some_and(|s| s.brain.is_some()) {
+        return;
+    }
+    let made = {
+        let ai = level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+        let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
+        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        t.ctx = Some(*ctx);
+        family.brain_change(&mut t, change);
+        std::mem::take(&mut t.effects)
+    };
+    reacted(mob, made);
+    resense_state(ctx, mob, sensing);
+}
+
 /// What `effect` changes in mob `target` (network id `id`) of the section,
 /// and in what others sense of it: an alert sets its target through its
 /// type's `setTarget`, a breeding its partner's age and love, a family's
@@ -487,9 +519,10 @@ pub fn change_other<'w>(
             }
             resense_state(ctx, target, sensing);
         }
-        Effect::Remote { change, .. } if change.as_any().is::<neutral::Refresh>() => {
+        // `**change`: the box is itself `Opaque`, and never what it holds.
+        Effect::Remote { change, .. } if (**change).as_any().is::<neutral::Refresh>() => {
             let (Some(kind), Some(neutral::Refresh(range))) =
-                (kind, change.as_any().downcast_ref().cloned())
+                (kind, (**change).as_any().downcast_ref().cloned())
             else {
                 return;
             };
@@ -506,7 +539,7 @@ pub fn change_other<'w>(
             let Some(state) = target.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) else {
                 return;
             };
-            if let Some(remember) = change.as_any().downcast_ref::<Remember>() {
+            if let Some(remember) = (**change).as_any().downcast_ref::<Remember>() {
                 remember.apply(state);
             } else if let Some(kind) = kind {
                 kind.remote_change(state, change.as_ref());
@@ -1387,107 +1420,95 @@ impl<'s, 'w> SectionAi<'s, 'w> {
         }
         for index in 0..mobs.len() {
             let (id, mob) = &mut mobs[index];
-            let id = *id;
-            let Some(ty) = self.ctx.ty(mob) else { continue };
-            let Some(kind) = self.ctx.kinds.kind(ty.id) else {
-                continue;
-            };
-            let Some(family) = kind.brain() else { continue };
-            if !living_mob::alive(&mob.body.mob) {
-                continue;
-            }
-            let Some(state) = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) else {
-                continue;
-            };
-            if state.brain.is_none() {
-                continue;
-            }
-            if !family.reacts() {
-                // Nothing reads what it would react to.
-                state.pending.clear();
-                continue;
-            }
-            let pending: Vec<Reaction> = state
-                .pending
-                .drain(..)
-                .map(|super::mind::Pending::HurtBy(r)| Reaction::HurtBy(r))
-                .chain(events.iter().copied())
-                .collect();
-            if pending.is_empty() {
-                continue;
-            }
-            let made = {
-                let facts = self.level.facts;
-                let ai = facts.ai.mob(ty.id).unwrap_or_else(|| blank());
-                let dims = living_body::dimensions(self.ctx.rules, ty, &mob.body);
-                let mut t = Turn::new(
-                    mob,
-                    id,
-                    ty.id,
-                    ai,
-                    dims,
-                    self.level,
-                    &mut self.sensing,
-                    self.ctx.paths,
-                    kind,
-                );
-                t.ctx = Some(self.ctx);
-                for event in pending {
-                    family.react(&mut t, event);
+            for (uuid, change) in self.reacting(mob, *id, &events) {
+                if let Some((id, other)) = mobs.iter_mut().find(|(_, m)| m.uuid == uuid) {
+                    self.brain_change(other, *id, change.as_ref());
                 }
-                std::mem::take(&mut t.effects)
-            };
-            let (others, own): (Vec<Effect>, Vec<Effect>) = made
-                .into_iter()
-                .partition(|e| matches!(e, Effect::Brain { .. }));
-            reacted(mob, own);
-            for effect in others {
-                let Effect::Brain { mob: uuid, change } = effect else {
-                    continue;
-                };
-                let Some(other) = mobs.iter().position(|(_, m)| m.uuid == uuid) else {
-                    continue;
-                };
-                let (other_id, target) = &mut mobs[other];
-                let other_id = *other_id;
-                let Some(oty) = self.ctx.ty(target) else {
-                    continue;
-                };
-                let Some(okind) = self.ctx.kinds.kind(oty.id) else {
-                    continue;
-                };
-                if !target
-                    .body
-                    .mob
-                    .ai
-                    .as_ref()
-                    .and_then(|m| m.state.as_ref())
-                    .is_some_and(|s| s.brain.is_some())
-                {
-                    continue;
-                }
-                let made = {
-                    let facts = self.level.facts;
-                    let ai = facts.ai.mob(oty.id).unwrap_or_else(|| blank());
-                    let dims = living_body::dimensions(self.ctx.rules, oty, &target.body);
-                    let mut t = Turn::new(
-                        target,
-                        other_id,
-                        oty.id,
-                        ai,
-                        dims,
-                        self.level,
-                        &mut self.sensing,
-                        self.ctx.paths,
-                        okind,
-                    );
-                    t.ctx = Some(self.ctx);
-                    family.brain_change(&mut t, change.as_ref());
-                    std::mem::take(&mut t.effects)
-                };
-                reacted(target, made);
             }
         }
+    }
+
+    /// `wasHurtBy` of mob `id` hit by another as the section ticks: it
+    /// reacts at once. What it asks of other brain mobs is left to the
+    /// caller, to give each with `brain_change`.
+    pub fn struck(&mut self, mob: &mut NativeMob, id: i32) -> Vec<(Uuid, Box<dyn Opaque>)> {
+        self.reacting(mob, id, &[])
+    }
+
+    /// Mob `id`'s reactions to who hurt it and to `events`: what they ask of
+    /// others; its own effects wait for its think.
+    fn reacting(
+        &mut self,
+        mob: &mut NativeMob,
+        id: i32,
+        events: &[Reaction],
+    ) -> Vec<(Uuid, Box<dyn Opaque>)> {
+        let Some(ty) = self.ctx.ty(mob) else {
+            return Vec::new();
+        };
+        let Some(kind) = self.ctx.kinds.kind(ty.id) else {
+            return Vec::new();
+        };
+        let Some(family) = kind.brain() else {
+            return Vec::new();
+        };
+        // The hit that killed it calls the others too.
+        let alive = living_mob::alive(&mob.body.mob);
+        let Some(state) = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) else {
+            return Vec::new();
+        };
+        if state.brain.is_none() {
+            return Vec::new();
+        }
+        if !family.reacts() {
+            // Nothing reads what it would react to.
+            state.pending.clear();
+            return Vec::new();
+        }
+        let pending: Vec<Reaction> = state
+            .pending
+            .drain(..)
+            .map(|super::mind::Pending::HurtBy(r)| Reaction::HurtBy(r))
+            .chain(events.iter().copied().filter(|_| alive))
+            .collect();
+        if pending.is_empty() {
+            return Vec::new();
+        }
+        let made = {
+            let ai = self.level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let dims = living_body::dimensions(self.ctx.rules, ty, &mob.body);
+            let mut t = Turn::new(
+                mob,
+                id,
+                ty.id,
+                ai,
+                dims,
+                self.level,
+                &mut self.sensing,
+                self.ctx.paths,
+                kind,
+            );
+            t.ctx = Some(self.ctx);
+            for event in pending {
+                family.react(&mut t, event);
+            }
+            std::mem::take(&mut t.effects)
+        };
+        let (mut others, mut own) = (Vec::new(), Vec::new());
+        for effect in made {
+            match effect {
+                Effect::Brain { mob, change } => others.push((mob, change)),
+                e => own.push(e),
+            }
+        }
+        reacted(mob, own);
+        resense_state(&self.ctx, mob, &mut self.sensing);
+        others
+    }
+
+    /// `brain_change` on mob `id`.
+    pub fn brain_change(&mut self, mob: &mut NativeMob, id: i32, change: &dyn Opaque) {
+        brain_change(&self.ctx, mob, id, self.level, &mut self.sensing, change);
     }
 
     /// The think of a native mob's turn (`think/6`), its own state sensed

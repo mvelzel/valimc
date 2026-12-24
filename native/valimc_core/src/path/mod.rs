@@ -398,7 +398,7 @@ pub(crate) struct Search<'a> {
     pub mob: &'a Mob,
     pub malus: [f32; COUNT],
     pub nodes: Vec<Node>,
-    index: CellMap<[i32; 3], usize>,
+    index: CellMap<i32, usize>,
     /// Width, height and depth in blocks (`floor(size + 1)`).
     pub size: [i32; 3],
     cached: CellMap<[i32; 3], u8>,
@@ -441,14 +441,16 @@ impl<'a> Search<'a> {
         self.malus[kind as usize]
     }
 
-    /// `NodeEvaluator.getNode`.
+    /// `NodeEvaluator.getNode`: by its hash alone, so a node 256 blocks
+    /// above another (a target over the void, at the world's top) is it.
     pub fn node(&mut self, pos: [i32; 3]) -> usize {
-        if let Some(&i) = self.index.get(&pos) {
+        let hash = finder::node_hash(pos);
+        if let Some(&i) = self.index.get(&hash) {
             return i;
         }
         self.nodes.push(Node::new(pos));
         let i = self.nodes.len() - 1;
-        self.index.insert(pos, i);
+        self.index.insert(hash, i);
         i
     }
 

@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use valimc_core::mobs::ai::think::Ctx;
 use valimc_core::mobs::ambient::armor_stand::StandHit;
-use valimc_core::mobs::combat::{self, AiMind, Attacker, Event, Hit, Rules, SoundRef};
+use valimc_core::mobs::combat::{self, AiMind, Attacker, Event, Hit, Rules, SoundRef, Throw};
 use valimc_core::mobs::kinds::gear;
 use valimc_core::mobs::living::mob::{self as living_mob, Type};
 use valimc_core::mobs::living::{body as living_body, effects, health};
@@ -930,7 +930,7 @@ pub(crate) fn attacker(v: &Value) -> NifResult<Attacker> {
 }
 
 /// A hit as the Elixir's (`%{source, amount, attacker, direct, position,
-/// direction, extra_knockback, lift, bypass_immunity, killer}`).
+/// direction, extra_knockback, lift, throw, bypass_immunity, killer}`).
 fn hit(rules: &Rules, term: Term) -> NifResult<Hit> {
     hit_of(rules, &mob_term::decode(term)?)
 }
@@ -954,6 +954,19 @@ pub(crate) fn hit_of(rules: &Rules, v: &Value) -> NifResult<Hit> {
         None => None,
     };
     hit.lift = field(m, "lift").map(number).transpose()?;
+    // `{power, {n, r, g}}`.
+    hit.throw = match field(m, "throw") {
+        Some(v) => {
+            let [power, drawn] = v.as_tuple_n::<2>().ok_or(rustler::Error::BadArg)?;
+            let [n, r, g] = drawn.as_tuple_n::<3>().ok_or(rustler::Error::BadArg)?;
+            let n = n.as_int().ok_or(rustler::Error::BadArg)? as i32;
+            Some((
+                number(power)?,
+                Throw(n, number(r)? as f32, number(g)? as f32),
+            ))
+        }
+        None => None,
+    };
     hit.bypass_immunity = field(m, "bypass_immunity").and_then(Value::as_bool) == Some(true);
     hit.killer = field(m, "killer").cloned();
     hit.dragon_part = field(m, "dragon_part")

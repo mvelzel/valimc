@@ -25,6 +25,7 @@
 
 pub mod behavior;
 pub mod behaviors;
+pub mod crossbow;
 pub mod fight;
 pub mod poi;
 pub mod sensors;
@@ -177,6 +178,7 @@ memories! {
     SpearChargePosition => "spear_charge_position",
     SpearEngageTime => "spear_engage_time",
     SpearStatus => "spear_status",
+    AteRecently => "ate_recently",
     ChargeCooldownTicks => "charge_cooldown_ticks",
     AttackTargetCooldown => "attack_target_cooldown",
     BedCache => "__bed_cache",
@@ -429,6 +431,16 @@ pub enum Activity {
 }
 
 impl Activity {
+    /// Its place in the hash maps vanilla keeps a priority's activities in
+    /// (`Activity.hashCode` is its name's), of 16 buckets.
+    fn bucket(self) -> usize {
+        let hash = self
+            .name()
+            .bytes()
+            .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+        ((hash ^ (hash >> 16)) & 15) as usize
+    }
+
     /// The Elixir atom's name.
     pub fn name(self) -> &'static str {
         match self {
@@ -595,9 +607,8 @@ pub struct Brain {
     pub saved: Option<&'static [Mem]>,
     /// The memories other brain mobs read of it.
     pub shared: &'static [Mem],
-    /// The activity order it was made with (`%{priority => [activity]}`,
-    /// vanilla's hash order: an oracle's; empty, the order of its
-    /// activities).
+    /// The activity order it was made with (`%{priority => [activity]}`):
+    /// an oracle's; empty, vanilla's hash order.
     pub order: Vec<(i32, Vec<Activity>)>,
     /// The gates (by key) each remade brain takes in turn (an oracle's
     /// seeds; empty, the mob's own).
@@ -608,7 +619,7 @@ impl Brain {
     /// `Brain.new/5`: `sensors` (`(sensor, scan rate)`, their countdowns
     /// drawn from `random` as `Sensor.randomlyDelayStart` does) and
     /// `activities`; behaviours of one priority run by activity in
-    /// `activities`' order, then in their activity's order. It starts in its
+    /// vanilla's hash order, then in their activity's order. It starts in its
     /// default activity, idle.
     pub fn new(
         sensors: &[(Sensor, i32)],
@@ -651,7 +662,8 @@ impl Brain {
                     .iter()
                     .find(|(p, _)| *p == priority)
                     .and_then(|(_, acts)| acts.iter().position(|&x| x == package.name))
-                    .unwrap_or(a);
+                    // `computeIfAbsent` puts the newest first in its bucket.
+                    .unwrap_or_else(|| package.name.bucket() * 32 + 31 - a);
                 keyed.push((
                     (priority, rank, i),
                     Entry {

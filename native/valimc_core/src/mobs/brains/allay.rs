@@ -339,6 +339,10 @@ impl Give {
 }
 
 impl Timer for Give {
+    fn name(&self) -> &'static str {
+        "GoAndGiveItemsToTarget"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         Give::target(t).is_some()
     }
@@ -375,6 +379,10 @@ impl Timer for Give {
 struct StayClose;
 
 impl Trigger for StayClose {
+    fn name(&self) -> &'static str {
+        "StayCloseToTarget"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }

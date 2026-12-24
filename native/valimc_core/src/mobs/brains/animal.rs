@@ -68,6 +68,10 @@ pub struct CountDown {
 }
 
 impl Timer for CountDown {
+    fn name(&self) -> &'static str {
+        "CountDownCooldownTicks"
+    }
+
     fn still(&mut self, t: &mut Turn) -> bool {
         t.mem_int(self.memory).is_some_and(|n| n > 0)
     }
@@ -130,6 +134,10 @@ pub fn follow_temptation_with(state: impl Timer) -> Box<dyn Behavior> {
 }
 
 impl Timer for FollowTemptation {
+    fn name(&self) -> &'static str {
+        "FollowTemptation"
+    }
+
     fn still(&mut self, t: &mut Turn) -> bool {
         t.has(Mem::TemptingPlayer) && !t.has(Mem::BreedTarget) && !t.has(Mem::IsPanicking)
     }
@@ -227,6 +235,10 @@ fn remember(t: &mut Turn, other: Ref, m: Mem, value: Option<MemValue>) {
 }
 
 impl Timer for MakeLove {
+    fn name(&self) -> &'static str {
+        "AnimalMakeLove"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         t.data().in_love().unwrap_or(0) > 0 && self.partner(t).is_some()
     }
@@ -358,6 +370,10 @@ impl AnimalPanic {
 }
 
 impl Timer for AnimalPanic {
+    fn name(&self) -> &'static str {
+        "AnimalPanic"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let hurt = match t.memory(Mem::HurtBy) {
             Some(MemValue::Damage(source)) => t.level.facts.damage_tag(*source, self.causes),
@@ -425,6 +441,10 @@ pub fn look_around(interval: (i32, i32), yaw: f64, pitch: (f64, f64)) -> Box<dyn
 }
 
 impl Timer for LookAround {
+    fn name(&self) -> &'static str {
+        "RandomLookAround"
+    }
+
     fn start(&mut self, t: &mut Turn) {
         let (min, max) = self.pitch;
         let pitch = f(f(t.float() * f(max - min)) + min).clamp(-90.0, 90.0);

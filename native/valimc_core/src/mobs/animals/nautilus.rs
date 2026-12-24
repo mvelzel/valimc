@@ -821,6 +821,10 @@ impl Charge {
 }
 
 impl Timer for Charge {
+    fn name(&self) -> &'static str {
+        "ChargeAttack"
+    }
+
     fn start(&mut self, t: &mut Turn) {
         self.from = t.pos();
         let Some(target) = t.remembered(Mem::AttackTarget) else {

@@ -31,7 +31,7 @@ use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
-use crate::mobs::ai::Extra;
+use crate::mobs::ai::{ride, Extra};
 use crate::mobs::combat::{Event, Family, Hit, Rules};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
@@ -515,14 +515,17 @@ impl BrainFamily for Warden {
                 ),
                 Package::each(
                     Activity::Dig,
-                    vec![(
-                        1,
-                        timed(
-                            &[(Mem::AttackTarget, Absent), (Mem::WalkTarget, Absent)],
-                            DIG_TICKS,
-                            Act::Dig,
+                    vec![
+                        (0, timed(&[], 60, Act::GetOff)),
+                        (
+                            1,
+                            timed(
+                                &[(Mem::AttackTarget, Absent), (Mem::WalkTarget, Absent)],
+                                DIG_TICKS,
+                                Act::Dig,
+                            ),
                         ),
-                    )],
+                    ],
                     Conds::new(&[(Mem::RoarTarget, Absent), (Mem::DigCooldown, Absent)]),
                     &[],
                 ),
@@ -714,6 +717,10 @@ fn calm(t: &mut Turn) {
 struct LookAtDisturbance;
 
 impl Trigger for LookAtDisturbance {
+    fn name(&self) -> &'static str {
+        "SetWardenLookTarget"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::AttackTarget, Cond::Absent)])
     }
@@ -735,6 +742,10 @@ impl Trigger for LookAtDisturbance {
 struct RoarAt;
 
 impl Trigger for RoarAt {
+    fn name(&self) -> &'static str {
+        "SetRoarTarget"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::RoarTarget, Cond::Absent),
@@ -757,6 +768,10 @@ impl Trigger for RoarAt {
 struct TrySniff;
 
 impl Trigger for TrySniff {
+    fn name(&self) -> &'static str {
+        "TryToSniff"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::SniffCooldown, Cond::Absent),
@@ -780,6 +795,10 @@ impl Trigger for TrySniff {
 struct DigLater;
 
 impl Trigger for DigLater {
+    fn name(&self) -> &'static str {
+        "WardenAi"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }
@@ -793,6 +812,8 @@ impl Trigger for DigLater {
 /// What it does for a set time.
 #[derive(Clone, Debug, PartialEq)]
 enum Act {
+    /// `ForceUnmount`: off what it rides, before it digs.
+    GetOff,
     Emerge,
     Dig,
     Roar,
@@ -814,8 +835,20 @@ impl Act {
 }
 
 impl Timer for Act {
+    fn name(&self) -> &'static str {
+        match self {
+            Act::GetOff => "ForceUnmount",
+            Act::Emerge => "Emerging",
+            Act::Dig => "Digging",
+            Act::Roar => "Roar",
+            Act::Sniff => "Sniffing",
+            Act::Boom => "SonicBoom",
+        }
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         match self {
+            Act::GetOff => ride::vehicle(t).is_some(),
             Act::Dig => t.on_ground() || t.in_liquid(),
             Act::Boom => t
                 .remembered(Mem::AttackTarget)
@@ -826,6 +859,7 @@ impl Timer for Act {
 
     fn start(&mut self, t: &mut Turn) {
         match self {
+            Act::GetOff => ride::stop(t),
             Act::Emerge => {
                 pose(t, "emerging");
                 t.sound("minecraft:entity.warden.emerge", 5.0, 1.0);
@@ -861,7 +895,11 @@ impl Timer for Act {
     }
 
     fn still(&mut self, t: &mut Turn) -> bool {
-        *self != Act::Dig || !Act::left(t)
+        match self {
+            Act::GetOff => false,
+            Act::Dig => !Act::left(t),
+            _ => true,
+        }
     }
 
     fn tick(&mut self, t: &mut Turn) {
@@ -894,6 +932,7 @@ impl Timer for Act {
 
     fn stop(&mut self, t: &mut Turn) {
         match self {
+            Act::GetOff => {}
             Act::Emerge => stand_up_from(t, "emerging"),
             Act::Dig => Act::leave(t),
             Act::Roar => {

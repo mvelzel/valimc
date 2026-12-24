@@ -74,8 +74,23 @@ fn equippable<'w>(t: &Turn<'_, 'w>, item: i32) -> Option<&'w Equippable> {
     facts.hostile.equippable.get(&item)
 }
 
-// `equipItemIfPossible`: how many it took.
-fn equip(rules: &Rules, kind: &dyn Kind, t: &mut Turn, stack: Value) -> i32 {
+/// `canReplaceCurrentItem(newItem)`: whether it would put `stack` where it
+/// belongs.
+pub fn replaces(kind: &dyn Kind, t: &Turn, stack: &Value) -> bool {
+    let worn = items::item_id(stack).and_then(|id| equippable(t, id));
+    let slot = worn.map_or(Slot::Mainhand, |worn| slot_of(worn.slot));
+    replace(kind, t, stack, t.mob.body.mob.equipment.get(slot), slot)
+}
+
+/// `setItemSlotAndDropWhenKilled`.
+pub fn hold(rules: &Rules, t: &mut Turn, slot: Slot, stack: Value) {
+    let mob = &mut t.mob.body.mob;
+    mob.equipment.set(slot, Some(stack));
+    living_mob::put_drop_chance(rules.living, mob, slot, 2.0);
+}
+
+/// `equipItemIfPossible`: how many it took.
+pub fn equip(rules: &Rules, kind: &dyn Kind, t: &mut Turn, stack: Value) -> i32 {
     let Some(item) = items::item_id(&stack) else {
         return 0;
     };
@@ -117,10 +132,8 @@ fn equip(rules: &Rules, kind: &dyn Kind, t: &mut Turn, stack: Value) -> i32 {
     };
     equip_sound(t, item, slot, worn.as_ref());
     let count = items::count(&equipped);
-    let mob = &mut t.mob.body.mob;
-    mob.equipment.set(slot, Some(equipped));
-    living_mob::put_drop_chance(rules.living, mob, slot, 2.0);
-    mob.persistent = true;
+    hold(rules, t, slot, equipped);
+    t.mob.body.mob.persistent = true;
     count
 }
 
@@ -149,6 +162,9 @@ fn replace(kind: &dyn Kind, t: &Turn, new: &Value, current: Option<&Value>, slot
     let Some(current) = current else {
         return true;
     };
+    if let Some(own) = kind.replaces(&t.mob.body, new, current) {
+        return own;
+    }
     if ARMOUR.contains(&slot) {
         if items::enchantment(current, "minecraft:binding_curse").is_some() {
             return false;
@@ -169,7 +185,7 @@ fn replace(kind: &dyn Kind, t: &Turn, new: &Value, current: Option<&Value>, slot
             equal_better(new, current)
         }
     } else if slot == Slot::Mainhand {
-        let preferred = kind.preferred_weapons(t.type_id);
+        let preferred = kind.preferred_weapons(&t.mob.body);
         let is = |s: &Value| {
             preferred.is_some_and(|p| items::item_id(s).is_some_and(|id| p.contains(&id)))
         };

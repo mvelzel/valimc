@@ -57,6 +57,10 @@ pub fn mid_jump(between: (i32, i32), landing: &'static str, scale: f32) -> Box<d
 }
 
 impl Timer for MidJump {
+    fn name(&self) -> &'static str {
+        "LongJumpMidJump"
+    }
+
     fn still(&mut self, t: &mut Turn) -> bool {
         !t.on_ground()
     }
@@ -217,6 +221,14 @@ impl<J: Jumper> ToRandomPos<J> {
 }
 
 impl<J: Jumper> Timer for ToRandomPos<J> {
+    fn name(&self) -> &'static str {
+        if J::PREFERS.is_some() {
+            "LongJumpToPreferredBlock"
+        } else {
+            "LongJumpToRandomPos"
+        }
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let honey = t
             .level

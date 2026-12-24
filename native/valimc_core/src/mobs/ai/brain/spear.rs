@@ -42,6 +42,10 @@ pub fn approach(speed: f64, distance: f32) -> Box<dyn Behavior> {
 }
 
 impl Timer for Approach {
+    fn name(&self) -> &'static str {
+        "SpearApproach"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         target(t).is_some() && !t.using()
     }
@@ -88,6 +92,10 @@ pub fn attack(charging: f64, repositioning: f64, near: f32) -> Box<dyn Behavior>
 }
 
 impl Timer for Attack {
+    fn name(&self) -> &'static str {
+        "SpearAttack"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         status(t) == CHARGING && target(t).is_some() && !t.using()
     }
@@ -151,6 +159,10 @@ pub fn retreat(speed: f64) -> Box<dyn Behavior> {
 }
 
 impl Timer for Retreat {
+    fn name(&self) -> &'static str {
+        "SpearRetreat"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let Some(target) = target(t).filter(|_| !t.using() && status(t) == RETREAT) else {
             return false;

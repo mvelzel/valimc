@@ -319,6 +319,85 @@ pub fn attack(t: &mut Turn, target: &Seen, power: f32) {
     t.mind.no_action = 0;
 }
 
+/// `CrossbowState`, of a goal's or a behaviour's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Uncharged,
+    Charging,
+    Charged,
+    ReadyToAttack,
+}
+
+/// Where a mob is with its crossbow: `crossbowAttack` of
+/// `RangedCrossbowAttackGoal` and `CrossbowAttack`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shooter {
+    pub state: State,
+    /// `attackDelay`.
+    pub delay: i32,
+    /// The data flag its charging sets (`setChargingCrossbow`).
+    flag: &'static str,
+}
+
+impl Shooter {
+    pub fn new(flag: &'static str) -> Shooter {
+        Shooter {
+            state: State::Uncharged,
+            delay: 0,
+            flag,
+        }
+    }
+
+    /// `setChargingCrossbow`.
+    pub fn charging(&self, t: &mut Turn, on: bool) {
+        t.mob.body.data.set(self.flag, Value::bool(on));
+    }
+
+    /// One tick at `target`: charging, where it `may`; one to two seconds'
+    /// wait once it is loaded; the shot, once it `sees` it.
+    pub fn tick(&mut self, t: &mut Turn, target: &Seen, may: bool, sees: bool) {
+        match self.state {
+            State::Uncharged if may => {
+                let hand = hand(t);
+                t.start_using(hand);
+                self.state = State::Charging;
+                self.charging(t, true);
+            }
+            State::Charging => {
+                if !t.using() {
+                    self.state = State::Uncharged;
+                }
+                let pull = t.ticks_using();
+                // `getUseItem()`: empty once it stopped, whose charge time
+                // is 1.25 seconds' too.
+                let duration = match used(t) {
+                    Some((_, stack)) => charge_duration(t, &stack),
+                    None => (f(1.25) * 20.0).floor() as i32,
+                };
+                if pull >= duration {
+                    release(t);
+                    self.state = State::Charged;
+                    self.delay = 20 + t.int(20);
+                    self.charging(t, false);
+                }
+            }
+            State::Charged => {
+                self.delay -= 1;
+                if self.delay == 0 {
+                    self.state = State::ReadyToAttack;
+                }
+            }
+            State::ReadyToAttack if sees => {
+                // `performRangedAttack(target, 1.0F)`: a crossbow's
+                // `performCrossbowAttack(this, 1.6F)`.
+                attack(t, target, 1.6);
+                self.state = State::Uncharged;
+            }
+            State::Uncharged | State::ReadyToAttack => {}
+        }
+    }
+}
+
 fn shoot(t: &mut Turn, slot: Slot, weapon: &Value, target: &Seen, power: f32) {
     let projectiles = match items::component(weapon, CHARGED).and_then(Value::as_list) {
         Some(l) if !l.is_empty() => l.to_vec(),

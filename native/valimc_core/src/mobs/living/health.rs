@@ -8,12 +8,24 @@ use super::{emax, emin, f};
 /// `Health.tick/1`: the hurt and cooldown timers run down; a dead body's
 /// death timer runs up to 20.
 pub fn tick(h: &mut Health) {
-    h.hurt_ticks = (h.hurt_ticks - 1).max(0);
-    h.cooldown = (h.cooldown - 1).max(0);
+    cool(h);
     h.shield = (h.shield - 1).max(0);
     if h.value <= 0.0 {
         h.death_ticks = (h.death_ticks + 1).min(20);
     }
+}
+
+/// The hurt and cooldown timers a tick on.
+pub fn cool(h: &mut Health) {
+    h.hurt_ticks = (h.hurt_ticks - 1).max(0);
+    h.cooldown = (h.cooldown - 1).max(0);
+}
+
+/// The hurt and cooldown timers a tick back (`cool`'s reverse; one that had
+/// run out counts as one, which no hit tells apart).
+pub fn rewind(h: &mut Health) {
+    h.hurt_ticks += 1;
+    h.cooldown += 1;
 }
 
 /// `Health.set/2`: the value as a float, within 0 and the maximum.

@@ -494,7 +494,7 @@ impl Kind for Drowned {
             != Some(self.shell)
     }
 
-    fn preferred_weapons(&self, _type_id: u16) -> Option<&[i32]> {
+    fn preferred_weapons(&self, _body: &Body) -> Option<&[i32]> {
         Some(&self.preferred)
     }
 

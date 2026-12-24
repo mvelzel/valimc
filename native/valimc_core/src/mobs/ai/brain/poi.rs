@@ -260,6 +260,10 @@ impl Acquire {
 }
 
 impl Trigger for Acquire {
+    fn name(&self) -> &'static str {
+        "AcquirePoi"
+    }
+
     fn conditions(&self) -> Conds {
         if self.validate == self.acquire {
             Conds::new(&[(self.acquire, Absent)])
@@ -300,6 +304,10 @@ pub fn validate(types: Types, memory: Mem) -> Box<dyn Behavior> {
 }
 
 impl Trigger for Validate {
+    fn name(&self) -> &'static str {
+        "ValidateNearbyPoi"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(self.memory, Present)])
     }
@@ -380,6 +388,10 @@ pub fn walk_to_memory(
 }
 
 impl Trigger for WalkToMemory {
+    fn name(&self) -> &'static str {
+        "SetWalkTargetFromBlockMemory"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::CantReachWalkTargetSince, Registered),
@@ -452,6 +464,10 @@ pub fn stroll_around(memory: Mem, speed: f64, max: i32) -> StrollAround {
 }
 
 impl Trigger for StrollAround {
+    fn name(&self) -> &'static str {
+        "StrollAroundPoi"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Registered), (self.memory, Present)])
     }
@@ -494,6 +510,10 @@ pub fn stroll_to(memory: Mem, speed: f64, close: i32, max: i32) -> Box<dyn Behav
 }
 
 impl Trigger for StrollTo {
+    fn name(&self) -> &'static str {
+        "StrollToPoi"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Registered), (self.memory, Present)])
     }
@@ -540,6 +560,10 @@ pub fn stroll_to_list(
 }
 
 impl Trigger for StrollToList {
+    fn name(&self) -> &'static str {
+        "StrollToPoiList"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::WalkTarget, Registered),
@@ -593,6 +617,10 @@ pub fn village_stroll(speed: f64, h: i32, v: i32) -> VillageStroll {
 }
 
 impl Trigger for VillageStroll {
+    fn name(&self) -> &'static str {
+        "VillageBoundRandomStroll"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Absent)])
     }
@@ -643,6 +671,10 @@ pub fn go_to_village(speed: f64, close: i32) -> GoToVillage {
 }
 
 impl Trigger for GoToVillage {
+    fn name(&self) -> &'static str {
+        "GoToClosestVillage"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Absent)])
     }
@@ -697,6 +729,10 @@ pub fn walk_to_closest_home(speed: f64) -> WalkToClosestHome {
 const HOME: &[&str] = &["minecraft:home"];
 
 impl Trigger for WalkToClosestHome {
+    fn name(&self) -> &'static str {
+        "SetClosestHomeAsWalkTarget"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Absent), (Mem::Home, Absent)])
     }

@@ -12,48 +12,57 @@
 //!   ends; start admiring a gold item it sees; celebrating a dead target;
 //!   anger at a dead one ends.
 //! - **Idle**: look at a player holding what it loves; attack (an adult)
-//!   whom it is angry at, a nemesis or a player wearing no gold; walk away
-//!   from soul fire; looks and walks at random (a stroll, to a piglin, to
-//!   what it looks at); look at a player close by. (It hunts no hoglins
-//!   yet.)
+//!   whom it is angry at, a nemesis or a player wearing no gold; hunt a
+//!   hoglin it sees, with the adults around it, once 30 to 120 seconds
+//!   passed since the last hunt; walk away from soul fire; looks and walks
+//!   at random (a stroll, to a piglin, to what it looks at); look at a
+//!   player close by.
 //! - **Ride** (a baby): now and then it picks a baby hoglin it sees, gets
 //!   on it or on the top of the pile on it (three high), looks about and
 //!   gets off after a while, or when either is hurt or its mount grows up.
 //! - **Admire item**: walk to the item; stop if it is too far or out of
 //!   reach too long.
-//! - **Fight**: drop a target no longer the nearest valid; walk to it;
-//!   charge with a spear (`spear`) or melee every 20 ticks; a dead hoglin means no hunt for a while.
+//! - **Fight**: drop a target no longer the nearest valid; back off from
+//!   one close by or walk to it; charge with a spear (`spear`), melee every
+//!   20 ticks or shoot with a crossbow (`crossbow`); a dead hoglin means no
+//!   hunt for a while.
 //! - **Celebrate**, **avoid**: as vanilla's.
 //!
-//! It picks up a gold item it wants into its off hand and admires it for
-//! 119 ticks. When admiring ends it lets the item go: a gold ingot is its
-//! barter (`Effect::Barter`: the bartering table, thrown toward the player
-//! it sees or a spot near it); another loved item it drops. Hurt, it lets go
-//! of what it holds and fights back with the adults around it, or (a baby,
-//! or outnumbered by hoglins) flees; a player opening what piglins guard
-//! angers the idle ones near.
+//! It picks up a gold item it wants, or takes an ingot a player hands it,
+//! into its off hand and admires it for 119 ticks. When admiring ends it lets
+//! the item go: a gold ingot is its barter (`Effect::Barter`: the bartering
+//! table, thrown toward the player it sees or a spot near it); another loved
+//! item it wears, wields or keeps in its inventory (eight slots, saved,
+//! dropped as it dies). It eats a porkchop every ten seconds, and puts on or
+//! wields what is better than what it has. Hurt, it lets go of what it holds
+//! and fights back with the adults around it, or (a baby, or outnumbered by
+//! hoglins) flees; a player opening or breaking what piglins guard angers
+//! the idle ones near.
 
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::fight::{self, Away};
-use crate::mobs::ai::brain::{sensors, spear};
+use crate::mobs::ai::brain::{crossbow, sensors, spear};
 use crate::mobs::ai::brain::{
-    Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Reaction, Sensor,
+    sensed_memory, Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Reaction,
+    Sensor,
 };
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::hooks::{item_id, Hooks};
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{navigation, random_pos, ride, spawn, think, Extra, Opaque};
+use crate::mobs::ai::{navigation, pickup, random_pos, ride, spawn, think, Extra, Opaque};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::{MobFacts, Slot as FactSlot};
+use crate::mobs::kinds::interact::{Done, Drop, Hand as Used, Interaction, Launch, Outcome};
 use crate::mobs::kinds::{Kind, NavSpec, Registered};
-use crate::mobs::living::items;
+use crate::mobs::living::{items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, Hand, Mob, Number, Slot};
 use crate::mobs::monsters::{entity, fields, flag, item, value};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{self, Entity, GameMode, Kind as RefKind, Ref, SensedItem, Uuid};
-use crate::mobs::term::{Atom, Value};
+use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::village::food;
 use std::any::Any;
 
 pub const PIGLIN: &str = "minecraft:piglin";
@@ -72,6 +81,8 @@ const DANCING: u32 = 4;
 const STOP_FLEEING: u32 = 5;
 const HOLDING_WANTED: u32 = 6;
 const RIDES: u32 = 7;
+const MAY_HUNT: u32 = 8;
+const CROSSBOW: u32 = 9;
 const HOLDING_LOVED: u32 = 1;
 const FIND_TARGET: u32 = 1;
 const NOT_NEAREST: u32 = 1;
@@ -89,7 +100,12 @@ pub struct Piglin {
     safe_armor: Vec<i32>,
     repellent_items: Vec<i32>,
     food: Vec<i32>,
+    /// `#piglin_preferred_weapons`, an adult's.
+    preferred: Vec<i32>,
+    ignored_by_babies: Vec<i32>,
     gold_ingot: i32,
+    gold_nugget: i32,
+    shield: i32,
     crossbow: i32,
     golden_spear: i32,
     golden_sword: i32,
@@ -105,6 +121,10 @@ enum Change {
     AngerIfCloser(Ref),
     /// `retreat_from_nearest/2`.
     RetreatFromNearest(Ref),
+    /// `broadcastUniversalAnger`: at the nearest player it sees.
+    AngerAtNearestPlayer,
+    /// `dontKillAnyMoreHoglinsForAWhile`.
+    DontHunt,
 }
 
 fn item_tag(facts: &MobFacts, tag: &str) -> Vec<i32> {
@@ -149,6 +169,10 @@ impl Piglin {
             safe_armor: item_tag(facts, "minecraft:piglin_safe_armor"),
             repellent_items: item_tag(facts, "minecraft:piglin_repellents"),
             food: item_tag(facts, "minecraft:piglin_food"),
+            preferred: item_tag(facts, "minecraft:piglin_preferred_weapons"),
+            ignored_by_babies: item_tag(facts, "minecraft:ignored_by_piglin_babies"),
+            gold_nugget: item(facts, "minecraft:gold_nugget")?,
+            shield: item(facts, "minecraft:shield")?,
             gold_ingot: item(facts, "minecraft:gold_ingot")?,
             crossbow: item(facts, "minecraft:crossbow")?,
             golden_spear: item(facts, "minecraft:golden_spear")?,
@@ -171,6 +195,7 @@ impl Piglin {
             ("charging", Value::bool(false)),
             ("dancing", Value::bool(false)),
             ("cannot_hunt", Value::bool(false)),
+            ("inventory", food::empty()),
         ])
     }
 
@@ -285,14 +310,11 @@ impl Piglin {
         let Some(attacker) = t.entity(Some(&r)) else {
             return;
         };
-        if attacker
-            .type_id
-            .is_some_and(|ty| ty == self.piglin || ty == self.brute)
-        {
+        if attacker.type_id == Some(self.piglin) {
             return;
         }
         if Piglin::offhand(t).is_some() {
-            self.let_go(t);
+            self.stop_holding(t, false);
         }
         t.forget(Mem::CelebrateLocation);
         t.forget(Mem::Dancing);
@@ -326,18 +348,6 @@ impl Piglin {
         }
     }
 
-    // `stopHoldingOffHandItem(level, body, false)`: an adult's gold ingot is
-    // gone with no barter; another item it drops.
-    fn let_go(&self, t: &mut Turn) {
-        let Some(stack) = Piglin::offhand(t) else {
-            return;
-        };
-        t.mob.body.mob.equipment.set(Slot::Offhand, None);
-        if !(item_id(&stack) == Some(self.gold_ingot) && !baby(t)) {
-            t.effect(Effect::Drop(stack));
-        }
-    }
-
     // `maybeRetaliate`.
     fn retaliate(&self, t: &mut Turn, attacker: &Seen) {
         if t.active(Activity::Avoid)
@@ -346,12 +356,23 @@ impl Piglin {
         {
             return;
         }
-        self.set_anger(t, attacker);
-        broadcast(
-            t,
-            Mem::NearbyAdultPiglins,
-            Change::AngerIfCloser(attacker.reference),
-        );
+        if attacker.kind() == RefKind::Player && t.level.rules.universal_anger {
+            self.anger_nearest_player(t, attacker);
+            broadcast(t, Mem::NearbyAdultPiglins, Change::AngerAtNearestPlayer);
+        } else {
+            self.set_anger(t, attacker);
+            broadcast(
+                t,
+                Mem::NearbyAdultPiglins,
+                Change::AngerIfCloser(attacker.reference),
+            );
+        }
+    }
+
+    /// `setAngerTargetToNearestTargetablePlayerIfFound`.
+    fn anger_nearest_player(&self, t: &mut Turn, otherwise: &Seen) {
+        let nearest = t.remembered(Mem::NearestVisibleAttackablePlayer);
+        self.set_anger(t, nearest.as_ref().unwrap_or(otherwise));
     }
 
     /// `PiglinAi.setAngerTarget`: angry for 30 seconds at a target it can
@@ -375,6 +396,16 @@ impl Piglin {
         let Some(new) = t.entity(Some(&r)) else {
             return;
         };
+        // A hoglin only to one that hunts, and only one to be hunted.
+        if new.type_id == Some(self.hoglin) {
+            let fair = t
+                .sensing
+                .mob(&r.uuid)
+                .is_some_and(|m| m.huntable && !m.baby);
+            if !fair || flag(t.data(), "cannot_hunt") {
+                return;
+            }
+        }
         let current = t.remembered(Mem::AngryAt);
         let nearest = match current {
             Some(c) if bs::distance_sq(t, &c) < bs::distance_sq(t, &new) => c,
@@ -420,22 +451,51 @@ impl Piglin {
         if seen && !sensors::visible_contains(t, &player.reference) {
             return;
         }
-        self.set_anger(t, player);
+        if t.level.rules.universal_anger {
+            self.anger_nearest_player(t, player);
+        } else {
+            self.set_anger(t, player);
+        }
     }
 
     // ## Bartering
 
-    // `PiglinAi.stopHoldingOffHandItem(level, body, true)`: a gold ingot is
-    // its barter; another loved item it drops.
-    fn stop_holding_offhand(&self, t: &mut Turn) {
+    // `PiglinAi.stopHoldingOffHandItem(level, body, barter)`: an adult's gold
+    // ingot is its barter, or gone; another item it wears, wields or keeps;
+    // a baby takes it in its main hand, if nothing else.
+    fn stop_holding(&self, t: &mut Turn, barter: bool) {
         let Some(stack) = Piglin::offhand(t) else {
             return;
         };
         t.mob.body.mob.equipment.set(Slot::Offhand, None);
-        if item_id(&stack) != Some(self.gold_ingot) {
-            t.effect(Effect::Drop(stack));
+        let young = baby(t);
+        if !young && item_id(&stack) == Some(self.gold_ingot) {
+            if barter {
+                self.barter(t);
+            }
             return;
         }
+        if self.equip(t, &stack) {
+            return;
+        }
+        if !young {
+            self.store(t, stack);
+            return;
+        }
+        let held = t.mob.body.mob.equipment.get(Slot::Mainhand).cloned();
+        if self.loved(held.as_ref().and_then(item_id)) {
+            self.store(t, held.unwrap_or(NIL));
+        } else {
+            let to = self.toward(t);
+            throw(t, held, to);
+        }
+        hold(t, Slot::Mainhand, stack);
+        t.mob.body.mob.persistent = true;
+    }
+
+    // `throwItems(body, getBarterResponseItems(body))` (the bartering table
+    // always gives an item).
+    fn barter(&self, t: &mut Turn) {
         let seed = match t.level.loot_seeds.pop_front() {
             Some(seed) => seed,
             // `:crypto`'s in the Elixir: no gameplay draw.
@@ -444,51 +504,75 @@ impl Piglin {
                 s => s,
             },
         };
-        // `throwItems`: toward the nearest visible player, else
-        // `getRandomNearbyPos` (the bartering table always gives an item);
-        // an off-hand swing, then each item.
-        let target = match t.remembered(Mem::NearestVisiblePlayer) {
-            Some(p) => p.position,
-            None => random_pos::land(t, 4, 2).unwrap_or(t.pos()),
-        };
+        let to = self.toward(t);
         t.swing(Hand::OffHand);
-        let hand = f(0.3);
-        let [x, y, z] = t.pos();
-        let d = [target[0] - x, target[1] + 1.0 - y, target[2] - z];
-        let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        let d = if length < f(1.0e-5) {
-            [0.0; 3]
-        } else {
-            d.map(|v| v / length)
-        };
+        let (from, velocity) = thrown(t, to);
         t.effect(Effect::Barter {
             seed,
-            from: [x, t.eye_y() - hand, z],
-            velocity: d.map(|v| v * hand),
+            from,
+            velocity,
         });
+    }
+
+    // Where `throwItems` throws to: the nearest visible player, else
+    // `getRandomNearbyPos`.
+    fn toward(&self, t: &mut Turn) -> [f64; 3] {
+        match t.remembered(Mem::NearestVisiblePlayer) {
+            Some(p) => p.position,
+            None => nearby(t),
+        }
+    }
+
+    // `equipItemIfPossible`: whether it wears or wields it now.
+    fn equip(&self, t: &mut Turn, stack: &Value) -> bool {
+        let Some(ctx) = t.ctx else { return false };
+        pickup::equip(ctx.rules, self, t, stack.clone()) > 0
+    }
+
+    // `putInInventory`: what does not fit it throws at a spot near it (with
+    // nothing left over it still swings).
+    fn store(&self, t: &mut Turn, stack: Value) {
+        let mut slots = food::inventory(t.data());
+        let left = food::add(t.level.facts, &mut slots, &stack);
+        food::set_inventory(&mut t.mob.body.data, slots);
+        let to = nearby(t);
+        throw(t, (left > 0).then(|| items::with_count(&stack, left)), to);
     }
 
     // ## Looting
 
-    // `PiglinAi.pickUpItem`: one into its off hand, which it then admires.
+    // `PiglinAi.pickUpItem`: all of the nuggets, else one. A loved item goes
+    // in its off hand to be admired; food it eats; the rest it wears, wields
+    // or keeps.
     fn take(&self, t: &mut Turn, index: usize) {
         t.forget(Mem::WalkTarget);
         navigation::stop(t);
         let item = &t.sensing.items[index];
         let (uuid, id, components) = (item.uuid, item.item, item.components.clone());
-        t.effect(Effect::Pickup {
-            item: uuid,
-            count: 1,
-        });
-        let stack = items::new_stack(id, 1, components);
-        if let Some(old) = Piglin::offhand(t) {
-            t.effect(Effect::Drop(old));
+        let count = if id == self.gold_nugget {
+            item.count
+        } else {
+            1
+        };
+        t.effect(Effect::Pickup { item: uuid, count });
+        // The item has that much less for the mobs after this one.
+        t.sensing.items[index].count -= count;
+        let stack = items::new_stack(id, count, components);
+        if self.loved(Some(id)) {
+            t.forget(Mem::TimeTryingToReachAdmireItem);
+            if let Some(old) = Piglin::offhand(t) {
+                t.effect(Effect::Drop(old));
+            }
+            hold(t, Slot::Offhand, stack);
+            if id != self.gold_ingot {
+                t.mob.body.mob.persistent = true;
+            }
+            t.remember_for(Mem::AdmiringItem, MemValue::True, ADMIRE);
+        } else if self.food.contains(&id) && !t.has(Mem::AteRecently) {
+            t.remember_for(Mem::AteRecently, MemValue::True, 200);
+        } else if !self.equip(t, &stack) {
+            self.store(t, stack);
         }
-        t.forget(Mem::TimeTryingToReachAdmireItem);
-        t.mob.body.mob.equipment.set(Slot::Offhand, Some(stack));
-        t.remember_for(Mem::AdmiringItem, MemValue::True, ADMIRE);
-        // The item has one less for the mobs after this one.
-        t.sensing.items[index].count -= 1;
     }
 
     // `PiglinAi.getSoundForCurrentActivity`.
@@ -510,6 +594,47 @@ impl Piglin {
             _ => idle_sound(t),
         }
     }
+}
+
+/// `setItemSlotAndDropWhenKilled`.
+fn hold(t: &mut Turn, slot: Slot, stack: Value) {
+    if let Some(ctx) = t.ctx {
+        pickup::hold(ctx.rules, t, slot, stack);
+    }
+}
+
+/// `getRandomNearbyPos`.
+fn nearby(t: &mut Turn) -> [f64; 3] {
+    random_pos::land(t, 4, 2).unwrap_or(t.pos())
+}
+
+/// `throwItemsTowardPos` of one item, which may be none: an off-hand swing,
+/// then the throw.
+fn throw(t: &mut Turn, stack: Option<Value>, to: [f64; 3]) {
+    t.swing(Hand::OffHand);
+    if let Some(stack) = stack {
+        let (from, velocity) = thrown(t, to);
+        t.effect(Effect::Throw(Value::tuple([
+            stack,
+            Value::vec3(from),
+            Value::vec3(velocity),
+        ])));
+    }
+}
+
+/// Where `BehaviorUtils.throwItem` throws from toward a block above `to`,
+/// and at what motion.
+fn thrown(t: &Turn, to: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let hand = f(0.3);
+    let [x, y, z] = t.pos();
+    let d = [to[0] - x, to[1] + 1.0 - y, to[2] - z];
+    let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    let d = if length < f(1.0e-5) {
+        [0.0; 3]
+    } else {
+        d.map(|v| v / length)
+    };
+    ([x, t.eye_y() - hand, z], d.map(|v| v * hand))
 }
 
 fn idle_sound(t: &Turn) -> &'static str {
@@ -541,10 +666,7 @@ fn dont_hunt(t: &mut Turn) {
 fn broadcast(t: &mut Turn, list: Mem, change: Change) {
     for r in t.mem_refs(list) {
         if r.kind == RefKind::Mob {
-            t.effect(Effect::Brain {
-                mob: r.uuid,
-                change: Box::new(change.clone()),
-            });
+            t.change_brain(r.uuid, Box::new(change.clone()));
         }
     }
 }
@@ -574,7 +696,7 @@ impl BrainFamily for Piglin {
         let core = vec![
             bs::look_sink(45, 90),
             bs::move_sink(150, 250),
-            b::inert("InteractWithDoor"),
+            bs::interact_with_door(),
             fight::copy_with_expiry(
                 Test::Family(BABY),
                 Mem::NearestVisibleNemesis,
@@ -597,7 +719,7 @@ impl BrainFamily for Piglin {
         let idle = vec![
             bs::look_target(Pick::Family(HOLDING_LOVED), 14.0),
             fight::start_attacking(Test::Not(BABY), FIND_TARGET),
-            b::inert("StartHuntingHoglin"),
+            bs::trigger_if(Test::Family(MAY_HUNT), StartHunting),
             fight::walk_away(Mem::NearestRepellent, Away::Pos, 1.0, 8, false),
             fight::copy_sometimes(
                 Test::Family(BABY),
@@ -620,13 +742,19 @@ impl BrainFamily for Piglin {
         ];
         let fight_list = vec![
             fight::stop_if_invalid(Some(NOT_NEAREST), true, None),
-            b::inert("BackUpIfTooClose"),
+            bs::trigger_if(
+                Test::Family(CROSSBOW),
+                crossbow::BackUp {
+                    distance: 5.0,
+                    speed: 0.75,
+                },
+            ),
             fight::walk_to_target(Speed::of(1.0)),
             spear::approach(1.0, 10.0),
             spear::attack(1.0, 1.0, 2.0),
             spear::retreat(1.0),
             fight::melee(Test::Always, 20),
-            b::inert("CrossbowAttack"),
+            crossbow::attack("charging"),
             b::one_shot(RememberHoglinKilled {
                 hoglin: self.hoglin,
             }),
@@ -702,7 +830,7 @@ impl BrainFamily for Piglin {
                 Mem::AdmiringDisabled,
                 Mem::HuntedRecently,
             ]),
-            &[Mem::HurtBy],
+            &[Mem::HurtBy, Mem::HuntedRecently],
         )
     }
 
@@ -764,19 +892,25 @@ impl BrainFamily for Piglin {
     fn wants(&self, t: &Turn, item: &SensedItem) -> bool {
         let id = item.item;
         if !t.level.rules.mob_griefing
+            || (baby(t) && self.ignored_by_babies.contains(&id))
             || self.repellent_items.contains(&id)
             || (t.has(Mem::AdmiringDisabled) && t.has(Mem::AttackTarget))
         {
-            false
-        } else if id == self.gold_ingot {
-            self.not_holding_loved(t)
+            return false;
+        }
+        if id == self.gold_ingot {
+            return self.not_holding_loved(t);
+        }
+        let stack = items::new_stack(id, item.count, item.components.clone());
+        let room = || food::can_add(t.level.facts, &food::inventory(t.data()), &stack);
+        if id == self.gold_nugget {
+            room()
         } else if self.food.contains(&id) {
-            // Food, nuggets and gear go to its inventory, which waits.
-            false
+            !t.has(Mem::AteRecently) && room()
         } else if self.loved(Some(id)) {
-            self.not_holding_loved(t)
+            self.not_holding_loved(t) && room()
         } else {
-            false
+            pickup::replaces(self, t, &stack)
         }
     }
 
@@ -794,14 +928,22 @@ impl BrainFamily for Piglin {
             }
             Reaction::Died { .. } => {}
         }
+        fight::follow_brain(t);
     }
 
     fn brain_change(&self, t: &mut Turn, change: &dyn Opaque) {
         match change.as_any().downcast_ref::<Change>() {
             Some(Change::AngerIfCloser(r)) => self.anger_if_closer(t, *r),
             Some(Change::RetreatFromNearest(r)) => self.retreat_from_nearest(t, *r),
+            Some(Change::AngerAtNearestPlayer) => {
+                if let Some(p) = t.remembered(Mem::NearestVisibleAttackablePlayer) {
+                    self.set_anger(t, &p);
+                }
+            }
+            Some(Change::DontHunt) => dont_hunt(t),
             None => {}
         }
+        fight::follow_brain(t);
     }
 
     /// `PiglinSpecificSensor`: from what it sees, the first of each kind in
@@ -856,6 +998,8 @@ impl BrainFamily for Piglin {
             STOP_FLEEING => self.wants_to_stop_fleeing(t),
             RIDES => ride::vehicle(t).is_some(),
             HOLDING_WANTED => t.has(Mem::NearestPlayerHoldingWantedItem),
+            MAY_HUNT => !flag(t.data(), "cannot_hunt"),
+            CROSSBOW => t.holding(self.crossbow),
             _ => false,
         }
     }
@@ -994,17 +1138,25 @@ fn piglin<'w>(t: &Turn<'_, 'w>) -> Option<&'w Piglin> {
 }
 
 impl Trigger for StopHolding {
+    fn name(&self) -> &'static str {
+        "StopHoldingItemIfNoLongerAdmiring"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::AdmiringItem, Cond::Absent)])
     }
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
-        if Piglin::offhand(t).is_none() {
+        let (Some(held), Some(p)) = (Piglin::offhand(t), piglin(t)) else {
+            return false;
+        };
+        // One that blocks attacks it keeps.
+        const BLOCKS: &str = "minecraft:blocks_attacks";
+        let shield = item_id(&held) == Some(p.shield) && !items::removed(&held, BLOCKS);
+        if shield || items::component(&held, BLOCKS).is_some() {
             return false;
         }
-        if let Some(p) = piglin(t) {
-            p.stop_holding_offhand(t);
-        }
+        p.stop_holding(t, true);
         true
     }
 }
@@ -1016,6 +1168,10 @@ struct StartAdmiring {
 }
 
 impl Trigger for StartAdmiring {
+    fn name(&self) -> &'static str {
+        "StartAdmiringItemIfSeen"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::NearestVisibleWantedItem, Cond::Present),
@@ -1049,6 +1205,10 @@ struct StopIfTooFar {
 }
 
 impl Trigger for StopIfTooFar {
+    fn name(&self) -> &'static str {
+        "StopAdmiringIfItemTooFarAway"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AdmiringItem, Cond::Present),
@@ -1077,6 +1237,10 @@ struct StopIfTired {
 }
 
 impl Trigger for StopIfTired {
+    fn name(&self) -> &'static str {
+        "StopAdmiringIfTiredOfTryingToReachItem"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AdmiringItem, Cond::Present),
@@ -1103,6 +1267,55 @@ impl Trigger for StopIfTired {
     }
 }
 
+/// `StartHuntingHoglin`: an adult, when no adult it sees has hunted a while
+/// ago, turns on the hoglin it sees with the adults around it; none of them
+/// hunts another for a while.
+#[derive(Clone, Debug, PartialEq)]
+struct StartHunting;
+
+impl Trigger for StartHunting {
+    fn name(&self) -> &'static str {
+        "StartHuntingHoglin"
+    }
+
+    fn conditions(&self) -> Conds {
+        Conds::new(&[
+            (Mem::NearestVisibleHuntableHoglin, Cond::Present),
+            (Mem::AngryAt, Cond::Absent),
+            (Mem::HuntedRecently, Cond::Absent),
+            (Mem::NearestVisibleAdultPiglins, Cond::Registered),
+        ])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        let (Some(target), Some(p)) = (t.remembered(Mem::NearestVisibleHuntableHoglin), piglin(t))
+        else {
+            return false;
+        };
+        let hunted = |r: &Ref| {
+            t.sensing.mob(&r.uuid).is_some_and(|m| {
+                sensed_memory(m.extra.memories.as_ref(), Mem::HuntedRecently).is_some()
+            })
+        };
+        let resting = t
+            .mem_refs(Mem::NearestVisibleAdultPiglins)
+            .iter()
+            .any(hunted);
+        if baby(t) || resting {
+            return false;
+        }
+        p.set_anger(t, &target);
+        dont_hunt(t);
+        broadcast(
+            t,
+            Mem::NearbyAdultPiglins,
+            Change::AngerIfCloser(target.reference),
+        );
+        broadcast(t, Mem::NearestVisibleAdultPiglins, Change::DontHunt);
+        true
+    }
+}
+
 /// `RememberIfHoglinWasKilled`: a dead hoglin target means no hunt for a
 /// while.
 #[derive(Clone, Debug, PartialEq)]
@@ -1111,6 +1324,10 @@ struct RememberHoglinKilled {
 }
 
 impl Trigger for RememberHoglinKilled {
+    fn name(&self) -> &'static str {
+        "RememberIfHoglinWasKilled"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AttackTarget, Cond::Present),
@@ -1187,6 +1404,11 @@ impl Family for Piglin {
     fn voice(&self, body: &Body) -> f32 {
         Hooks::voice(self, self.piglin, &body.data)
     }
+
+    /// `dropCustomDeathLoot`: its inventory.
+    fn death_drops(&self, body: &Body) -> Vec<Value> {
+        food::inventory(&body.data).into_iter().flatten().collect()
+    }
 }
 
 impl Kind for Piglin {
@@ -1196,6 +1418,15 @@ impl Kind for Piglin {
 
     fn set_baby(&self, mob: &mut Mob, data: &mut FamilyData, baby: bool) {
         set_baby(mob, data, baby);
+    }
+
+    fn loots(&self) -> bool {
+        true
+    }
+
+    /// Its brain's part takes what it wants (`PiglinAi.pickUpItem`).
+    fn wants(&self, _t: &Turn, _item: i32) -> bool {
+        false
     }
 
     fn types(&self) -> &[&'static str] {
@@ -1213,6 +1444,72 @@ impl Kind for Piglin {
             can_open_doors: true,
             ..NavSpec::default()
         }
+    }
+
+    /// `getPreferredWeaponType`: only an adult has one, which `replaces`
+    /// says.
+    fn replaces(&self, body: &Body, new: &Value, current: &Value) -> Option<bool> {
+        if items::enchantment(current, "minecraft:binding_curse").is_some() {
+            return Some(false);
+        }
+        let wanted = |s: &Value| {
+            let id = item_id(s);
+            let preferred = id.is_some_and(|id| self.preferred.contains(&id));
+            self.loved(id) || (preferred && !flag(&body.data, "baby"))
+        };
+        match (wanted(new), wanted(current)) {
+            (true, false) => Some(true),
+            (false, true) => Some(false),
+            _ => None,
+        }
+    }
+
+    fn preferred_weapons(&self, body: &Body) -> Option<&[i32]> {
+        (!flag(&body.data, "baby")).then_some(self.preferred.as_slice())
+    }
+
+    /// `PiglinAi.mobInteract`: an adult that admires nothing, and is not
+    /// kept from it, takes a gold ingot from the player's hand.
+    fn interact(&self, i: &mut Interaction) -> Outcome {
+        let Some(stack) = i.request.item.as_ref() else {
+            return Outcome::Pass;
+        };
+        let body = &mut i.mob.body;
+        let state = body.mob.ai.as_mut().and_then(|m| m.state.as_mut());
+        let Some(state) = state else {
+            return Outcome::Pass;
+        };
+        let Some(brain) = state.brain.as_mut() else {
+            return Outcome::Pass;
+        };
+        let memories = &mut brain.memories;
+        if item_id(stack) != Some(self.gold_ingot)
+            || flag(&body.data, "baby")
+            || memories.has(Mem::AdmiringDisabled)
+            || memories.has(Mem::AdmiringItem)
+        {
+            return Outcome::Pass;
+        }
+        memories.set(Mem::AdmiringItem, MemValue::True, Some(ADMIRE));
+        memories.erase(Mem::WalkTarget);
+        state.navigation.path = None;
+        let old = body.mob.equipment.get(Slot::Offhand).cloned();
+        body.mob
+            .equipment
+            .set(Slot::Offhand, Some(items::with_count(stack, 1)));
+        living_mob::put_drop_chance(i.rules.living, &mut body.mob, Slot::Offhand, 2.0);
+        Outcome::Done(Done {
+            hand: Some(Used::Use(1)),
+            drops: old
+                .into_iter()
+                .map(|stack| Drop {
+                    stack,
+                    offset: [0.0; 3],
+                    launch: Launch::Own,
+                })
+                .collect(),
+            ..Done::default()
+        })
     }
 
     /// `Piglin.finalizeSpawn`.
@@ -1267,6 +1564,10 @@ struct Mount {
 }
 
 impl Trigger for Mount {
+    fn name(&self) -> &'static str {
+        "Mount"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::LookTarget, Cond::Registered),
@@ -1310,6 +1611,10 @@ struct GetOffOrSkip {
 }
 
 impl Trigger for GetOffOrSkip {
+    fn name(&self) -> &'static str {
+        "DismountOrSkipMounting"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::RideTarget, Cond::Registered)])
     }

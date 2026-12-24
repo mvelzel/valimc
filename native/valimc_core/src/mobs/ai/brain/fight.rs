@@ -23,6 +23,12 @@ use crate::mobs::sensing::Kind;
 
 use Cond::{Absent, Present, Registered};
 
+/// `getTargetFromBrain`: what others see it attack.
+pub fn follow_brain(t: &mut Turn) {
+    let target = t.mem_ref(Mem::AttackTarget);
+    t.put_target(target);
+}
+
 /// `StartAttacking.create(condition, finder)`: with no attack target, a
 /// target the finder (its family's, `tag`) gives that the mob can attack.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +42,10 @@ pub fn start_attacking(condition: Test, finder: u32) -> Box<dyn Behavior> {
 }
 
 impl Trigger for StartAttacking {
+    fn name(&self) -> &'static str {
+        "StartAttacking"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AttackTarget, Absent),
@@ -89,6 +99,10 @@ fn tired(t: &Turn) -> bool {
 }
 
 impl Trigger for StopIfInvalid {
+    fn name(&self) -> &'static str {
+        "StopAttackingIfTargetInvalid"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AttackTarget, Present),
@@ -132,6 +146,10 @@ pub fn walk_to_target(speed: Speed) -> Box<dyn Behavior> {
 }
 
 impl Trigger for WalkToTarget {
+    fn name(&self) -> &'static str {
+        "SetWalkTargetFromAttackTargetIfTargetOutOfReach"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::WalkTarget, Registered),
@@ -243,6 +261,10 @@ pub fn melee(test: Test, cooldown: i64) -> Box<dyn Behavior> {
 }
 
 impl Trigger for Melee {
+    fn name(&self) -> &'static str {
+        "MeleeAttack"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::LookTarget, Registered),
@@ -357,6 +379,10 @@ pub fn copy_sometimes(
 }
 
 impl Trigger for CopySometimes {
+    fn name(&self) -> &'static str {
+        "CopyMemoryWithExpiry"
+    }
+
     fn conditions(&self) -> Conds {
         self.copy.conditions()
     }
@@ -367,6 +393,10 @@ impl Trigger for CopySometimes {
 }
 
 impl Trigger for CopyWithExpiry {
+    fn name(&self) -> &'static str {
+        "CopyMemoryWithExpiry"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(self.source, Present), (self.target, Absent)])
     }
@@ -395,6 +425,10 @@ pub fn erase_if(test: Test, memory: Mem) -> Box<dyn Behavior> {
 }
 
 impl Trigger for EraseIf {
+    fn name(&self) -> &'static str {
+        "EraseMemoryIf"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(self.memory, Present)])
     }
@@ -457,6 +491,10 @@ pub fn walk_away_trigger(
 }
 
 impl Trigger for WalkAway {
+    fn name(&self) -> &'static str {
+        "SetWalkTargetAwayFrom"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Registered), (self.memory, Present)])
     }
@@ -505,6 +543,10 @@ pub fn go_to_location(memory: Mem, close: i32, speed: f64) -> GoToLocation {
 }
 
 impl Trigger for GoToLocation {
+    fn name(&self) -> &'static str {
+        "GoToTargetLocation"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (self.memory, Present),
@@ -545,6 +587,10 @@ pub fn celebrate_if_target_dead(duration: i64) -> Box<dyn Behavior> {
 }
 
 impl Trigger for CelebrateIfTargetDead {
+    fn name(&self) -> &'static str {
+        "StartCelebratingIfTargetDead"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AttackTarget, Present),
@@ -584,6 +630,10 @@ pub fn stop_angry_if_target_dead() -> Box<dyn Behavior> {
 }
 
 impl Trigger for StopAngryIfTargetDead {
+    fn name(&self) -> &'static str {
+        "StopBeingAngryIfTargetDead"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::AngryAt, Present)])
     }

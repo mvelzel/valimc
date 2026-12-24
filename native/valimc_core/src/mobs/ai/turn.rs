@@ -312,6 +312,11 @@ pub trait Outside {
         (true, false)
     }
 
+    /// The mob `uuid` ticking with it, with its network id.
+    fn other(&mut self, _uuid: &Uuid) -> Option<(i32, &mut NativeMob)> {
+        None
+    }
+
     /// A melee hit on a mob ticking with it, landed now; true when it
     /// killed it (`MobTicks.kills?`).
     fn melee(&mut self, _t: &mut Turn, _target: &Ref) -> bool {
@@ -1058,6 +1063,22 @@ impl<'t, 'w> Turn<'t, 'w> {
         .into_iter()
         .map(|i| Seen::of(Entity::Mob(self.sensing.mob_at(i))))
         .collect()
+    }
+
+    /// Changes the brain of the mob `uuid` through its family
+    /// (`BrainFamily::brain_change`): now, as the section ticks, else as an
+    /// effect for whoever runs this turn.
+    pub fn change_brain(&mut self, uuid: Uuid, change: Box<dyn super::Opaque>) {
+        let Some((ctx, outside)) = self.ctx.and_then(|c| Some((c, self.outside.take()?))) else {
+            self.effect(Effect::Brain { mob: uuid, change });
+            return;
+        };
+        if let Some((id, mob)) = outside.other(&uuid) {
+            let level = &mut *self.level;
+            let sensing = &mut *self.sensing;
+            super::think::brain_change(&ctx, mob, id, level, sensing, change.as_ref());
+        }
+        self.outside = Some(outside);
     }
 
     /// `World.melee/3`: a melee hit on a mob ticking with it, which its

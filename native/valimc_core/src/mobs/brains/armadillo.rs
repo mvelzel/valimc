@@ -536,6 +536,10 @@ const TEMPTATIONS: u32 = 2;
 struct Panic(AnimalPanic);
 
 impl Timer for Panic {
+    fn name(&self) -> &'static str {
+        "ArmadilloPanic"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         self.0.extra(t)
     }
@@ -563,6 +567,10 @@ impl Timer for Panic {
 struct RollOut;
 
 impl Trigger for RollOut {
+    fn name(&self) -> &'static str {
+        "ArmadilloAi"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::DangerDetectedRecently, Cond::Absent)])
     }
@@ -592,6 +600,10 @@ impl BallUp {
 }
 
 impl Timer for BallUp {
+    fn name(&self) -> &'static str {
+        "ArmadilloBallUp"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         t.on_ground() && !t.in_liquid()
     }

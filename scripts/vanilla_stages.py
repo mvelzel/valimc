@@ -1507,10 +1507,20 @@ STAGES = [
         ('java', 'MobAiOracle', 'cases', '@mob-ai.json'),
         ('check', 'check_mob_ai.exs', '@mob-ai.json'),
     ]),
+    # VMC-043n: what each living type registers after its constructor.
+    ('mob_list', [
+        ('java', 'MobListOracle', '@mob-list.json'),
+        ('check', 'check_mob_list.exs', '@mob-list.json'),
+    ]),
     # VMC-043d: the Nether's mobs with their goals and brains.
     ('nether_mobs', [
         ('java', 'NetherMobOracle', 'cases', '@nether-mobs.json'),
         ('check', 'check_mob_ai.exs', '@nether-mobs.json', '31'),
+    ]),
+    # VMC-043n: piglins with crossbows, hunting, looting and at a door.
+    ('piglins', [
+        ('java', 'PiglinOracle', 'cases', '@piglins.json'),
+        ('check', 'check_mob_ai.exs', '@piglins.json', '12'),
     ]),
     # VMC-043k: animals with brains (armadillos, goats, frogs, tadpoles).
     ('brain_animals', [

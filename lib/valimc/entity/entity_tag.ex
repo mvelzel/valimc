@@ -404,7 +404,8 @@ defmodule Valimc.Entity.EntityTag do
     "piglin" => [
       {"IsBaby", :baby, :bool},
       {"CannotHunt", :cannot_hunt, :bool},
-      {"IsImmuneToZombification", :immune, :bool}
+      {"IsImmuneToZombification", :immune, :bool},
+      {"Inventory", :inventory, {:stacks, 8}}
     ],
     "pillager" => @raider,
     "polar_bear" => @animal ++ @neutral,

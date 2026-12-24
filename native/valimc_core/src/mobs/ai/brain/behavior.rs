@@ -20,6 +20,15 @@ use std::any::Any;
 use std::fmt::Debug;
 
 pub trait Behavior: BehaviorBox + Debug + Send + Sync {
+    /// Vanilla's class of it (VMC-043n: the `mob_list` stage compares every
+    /// brain's with vanilla's).
+    fn name(&self) -> &'static str;
+
+    /// `name`, with a gate's children and their weights.
+    fn described(&self) -> String {
+        self.name().to_owned()
+    }
+
     /// `try_start/2`: whether it started.
     fn try_start(&mut self, t: &mut Turn) -> bool;
 
@@ -84,6 +93,9 @@ pub fn boxed(b: impl Behavior + Clone + PartialEq) -> Box<dyn Behavior> {
 /// A one-shot's trigger (`Behavior.one_shot/2,3`): its memory conditions
 /// and what it does (with what vanilla's closure keeps in `self`).
 pub trait Trigger: Debug + Clone + PartialEq + Send + Sync + 'static {
+    /// The class of vanilla's that builds it.
+    fn name(&self) -> &'static str;
+
     fn conditions(&self) -> Conds;
 
     /// Whether it started.
@@ -106,6 +118,10 @@ pub fn one_shot<T: Trigger>(trigger: T) -> Box<dyn Behavior> {
 }
 
 impl<T: Trigger> Behavior for OneShot<T> {
+    fn name(&self) -> &'static str {
+        self.trigger.name()
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         if t.conditions(&self.trigger.conditions()) {
             let started = self.trigger.trigger(t);
@@ -138,6 +154,9 @@ impl<T: Trigger> Behavior for OneShot<T> {
 /// What a timed behaviour's module does (`extra`, `start`, `still`, `tick`,
 /// `stop`).
 pub trait Timer: Debug + Clone + PartialEq + Send + Sync + 'static {
+    /// Vanilla's class of it.
+    fn name(&self) -> &'static str;
+
     /// `checkExtraStartConditions`.
     fn extra(&mut self, _t: &mut Turn) -> bool {
         true
@@ -200,6 +219,10 @@ pub fn forever<T: Timer>(conditions: Conds, state: T) -> Box<dyn Behavior> {
 }
 
 impl<T: Timer> Behavior for Timed<T> {
+    fn name(&self) -> &'static str {
+        self.state.name()
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         if !t.conditions(&self.conditions) {
             return false;
@@ -265,6 +288,18 @@ fn children(list: Vec<(Box<dyn Behavior>, i32)>) -> Vec<Child> {
             Child { behavior, weight }
         })
         .collect()
+}
+
+/// `gate[child*weight, ...]`; an ordered gate never asks for the weights.
+fn described(gate: &str, children: &[Child]) -> String {
+    let list: Vec<String> = children
+        .iter()
+        .map(|c| match gate.contains("ORDERED") {
+            true => c.behavior.described(),
+            false => format!("{}*{}", c.behavior.described(), c.weight),
+        })
+        .collect();
+    format!("{gate}[{}]", list.join(", "))
 }
 
 /// `ShufflingList.shuffle`: each entry a random weight, sorted (stably).
@@ -341,6 +376,18 @@ fn stop_children(children: &mut [Child], t: &mut Turn, erase: &[Mem]) {
 }
 
 impl Behavior for Gate {
+    fn name(&self) -> &'static str {
+        if self.ordered {
+            "Gate:ORDERED:RUN_ONE"
+        } else {
+            "Gate:SHUFFLED:RUN_ONE"
+        }
+    }
+
+    fn described(&self) -> String {
+        described(self.name(), &self.children)
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         if !t.conditions(&self.conditions) {
             return false;
@@ -412,6 +459,14 @@ pub fn trigger_gate_if(
 }
 
 impl Behavior for TriggerGate {
+    fn name(&self) -> &'static str {
+        "TriggerGate"
+    }
+
+    fn described(&self) -> String {
+        described(self.name(), &self.children)
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         if !self.when.holds(t) {
             return false;
@@ -463,6 +518,14 @@ pub fn try_all_gate(conditions: Conds, list: Vec<Box<dyn Behavior>>) -> Box<dyn 
 }
 
 impl Behavior for TryAllGate {
+    fn name(&self) -> &'static str {
+        "Gate:ORDERED:TRY_ALL"
+    }
+
+    fn described(&self) -> String {
+        described(self.name(), &self.children)
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         if !t.conditions(&self.conditions) {
             return false;
@@ -518,6 +581,10 @@ pub fn do_nothing(min: i32, max: i32) -> Box<dyn Behavior> {
 }
 
 impl Behavior for DoNothing {
+    fn name(&self) -> &'static str {
+        "DoNothing"
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         let n = t.level_int(self.max + 1 - self.min);
         self.running = true;
@@ -556,6 +623,14 @@ pub fn inert(name: &'static str) -> Box<dyn Behavior> {
 }
 
 impl Behavior for Inert {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn described(&self) -> String {
+        format!("inert {}", self.name)
+    }
+
     fn try_start(&mut self, _t: &mut Turn) -> bool {
         false
     }

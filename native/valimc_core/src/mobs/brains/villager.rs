@@ -527,7 +527,10 @@ impl Villager {
                                 ]),
                                 60,
                                 60,
-                                WorkAtPoi { last_check: 0 },
+                                WorkAtPoi {
+                                    last_check: 0,
+                                    farmer,
+                                },
                             ),
                             7,
                         ),
@@ -1573,6 +1576,10 @@ fn secondary_pois(t: &mut Turn) {
 struct UpdateSchedule;
 
 impl Trigger for UpdateSchedule {
+    fn name(&self) -> &'static str {
+        "UpdateActivityFromSchedule"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }
@@ -1590,6 +1597,10 @@ impl Trigger for UpdateSchedule {
 struct SetRaidStatus;
 
 impl Trigger for SetRaidStatus {
+    fn name(&self) -> &'static str {
+        "SetRaidStatus"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }
@@ -1617,6 +1628,10 @@ impl Trigger for SetRaidStatus {
 struct ResetRaidStatus;
 
 impl Trigger for ResetRaidStatus {
+    fn name(&self) -> &'static str {
+        "ResetRaidStatus"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }
@@ -1640,6 +1655,10 @@ impl Trigger for ResetRaidStatus {
 struct RingBell;
 
 impl Trigger for RingBell {
+    fn name(&self) -> &'static str {
+        "RingBell"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::MeetingPoint, Cond::Present)])
     }
@@ -1690,6 +1709,14 @@ impl PartialEq for RaidGate {
 }
 
 impl Behavior for RaidGate {
+    fn name(&self) -> &'static str {
+        self.then.name()
+    }
+
+    fn described(&self) -> String {
+        self.then.described()
+    }
+
     fn try_start(&mut self, t: &mut Turn) -> bool {
         let raid = crate::mobs::raids::raid_at(&t.level.raids, t.block());
         let holds = raid.is_some_and(|r| match self.test {
@@ -1734,6 +1761,10 @@ struct MoveToSkySeeingSpot {
 }
 
 impl Trigger for MoveToSkySeeingSpot {
+    fn name(&self) -> &'static str {
+        "MoveToSkySeeingSpot"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Cond::Absent)])
     }
@@ -1772,6 +1803,10 @@ struct Celebrate {
 }
 
 impl Timer for Celebrate {
+    fn name(&self) -> &'static str {
+        "CelebrateVillagersSurvivedRaid"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let block = t.block();
         let raid = crate::mobs::raids::raid_at(&t.level.raids, block);
@@ -1885,6 +1920,10 @@ fn gift_table(data: &FamilyData) -> String {
 }
 
 impl Timer for GiveGiftToHero {
+    fn name(&self) -> &'static str {
+        "GiveGiftToHero"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         if hero(t).is_none() {
             false
@@ -1944,6 +1983,10 @@ impl Timer for GiveGiftToHero {
 struct ReactToBell;
 
 impl Trigger for ReactToBell {
+    fn name(&self) -> &'static str {
+        "ReactToBell"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::HeardBellTime, Cond::Present)])
     }
@@ -1970,6 +2013,10 @@ const HIDE_TIMEOUT: i64 = 300;
 const HIDDEN_CLOSE: i64 = 3;
 
 impl Trigger for SetHiddenState {
+    fn name(&self) -> &'static str {
+        "SetHiddenState"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::HidingPlace, Cond::Present),
@@ -2016,6 +2063,10 @@ fn near_centre(pos: [i32; 3], p: [f64; 3], distance: f64) -> bool {
 }
 
 impl Trigger for LocateHidingPlace {
+    fn name(&self) -> &'static str {
+        "LocateHidingPlace"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Cond::Absent)])
     }
@@ -2069,6 +2120,10 @@ fn scared(t: &Turn) -> bool {
 }
 
 impl Timer for PanicTrigger {
+    fn name(&self) -> &'static str {
+        "VillagerPanicTrigger"
+    }
+
     fn start(&mut self, t: &mut Turn) {
         if !scared(t) {
             return;
@@ -2107,6 +2162,10 @@ impl Timer for PanicTrigger {
 struct CalmDown;
 
 impl Trigger for CalmDown {
+    fn name(&self) -> &'static str {
+        "VillagerCalmDown"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::HurtBy, Cond::Registered),
@@ -2132,6 +2191,10 @@ impl Trigger for CalmDown {
 struct WakeUp;
 
 impl Trigger for WakeUp {
+    fn name(&self) -> &'static str {
+        "WakeUp"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::NONE
     }
@@ -2155,6 +2218,10 @@ impl Trigger for WakeUp {
 struct CompetitorScan;
 
 impl Trigger for CompetitorScan {
+    fn name(&self) -> &'static str {
+        "PoiCompetitorScan"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::JobSite, Cond::Present),
@@ -2205,6 +2272,10 @@ struct GoToJobSite {
 }
 
 impl Timer for GoToJobSite {
+    fn name(&self) -> &'static str {
+        "GoToPotentialJobSite"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         matches!(
             t.activity(),
@@ -2235,6 +2306,10 @@ struct YieldJobSite {
 }
 
 impl Trigger for YieldJobSite {
+    fn name(&self) -> &'static str {
+        "YieldJobSite"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::PotentialJobSite, Cond::Present),
@@ -2324,6 +2399,10 @@ fn wants_job(t: &Turn, o: &Other, ty: &str, pos: [i32; 3]) -> bool {
 struct AssignProfession;
 
 impl Trigger for AssignProfession {
+    fn name(&self) -> &'static str {
+        "AssignProfessionFromJobSite"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::PotentialJobSite, Cond::Present),
@@ -2364,6 +2443,10 @@ impl Trigger for AssignProfession {
 struct ResetProfession;
 
 impl Trigger for ResetProfession {
+    fn name(&self) -> &'static str {
+        "ResetProfession"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::JobSite, Cond::Absent)])
     }
@@ -2428,6 +2511,10 @@ fn follow(t: &mut Turn) {
 }
 
 impl Timer for FollowTradingPlayer {
+    fn name(&self) -> &'static str {
+        "LookAndFollowTradingPlayerSink"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         following(t)
     }
@@ -2546,6 +2633,10 @@ impl ShowTrades {
 }
 
 impl Timer for ShowTrades {
+    fn name(&self) -> &'static str {
+        "ShowTradesToPlayer"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         match show_target(t) {
             Some(target) => {
@@ -2653,6 +2744,10 @@ fn lock_gaze(t: &mut Turn, other: Ref) {
 }
 
 impl Timer for TradeWithVillager {
+    fn name(&self) -> &'static str {
+        "TradeWithVillager"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         trade_valid(t)
     }
@@ -2873,6 +2968,10 @@ fn breeding_possible(t: &mut Turn) -> bool {
 }
 
 impl Timer for MakeLove {
+    fn name(&self) -> &'static str {
+        "VillagerMakeLove"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         breeding_possible(t)
     }
@@ -3000,6 +3099,9 @@ impl MakeLove {
 #[derive(Clone, Debug, PartialEq)]
 struct WorkAtPoi {
     last_check: i64,
+    /// A farmer's is `WorkAtComposter`, whose use of the composter is not
+    /// built.
+    farmer: bool,
 }
 
 fn near_job_site(t: &Turn) -> bool {
@@ -3008,6 +3110,14 @@ fn near_job_site(t: &Turn) -> bool {
 }
 
 impl Timer for WorkAtPoi {
+    fn name(&self) -> &'static str {
+        if self.farmer {
+            "inert WorkAtComposter"
+        } else {
+            "WorkAtPoi"
+        }
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let now = t.level.time;
         if now - self.last_check < 300 {
@@ -3064,6 +3174,10 @@ impl Timer for WorkAtPoi {
 struct SocializeAtBell;
 
 impl Trigger for SocializeAtBell {
+    fn name(&self) -> &'static str {
+        "SocializeAtBell"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::WalkTarget, Cond::Registered),
@@ -3112,6 +3226,10 @@ struct BrownianWalk {
 }
 
 impl Trigger for BrownianWalk {
+    fn name(&self) -> &'static str {
+        "InsideBrownianWalk"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[(Mem::WalkTarget, Cond::Absent)])
     }
@@ -3158,6 +3276,10 @@ struct Sleep {
 }
 
 impl Timer for Sleep {
+    fn name(&self) -> &'static str {
+        "SleepInBed"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         let Some(home) = t.mem_global(Mem::Home) else {
             return false;
@@ -3260,6 +3382,10 @@ fn over_bed(t: &Turn) -> bool {
 }
 
 impl Timer for JumpOnBed {
+    fn name(&self) -> &'static str {
+        "JumpOnBed"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         baby(t.data()) && (over_bed(t) || t.has(Mem::NearestBed))
     }

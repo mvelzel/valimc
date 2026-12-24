@@ -691,6 +691,10 @@ impl BrainFamily for Axolotl {
 struct ValidatePlayDead;
 
 impl Trigger for ValidatePlayDead {
+    fn name(&self) -> &'static str {
+        "ValidatePlayDead"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::PlayDeadTicks, Cond::Present),
@@ -718,6 +722,10 @@ struct PlayDead {
 }
 
 impl Timer for PlayDead {
+    fn name(&self) -> &'static str {
+        "PlayDead"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         t.in_water()
     }
@@ -764,6 +772,10 @@ fn put_next_try(t: &mut Turn, at: i64) {
 }
 
 impl Trigger for TryFindLiquid {
+    fn name(&self) -> &'static str {
+        "TryFindLiquid"
+    }
+
     fn conditions(&self) -> Conds {
         Conds::new(&[
             (Mem::AttackTarget, Cond::Absent),

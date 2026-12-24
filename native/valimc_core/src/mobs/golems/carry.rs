@@ -482,6 +482,10 @@ impl Carry {
 }
 
 impl Timer for Carry {
+    fn name(&self) -> &'static str {
+        "TransportItemsBetweenContainers"
+    }
+
     fn extra(&mut self, t: &mut Turn) -> bool {
         t.mob.body.mob.leash.is_none()
     }

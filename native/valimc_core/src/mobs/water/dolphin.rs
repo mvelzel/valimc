@@ -28,7 +28,7 @@ use crate::mobs::ai::fmath::{self, f, reduced};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::{
-    AvoidEntity, BreathAir, EntityTest, FollowRidden, HurtByTarget, LookAtPlayer, MeleeAttack,
+    AvoidEntity, BreathAir, EntityTest, HurtByTarget, Idle, LookAtPlayer, MeleeAttack,
     RandomLookAround, RandomStroll, TryFindLiquid,
 };
 use crate::mobs::ai::hooks::Hooks;
@@ -360,8 +360,18 @@ impl Kind for Dolphin {
                 ),
                 Registration::new(7, "MoveToItemGoal", MOVE, MoveToItem { cooldown: 0 }),
                 Registration::new(8, "PlayWithItemsGoal", 0, PlayWithItems),
-                Registration::new(8, "FollowPlayerRiddenEntityGoal", 0, FollowRidden::new()),
-                Registration::new(8, "FollowPlayerRiddenEntityGoal", 0, FollowRidden::new()),
+                Registration::new(
+                    8,
+                    "FollowPlayerRiddenEntityGoal",
+                    0,
+                    Idle::new("FollowPlayerRiddenEntityGoal"),
+                ),
+                Registration::new(
+                    8,
+                    "FollowPlayerRiddenEntityGoal",
+                    0,
+                    Idle::new("FollowPlayerRiddenEntityGoal"),
+                ),
                 Registration::new(
                     9,
                     "AvoidEntityGoal",

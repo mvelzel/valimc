@@ -6,32 +6,19 @@
 //! shoots when the target is in sight. It looks at the target throughout.
 //! Its state outlives a stop, as vanilla's does.
 
-use crate::mobs::ai::crossbow;
-use crate::mobs::ai::fmath::f;
+use crate::mobs::ai::crossbow::{self, Shooter, State};
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::turn::Turn;
-
-/// `CrossbowState`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum State {
-    Uncharged,
-    Charging,
-    Charged,
-    ReadyToAttack,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RangedCrossbowAttack {
     pub speed: f64,
     /// `attackRadius²`, in floats.
     pub radius_sq: f64,
-    pub state: State,
+    pub shooter: Shooter,
     pub see_time: i32,
-    pub attack_delay: i32,
     pub update_path_delay: i32,
-    /// The data flag its charging sets (`setChargingCrossbow`).
-    pub flag: &'static str,
 }
 
 impl RangedCrossbowAttack {
@@ -39,19 +26,10 @@ impl RangedCrossbowAttack {
         RangedCrossbowAttack {
             speed,
             radius_sq: (radius * radius) as f64,
-            state: State::Uncharged,
+            shooter: Shooter::new(flag),
             see_time: 0,
-            attack_delay: 0,
             update_path_delay: 0,
-            flag,
         }
-    }
-
-    fn charging(&self, t: &mut Turn, on: bool) {
-        t.mob
-            .body
-            .data
-            .set(self.flag, crate::mobs::term::Value::bool(on));
     }
 
     fn valid_target(t: &mut Turn) -> bool {
@@ -77,7 +55,7 @@ impl Goal for RangedCrossbowAttack {
         if t.using() {
             let used = crossbow::used(t);
             t.stop_using();
-            self.charging(t, false);
+            self.shooter.charging(t, false);
             if let Some((slot, _)) = used {
                 crossbow::unload(t, slot);
             }
@@ -97,11 +75,11 @@ impl Goal for RangedCrossbowAttack {
         self.see_time += if seen { 1 } else { -1 };
         let distance = t.distance_sq(target.position);
         let needs_to_move =
-            (distance > self.radius_sq || self.see_time < 5) && self.attack_delay == 0;
+            (distance > self.radius_sq || self.see_time < 5) && self.shooter.delay == 0;
         if needs_to_move {
             self.update_path_delay -= 1;
             if self.update_path_delay <= 0 {
-                let speed = if self.state == State::Uncharged {
+                let speed = if self.shooter.state == State::Uncharged {
                     self.speed
                 } else {
                     self.speed * 0.5
@@ -116,49 +94,7 @@ impl Goal for RangedCrossbowAttack {
         }
         // `getLookControl().setLookAt(target, 30, 30)`: at its eyes.
         t.look_at([target.x(), target.eye_y(), target.z()], 30.0, 30.0);
-        match self.state {
-            State::Uncharged => {
-                if !needs_to_move {
-                    let hand = crossbow::hand(t);
-                    t.start_using(hand);
-                    self.state = State::Charging;
-                    self.charging(t, true);
-                }
-            }
-            State::Charging => {
-                if !t.using() {
-                    self.state = State::Uncharged;
-                }
-                let pull = t.ticks_using();
-                let stack = crossbow::used(t).map(|(_, s)| s);
-                // `getUseItem()`: empty once it stopped, whose charge time
-                // is 1.25 seconds' too.
-                let duration = match &stack {
-                    Some(s) => crossbow::charge_duration(t, s),
-                    None => (f(1.25) * 20.0).floor() as i32,
-                };
-                if pull >= duration {
-                    crossbow::release(t);
-                    self.state = State::Charged;
-                    self.attack_delay = 20 + t.int(20);
-                    self.charging(t, false);
-                }
-            }
-            State::Charged => {
-                self.attack_delay -= 1;
-                if self.attack_delay == 0 {
-                    self.state = State::ReadyToAttack;
-                }
-            }
-            State::ReadyToAttack => {
-                if seen {
-                    // `performRangedAttack(target, 1.0F)`: a crossbow's
-                    // `performCrossbowAttack(this, 1.6F)`.
-                    crossbow::attack(t, &target, 1.6);
-                    self.state = State::Uncharged;
-                }
-            }
-        }
+        self.shooter.tick(t, &target, !needs_to_move, seen);
     }
 
     fn name(&self) -> &'static str {

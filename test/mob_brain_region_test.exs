@@ -3,7 +3,8 @@ defmodule Valimc.MobBrainRegionTest do
   A brain mob in its owner (VMC-041a2): a summoned piglin sees a gold ingot
   lying near it, walks to it, takes it into its off hand and admires it;
   then it barters (VMC-043d): the ingot gone, the bartering table's items
-  thrown near it.
+  thrown near it. It takes one from a player's hand too, and drops what it
+  keeps when it dies (VMC-043n).
   """
   use ExUnit.Case, async: true
   alias Valimc.Entity.{Body, Store}
@@ -97,5 +98,45 @@ defmodule Valimc.MobBrainRegionTest do
 
     {:ok, {_, id, _}} = Store.find(store(ctx), <<21::128>>)
     assert Valimc.TestBodies.body(store(ctx).entries[id]).mob.equipment[:offhand] == nil
+  end
+
+  defp piglin(ctx, uuid, change) do
+    {x, z} = ctx.at
+    {:ok, piglin} = Body.new("minecraft:piglin")
+    record = Store.body_record(change.(piglin), uuid, {x, 64.0, z})
+    :ok = Region.drop_items(ctx.owner, [record])
+    step(ctx, 1)
+  end
+
+  defp body(ctx, uuid) do
+    {:ok, {_, id, _}} = Store.find(store(ctx), uuid)
+    Valimc.TestBodies.body(store(ctx).entries[id])
+  end
+
+  test "a grown piglin takes one ingot from a player's hand, a baby or a busy one none", ctx do
+    piglin(ctx, <<23::128>>, & &1)
+    piglin(ctx, <<24::128>>, &%{&1 | data: %{&1.data | baby: true}})
+    request = %{item: ItemStack.new("gold_ingot", 3), infinite: false, player: <<9::128>>}
+    give = &Region.interact_entity(ctx.owner, &1, request)
+
+    assert {:ok, %{hand: {:use, 1}}} = give.(<<23::128>>)
+    assert %{count: 1, item_id: gold} = body(ctx, <<23::128>>).mob.equipment.offhand
+    assert gold == request.item.item_id
+    # It admires that one first.
+    refute match?({:ok, %{hand: {:use, _}}}, give.(<<23::128>>))
+    refute match?({:ok, %{hand: {:use, _}}}, give.(<<24::128>>))
+    assert body(ctx, <<24::128>>).mob.equipment[:offhand] == nil
+  end
+
+  test "a piglin killed drops its inventory", ctx do
+    kept = [ItemStack.new("gold_block", 2), ItemStack.new("gold_nugget", 9)]
+    slots = kept ++ List.duplicate(nil, 6)
+    piglin(ctx, <<25::128>>, &%{&1 | data: %{&1.data | inventory: slots}})
+    assert body(ctx, <<25::128>>).data.inventory == slots
+
+    {:ok, _} = Region.kill_entities(ctx.owner, [<<25::128>>])
+    step(ctx, 1)
+    dropped = for %{kind: :item, stack: s} <- Map.values(store(ctx).entries), do: s
+    assert Enum.sort(dropped) == Enum.sort(kept)
   end
 end

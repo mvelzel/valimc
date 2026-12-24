@@ -80,6 +80,8 @@ pub struct Hit {
     pub extra_knockback: Option<(f64, [f64; 2])>,
     /// A throw up after a hurt (an iron golem's).
     pub lift: Option<f64>,
+    /// A throw after a hurt (`throw_target`): its power and what it draws.
+    pub throw: Option<(f64, Throw)>,
     /// A hit its class makes it vulnerable to passes its immunities.
     pub bypass_immunity: bool,
     /// The death message's killer (a text tag term), carried along.
@@ -152,6 +154,7 @@ impl Hit {
             direction: None,
             extra_knockback: None,
             lift: None,
+            throw: None,
             bypass_immunity: false,
             killer: None,
             dragon_part: None,
@@ -1330,10 +1333,80 @@ pub fn follow_up(
         );
         body.velocity[1] += lift * super::living::emax(0.0, 1.0 - resistance);
     }
+    if let (Some((power, drawn)), Some(from)) = (hit.throw, hit.position) {
+        let power = power - resistance_of(rules, ty, body);
+        if power > 0.0 {
+            add(&mut body.velocity, drawn.push(power, from, position));
+        }
+    }
     // `doPostHurtEffects` and a melee's own (`WitherSkeleton.doHurtTarget`):
     // a hit that lands adds its effect, even a killing one.
     for &(id, rung) in &hit.effects {
         living_mob::add_effect(rules.facts, ty.id, &mut body.mob, id, rung);
+    }
+}
+
+/// What `HoglinBase.throwTarget` draws from the level's random: `nextInt(21)`
+/// and two floats.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Throw(pub i32, pub f32, pub f32);
+
+impl Throw {
+    /// The push at `power`: away from the thrower and turned a whole number
+    /// of radians, and up.
+    pub fn push(self, power: f64, from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+        let Throw(n, r, g) = self;
+        let (xd, zd) = (to[0] - from[0], to[2] - from[2]);
+        let angle = (n - 10) as f32;
+        let horizontal = power * (r * 0.5 + 0.2) as f64;
+        let length = (xd * xd + zd * zd).sqrt();
+        let (x, z) = if length < 1.0e-5 {
+            (0.0, 0.0)
+        } else {
+            (xd / length * horizontal, zd / length * horizontal)
+        };
+        let (cos, sin) = (
+            super::ai::fmath::cos(angle as f64),
+            super::ai::fmath::sin(angle as f64),
+        );
+        [x * cos + z * sin, power * g as f64 * 0.5, z * cos - x * sin]
+    }
+}
+
+fn add(velocity: &mut [f64; 3], push: [f64; 3]) {
+    for (v, by) in velocity.iter_mut().zip(push) {
+        *v += by;
+    }
+}
+
+fn resistance_of(rules: &Rules, ty: Type, body: &Body) -> f64 {
+    living_mob::value(
+        rules.living,
+        rules.facts,
+        ty,
+        &body.mob,
+        rules.living.attributes.knockback_resistance,
+    )
+}
+
+/// `HoglinBase.throwTarget` on a mob just hurt: nothing is drawn where its
+/// resistance leaves no power.
+pub fn throw_target(
+    rules: &Rules,
+    mob: &mut NativeMob,
+    from: [f64; 3],
+    power: f64,
+    draw: impl FnOnce() -> Throw,
+) {
+    let Some(ty) = rules.of(&mob.body.entity_type) else {
+        return;
+    };
+    let power = power - resistance_of(rules, ty, &mob.body);
+    if power > 0.0 {
+        add(
+            &mut mob.body.velocity,
+            draw().push(power, from, mob.position),
+        );
     }
 }
 
@@ -1579,6 +1652,7 @@ pub fn mob_blow(
         direction: None,
         extra_knockback: Some((knockback, melee::facing(body.yaw))),
         lift: None,
+        throw: None,
         bypass_immunity: false,
         killer: Some(killer),
         dragon_part: None,

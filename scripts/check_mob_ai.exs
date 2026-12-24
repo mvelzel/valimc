@@ -1410,6 +1410,42 @@ raid_data = fn body, data, expected ->
   end
 end
 
+# A piglin's crossbow, inventory and memories of its hunt and meal, where the
+# oracle reports them (VMC-043n).
+piglin_data = fn
+  %{type: "minecraft:piglin", data: data, mob: mob}, mine, %{"hunted" => _} ->
+    loaded =
+      case mob.equipment[:mainhand] do
+        %{components: %{"minecraft:charged_projectiles" => list}} -> length(list)
+        _ -> 0
+      end
+
+    Map.merge(mine, %{
+      "charging" => data.charging,
+      "charged" => loaded,
+      "hunted" => Map.has_key?(mob.ai.brain.memories, :hunted_recently),
+      "ate" => Map.has_key?(mob.ai.brain.memories, :ate_recently),
+      "inventory" =>
+        for(
+          %{} = stack <- data.inventory,
+          do: [Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count]
+        )
+    })
+
+  _body, mine, _expected ->
+    mine
+end
+
+# The oracle names a piglin's idle look before its celebration's; its brain
+# runs them the other way round (`Activity`'s hash order).
+gate_order = fn
+  "minecraft:piglin", [avoid_look, avoid_walk, ride, idle_look, celebrate, idle_walk] ->
+    [avoid_look, avoid_walk, ride, celebrate, idle_look, idle_walk]
+
+  _type, seeds ->
+    seeds
+end
+
 # A turtle egg cracked underfoot: one egg fewer, or none left.
 cracked = fn state ->
   properties = Map.new(Valimc.Data.Blocks.properties(state))
@@ -1638,7 +1674,7 @@ checked =
                 native.ref,
                 id,
                 random,
-                Enum.map(Enum.at(c["gates"], i) || [], &JavaRandom.new/1),
+                Enum.map(gate_order.(m["type"], Enum.at(c["gates"], i) || []), &JavaRandom.new/1),
                 Enum.at(c["sensors"], i) || []
               )
           end
@@ -2487,6 +2523,14 @@ checked =
                           )
                         ]
 
+                # What a piglin lets go of for something better (VMC-043n).
+                adds =
+                  adds ++
+                    for {:drop, stack} <- step.effects, body.type == "minecraft:piglin" do
+                      name = Valimc.Protocol.ItemTypes.item(stack.item_id)["name"]
+                      ["minecraft:item", name, stack.count]
+                    end
+
                 # A crossbow's arrows where they were loosed (VMC-044d2).
                 adds =
                   adds ++
@@ -2532,8 +2576,10 @@ checked =
                           bits.(body.pitch)
                         ]
 
+                # A piglin that keeps all of an item throws none of it: an
+                # empty entity, gone the next tick, which no player sees.
                 want_adds =
-                  for s <- expected["sounds"], s["add"] != nil do
+                  for s <- expected["sounds"], s["add"] != nil, s["item"] != "minecraft:air" do
                     cond do
                       s["add"] in ["minecraft:arrow", "minecraft:trident", "minecraft:snowball"] or
                           s["add"] == "minecraft:breeze_wind_charge" ->
@@ -2556,6 +2602,12 @@ checked =
                         [s["add"], s["position"], "minecraft:torchflower_seeds", s["count"]]
 
                       s["item"] && body.type == "minecraft:sulfur_cube" ->
+                        [s["add"], s["item"], s["count"]]
+
+                      # What a piglin drops where it stands, flung by an
+                      # unseeded random.
+                      s["item"] && body.type == "minecraft:piglin" &&
+                          s["position"] == expected["position"] ->
                         [s["add"], s["item"], s["count"]]
 
                       s["item"] && body.type in ~w(minecraft:armadillo minecraft:sniffer) ->
@@ -2643,10 +2695,14 @@ checked =
                   no_action: mind.no_action,
                   health: bits.(body.mob.living.health.value),
                   data:
-                    raid_data.(
+                    piglin_data.(
                       body,
-                      courier_data.(kind_data.(body), step.id),
-                      expected["data"] || %{}
+                      raid_data.(
+                        body,
+                        courier_data.(kind_data.(body), step.id),
+                        expected["data"] || %{}
+                      ),
+                      expected["data"]
                     ),
                   cracks:
                     for(
@@ -2764,7 +2820,7 @@ checked =
                         offhand:
                           expected["offhand"] && Valimc.Protocol.ItemTypes.id(expected["offhand"]),
                         admiring: expected["admiring"],
-                        gate_seeds: expected["gate_seeds"]
+                        gate_seeds: gate_order.(body.type, expected["gate_seeds"])
                       }),
                     else: want
 

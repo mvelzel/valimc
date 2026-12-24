@@ -589,6 +589,10 @@ fn horn_item(t: &Turn) -> Option<Value> {
 }
 
 impl Timer for RamTarget {
+    fn name(&self) -> &'static str {
+        "RamTarget"
+    }
+
     fn still(&mut self, t: &mut Turn) -> bool {
         t.has(Mem::RamTarget)
     }
@@ -704,6 +708,10 @@ impl PrepareRam {
 }
 
 impl Timer for PrepareRam {
+    fn name(&self) -> &'static str {
+        "PrepareRamNearestTarget"
+    }
+
     fn start(&mut self, t: &mut Turn) {
         let refs = match t.memory(Mem::NearestVisibleLivingEntities) {
             Some(MemValue::Visible(v)) => v.entities.clone(),
