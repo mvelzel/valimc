@@ -62,6 +62,27 @@ defmodule Valimc.NativeMobRegressionTest do
 
   defp id(name), do: ItemTypes.id(name)
 
+  test "a mooshroom's flower is eaten with effects, and refused with smoke" do
+    puff = Valimc.Protocol.Particles.ids()
+    brown = mob("minecraft:mooshroom", &%{&1 | data: Map.put(&1.data, :type, "brown")})
+    ref = section(brown)
+    assert {eaten, _} = use_item(ref, "minecraft:poppy")
+    assert {refused, _} = use_item(ref, "minecraft:poppy")
+
+    # Around its middle (`getY(0.5)`), thrown up (`ALTERNATIVE_WITH_SPEED`).
+    up = {0.0, 0.20000000298023224, 0.0}
+
+    for {outcome, name, count} <- [
+          {eaten, "minecraft:effect", 4},
+          {refused, "minecraft:smoke", 2}
+        ] do
+      id = puff[name]
+      sent = for {:particles, {^id, _}, _, _, _, _, _} = p <- elem(outcome, 3), do: p
+      assert [{:particles, _, {0.5, y, 0.5}, {0.5, +0.0, 0.5}, ^up, ^count, 2}] = sent
+      assert_in_delta y, 64.7, 0.001
+    end
+  end
+
   test "food: love once, a baby's growth by a tenth, each animal's own" do
     cow = mob("minecraft:cow")
     ref = section(cow)

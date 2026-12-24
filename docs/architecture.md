@@ -149,7 +149,9 @@ nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
   whose tick would change only their age rest until something near them changes.
 - **Mobs.** One native call per section runs every mob in id order: AI, path search,
   travel, pushing, living rules. Each draws from its own saved random. What a mob does
-  beyond itself comes back as effects, which `Section.Mobs` applies. A mob senses only
+  beyond itself comes back as effects, which `Section.Mobs` applies. Its steps, landings
+  and particles matter only to players near: the call packs those one is near enough to
+  hear or see (`mobs::cue`) into one binary for the sessions. A mob senses only
   its own section's mobs and the group's players.
 - **Riding.** A vehicle's body lists its riders, and its section answers them
   (`Section.Riding`). Mobs ride in the native call, on mobs or on the section's other

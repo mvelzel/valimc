@@ -14,7 +14,7 @@
 use super::tamable::{self, done, AvengeOwner, Fight, FollowOwner, Hunt, SitWhenOrdered};
 use super::{age, anger, variants, Animal, Species};
 use crate::mobs::ai::effect::Effect;
-use crate::mobs::ai::fmath::{self, f};
+use crate::mobs::ai::fmath;
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::neutral::{self, ResetUniversalAnger};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
@@ -28,6 +28,7 @@ use crate::mobs::ai::mind::MindState;
 use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
 use crate::mobs::ai::{navigation, spawn, Extra};
 use crate::mobs::combat::{self, Event, Rules, SoundKind, SoundRef};
+use crate::mobs::cue::{Cue, Grain};
 use crate::mobs::facts::{MobFacts, Slot as FactSlot};
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::{Registered, Registration};
@@ -44,9 +45,6 @@ const ANGER: (i64, i64) = (400, 780);
 const TAME_HEALTH: f64 = 40.0;
 const WILD_HEALTH: f64 = 8.0;
 const DAMAGE: &str = "minecraft:damage";
-/// The armadillo scute's flakes where armour cracks (`ServerLevel`'s
-/// `sendParticles`: the item, count, spread and speed).
-const FLAKES: (&str, i64, [f64; 3], f64) = ("minecraft:armadillo_scute", 20, [0.2, 0.1, 0.2], 0.1);
 /// Where sheared armour falls from: its passenger attachment, and a pup's.
 const SADDLE: [f64; 3] = [0.0, 0.81875, -0.0625];
 const PUP_SADDLE: [f64; 3] = [0.0, 0.4375, 0.0];
@@ -62,6 +60,8 @@ pub struct Wolf {
     spared: [u16; 2],
     bone: i32,
     armor: i32,
+    /// What flakes off armour that cracks.
+    scute: i32,
     shears: i32,
 }
 
@@ -148,6 +148,7 @@ impl Wolf {
             spared: [entity("minecraft:creeper")?, entity("minecraft:ghast")?],
             bone: item("minecraft:bone")?,
             armor: item("minecraft:wolf_armor")?,
+            scute: item("minecraft:armadillo_scute")?,
             shears: item("minecraft:shears")?,
         })
     }
@@ -638,10 +639,10 @@ impl Species for Wolf {
         put(t, o);
     }
 
-    /// `playStepSound`: its sound variant's step.
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        if let Some(id) = self.variants.sound(t.data(), "step") {
-            t.sound_id(id, f(0.15), 1.0);
+    /// `playStepSound`: its variant's.
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn, _on: ([i32; 3], u16)) {
+        if let Some(step) = self.variants.sound(t.data(), "step") {
+            t.cue_sound(step, 0.15, 1.0);
         }
     }
 
@@ -749,6 +750,7 @@ impl Species for Wolf {
         rules: &Rules,
         body: &mut Body,
         uuid: &Uuid,
+        [x, y, z]: [f64; 3],
         damage: f64,
         events: &mut Vec<Event>,
     ) {
@@ -784,15 +786,11 @@ impl Species for Wolf {
             volume: 1.0,
             pitch: 1.0,
         });
-        let (item, count, spread, speed) = FLAKES;
-        events.push(Event::Other(Value::Tuple(vec![
-            Value::atom("particles"),
-            Value::tuple([Value::atom("item"), Value::Binary(item.as_bytes().to_vec())]),
-            Value::tuple([Value::atom("at"), Value::vec3([0.0; 3]), Value::Float(1.0)]),
-            Value::vec3(spread),
-            Value::Float(speed),
-            Value::Int(count),
-        ])));
+        let (item, at) = (Grain::Item(self.scute), [x, y + 1.0, z]);
+        let spread = [0.2, 0.1, 0.2];
+        events.extend(
+            Cue::sent(rules.facts, "minecraft:item", item, at, 20, spread, 0.1).map(Event::Cue),
+        );
     }
 
     fn armor_sound(&self) -> Option<SoundRef> {

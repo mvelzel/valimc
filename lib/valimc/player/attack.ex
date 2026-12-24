@@ -513,12 +513,14 @@ defmodule Valimc.Player.Attack do
     heavy = player.motion.fall_distance > 5.0
     motion = %{player.motion | velocity: {vx, 0.01, vz}, fall_distance: 0.0}
     player = Valimc.Player.Impulse.smashed(%{player | motion: motion})
+    grounded = Map.get(view, :on_ground, false)
+    player = if grounded, do: Valimc.Player.Dust.smash(player), else: player
     state = %{state | player: player}
     Movement.send_velocity(state, motion.velocity)
 
     sound =
       cond do
-        not Map.get(view, :on_ground, false) -> "minecraft:item.mace.smash_air"
+        not grounded -> "minecraft:item.mace.smash_air"
         heavy -> "minecraft:item.mace.smash_ground_heavy"
         true -> "minecraft:item.mace.smash_ground"
       end
@@ -582,8 +584,9 @@ defmodule Valimc.Player.Attack do
     end
 
     {dx, dz} = {-elem(facing, 0), -elem(facing, 1)}
-    # `getY(0.5)`: half the player's height.
-    y = player.y + 0.9
+    # `getY(0.5)`: half the player's height as it stands.
+    {:ok, size} = Valimc.Data.PlayerPose.dimensions(player.pose)
+    y = player.y + size["height"] * 0.5
 
     broadcast(
       state,
@@ -634,6 +637,12 @@ defmodule Valimc.Player.Attack do
     sound ++ magic ++ indicator
   end
 
+  @doc "How high a body in view is, a young one less than its type."
+  def height(view) do
+    {_, bottom, _, _, top, _} = box(view)
+    top - bottom
+  end
+
   defp show(state, effects, %{at: {x, y, z}} = view) do
     Enum.reduce(effects, state, fn
       {:sound, name}, acc ->
@@ -643,12 +652,8 @@ defmodule Valimc.Player.Attack do
         broadcast(acc, EntityPackets.animate(view.entity_id, action))
 
       {:particles, name, count}, acc ->
-        height = EntityTypes.fetch(view.type).height
-
-        broadcast(
-          acc,
-          CombatPackets.particles(name, {x, y + height * 0.5, z}, {0.1, 0.0, 0.1}, 0.2, count)
-        )
+        at = {x, y + height(view) * 0.5, z}
+        broadcast(acc, CombatPackets.particles(name, at, {0.1, 0.0, 0.1}, 0.2, count))
     end)
   end
 

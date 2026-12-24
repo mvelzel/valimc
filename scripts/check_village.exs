@@ -56,9 +56,11 @@ rocket_colours = Valimc.Entity.FireworkRocket.colours()
 
 air = Valimc.Data.Blocks.default_state("air")
 
+Code.require_file("mob_cues.exs", __DIR__)
+
 sound_names =
-  for file <- ["priv/registry/ai_facts.json", "priv/registry/village_facts.json"],
-      {n, id} <- :json.decode(File.read!(file))["sounds"],
+  for file <- ~w(combat_facts ai_facts village_facts),
+      {n, id} <- :json.decode(File.read!("priv/registry/#{file}.json"))["sounds"],
       into: %{},
       do: {id, n}
 
@@ -697,7 +699,7 @@ checked =
                 want_sounds =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
-                      not String.ends_with?(s["sound"], ".step"),
+                      MobCues.audible?(s["sound"]),
                       s["sound"] != "minecraft:block.bell.use",
                       do: {s["sound"], s["volume"], s["pitch"]}
 
@@ -750,7 +752,8 @@ checked =
                   pitch: bits.(body.pitch),
                   seed: mind.random,
                   path: path,
-                  sounds: sounds,
+                  sounds: Enum.sort(sounds),
+                  particles: MobCues.ours(step.events),
                   ambient: mind.ambient,
                   raid: raid_got
                 }
@@ -764,7 +767,8 @@ checked =
                   pitch: expected["pitch"],
                   seed: expected["seed"],
                   path: expected["path"],
-                  sounds: want_sounds,
+                  sounds: Enum.sort(want_sounds),
+                  particles: MobCues.theirs(expected["sounds"]),
                   ambient: expected["ambient"],
                   raid: raid_want
                 }

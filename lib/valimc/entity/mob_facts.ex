@@ -99,10 +99,9 @@ defmodule Valimc.Entity.MobFacts do
         }),
       "village" => Facts.read!("registry/village_facts.json"),
       "combat" =>
-        Map.take(
-          combat,
-          ~w(mobs sounds sound_sources particles damage_types experience items)
-        ),
+        combat
+        |> Map.take(~w(mobs sounds sound_sources damage_types experience items))
+        |> Map.put("particles", Valimc.Protocol.Particles.ids()),
       "attributes" => Facts.read!("protocol/attributes.json"),
       "items" => Facts.read!("protocol/items.json")["items"],
       "blocks" => Valimc.Data.Blocks.native_facts(),

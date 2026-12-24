@@ -30,7 +30,7 @@ defmodule Valimc.Entity.NativeMobs do
   `{:world, world}` or an oracle's `{:scene, view, level, players,
   region}`; `mask` the simulated chunks (`simulated_mask/2`) or `:all`;
   `units` how many mobs it may take (it picks the scheduler). `{random,
-  moved, changes}`.
+  moved, changes, cues}`.
   """
   def tick(%__MODULE__{ref: ref}, source, tick, mask, random, extra, units) do
     # A villager weighs two mobs, which no fewer than these can bring past

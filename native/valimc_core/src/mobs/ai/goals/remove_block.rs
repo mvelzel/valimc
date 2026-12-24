@@ -13,6 +13,7 @@ use crate::mobs::ai::fmath::{f, reduced};
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::random_pos::within_home;
 use crate::mobs::ai::turn::Turn;
+use crate::mobs::cue::Grain;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RemoveBlock {
@@ -91,8 +92,11 @@ impl RemoveBlock {
         let since = self.since;
         if since > 0 {
             t.mob.body.velocity[1] = 0.3;
-            for _ in 0..3 {
-                t.float();
+            let spread: [f64; 3] = std::array::from_fn(|_| (t.float() - 0.5) * 0.08);
+            let [x, y, z] = cell.map(f64::from);
+            let at = [x + 0.5, y + 0.7, z + 0.5];
+            if let Some(egg) = t.level.facts.items.id("minecraft:egg") {
+                t.particles("minecraft:item", Grain::Item(egg), at, 3, spread, f(0.15));
             }
         }
         if since % 2 == 0 {
@@ -113,8 +117,11 @@ impl RemoveBlock {
         }
         if since > 60 {
             t.effect(Effect::RemoveBlock(cell));
-            for _ in 0..60 {
-                t.gaussian();
+            let [x, y, z] = cell.map(f64::from);
+            for _ in 0..20 {
+                let spread: [f64; 3] = std::array::from_fn(|_| t.gaussian() * 0.02);
+                let at = [x + 0.5, y, z + 0.5];
+                t.particles("minecraft:poof", Grain::Plain, at, 1, spread, f(0.15));
             }
             // `playBreakSound`: pitched from the level's random.
             let r = t.level.random().float() as f64;

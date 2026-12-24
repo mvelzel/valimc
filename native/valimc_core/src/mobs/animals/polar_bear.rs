@@ -213,10 +213,6 @@ impl Species for PolarBear {
         anger::mirror(t);
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        t.play("minecraft:entity.polar_bear.step", 0.15, 1.0);
-    }
-
     fn ambient_sound(&self, _a: &Animal<Self>, t: &mut Turn) -> Option<Option<i32>> {
         let name = if cub(t) {
             "minecraft:entity.polar_bear.ambient_baby"

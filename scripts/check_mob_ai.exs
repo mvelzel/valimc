@@ -58,6 +58,8 @@ end
 
 hex = fn v -> Base.encode16(<<v::float-64>>, case: :lower) end
 
+Code.require_file("mob_cues.exs", __DIR__)
+
 air = Valimc.Data.Blocks.default_state("air")
 # What mobs read redstone power by (a sulfur cube, VMC-043m6).
 Valimc.World.BlockRules.native()
@@ -2329,15 +2331,7 @@ checked =
                 want_sounds =
                   for s <- expected["sounds"],
                       s["sound"] != nil,
-                      # Most types' own steps are not played yet, nor the
-                      # block they fall on.
-                      body.type in ~w(minecraft:armadillo minecraft:goat minecraft:frog
-                                     minecraft:tadpole minecraft:copper_golem minecraft:warden
-                                     minecraft:sniffer minecraft:creaking minecraft:pig minecraft:strider
-                                     minecraft:camel_husk) or
-                        not String.ends_with?(s["sound"], ".step"),
-                      not (String.starts_with?(s["sound"], "minecraft:block.") and
-                             String.ends_with?(s["sound"], ".fall")),
+                      MobCues.audible?(s["sound"]),
                       do: {s["sound"], s["volume"], s["pitch"]}
 
                 want_swings = for s <- expected["sounds"], s["swing"] != nil, do: s["swing"]
@@ -2624,6 +2618,7 @@ checked =
                   # A tick's sounds as a set: the move's (a swim) and its
                   # blocks' (a fire put out) come from separate passes here.
                   sounds: Enum.sort(sounds),
+                  particles: MobCues.ours(Map.get(hurt_events, id, []) ++ step.events),
                   swings: swings,
                   entered: for({:enter_hive, at} <- step.effects, do: Tuple.to_list(at)),
                   hits: hits,
@@ -2680,6 +2675,7 @@ checked =
                   aggressive: expected["aggressive"],
                   path: expected["path"],
                   sounds: Enum.sort(want_sounds),
+                  particles: MobCues.theirs(expected["sounds"]),
                   swings: want_swings,
                   entered: for(s <- expected["sounds"], s["enter_hive"], do: s["enter_hive"]),
                   hits: want_hits,

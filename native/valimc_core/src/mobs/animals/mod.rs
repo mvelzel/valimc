@@ -44,6 +44,7 @@ pub mod wolf;
 
 use crate::mobs::ai::brain::BrainFamily;
 use crate::mobs::ai::effect::Effect;
+use crate::mobs::ai::fmath;
 use crate::mobs::ai::goals::move_to_block::MoveToBlock;
 use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::Own;
@@ -51,6 +52,7 @@ use crate::mobs::ai::resize;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
 use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Event, Family, Hit, Place, Rules, SoundKind, SoundRef};
+use crate::mobs::cue::Grain;
 use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::gear::Mount;
@@ -244,7 +246,9 @@ pub trait Species: Send + Sync + Sized + 'static {
     fn after_tick(&self, _a: &Animal<Self>, _t: &mut Turn) {}
 
     /// `step_sound/1`.
-    fn step_sound(&self, _a: &Animal<Self>, _t: &mut Turn) {}
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn, on: ([i32; 3], u16)) {
+        t.step(on);
+    }
 
     /// `swim_sound/0`, `swim_volume/0`.
     fn swim_sound(&self) -> Option<&'static str> {
@@ -458,6 +462,7 @@ pub trait Species: Send + Sync + Sized + 'static {
         _rules: &Rules,
         _body: &mut Body,
         _uuid: &Uuid,
+        _at: [f64; 3],
         _damage: f64,
         _events: &mut Vec<Event>,
     ) {
@@ -1095,7 +1100,16 @@ fn settle_age(t: &mut Turn, grows: bool) {
     let timer = t.mind.forced_age_timer;
     if timer > 0 {
         if timer % 4 == 0 {
-            random_point(t);
+            let [x, y, z] = random_point(t);
+            let at = [x, y + 0.5, z];
+            t.particles(
+                "minecraft:happy_villager",
+                Grain::Plain,
+                at,
+                1,
+                [0.0; 3],
+                0.0,
+            );
         }
         t.mind.forced_age_timer = timer - 1;
     }
@@ -1114,12 +1128,25 @@ fn settle_age(t: &mut Turn, grows: bool) {
     age_lock_particles(t);
 }
 
-/// `AgeableMob.makeAgeLockedParticle`: the age-lock particles' draws.
+/// `AgeableMob.makeAgeLockedParticle`: over a baby just locked or let grow.
 pub(crate) fn age_lock_particles(t: &mut Turn) {
     let timer = t.mind.age_lock_timer;
     if timer > 0 {
         if timer % 2 == 0 {
-            random_point(t);
+            let locked = t.data().age_locked().unwrap_or(false);
+            let ([x, y, z], [w, h]) = (t.pos(), [t.width, t.height]);
+            let up = if locked { fmath::f(0.2) } else { 0.0 };
+            let at = [
+                x + w * (2.0 * t.double() - 1.0),
+                y + h * ((2.0 * t.double() - 1.0) * 0.2) + h + up,
+                z + w * (2.0 * t.double() - 1.0),
+            ];
+            let name = if locked {
+                "minecraft:pause_mob_growth"
+            } else {
+                "minecraft:reset_mob_growth"
+            };
+            t.particles(name, Grain::Plain, at, 1, [0.0; 3], 0.0);
         }
         t.mind.age_lock_timer = timer - 1;
     }
@@ -1156,10 +1183,12 @@ fn hearts(t: &mut Turn) {
 }
 
 // `getRandomX(1.0)`, `getRandomY()`, `getRandomZ(1.0)`.
-pub(crate) fn random_point(t: &mut Turn) {
-    t.double();
-    t.double();
-    t.double();
+pub(crate) fn random_point(t: &mut Turn) -> [f64; 3] {
+    let ([x, y, z], [w, h]) = (t.pos(), [t.width, t.height]);
+    let dx = w * (2.0 * t.double() - 1.0);
+    let dy = h * t.double();
+    let dz = w * (2.0 * t.double() - 1.0);
+    [x + dx, y + dy, z + dz]
 }
 
 // ## The family
@@ -1340,10 +1369,11 @@ impl<S: Species> Family for Animal<S> {
         rules: &Rules,
         body: &mut Body,
         uuid: &Uuid,
+        at: [f64; 3],
         damage: f64,
         events: &mut Vec<Event>,
     ) {
-        self.species.absorbed(rules, body, uuid, damage, events);
+        self.species.absorbed(rules, body, uuid, at, damage, events);
     }
 
     fn armor_sound(&self) -> Option<SoundRef> {
@@ -1631,8 +1661,8 @@ impl<S: Species> Kind for Animal<S> {
         self.species.after_tick(self, t);
     }
 
-    fn step_sound(&self, t: &mut Turn) {
-        self.species.step_sound(self, t);
+    fn step_sound(&self, t: &mut Turn, on: ([i32; 3], u16)) {
+        self.species.step_sound(self, t, on);
     }
 
     fn flown(&self, t: &mut Turn, moved: (f64, bool)) {

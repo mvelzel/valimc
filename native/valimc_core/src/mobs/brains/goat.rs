@@ -241,10 +241,6 @@ impl Species for Goat {
         }
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        t.play(STEP, 0.15, 1.0);
-    }
-
     fn sound(&self, _a: &Animal<Self>, body: &Body, which: SoundKind) -> Option<SoundRef> {
         let name = match which {
             SoundKind::Hurt => "minecraft:entity.goat.screaming.hurt",

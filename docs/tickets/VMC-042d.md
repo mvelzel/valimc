@@ -1,6 +1,6 @@
 # VMC-042d — What a mob is heard and seen doing
 
-Status: In progress
+Status: Awaiting client
 Milestone: M5 ([VMC-096](VMC-096.md))
 Depends on: every mob family of M5.
 
@@ -8,24 +8,77 @@ The replays compare a mob's own sounds and entity events. What Mojang's server s
 beside those was drawn from the random and then dropped, or never looked at. Client run
 6b saw it first: a baby that is fed shows no green sparkles.
 
-## What is missing
+Not only the mobs' sparkles were missing: most steps, the sound of the block a mob or a
+player lands on, and the dust of a landing.
 
-Sounds:
+## What it does
 
-- the steps of most animals and monsters (`playStepSound`), and the step sound of the
-  block under them for those without one of their own;
-- the block a mob or a player lands on (`playBlockFallSound`).
+- **Cues.** A mob's step, its landing's sound and every particle it sends are typed values
+  in native code (`mobs::cue`), as a herd makes one every few ticks. A section's tick
+  packs those that a player of its group is near enough to get (16 blocks for a sound at
+  volume 1 or less, 32 for particles) as finished packet payloads in one binary, and drops
+  the rest. A session takes from it what is near its own player (`Protocol.Cues`). What a
+  use or a hit between ticks sends goes out as an event of the mob.
+- **Steps.** Which types step with their own sound, the stepped-on block's or none comes
+  from the facts: `MobAiOracle` calls `playStepSound` of every type. So do the step and
+  fall sounds of every block. Variants (wolf, cow, pig, chicken), the ridden, babies and
+  turtles choose theirs in their kinds. Crystal chimes louder the longer it is walked on.
+- **Landings.** Mobs and players raise the dust of the block past the fall they take no
+  harm of, at the block's edge when they hang over it. A fall that hurts sounds of the
+  block too.
+- **Players** (`Player.Dust`). Dust reaches everybody within 32 blocks, the player too, in
+  creative as well. The sounds of a hurting fall go to the others, as the player's own
+  client plays them itself. After a mace's smash of something on the ground the next
+  landing raises vanilla's extra dust.
+- **Sweeps and damage indicators** start at half the height the player or its target has
+  now, crouching or young, no longer at the type's.
+- **Squid ink** leaves by the way the body was turned a tick before, as vanilla's does.
 
-Particles of the server (`ServerLevel.sendParticles`):
+## Every `sendParticles` of entities, goals and behaviours
 
-- dust of the block where a mob or a player lands after a fall (`checkFallDamage`);
-- `AgeableMob`: a fed baby's `happy_villager`, a golden dandelion's `pause_mob_growth`
-  and `reset_mob_growth`;
-- `MushroomCow`: a flower eaten or refused, and shearing's explosion;
-- `Creaking`: the crumbling wood and heart of one torn down;
-- `RemoveBlockGoal`: a zombie's egg shards and puffs;
-- `Entity.sendBubbleColumnParticles`; `ArmorStand` hits; `Player` sweeps and damage
-  indicators, `PowderSnowBlock` flakes and `Wolf` armour are there already, to check.
+| Call | Particles | |
+|---|---|---|
+| `LivingEntity.checkFallDamage` | the block's dust | sent, mobs and players; replayed |
+| `ServerPlayer.checkFallDamage` | more dust after a smash | sent |
+| `AgeableMob.aiStep` | `happy_villager` of a fed baby | sent; replayed |
+| `AgeableMob.makeAgeLockedParticle` | `pause_mob_growth`, `reset_mob_growth` | sent; the pause replayed |
+| `MushroomCow.mobInteract` (2), `shear` | `smoke`, `effect`, `explosion` | sent |
+| `RemoveBlockGoal.tick` (2) | the egg's `item` shards, `poof` | sent; replayed |
+| `Entity.sendBubbleColumnParticles` (2) | `splash`, `bubble` | sent for mobs and players; not for items, orbs, boats and projectiles in a column |
+| `PowderSnowBlock.entityInside` | `snowflake` | sent, mobs and players |
+| `Wolf.actuallyHurt` | armadillo scute `item` flakes | sent; replayed |
+| `Squid.spawnInk` | `squid_ink`, `glow_squid_ink` | sent; replayed |
+| `Creaking.tearDown` (2) | `block_crumble` of wood and heart | sent by the heart's owner |
+| `SonicBoom.tick` | `sonic_boom` | sent; replayed |
+| `VibrationSystem` (2) | `vibration` to a warden or allay | sent by `World.Vibrations`; not again for one loaded with a vibration under way |
+| `ShulkerBullet` (2) | `explosion`, `crit` | sent |
+| `ArmorStand.showBreakingParticles` | oak planks' dust | sent |
+| `Player.doSweepAttack`, `damageStatsAndHearts` | `sweep_attack`, `damage_indicator` | sent |
+| `Cushion.showBreakingParticles` | wool's dust | no: ValiMC has no cushions yet |
+| `FishingHook` (6) | `bubble`, `fishing`, `splash` | no: fishing is VMC-034 |
+
+## Results
+
+- The oracles' levels record particles beside sounds. The replays of mobs, animals and
+  villages compare their name, option, place, count, spread, speed and mode, and the
+  steps and fall sounds of every type; none is left out any more except the empty sound
+  a liquid's step has, which nobody hears.
+- The kernels of mobs and items give bit for bit what they gave before, but for what they
+  now say of steps, dust and bubbles.
+- A section's tick of 300 walking animals with a player among them (`mob_section.exs herd`,
+  600 ticks, four runs each in turn) has a median of 1.31 ms after 1.30 ms before; 300
+  monsters at night 1.34 ms after 1.33 ms. The animals end in the same places with the
+  same randoms. Eight players' survival group (`survival_group.exs`, 270 to 310 mobs) has
+  a median of 5.9 and 6.0 ms, where four runs before had 7.1 to 10.1 ms: no slower, and
+  the difference is the machine's load, not this change.
+
+## Differences left
+
+- Other players' steps are not sent: a client hears only its own and the mobs'.
+- A passenger's landing with its mount sounds of its own fall, not of the block.
+- Particles from a use or a hit go to everybody who tracks the mob; the client drops
+  those farther than 32 blocks itself.
+- The flag for the extra dust after a smash is not saved with the player.
 
 ## Acceptance
 

@@ -8,6 +8,7 @@ use super::cow::{self, Milk};
 use super::{age, Animal, Species};
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{Event, SoundRef};
+use crate::mobs::cue::{Cue, Grain, Mode, Particles};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::Registered;
@@ -27,7 +28,13 @@ pub struct Mooshroom {
     /// Flower item id => its stew's effects (`[{effect, duration}]`).
     flowers: HashMap<i32, Value>,
     sounds: [i32; 4],
+    /// `SMOKE`, `EFFECT`, `EXPLOSION`.
+    particles: [Option<i32>; 3],
 }
+
+const SMOKE: usize = 0;
+const EFFECT: usize = 1;
+const EXPLOSION: usize = 2;
 
 impl Mooshroom {
     pub fn new(facts: &MobFacts) -> Result<Mooshroom, String> {
@@ -62,11 +69,38 @@ impl Mooshroom {
                 sound("minecraft:entity.mooshroom.eat"),
                 sound("minecraft:entity.mooshroom.shear"),
             ],
+            particles: ["minecraft:smoke", "minecraft:effect", "minecraft:explosion"]
+                .map(|n| facts.sounds.particle(n)),
         })
     }
 
     fn brown(data: &FamilyData) -> bool {
         data.get("type").and_then(Value::as_binary) == Some(b"brown")
+    }
+
+    // `sendParticles` at its middle.
+    fn puff(
+        &self,
+        i: &Interaction,
+        which: usize,
+        option: Grain,
+        count: i32,
+    ) -> Option<InteractEvent> {
+        let ty = Type::of(i.rules.facts, &i.mob.body.entity_type)?;
+        let [_, height, _] = living_body::dimensions(i.rules, ty, &i.mob.body);
+        let [x, y, z] = i.mob.position;
+        let at = [x, y + height * 0.5, z];
+        let still = Particles::new(self.particles[which]?, option, at, count, [0.0; 3], 0.0);
+        let puff = match which {
+            EXPLOSION => still,
+            _ => Particles {
+                spread: [0.5, 0.0, 0.5],
+                speed: [0.0, 0.2, 0.0],
+                mode: Mode::AlternativeWithSpeed,
+                ..still
+            },
+        };
+        Some(InteractEvent::Cue(Cue::particles(puff)))
     }
 
     // `MushroomCow.shear`: the shear sound, a cow in its place, and its
@@ -94,14 +128,16 @@ impl Mooshroom {
                 living_body::fresh(i.rules, cow),
             ))
         });
+        let mut events = vec![InteractEvent::Sound {
+            sound: self.sounds[3],
+            source: "player",
+            volume: 1.0,
+            pitch: 1.0,
+        }];
+        events.extend(self.puff(i, EXPLOSION, Grain::Plain, 1));
         Outcome::Done(Done {
             hand: Some(Hand::Wear(1)),
-            events: vec![InteractEvent::Sound {
-                sound: self.sounds[3],
-                source: "player",
-                volume: 1.0,
-                pitch: 1.0,
-            }],
+            events,
             drops,
             convert,
             ..Done::default()
@@ -231,17 +267,26 @@ impl Species for Mooshroom {
             self.shear(i)
         } else if Mooshroom::brown(&i.mob.body.data) && adult && self.flowers.contains_key(&id) {
             if !i.mob.body.data.get("stew").is_none_or(Value::is_nil) {
-                return Outcome::Done(Done::default());
+                return Outcome::Done(Done {
+                    events: Vec::from_iter(self.puff(i, SMOKE, Grain::Plain, 2)),
+                    ..Done::default()
+                });
             }
             i.mob.body.data.set("stew", self.flowers[&id].clone());
+            let white = Grain::Spell {
+                color: -1,
+                power: 1.0,
+            };
+            let mut events = Vec::from_iter(self.puff(i, EFFECT, white, 4));
+            events.push(InteractEvent::Sound {
+                sound: self.sounds[2],
+                source: "neutral",
+                volume: 2.0,
+                pitch: 1.0,
+            });
             Outcome::Done(Done {
                 hand: Some(Hand::Use(1)),
-                events: vec![InteractEvent::Sound {
-                    sound: self.sounds[2],
-                    source: "neutral",
-                    volume: 2.0,
-                    pitch: 1.0,
-                }],
+                events,
                 ..Done::default()
             })
         } else {

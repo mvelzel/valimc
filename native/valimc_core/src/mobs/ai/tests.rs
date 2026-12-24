@@ -76,6 +76,7 @@ fn scene() -> Scene {
         ambient_sound: None,
         ambient_interval: 80,
         volume: 1.0,
+        step: Default::default(),
         monster: true,
         malus,
         goals: vec![],

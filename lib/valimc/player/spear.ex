@@ -339,13 +339,11 @@ defmodule Valimc.Player.Spear do
   end
 
   defp indicate(state, %{at: {x, y, z}} = view, count) do
-    height = EntityTypes.fetch(view.type).height
-
     Attack.broadcast(
       state,
       CombatPackets.particles(
         "minecraft:damage_indicator",
-        {x, y + height * 0.5, z},
+        {x, y + Attack.height(view) * 0.5, z},
         {0.1, 0.0, 0.1},
         0.2,
         count

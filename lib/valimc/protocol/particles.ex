@@ -9,6 +9,9 @@ defmodule Valimc.Protocol.Particles do
 
   @ids Map.new(@facts["particles"], &{&1["id"], &1["network_id"]})
 
+  @doc "Every particle type's network id by name."
+  def ids, do: @ids
+
   @doc "The network id of particle type `name`, or nil."
   def id(name), do: Map.get(@ids, name)
 
@@ -52,15 +55,26 @@ defmodule Valimc.Protocol.Particles do
   `always`: whatever the client's settings and from afar.
   """
   def spread(name, option, {x, y, z}, {dx, dy, dz}, speed, count, always \\ false) do
+    particle = {Map.fetch!(@ids, name), option}
+    packet(particle, {x, y, z}, {dx, dy, dz}, {speed, speed, speed}, count, 0, always)
+  end
+
+  @doc """
+  `ServerLevel.sendParticles` of particle `{id, option}` with a speed each
+  way; `mode` its `RandomizationType` (0: its default, 1: `ALTERNATIVE`, 2:
+  `ALTERNATIVE_WITH_SPEED`).
+  """
+  def packet(particle, at, spread, speeds, count, mode, always \\ false) do
+    {{id, option}, {x, y, z}, {dx, dy, dz}, {sx, sy, sz}} = {particle, at, spread, speeds}
     always = if always, do: 1, else: 0
 
     Packets.packet("level_particles", [
-      Wire.varint(Map.fetch!(@ids, name)),
+      Wire.varint(id),
       option,
       <<always, always, x::float-64, y::float-64, z::float-64, dx::float-32, dy::float-32,
-        dz::float-32, speed::float-32, speed::float-32, speed::float-32>>,
+        dz::float-32, sx::float-32, sy::float-32, sz::float-32>>,
       Wire.varint(count),
-      <<0>>
+      Wire.varint(mode)
     ])
   end
 end

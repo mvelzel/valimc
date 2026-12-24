@@ -79,6 +79,20 @@ defmodule Valimc.PlayerKineticsTest do
     assert {:error, {:missing_block, _}} = MotionQuery.run(p, target, 1, incomplete)
   end
 
+  # `BubbleColumnBlock.entityInside` (VMC-042d): the column's open top.
+  test "the open top of a bubble column raises bubbles, not for one that flies" do
+    column = Valimc.Data.Blocks.default_state("bubble_column")
+    p = %{player() | game_mode: GameMode.new(:survival), abilities: Abilities.for_mode(:survival)}
+    {:ok, open} = PoseQuery.run(p, frame(%{{4, 63, 4} => column, {4, 64, 4} => column}))
+    assert open.kinetics.bubbles == [{4, 64, 4}]
+    under = Map.new(63..66, &{{4, &1, 4}, column})
+    {:ok, deep} = PoseQuery.run(p, frame(under))
+    assert deep.kinetics.bubbles == []
+    flying = %{p | abilities: %{Abilities.for_mode(:creative) | flying: true}}
+    {:ok, above} = PoseQuery.run(flying, frame(%{{4, 64, 4} => column}))
+    assert above.kinetics.bubbles == []
+  end
+
   test "a spectator flies into cells not loaded as vanilla's noPhysics; others fail closed" do
     spectator = %{
       player()

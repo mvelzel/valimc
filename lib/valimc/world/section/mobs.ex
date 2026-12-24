@@ -81,7 +81,7 @@ defmodule Valimc.World.Section.Mobs do
       view = Valimc.World.View.new(state.dimension)
       random = state.ai_random || Valimc.Data.JavaRandom.create()
 
-      {random, %{moved: moved, changes: changes}} =
+      {random, %{moved: moved, changes: changes, cues: cues}} =
         Valimc.Entity.MobTicks.native_tick(
           native,
           {:world, state.mob_world},
@@ -91,6 +91,7 @@ defmodule Valimc.World.Section.Mobs do
           state |> native_extra(count, sensed, chests) |> heard_extra(heard)
         )
 
+      if cues != <<>>, do: Valimc.World.publish(route_key(state), {:cues, cues})
       {ticked, steps} = Store.native_tick(store, moved, changes)
       state = put_in(state.entities.store, ticked)
       steps = Enum.sort_by(steps, & &1.id)

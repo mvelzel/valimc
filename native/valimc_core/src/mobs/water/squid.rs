@@ -20,7 +20,8 @@ use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::animals::{age, ageable, settle_ageable};
-use crate::mobs::combat::{Event, Family, Hit, SoundRef};
+use crate::mobs::combat::{Event, Family, Hit, Rules, SoundRef};
+use crate::mobs::cue::{Cue, Grain};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, Registered, Registration};
 use crate::mobs::level::{FluidKind, AIR};
@@ -46,6 +47,9 @@ pub struct SquidOwn {
     pub z_rot: f64,
     pub movement: [f64; 3],
     pub in_water: bool,
+    /// Its body's pitch and yaw as its last tick began (`xBodyRotO`,
+    /// `yBodyRotO`), by which a hurt one squirts.
+    pub was: [f64; 2],
 }
 
 impl SquidOwn {
@@ -60,6 +64,7 @@ impl SquidOwn {
             z_rot: 0.0,
             movement: [0.0; 3],
             in_water: false,
+            was: [0.0; 2],
         }
     }
 }
@@ -235,14 +240,11 @@ fn glow(t: &mut Turn) {
 
 // `rotateVector`: about x by its body pitch, then y by its body yaw.
 fn rotation(x_rot: f64, body_yaw: f64) -> impl Fn([f64; 3]) -> [f64; 3] {
-    let (xs, xc) = (
-        (x_rot * std::f64::consts::PI / 180.0).sin(),
-        (x_rot * std::f64::consts::PI / 180.0).cos(),
-    );
-    let (ys, yc) = (
-        (-body_yaw * std::f64::consts::PI / 180.0).sin(),
-        (-body_yaw * std::f64::consts::PI / 180.0).cos(),
-    );
+    let turn = |degrees: f64| {
+        let radians = f(degrees * f(std::f64::consts::PI / 180.0));
+        (fmath::sin(radians), fmath::cos(radians))
+    };
+    let ((xs, xc), (ys, yc)) = (turn(x_rot), turn(-body_yaw));
     move |[x, y, z]| {
         let (y1, z1) = (y * xc + z * xs, z * xc - y * xs);
         [x * yc + z1 * ys, y1, z1 * yc - x * ys]
@@ -310,7 +312,14 @@ impl Family for Squid {
     /// `Squid.hurtServer`: hurt by a living thing it squirts ink, its squirt
     /// sound and thirty ink particles below and behind it; a glow squid
     /// darkens for 100 ticks.
-    fn hurt(&self, body: &mut Body, _hit: &Hit, events: &mut Vec<Event>) {
+    fn hurt_with(
+        &self,
+        rules: &Rules,
+        body: &mut Body,
+        [x, y, z]: [f64; 3],
+        _hit: &Hit,
+        events: &mut Vec<Event>,
+    ) {
         let glow = body.entity_type == GLOW_SQUID;
         let baby = age(&body.data) < 0;
         let ty = self.type_of(body);
@@ -326,8 +335,9 @@ impl Family for Squid {
         if state.hurt_by.is_none() {
             return;
         }
-        let x_rot = state.own.family::<SquidOwn>().map_or(0.0, |o| o.x_rot);
-        let rotate = rotation(x_rot, state.body_yaw);
+        let was = state.own.family::<SquidOwn>().map(|o| o.was);
+        let [x_rot, body_yaw] = was.unwrap_or([0.0, state.body_yaw]);
+        let rotate = rotation(x_rot, body_yaw);
         let Some(&(_, squirt, ink, volume)) = self.squirts.iter().find(|s| s.0 == ty) else {
             return;
         };
@@ -339,21 +349,17 @@ impl Family for Squid {
             pitch,
         });
         let scale = if baby { f(0.1) } else { f(0.3) };
-        let at = rotate([0.0, -1.0, 0.0]);
+        let [bx, by, bz] = rotate([0.0, -1.0, 0.0]);
+        let at = [bx + x, by + y + 0.5, bz + z];
         for _ in 0..30 {
             let a = mind.random.float() as f64;
             let b = mind.random.float() as f64;
             let c = mind.random.float() as f64;
             let [dx, dy, dz] = rotate([a * 0.6 - 0.3, -1.0, b * 0.6 - 0.3]);
             let k = f(scale + f(c * 2.0));
-            events.push(Event::Other(Value::Tuple(vec![
-                Value::atom("particles"),
-                Value::Binary(ink.as_bytes().to_vec()),
-                Value::Tuple(vec![Value::atom("at"), Value::vec3(at), Value::Float(0.5)]),
-                Value::vec3([dx * k, dy * k, dz * k]),
-                Value::Float(0.1),
-                Value::Int(0),
-            ])));
+            let way = [dx * k, dy * k, dz * k];
+            events
+                .extend(Cue::sent(rules.facts, ink, Grain::Plain, at, 0, way, 0.1).map(Event::Cue));
         }
     }
 }
@@ -386,11 +392,14 @@ impl Kind for Squid {
         }
     }
 
-    /// `wasTouchingWater` as its tick began, for its `aiStep` after the move.
+    /// `wasTouchingWater` as its tick began, for its `aiStep` after the move,
+    /// and how its body was turned.
     fn before_ai(&self, t: &mut Turn) {
+        let o = own(t);
         let o = SquidOwn {
             in_water: t.in_water(),
-            ..own(t)
+            was: [o.x_rot, t.mind.body_yaw],
+            ..o
         };
         put(t, o);
     }

@@ -8,6 +8,7 @@
 //! change behind `Opaque`.
 
 use super::Opaque;
+use crate::mobs::cue::Cue;
 use crate::mobs::model::{Hand, Seated};
 use crate::mobs::sensing::{Ref, Uuid};
 use crate::mobs::term::Value;
@@ -43,6 +44,8 @@ pub enum Effect {
         pitch: f64,
         seed: i64,
     },
+    /// A sound or particles for the players near (`mobs::cue`).
+    Cue(Cue),
     /// `{:sound_at, id, source, {x, y, z}, volume, pitch}`.
     SoundAt {
         id: i32,

@@ -603,7 +603,30 @@ public class MobAiOracle {
       var o = new JsonObject(); o.add("block_event", a); o.addProperty("type", b0); o.addProperty("data", b1);
       sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);
     }
-    public <T extends ParticleOptions> int sendParticles(T o, double x, double y, double z, int n, double a, double b, double c, double s) { return 0; }
+    // Whose sounds and particles are recorded between the mobs' turns (one acted on).
+    Entity acted;
+    // What a mob sends (VMC-042d), as `ClientboundLevelParticlesPacket` carries
+    // it: every other overload of `sendParticles` ends here.
+    public <T extends ParticleOptions> int sendParticles(T particle, boolean override, boolean always, double x, double y, double z, int n,
+        double dx, double dy, double dz, double sx, double sy, double sz, net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket.RandomizationType mode) {
+      var e = turn != null ? turn : current != null ? current : acted;
+      if (e == null || sounds == null) return 0;
+      var o = new JsonObject(); o.addProperty("particle", BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType()).toString());
+      if (particle instanceof net.minecraft.core.particles.BlockParticleOption b) o.addProperty("option", net.minecraft.world.level.block.Block.getId(b.getState()));
+      else if (particle instanceof net.minecraft.core.particles.ItemParticleOption i) o.addProperty("option", BuiltInRegistries.ITEM.getKey(i.getItem().item().value()).toString());
+      else if (particle instanceof net.minecraft.core.particles.SpellParticleOption) {
+        var buf = io.netty.buffer.Unpooled.buffer();
+        net.minecraft.core.particles.SpellParticleOption.streamCodec((net.minecraft.core.particles.ParticleType<net.minecraft.core.particles.SpellParticleOption>)particle.getType())
+            .encode(buf, (net.minecraft.core.particles.SpellParticleOption)particle);
+        o.addProperty("option", HexFormat.of().formatHex(io.netty.buffer.ByteBufUtil.getBytes(buf)));
+      }
+      o.add("at", MobAiOracle.bits(new Vec3(x, y, z))); o.addProperty("count", n);
+      var spread = new JsonArray(); for (double d : new double[]{dx, dy, dz}) spread.add(Float.floatToRawIntBits((float)d)); o.add("spread", spread);
+      var speed = new JsonArray(); for (double d : new double[]{sx, sy, sz}) speed.add(Float.floatToRawIntBits((float)d)); o.add("speed", speed);
+      o.addProperty("mode", mode.ordinal());
+      sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
+      return 0;
+    }
     void sound(Entity e, Holder<SoundEvent> s, float volume, float pitch) {
       if (e == null) return;
       var o = new JsonObject(); o.addProperty("sound", s.value().location().toString());
@@ -919,24 +942,63 @@ public class MobAiOracle {
     return out;
   }
 
-  /** How a horse's step on each block sounds: `[volume, pitch, wood]`, and by block id which; -1 on a liquid. */
+  /**
+   * How a step on each block and a fall onto it sound (`SoundType`): `[volume,
+   * pitch, wood, step, fall, liquid, crystal]`, and by block id which; its
+   * states all sound the same.
+   */
   static JsonObject steps() throws Exception {
     var wood = net.minecraft.world.entity.animal.equine.AbstractHorse.class.getDeclaredMethod("isWoodSoundType", net.minecraft.world.level.block.SoundType.class);
     wood.setAccessible(true);
     var horse = (net.minecraft.world.entity.animal.equine.AbstractHorse)unsafe.allocateInstance(net.minecraft.world.entity.animal.equine.Horse.class);
     var types = new ArrayList<JsonArray>(); var blocks = new JsonArray();
     for (var block : BuiltInRegistries.BLOCK) {
-      var state = block.defaultBlockState(); var sound = state.getSoundType();
-      var row = new JsonArray();
-      row.add(Float.floatToRawIntBits(sound.getVolume())); row.add(Float.floatToRawIntBits(sound.getPitch()));
-      row.add((Boolean)wood.invoke(horse, sound));
-      if (state.liquid()) { blocks.add(-1); continue; }
+      var own = new HashSet<JsonArray>();
+      for (var state : block.getStateDefinition().getPossibleStates()) {
+        var sound = state.getSoundType();
+        var row = new JsonArray();
+        row.add(Float.floatToRawIntBits(sound.getVolume())); row.add(Float.floatToRawIntBits(sound.getPitch()));
+        row.add((Boolean)wood.invoke(horse, sound));
+        row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getStepSound())); row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getFallSound()));
+        row.add(state.liquid()); row.add(state.is(net.minecraft.tags.BlockTags.CRYSTAL_SOUND_BLOCKS));
+        own.add(row);
+      }
+      if (own.size() != 1) throw new IllegalStateException(block + " sounds by its state");
+      var row = own.iterator().next();
       if (!types.contains(row)) types.add(row);
       blocks.add(types.indexOf(row));
     }
     var out = new JsonObject(); var rows = new JsonArray(); types.forEach(rows::add);
     out.add("types", rows); out.add("blocks", blocks);
     return out;
+  }
+
+  /**
+   * What a mob's step sounds like (`playStepSound`, once its `MovementEmission`
+   * has sounds): null, `"block"` for the block's own, or `[sound, volume,
+   * pitch]`, as it is made: grown, of its default variant, on land.
+   */
+  static JsonElement step(net.minecraft.world.entity.Mob mob, Probe level) throws Exception {
+    java.lang.reflect.Method play = null;
+    for (Class<?> c = mob.getClass(); play == null; c = c.getSuperclass())
+      try { play = c.getDeclaredMethod("playStepSound", BlockPos.class, BlockState.class); } catch (NoSuchMethodException e) {}
+    if (!((Entity.MovementEmission)invoke(Entity.class.getDeclaredMethod("getMovementEmission"), mob)).emitsSounds()) return JsonNull.INSTANCE;
+    if (play.getDeclaringClass() == Entity.class) return new JsonPrimitive("block");
+    level.current = mob; level.sounds.clear();
+    invoke(play, mob, BlockPos.ZERO.below(), Blocks.STONE.defaultBlockState());
+    var made = level.sounds.getOrDefault(mob, List.of());
+    level.current = null; level.sounds.clear();
+    if (made.isEmpty()) return JsonNull.INSTANCE;
+    var name = made.getFirst().get("sound").getAsString();
+    if (name.equals("minecraft:block.stone.step")) return new JsonPrimitive("block");
+    var row = new JsonArray(); row.add(name); row.add(made.getFirst().get("volume")); row.add(made.getFirst().get("pitch"));
+    return row;
+  }
+
+  /** `method`, of a class that overrides it too, called on `on`. */
+  static Object invoke(java.lang.reflect.Method method, Object on, Object... args) throws Exception {
+    method.setAccessible(true);
+    return method.invoke(on, args);
   }
 
   static JsonObject facts(Probe level) throws Exception {
@@ -1003,6 +1065,7 @@ public class MobAiOracle {
       row.addProperty("ambient_sound", sound == null ? null : sound.location().toString());
       row.addProperty("ambient_sound_interval", mob.getAmbientSoundInterval());
       row.addProperty("sound_volume", (float)volume.invoke(mob));
+      row.add("step", step(mob, level));
       // A `Monster` idles faster in light (`updateNoActionTime`; not a ghast's or cube's, VMC-043d).
       row.addProperty("monster", mob instanceof net.minecraft.world.entity.monster.Monster);
       var malus = new JsonObject();

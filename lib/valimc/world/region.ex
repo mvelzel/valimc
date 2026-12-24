@@ -2398,6 +2398,7 @@ defmodule Valimc.World.Region do
         state.dimension
         |> Valimc.World.Section.Shots.native_level(tick)
         |> Map.put(:away, Host.away(state))
+        |> Map.put(:ears, Host.ears(state))
         |> Map.put(:open, open_containers(state))
 
       changes = %{level: level}

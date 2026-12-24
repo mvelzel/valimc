@@ -334,10 +334,6 @@ impl Species for Sniffer {
         }
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        t.play("minecraft:entity.sniffer.step", 0.15, 1.0);
-    }
-
     /// `playEatingSound`: by `Animal.mobInteract`, then by its own.
     fn eat_sounds(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         // The level's random in vanilla: its own is not drawn on.

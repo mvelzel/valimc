@@ -58,6 +58,9 @@ pub struct LevelEnv {
     pub locate: Option<Option<[i32; 3]>>,
     /// The group's players no mob senses (`Player.Host.away/1`).
     pub away: Vec<[u8; 16]>,
+    /// Where the group's players are, whoever hears and sees what mobs do
+    /// (`Player.Host.ears/1`).
+    pub ears: Vec<[f64; 3]>,
     /// Containers players have open, and a cat's chance to leave its waking
     /// owner a gift (VMC-043h).
     pub open: Vec<[i32; 3]>,
@@ -214,6 +217,12 @@ impl LevelEnv {
                     Some(Some([c(x)?, c(y)?, c(z)?]))
                 }
             },
+            ears: m
+                .get_atom("ears")
+                .and_then(Value::as_list)
+                .map(|l| l.iter().map(|v| v.as_vec3().ok_or_else(bad)).collect())
+                .transpose()?
+                .unwrap_or_default(),
             away: m
                 .get_atom("away")
                 .and_then(Value::as_list)
@@ -911,6 +920,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
         | Effect::SoundBlock(_)
         | Effect::Swing(_)
         | Effect::Event(_)
+        | Effect::Cue(_)
         | Effect::LevelEvent { .. }
         | Effect::Living(_) => {
             if let Effect::LevelEvent { cell, kind, data } = e {

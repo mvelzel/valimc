@@ -326,7 +326,7 @@ pub fn step(t: &mut Turn, breed: Breed, on: u16) {
         .is_some_and(|b| facts.block_tag(b, "minecraft:camel_sand_step_sound_blocks"));
     let volume = if breed == Breed::CamelHusk { 0.4 } else { 1.0 };
     let which = if sand { "step_sand" } else { "step" };
-    t.sound(&breed.sound(which, false), fmath::f(volume), 1.0);
+    t.step_of(&breed.sound(which, false), volume, 1.0);
 }
 
 // ## Its riders

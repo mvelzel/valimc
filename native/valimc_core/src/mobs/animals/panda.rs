@@ -609,10 +609,6 @@ impl Species for Panda {
         true
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        t.play("minecraft:entity.panda.step", 0.15, 1.0);
-    }
-
     fn ambient_sound(&self, _a: &Animal<Self>, t: &mut Turn) -> Option<Option<i32>> {
         let name = match personality(t.data()) {
             AGGRESSIVE => "minecraft:entity.panda.aggressive_ambient",

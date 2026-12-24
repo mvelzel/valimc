@@ -8,7 +8,7 @@ defmodule Valimc.PlayerLandingConnectionTest do
   alias Valimc.Player.{Motion, PlayerList}
   alias Valimc.Player.State, as: PlayerState
 
-  alias Valimc.Protocol.{Data, ItemStack, Wire}
+  alias Valimc.Protocol.{CombatPackets, Data, ItemStack, Particles, Wire}
   alias Valimc.TestClient, as: Client
 
   setup do
@@ -143,6 +143,58 @@ defmodule Valimc.PlayerLandingConnectionTest do
     assert living(owner).health.value == saved.health.value
     assert Enum.at(second.inventory.items, 36) == ItemStack.new("stone", 7)
   end
+
+  # `LivingEntity.checkFallDamage` and `Player.playSound` (VMC-042d).
+  test "a landing raises dust for everybody near and sounds for the others", ctx do
+    seed(ctx, y: 72.0)
+    {client, pid} = login(ctx)
+    name = "Near" <> binary_part(ctx.name, 4, byte_size(ctx.name) - 4)
+    uuid = Valimc.Data.UUID.offline(name)
+    near = %{ctx | name: name, uuid: uuid, path: Valimc.Player.Storage.path(ctx.base, uuid)}
+    near = %{near | pose: %{ctx.pose | x: ctx.pose.x + 3.0}}
+    seed(near, y: 64.0)
+    {watcher, other} = login(near)
+    on_exit(fn -> DynamicSupervisor.terminate_child(Valimc.ConnectionSupervisor, other) end)
+    fall(client, pid, 64.0)
+
+    # Six blocks before its last move: three more than are safe.
+    {x, z} = {ctx.pose.x, ctx.pose.z}
+    ground = Valimc.TestBlocks.get({floor(x), 63, floor(z)})
+    still = {0.0, 0.0, 0.0}
+    dust = Particles.block("minecraft:block", ground, {x, 64.0, z}, still, 0.15, 60)
+
+    {own, _} = until_health(client, [])
+    assert payload(dust) in for({"level_particles", body} <- own, do: body)
+
+    refute Enum.any?(own, &match?({"sound", _}, &1))
+
+    {body, watcher} = Client.await(watcher, :play, "level_particles")
+    assert body == payload(dust)
+    # The fall's own sound, then its block's, half as loud and lower.
+    {sound, volume, pitch} = Valimc.Data.AiFacts.fall_sound(ground)
+    at = {x, 64.0, z}
+    {body, watcher} = Client.await(watcher, :play, "sound")
+    assert unseeded(body) == sound("minecraft:entity.player.big_fall", at, 1.0, 1.0)
+    {body, _} = Client.await(watcher, :play, "sound")
+    assert unseeded(body) == sound(sound, at, volume * 0.5, pitch * 0.75)
+  end
+
+  # Everything up to the packet of the hurt player's health.
+  defp until_health(client, seen) do
+    {id, body, client} = Client.read(client)
+
+    case Data.name(:play, :clientbound, id) do
+      "set_health" -> {seen, client}
+      name -> until_health(Client.auto_reply(client, :play, name, body), [{name, body} | seen])
+    end
+  end
+
+  defp payload({_id, payload}), do: IO.iodata_to_binary(payload)
+
+  defp sound(sound, at, volume, pitch),
+    do: unseeded(payload(CombatPackets.sound(sound, "player", at, volume, pitch, 0)))
+
+  defp unseeded(body), do: binary_part(body, 0, byte_size(body) - 8)
 
   test "a ground-only report is sampled once instead of silently erasing saved fall distance",
        ctx do

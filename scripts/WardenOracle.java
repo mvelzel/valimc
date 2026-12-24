@@ -4,6 +4,7 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Unit;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -124,8 +125,9 @@ public class WardenOracle {
       sounds.computeIfAbsent(e, k -> new ArrayList<>()).add(o);
     }
 
-    // A boom's particles, one call each.
+    // A boom's particles, one call each, which its owner sends; the others are the mob's.
     public <T extends ParticleOptions> int sendParticles(T particle, double x, double y, double z, int n, double a, double b, double c, double s) {
+      if (particle != ParticleTypes.SONIC_BOOM) return super.sendParticles(particle, x, y, z, n, a, b, c, s);
       if (current instanceof Warden) {
         var o = new JsonObject(); o.add("boom", MobAiOracle.bits(new Vec3(x, y, z)));
         sounds.computeIfAbsent(current, k -> new ArrayList<>()).add(o);

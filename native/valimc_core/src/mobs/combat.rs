@@ -19,6 +19,7 @@
 //! (`LegacyRandom`, made from its uuid where it has none yet), as vanilla's
 //! entity random.
 
+use super::cue::Cue;
 use super::facts::MobFacts;
 use super::living::damage::Spared;
 use super::living::facts::{tag, LivingFacts};
@@ -218,6 +219,8 @@ pub enum Event {
         volume: f64,
         pitch: f64,
     },
+    /// A sound or particles for the players near (`mobs::cue`).
+    Cue(Cue),
     /// A family's own event term.
     Other(Value),
 }
@@ -436,8 +439,15 @@ pub trait Family: Sync {
     }
 
     /// `hurt/2` of a family whose part reads the living rules (a shulker's
-    /// maximum health); by default `hurt`. The hurt path calls this one.
-    fn hurt_with(&self, _rules: &Rules, body: &mut Body, hit: &Hit, events: &mut Vec<Event>) {
+    /// maximum health) or where it is (a squid's ink); by default `hurt`. The hurt path calls this one.
+    fn hurt_with(
+        &self,
+        _rules: &Rules,
+        body: &mut Body,
+        _at: [f64; 3],
+        hit: &Hit,
+        events: &mut Vec<Event>,
+    ) {
         self.hurt(body, hit, events);
     }
 
@@ -467,6 +477,7 @@ pub trait Family: Sync {
         _rules: &Rules,
         _body: &mut Body,
         _uuid: &[u8; 16],
+        _at: [f64; 3],
         _damage: f64,
         _events: &mut Vec<Event>,
     ) {
@@ -1105,7 +1116,7 @@ pub fn hurt_body(
 
     let mut events = Vec::new();
     if let Some(damage) = outcome.absorbed {
-        family.absorbed(rules, body, &uuid, damage, &mut events);
+        family.absorbed(rules, body, &uuid, position, damage, &mut events);
     }
     if living_mob::alive(&body.mob) && !outcome.saved && outcome.absorbed.is_none() {
         family.landed(rules, body, &uuid, hit, &mut events);
@@ -1198,7 +1209,7 @@ pub fn hurt_body(
         died(rules, ty, family, body, &uuid, Some(hit));
     }
     if outcome.absorbed.is_none() {
-        family.hurt_with(rules, body, hit, &mut events);
+        family.hurt_with(rules, body, position, hit, &mut events);
     }
     events.extend(family.hurt_events_with(rules, body, health_before));
     if let Some(b) = replaced {

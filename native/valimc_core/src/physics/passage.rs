@@ -116,7 +116,7 @@ pub fn pass(
 }
 
 /// Whether a bubble column at `p` ends below `over`.
-fn opened(facts: &Facts, over: u16, p: [i32; 3]) -> bool {
+pub(super) fn opened(facts: &Facts, over: u16, p: [i32; 3]) -> bool {
     let shape = facts.shapes.shape(over, p, &Context::default());
     shape.shape.is_empty() && facts.fluid(over).kind == EMPTY
 }
@@ -236,11 +236,13 @@ pub struct Drift<'a> {
     pub velocity: &'a mut [f64; 3],
 }
 
-/// What `drift` met: honey it slid down, and whether something broke its fall.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// What `drift` met: honey it slid down, whether something broke its fall,
+/// and the open tops of bubble columns.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drifted {
     pub slid: bool,
     pub caught: bool,
+    pub bubbles: Vec<[i32; 3]>,
 }
 
 /// Only slime bounces all the way.
@@ -267,17 +269,19 @@ pub fn drift(
     for &(p, kind, precise) in cells {
         if kind == InsideKind::Honey {
             if it.on.is_none() && slide(it.velocity, it.position, it.width, p) {
-                met = Drifted {
-                    slid: true,
-                    caught: true,
-                };
+                met.slid = true;
+                met.caught = true;
             }
         } else if precise {
             let over = state(source, [p[0], p[1] + 1, p[2]])?;
             let open = opened(facts, over, p);
             let drag = kind == InsideKind::Dragging;
             it.velocity[1] = bubbled(it.velocity[1], open, drag);
-            met.caught |= !open;
+            if open {
+                met.bubbles.push(p);
+            } else {
+                met.caught = true;
+            }
         }
     }
     Ok(met)

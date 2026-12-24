@@ -273,13 +273,13 @@ impl Species for Strider {
         }
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn, _on: ([i32; 3], u16)) {
         let step = if t.in_lava() {
             "minecraft:entity.strider.step_lava"
         } else {
             "minecraft:entity.strider.step"
         };
-        t.play(step, 1.0, 1.0);
+        t.step_of(step, 1.0, 1.0);
     }
 
     /// `getAmbientSound`: none while panicking or tempted.

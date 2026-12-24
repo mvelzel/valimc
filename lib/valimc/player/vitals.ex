@@ -58,6 +58,7 @@ defmodule Valimc.Player.Vitals do
       )
 
     if amount > 0 do
+      if not state.player.abilities.may_fly, do: Valimc.Player.Dust.thud(state, amount)
       {:ok, selected} = Health.hurt_window(state.player.living.health, amount)
       {_, state} = apply_damage(state, selected, call.source)
       state

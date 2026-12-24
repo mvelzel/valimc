@@ -328,13 +328,13 @@ impl Species for Turtle {
     }
 
     /// `playStepSound`: a shamble (a baby's own), quiet.
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn, _on: ([i32; 3], u16)) {
         let name = if baby(t) {
             "minecraft:entity.turtle.shamble_baby"
         } else {
             "minecraft:entity.turtle.shamble"
         };
-        t.play(name, 0.15, 1.0);
+        t.step_of(name, 0.15, 1.0);
     }
 
     /// `TurtlePathNavigation.isStableDestination`: water while it travels,

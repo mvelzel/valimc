@@ -66,6 +66,7 @@ pub(super) fn event(rules: &Rules, e: &Event) -> Value {
             Value::Float(*pitch),
             Value::Int(seed()),
         ]),
+        Event::Cue(cue) => cue.value(seed()),
         Event::Other(v) => v.clone(),
     }
 }

@@ -136,6 +136,7 @@ end
 
 goal_names = &named_by.(registered, &1, &2)
 
+Code.require_file("mob_cues.exs", __DIR__)
 # The shared data of tame animals and their equipment (`check_tame` too).
 Code.require_file("tame_records.exs", __DIR__)
 # Horses' and llamas' (VMC-046c1).
@@ -760,14 +761,7 @@ checked =
                   for s <- expected["sounds"],
                       out <-
                         (cond do
-                           # The block it lands on is not heard (open since VMC-042).
-                           (s["sound"] || "") =~ ~r/^minecraft:block\..*\.fall$/ ->
-                             []
-
-                           s["sound"] != nil and
-                               (not String.ends_with?(s["sound"], ".step") or
-                                  s["sound"] =~
-                                    ~r/wolf|parrot|horse|llama|panda|polar|pig|strider|camel|nautilus/) ->
+                           s["sound"] != nil and MobCues.audible?(s["sound"]) ->
                              [{s["sound"], s["volume"], s["pitch"]}]
 
                            s["event"] != nil ->
@@ -810,7 +804,8 @@ checked =
                   seed: mind.random,
                   goals: Enum.join(goal_names.(body.type, nv.goals), ","),
                   data: our_data.(body),
-                  sounds: sounds
+                  sounds: Enum.sort(sounds),
+                  particles: MobCues.ours(Map.get(acted, id, []) ++ step.events)
                 }
 
                 want = %{
@@ -825,7 +820,8 @@ checked =
                   seed: expected["seed"],
                   goals: expected["goals"],
                   data: expected["data"],
-                  sounds: want_sounds
+                  sounds: Enum.sort(want_sounds),
+                  particles: MobCues.theirs(expected["sounds"])
                 }
 
                 # A lead's state and the link sent (VMC-043c3).

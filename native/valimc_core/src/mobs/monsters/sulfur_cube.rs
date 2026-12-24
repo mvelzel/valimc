@@ -787,6 +787,13 @@ impl Kind for SulfurCube {
         &self.types
     }
 
+    /// `playStepSound`: none with a block in it.
+    fn step_sound(&self, t: &mut Turn, on: ([i32; 3], u16)) {
+        if block(&t.mob.body.mob).is_none() {
+            t.step(on);
+        }
+    }
+
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {
         Registered {
             goals: vec![

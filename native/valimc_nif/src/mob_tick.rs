@@ -19,8 +19,9 @@
 //! float-64, on_ground::8>>` each), and for each mob with a new row, events,
 //! effects or a move out of the section `{id, row | nil, events, effects,
 //! outside}` (`outside` its position there, nil while it stays, its move
-//! left out of the binary). A mob's body stays here; its owner reads it on
-//! demand.
+//! left out of the binary); and what the players near hear and see them do
+//! (`mobs::cue`) as one packed binary. A mob's body stays here; its owner
+//! reads it on demand.
 
 use crate::mob_section::{self as ms, MobSectionRes};
 use crate::mob_section_level::{self, LevelEnv};
@@ -33,7 +34,7 @@ use std::sync::{Arc, Mutex};
 use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::SectionAi;
-use valimc_core::mobs::combat::Rules;
+use valimc_core::mobs::combat::{Event, Rules};
 use valimc_core::mobs::golems::carry::{ChestView, Chests};
 use valimc_core::mobs::level::Vibration;
 use valimc_core::mobs::living::body as living_body;
@@ -934,8 +935,8 @@ fn tick_section<'a>(
         order.push(Entrant::Native(id));
     }
     if order.is_empty() {
-        let out = (crate::bytes(env, Vec::new()), Vec::<Term>::new());
-        return Ok((random, out.0, out.1).encode(env));
+        let none = crate::bytes(env, Vec::new());
+        return Ok((random, none, Vec::<Term>::new(), none).encode(env));
     }
     let reach = {
         let boxes: Vec<Aabb> = bodies
@@ -1137,7 +1138,8 @@ fn tick_section<'a>(
     drop(level);
     keep_located(inner, &mut parts.moving);
     let velocities = ticker.finish(&pushers);
-    let (moved, changes) = finish_out(
+    let ears = scene_view.is_none().then_some(&parts.env.ears[..]);
+    let (moved, changes, cues) = finish_out(
         env,
         &rules,
         physics,
@@ -1147,8 +1149,9 @@ fn tick_section<'a>(
         region.as_deref(),
         &parts.env.dimension,
         parts.env.min_y as f64 - 64.0,
+        ears,
     )?;
-    Ok((random, moved, changes).encode(env))
+    Ok((random, moved, changes, cues).encode(env))
 }
 
 /// The mobs that tick of `ids` (in order), whole stacks (VMC-044e4): a
@@ -1191,7 +1194,9 @@ fn stacks(section: &MobSection, ids: Vec<i32>, tick: Option<i64>) -> Vec<i32> {
 /// The bosses never travel through portals (`canUsePortal`).
 const BOSSES: [&str; 2] = ["minecraft:ender_dragon", "minecraft:wither"];
 
-/// The tick's end: `(moved, changes)` (see the module docs). A mob that
+/// The tick's end: `(moved, changes, cues)` (see the module docs), its
+/// `mobs::cue`s packed for the players at `ears`, or without those left
+/// among each mob's events. A mob that
 /// touched a portal renews its cooldown, or, off cooldown, tells its owner
 /// `{:portal, kind, cell}` among its effects.
 #[allow(clippy::too_many_arguments)]
@@ -1205,7 +1210,8 @@ fn finish_out<'a>(
     region: Option<&Region>,
     dimension: &valimc_core::mobs::term::Atom,
     void: f64,
-) -> NifResult<(Term<'a>, Vec<Term<'a>>)> {
+    ears: Option<&[[f64; 3]]>,
+) -> NifResult<(Term<'a>, Vec<Term<'a>>, Term<'a>)> {
     use valimc_core::mobs::term::Value;
     let steps = tick::finish(&mut inner.section, state, velocities, void);
     let section = &mut inner.section;
@@ -1218,7 +1224,19 @@ fn finish_out<'a>(
     };
     let mut moved: Vec<u8> = Vec::with_capacity(steps.len() * 77);
     let mut changes = Vec::new();
-    for step in steps {
+    let mut cues: Vec<u8> = Vec::new();
+    for mut step in steps {
+        if let Some(ears) = ears {
+            step.events.retain(|e| match e {
+                Event::Cue(cue) => {
+                    if cue.heard(ears) {
+                        cue.pack(ms::seed(), &mut cues);
+                    }
+                    false
+                }
+                _ => true,
+            });
+        }
         let slot = section.peek_kept(step.id).ok_or_else(bad)?;
         let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
             continue;
@@ -1314,7 +1332,8 @@ fn finish_out<'a>(
         inner.section.slots().map(|(_, s)| &s.mob),
         dimension,
     );
-    Ok((crate::bytes(env, moved).encode(env), changes))
+    let bytes = |b| crate::bytes(env, b).encode(env);
+    Ok((bytes(moved), changes, bytes(cues)))
 }
 
 // ----------------------------------------------------------------- ageing

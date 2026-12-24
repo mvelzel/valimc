@@ -10,8 +10,9 @@ use super::pose;
 use super::rules::{self, Air, FluidControls, FluidMotion, SneakEdges, Step, EPSILON};
 use super::{Fault, Motion, Player, World};
 use crate::physics::aabb::Aabb;
-use crate::physics::facts::EMPTY;
+use crate::physics::facts::{InsideKind, EMPTY};
 use crate::physics::fluid::{self, Depths, Pushed};
+use crate::physics::passage;
 use crate::physics::response::{self, Response};
 use crate::physics::support;
 
@@ -188,6 +189,8 @@ pub struct Kinetics {
     pub touched: Touched,
     /// The honey block the tick slid down.
     pub honey: Option<[i32; 3]>,
+    /// The open tops of the bubble columns it was in.
+    pub bubbles: Vec<[i32; 3]>,
 }
 
 /// `PlayerKinetics.apply_result`: the motion after a packet's or tick's
@@ -499,7 +502,23 @@ impl Player {
             paths: self.record_path(self.position, actual, step.requested),
             touched: Touched::default(),
             honey: None,
+            bubbles: Vec::new(),
         })
+    }
+
+    /// `BubbleColumnBlock.entityInside` under the open: the columns that raise
+    /// bubbles there (`Player.onAboveBubbleColumn`: not for one that flies).
+    fn bubbles(&self, w: &World, met: &[([i32; 3], InsideKind, bool)]) -> Vec<[i32; 3]> {
+        let mut tops = Vec::new();
+        for &(p, kind, precise) in met {
+            if kind != InsideKind::Honey && precise && !self.flying {
+                let over = w.source.state(p[0], p[1] + 1, p[2]);
+                if over.is_some_and(|over| passage::opened(w.facts, over, p)) {
+                    tops.push(p);
+                }
+            }
+        }
+        tops
     }
 
     fn climb_contact(&self, w: &World, p: [f64; 3], gliding: bool) -> Result<(bool, bool), Fault> {
@@ -706,6 +725,7 @@ impl Player {
             multiplier,
             last,
             honey,
+            drifts,
             ..
         } = contacts::slowing(
             w.source,
@@ -742,6 +762,7 @@ impl Player {
             paths: Vec::new(),
             touched,
             honey,
+            bubbles: self.bubbles(w, &drifts),
         })
     }
 }

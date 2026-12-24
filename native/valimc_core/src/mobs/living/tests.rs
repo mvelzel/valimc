@@ -11,6 +11,7 @@ use super::super::vitals::{self, Moved, Sky};
 use super::burning::Operation;
 use super::mob::Type;
 use super::*;
+use crate::mobs::cue::Cue;
 use crate::physics::player::contacts::{Contact, Touched};
 
 const DAMAGE: [&str; 17] = [
@@ -175,7 +176,8 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
         "sounds": {{"minecraft:entity.generic.extinguish_fire": 3}},
         "shulker_look": [[0, 0, 1065353216, 1065353216, 0, 0]],
         "swing_fields": "000106",
-        "step_sounds": {{"types": [], "blocks": []}}
+        "step_sounds": {{
+          "types": [[1065353216, 1065353216, false, 30, 31, false, true]], "blocks": [0, 0, 0]}}
       }},
       "combat": {{
         "mobs": {{"minecraft:zombie": {{"hurt_sound": "minecraft:entity.zombie.hurt",
@@ -183,7 +185,7 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
           "minecraft:cow": {{"hurt_sound": null, "death_sound": null, "sound_source": 6, "animal": true}}}},
         "sounds": {{"minecraft:entity.zombie.hurt": 8}},
         "sound_sources": {{"neutral": 6, "hostile": 5}},
-        "particles": {{}},
+        "particles": {{"minecraft:block": 1, "minecraft:splash": 2, "minecraft:bubble": 3}},
         "damage_types": {{ {damage_rows} }},
         "experience": {{"minecraft:zombie": 5}},
         "items": {{
@@ -805,6 +807,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
         eye_water: false,
         eye_state: 0,
         landing,
+        under: Some(1),
         touched: &none,
         water: false,
         rain: false,
@@ -812,8 +815,14 @@ fn vitals_burn_fall_drown_and_extinguish() {
         footing: true,
     };
     let mut cow = fx.mob("minecraft:cow");
-    vitals::apply(&rules, &mut cow, &moved(Some((1, 7.5))), &mut Vec::new());
+    let (events, _) = vitals::apply(&rules, &mut cow, &moved(Some((1, 7.5))), &mut Vec::new());
     assert_eq!(cow.body.mob.living.health.value, 6.0);
+    // The block under it thuds, quieter and lower than its break.
+    let thud = events.iter().find_map(|e| match e {
+        Event::Cue(Cue::Sound(s)) => Some((s.sound, s.source, s.volume, s.pitch)),
+        _ => None,
+    });
+    assert_eq!(thud, Some((31, 6, 0.5, 0.75)));
     // Air on its landing palette's empty entry deals nothing.
     let mut cow = fx.mob("minecraft:cow");
     vitals::apply(&rules, &mut cow, &moved(Some((2, 30.0))), &mut Vec::new());
@@ -828,6 +837,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
         eye_water: true,
         eye_state: 1,
         landing: None,
+        under: None,
         touched: &none,
         water: true,
         rain: false,

@@ -12,7 +12,8 @@ use super::fmath::{self, emax, emin, f};
 use super::hooks::{item_id, Hooks};
 use super::mind::{LookAt, MindState, Own, Swing};
 use super::Extra;
-use crate::mobs::facts::ai::AiMob;
+use crate::mobs::cue::{self, Cue, Grain, Noise};
+use crate::mobs::facts::ai::{AiMob, Step, StepSound};
 use crate::mobs::level::{Level, INVISIBLE};
 use crate::mobs::model::{Control, FamilyData, Hand, Mind, NativeMob, Rung, Slot, Using};
 use crate::mobs::random::LegacyRandom;
@@ -587,6 +588,79 @@ impl<'t, 'w> Turn<'t, 'w> {
             pitch,
             seed,
         });
+    }
+
+    /// `sound` for the players near only (`mobs::cue`).
+    pub fn cue_sound(&mut self, id: i32, volume: f32, pitch: f32) {
+        let (source, at) = (self.source(), self.pos());
+        self.effect(Effect::Cue(Cue::Sound(Noise {
+            sound: id,
+            source,
+            at,
+            volume,
+            pitch,
+        })));
+    }
+
+    /// `ServerLevel.sendParticles` of particle `name`.
+    pub fn particles(
+        &mut self,
+        name: &str,
+        option: Grain,
+        at: [f64; 3],
+        count: i32,
+        spread: [f64; 3],
+        speed: f64,
+    ) {
+        let facts = self.level.facts;
+        if let Some(cue) = Cue::sent(facts, name, option, at, count, spread, speed) {
+            self.effect(Effect::Cue(cue));
+        }
+    }
+
+    /// `walkingStepSound`'s chime of crystal after a step on it, louder the
+    /// more of it it walks.
+    pub fn chime(&mut self, on: ([i32; 3], u16)) {
+        let crystal = self.block_step(on.1).is_some_and(|s| s.crystal);
+        let (last, loud) = self.mind.chime;
+        let since = self.mind.tick - last;
+        if crystal && since >= 20 {
+            let (loud, volume, pitch) = cue::chime(loud, since, self.random.float());
+            self.mind.chime = (self.mind.tick, loud);
+            if let Some(id) = self
+                .level
+                .facts
+                .sounds
+                .id("minecraft:block.amethyst_block.chime")
+            {
+                self.cue_sound(id, volume, pitch);
+            }
+        }
+    }
+
+    fn block_step(&self, state: u16) -> Option<Step> {
+        let facts = self.level.facts;
+        facts.ai.step(facts.blocks.block_id(state)?)
+    }
+
+    /// `playStepSound` as its type makes it (`StepSound`).
+    pub fn step(&mut self, on: ([i32; 3], u16)) {
+        match &self.facts.step {
+            StepSound::Silent => {}
+            StepSound::Block => {
+                if let Some(step) = self.block_step(on.1).filter(|s| !s.liquid) {
+                    self.cue_sound(step.step, step.volume * 0.15, step.pitch);
+                }
+            }
+            StepSound::Own(name, volume, pitch) => self.step_of(name, *volume, *pitch),
+        }
+    }
+
+    /// A step that sounds as `name`.
+    pub fn step_of(&mut self, name: &str, volume: f32, pitch: f32) {
+        if let Some(id) = self.level.facts.sounds.id(name) {
+            self.cue_sound(id, volume, pitch);
+        }
     }
 
     /// `AI.play/4`: a sound of its own pitch (no draw), both rounded.

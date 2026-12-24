@@ -4,7 +4,6 @@
 //! on a stick (`steering`, VMC-046d1).
 
 use super::{steering, variants, Animal, Eating, Species};
-use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::{
@@ -115,9 +114,10 @@ impl Species for Pig {
         variants::properties("pig", data)
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
+    /// `playStepSound`: its variant's.
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn, _on: ([i32; 3], u16)) {
         if let Some(step) = self.variants.sound(t.data(), "step") {
-            t.sound_id(step, f(0.15), 1.0);
+            t.cue_sound(step, 0.15, 1.0);
         }
     }
 

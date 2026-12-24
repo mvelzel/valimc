@@ -219,6 +219,7 @@ struct KineticsT {
     paths: Vec<PathT>,
     fire_contacts: FiresT,
     honey: Option<(i32, i32, i32)>,
+    bubbles: Vec<(i32, i32, i32)>,
 }
 
 fn kinetics(k: &Kinetics) -> KineticsT {
@@ -236,6 +237,7 @@ fn kinetics(k: &Kinetics) -> KineticsT {
         paths: k.paths.iter().map(path_t).collect(),
         fire_contacts: fires(&k.touched),
         honey: k.honey.map(|p| (p[0], p[1], p[2])),
+        bubbles: k.bubbles.iter().map(|p| (p[0], p[1], p[2])).collect(),
     }
 }
 

@@ -543,10 +543,6 @@ impl Kind for Creaking {
         t.mob.body.data.set("can_move", Value::bool(now));
     }
 
-    fn step_sound(&self, t: &mut Turn) {
-        t.sound("minecraft:entity.creaking.step", f(0.15), 1.0);
-    }
-
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
         Creaking::data_of()
     }

@@ -9,6 +9,7 @@
 
 use super::ai::spawn;
 use super::combat::{self, Event, Rules, SoundRef};
+use super::cue::{self, Cue, Grain, Noise, Particles};
 use super::level::Level;
 use super::living::burning::{self, Operation};
 use super::living::durability::{self, Wear};
@@ -17,7 +18,7 @@ use super::living::mob::{self as living_mob, Type};
 use super::living::{air, attributes, effects, f, fall, health, items};
 use super::model::{NativeMob, Rung, Slot};
 use super::random::LegacyRandom;
-use crate::physics::mob::Ticked;
+use crate::physics::mob::{Dust, Ticked};
 use crate::physics::player::contacts::{Source, Touched};
 
 /// `LivingEntity.baseTick`'s burning and `tickEffects`, before the mob
@@ -172,6 +173,9 @@ pub struct Moved<'a> {
     pub eye_state: u16,
     /// The landing block and fall distance.
     pub landing: Option<(u16, f64)>,
+    /// The block under where it landed (`under`), whose fall sound it makes;
+    /// none over air.
+    pub under: Option<u16>,
     pub touched: &'a Touched,
     /// In water after the move.
     pub water: bool,
@@ -189,6 +193,7 @@ impl<'a> From<&'a Ticked> for Moved<'a> {
             eye_water: t.eye_water,
             eye_state: t.eye_state,
             landing: t.landing,
+            under: None,
             touched: &t.touched,
             water: t.water,
             rain: false,
@@ -218,7 +223,7 @@ pub fn apply(
         breathe(rules, ty, mob, &mut events, moved);
     }
     if let Some((state, distance)) = moved.landing {
-        shared = landing(rules, ty, mob, &mut events, state, distance);
+        shared = landing(rules, ty, mob, &mut events, state, distance, moved.under);
     }
     let snowed = contacts(rules, ty, mob, &mut events, moved, doused);
     freeze(rules, ty, mob, &mut events, snowed, moved.footing);
@@ -361,9 +366,55 @@ fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>
     }
 }
 
+/// `LivingEntity.checkFallDamage`'s dust: past the fall it takes no harm
+/// from, the more the further it fell, of the block it landed on and at that
+/// block's edge where it hangs over it.
+pub fn dust(rules: &Rules, ty: Type, mob: &NativeMob, t: &Ticked) -> Option<Event> {
+    let Dust {
+        block: (cell, state),
+        fall,
+        at,
+    } = t.dust?;
+    let l = rules.living;
+    let attrs = &mob.body.mob.attributes;
+    let safe = living_mob::base(l, rules.facts, ty, attrs, l.attributes.safe_fall_distance);
+    let jump = attributes::jump_safe_distance(l, &mob.body.mob.living.effects) - 3.0;
+    let (at, count) = cue::dust(cell, fall, safe + jump, at)?;
+    let kind = rules.facts.sounds.particle("minecraft:block")?;
+    let speed = f(0.15);
+    Some(Event::Cue(Cue::particles(Particles::new(
+        kind,
+        Grain::Block(state),
+        at,
+        count,
+        [0.0; 3],
+        speed,
+    ))))
+}
+
+/// The cell a landing at `position` sounds of (`playBlockFallSound`).
+pub fn under([x, y, z]: [f64; 3]) -> [i32; 3] {
+    [x, y - f(0.2), z].map(|v| v.floor() as i32)
+}
+
+/// `playBlockFallSound` on block `state`, not air.
+fn thud(rules: &Rules, ty: Type, mob: &NativeMob, state: Option<u16>) -> Option<Event> {
+    let sound = rules.facts.ai.step(rules.facts.blocks.block_id(state?)?)?;
+    if sound.liquid {
+        return None;
+    }
+    Some(Event::Cue(Cue::Sound(Noise {
+        sound: sound.fall,
+        source: rules.facts.combat.mob_sounds(ty.id).source,
+        at: mob.position,
+        volume: sound.volume * 0.5,
+        pitch: sound.pitch * 0.75,
+    })))
+}
+
 /// The fall damage of landing on block `state` after `distance`, also of
-/// what a mob rides. Whether its passengers take that fall too
-/// (`propagateFallToPassengers`).
+/// what a mob rides, with `below` the block `under` it. Whether its
+/// passengers take that fall too (`propagateFallToPassengers`).
 pub fn landing(
     rules: &Rules,
     ty: Type,
@@ -371,6 +422,7 @@ pub fn landing(
     events: &mut Vec<Event>,
     state: u16,
     distance: f64,
+    below: Option<u16>,
 ) -> bool {
     let l = rules.living;
     let Some(call) = fall::call(l, state, distance) else {
@@ -421,6 +473,7 @@ pub fn landing(
             };
             sound(rules, ty, events, name, 1.0, 1.0);
         }
+        events.extend(thud(rules, ty, mob, below));
     }
     if amount > 0 && hurts {
         hurt(rules, mob, events, call.source, amount as f64);

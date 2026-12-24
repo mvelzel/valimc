@@ -19,6 +19,8 @@ use super::ai::think::{self, Moves, SectionAi};
 use super::ai::turn::Outside;
 use super::ai::Effect as AiEffect;
 use super::combat::{self, Event, Rules, SoundRef};
+use super::cue::{self, Cue, Grain, Mode, Particles};
+use super::facts::MobFacts;
 use super::kinds::Registry;
 use super::level::Difficulty;
 use super::living::body as living_body;
@@ -385,6 +387,7 @@ fn ai_event(e: AiEffect) -> Result<Event, AiEffect> {
             Value::Float(volume),
             Value::Float(pitch),
         ])),
+        AiEffect::Cue(cue) => Event::Cue(cue),
         AiEffect::SoundBlock(v) => Event::Other(tagged("sound_block", v)),
         AiEffect::Event(n) => Event::Entity(n),
         AiEffect::Swing(hand) => Event::Other(Value::tuple([
@@ -654,7 +657,7 @@ pub fn kernel_input(
             None
         },
         step_gap: kind.step_gap,
-        stepped: false,
+        stepped: None,
         flown: (0.0, false),
         control,
         size: Dimensions { width, height, eye },
@@ -847,7 +850,7 @@ pub fn sense(rules: &Rules, ty: Type, world: &World, mob: &mut NativeMob) {
 
 /// `PowderSnowBlock.entityInside`: a mob moving across with its feet in
 /// powder snow raises a snowflake over each block of it, half the time.
-fn snowflakes(t: &Ticked, random: &mut LegacyRandom) -> Vec<Event> {
+fn snowflakes(facts: &MobFacts, t: &Ticked, random: &mut LegacyRandom) -> Vec<Event> {
     let [vx, _, vz] = t.mob.velocity;
     if !t.powder_snow || (vx == 0.0 && vz == 0.0) {
         return Vec::new();
@@ -866,16 +869,26 @@ fn snowflakes(t: &Ticked, random: &mut LegacyRandom) -> Vec<Event> {
     if !cells.contains(&[x, y, z].map(|v| v.floor() as i32)) {
         return Vec::new();
     }
+    let Some(kind) = facts.sounds.particle("minecraft:snowflake") else {
+        return Vec::new();
+    };
     let mut flakes = Vec::new();
     for [_, cy, _] in cells {
         if random.boolean() {
-            let mut drift = || f64::from((random.float() * 2.0 - 1.0) * 0.083_333_336);
+            let mut drift = || (random.float() * 2.0 - 1.0) * 0.083_333_336;
             let (dx, dz) = (drift(), drift());
-            flakes.push(Event::Other(Value::Tuple(vec![
-                Value::atom("snowflake"),
-                Value::vec3([x, f64::from(cy + 1), z]),
-                Value::Tuple(vec![Value::Float(dx), Value::Float(dz)]),
-            ])));
+            flakes.push(Event::Cue(Cue::particles(Particles {
+                speed: [dx, 0.05, dz],
+                mode: Mode::Alternative,
+                ..Particles::new(
+                    kind,
+                    Grain::Plain,
+                    [x, f64::from(cy + 1), z],
+                    1,
+                    [0.0; 3],
+                    0.0,
+                )
+            })));
         }
     }
     flakes
@@ -1264,7 +1277,8 @@ impl Tick {
                 continue;
             };
             let mut events = Vec::new();
-            let shared = vitals::landing(rules, ty, &mut slot.mob, &mut events, block, distance);
+            let shared =
+                vitals::landing(rules, ty, &mut slot.mob, &mut events, block, distance, None);
             let Some(own) = self.turns.get_mut(&p.id) else {
                 continue;
             };
@@ -1598,6 +1612,7 @@ impl Tick {
         // A family that never falls (a bat's `checkFallDamage`) lands softly.
         if !tw.motion.falls(ty) {
             t.landing = None;
+            t.dust = None;
         }
         apply_ticked(mob, &t);
         ticker.current[i].alive = living_mob::alive(&mob.body.mob);
@@ -1619,6 +1634,12 @@ impl Tick {
         honey(rules, ty, &t, ai.level, &mut ground);
         if t.bounced {
             bounce(rules, &t, &mut ground);
+        }
+        let dust = vitals::dust(rules, ty, mob, &t);
+        for &top in &t.bubbles {
+            cue::bubbles(rules.facts, top, ai.level.random(), |c| {
+                ground.events.push(Event::Cue(c))
+            });
         }
         if let Some(kind) = tw.kinds.kind(ty.id) {
             let contacts = kind.contacts(mob);
@@ -1664,13 +1685,17 @@ impl Tick {
         let position = mob.position;
         let mut moved = Moved::from(&t);
         moved.peaceful = ai.level.difficulty == Difficulty::Peaceful;
+        moved.under = t
+            .landing
+            .and_then(|_| ai.level.block(vitals::under(position)))
+            .filter(|&s| !ai.level.state_flag(s, crate::mobs::level::AIR));
         moved.footing = !ai.level.state_flag(t.support, crate::mobs::level::AIR);
         if !moved.water && vitals::water_sensitive(rules, ty) {
             let [_, height, _] = super::living::body::dimensions(rules, ty, &mob.body);
             moved.rain = ai.level.rain(position, position[1] + height);
         }
         let mut doused = Vec::new();
-        let flakes = snowflakes(&t, ai.level.random());
+        let flakes = snowflakes(rules.facts, &t, ai.level.random());
         let (vital, shared) = vitals::apply(rules, mob, &moved, &mut doused);
         out.fell = t
             .landing
@@ -1699,6 +1724,7 @@ impl Tick {
         out.events.extend(made_events);
         out.events.extend(splashed);
         out.events.extend(flakes);
+        out.events.extend(dust);
         out.events.extend(vital);
         out.events.extend(sunned);
         out.events.extend(melted);

@@ -273,7 +273,9 @@ pub trait Kind: Hooks + Family {
     }
 
     /// `step_sound/1`: its own step sound (a turtle's).
-    fn step_sound(&self, _t: &mut Turn) {}
+    fn step_sound(&self, t: &mut Turn, on: ([i32; 3], u16)) {
+        t.step(on);
+    }
 
     /// How far its move went and whether it ended over air
     /// (`processFlappingMovement`: a parrot's wings).

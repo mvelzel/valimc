@@ -15,6 +15,7 @@
 //! (one made from its uuid where it has none, `combat::random`).
 
 use crate::mobs::combat::{self, Event, Rules, SoundRef};
+use crate::mobs::cue::Cue;
 use crate::mobs::model::{Body, NativeMob};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::Uuid;
@@ -106,6 +107,8 @@ pub enum InteractEvent {
         volume: f64,
         pitch: f64,
     },
+    /// Particles (`mobs::cue`).
+    Cue(Cue),
     /// `{:event, n}`.
     Entity(i32),
     /// `{:level_event, n}`: at its block.
@@ -135,6 +138,7 @@ impl InteractEvent {
             },
             InteractEvent::SoundBlock { .. } => Event::Other(Value::atom("sound_block")),
             InteractEvent::Level(_) => Event::Other(Value::atom("level_event")),
+            InteractEvent::Cue(cue) => Event::Cue(cue.clone()),
             InteractEvent::Entity(n) => Event::Entity(*n),
             InteractEvent::Slain => Event::Other(Value::atom("slain")),
             InteractEvent::Swing => Event::Other(Value::atom("swing")),

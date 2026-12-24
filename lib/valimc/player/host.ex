@@ -334,6 +334,16 @@ defmodule Valimc.Player.Host do
         do: uuid
   end
 
+  @doc """
+  Where this group's players in its dimension are, spectators and the dead
+  too: those a mob's steps, landings and particles reach (VMC-042d).
+  """
+  def ears(state) do
+    for {_, %{session: %{player: player}}} <- state.players,
+        player.dimension == state.dimension,
+        do: {player.x * 1.0, player.y * 1.0, player.z * 1.0}
+  end
+
   @doc "Every alive player of this group's dimension, including spectators, for boss audiences."
   def boss_players(state) do
     for {uuid, %{session: %{player: player, life_stage: :alive}}} <- state.players,

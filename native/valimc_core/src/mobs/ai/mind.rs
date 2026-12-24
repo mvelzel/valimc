@@ -93,6 +93,9 @@ pub struct MindState {
     pub no_action: i64,
     /// `ambientSoundTime`.
     pub ambient: i64,
+    /// When crystal last chimed under it, and how loud
+    /// (`lastCrystalSoundPlayTick`, `crystalSoundIntensity`).
+    pub chime: (i64, f32),
     pub goals: Selector,
     pub targets: Selector,
     pub target: Option<Ref>,
@@ -154,6 +157,7 @@ impl Default for MindState {
             tick: 0,
             no_action: 0,
             ambient: 0,
+            chime: (0, 0.0),
             goals: Selector::default(),
             targets: Selector::default(),
             target: None,

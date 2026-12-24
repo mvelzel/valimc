@@ -263,9 +263,9 @@ impl Kind for CopperGolem {
         self.weather(t);
     }
 
-    fn step_sound(&self, t: &mut Turn) {
+    fn step_sound(&self, t: &mut Turn, _on: ([i32; 3], u16)) {
         let step = voiced(t.data(), "step");
-        t.play(&step, 1.0, 1.0);
+        t.step_of(&step, 1.0, 1.0);
     }
 
     fn leashable(&self) -> bool {

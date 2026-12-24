@@ -306,6 +306,7 @@ pub(crate) fn event(facts: &MobFacts, e: &Event) -> Value {
             Value::Float(*pitch),
             Value::Int(0),
         ]),
+        Event::Cue(cue) => cue.value(0),
         Event::Other(v) => v.clone(),
     }
 }

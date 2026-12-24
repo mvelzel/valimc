@@ -658,24 +658,18 @@ impl<B: Of> Equine<B> {
     }
 
     /// `playStepSound`, by the block it stepped on; a ridden one gallops.
-    fn step(&self, t: &mut Turn) {
+    fn step(&self, t: &mut Turn, (at, on): ([i32; 3], u16)) {
         if B::BREED.llama() {
-            t.sound("minecraft:entity.llama.step", f(0.15), 1.0);
-            return;
+            return t.step((at, on));
         }
-        let [x, y, z] = t.pos();
-        let at = [
-            fmath::floor(x),
-            fmath::floor(y - f(1.0e-5)),
-            fmath::floor(z),
-        ];
         let facts = t.level.facts;
-        let Some(on) = t.level.block(at) else { return };
         if B::BREED.camel() {
             return camel::step(t, B::BREED, on);
         }
         let sound = |state| facts.ai.step(facts.blocks.block_id(state)?);
-        let Some(under) = sound(on) else { return };
+        let Some(under) = sound(on).filter(|s| !s.liquid) else {
+            return;
+        };
         let above = t.level.block([at[0], at[1] + 1, at[2]]);
         let snow = above.filter(|&s| facts.blocks.is(s, "snow"));
         let step = snow.and_then(sound).unwrap_or(under);
@@ -1193,8 +1187,8 @@ impl<B: Of> Species for Equine<B> {
             || body.mob.riding.controller.is_none()
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        self.step(t);
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn, on: ([i32; 3], u16)) {
+        self.step(t, on);
     }
 
     /// `SkeletonHorse.playSwimSound` and `getSwimSound`.

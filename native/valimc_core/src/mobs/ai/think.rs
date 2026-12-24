@@ -70,6 +70,7 @@ fn blank() -> &'static AiMob {
         ambient_sound: None,
         ambient_interval: 80,
         volume: 1.0,
+        step: Default::default(),
         monster: false,
         malus: Vec::new(),
         goals: Vec::new(),
@@ -1090,13 +1091,13 @@ fn strafe(t: &mut Turn) {
 // ## After the move
 
 /// What the kernel's move made that the settle plays: the swims' volumes
-/// (a goal's own move's first), whether it stepped, and how far it went and
+/// (a goal's own move's first), the block it stepped on, and how far it went and
 /// whether over air (`flyDist`), and whether it died of its own thinking
 /// this tick, which it still finishes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Moves {
     pub swims: [Option<f64>; 2],
-    pub step: bool,
+    pub step: Option<([i32; 3], u16)>,
     pub flown: (f64, bool),
     pub dying: bool,
 }
@@ -1142,8 +1143,9 @@ pub fn settle<'t, 'w>(
         for volume in moves.swims.into_iter().flatten() {
             swim(kind, &motion, &mut t, volume);
         }
-        if moves.step {
-            kind.step_sound(&mut t);
+        if let Some(on) = moves.step {
+            kind.step_sound(&mut t, on);
+            t.chime(on);
         }
         kind.flown(&mut t, moves.flown);
         if alive {
@@ -1163,11 +1165,12 @@ pub fn settle<'t, 'w>(
             kind.after_tick(&mut t);
         }
         std::mem::take(&mut t.effects)
-    } else if thinking && moves.step {
+    } else if let Some(on) = moves.step.filter(|_| thinking) {
         // One that dies still moves, and is heard doing it.
         let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
         t.ctx = Some(*ctx);
-        kind.step_sound(&mut t);
+        kind.step_sound(&mut t, on);
+        t.chime(on);
         std::mem::take(&mut t.effects)
     } else if alive && kind.still() {
         // `still/4` keeps what its hooks did to its mind, data, living state

@@ -582,7 +582,14 @@ impl Family for Shulker {
 
     /// After a hurt: below half health one in four teleports; otherwise a
     /// bullet's hit may (both on its next tick).
-    fn hurt_with(&self, rules: &Rules, body: &mut Body, hit: &Hit, _events: &mut Vec<Event>) {
+    fn hurt_with(
+        &self,
+        rules: &Rules,
+        body: &mut Body,
+        _at: [f64; 3],
+        hit: &Hit,
+        _events: &mut Vec<Event>,
+    ) {
         if !body.mob.ai.as_ref().is_some_and(|m| m.state.is_some()) {
             return;
         }

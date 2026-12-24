@@ -215,7 +215,8 @@ level = fn t ->
     knots: [],
     wet: false,
     zoom_seed: 0,
-    dimension: :overworld
+    dimension: :overworld,
+    ears: [{player.x, player.y, player.z}]
   }
 end
 
@@ -231,7 +232,7 @@ extra = %{items: [], units: mobs}
     _ = Native.mob_section_age_tick(native, 100 + t, budget, -64.0)
     started = System.monotonic_time(:nanosecond)
 
-    {random, moved, changes} =
+    {random, moved, changes, _cues} =
       Native.mob_section_tick(native, {:world, world}, 100 + t, full, random, extra)
 
     took = System.monotonic_time(:nanosecond) - started

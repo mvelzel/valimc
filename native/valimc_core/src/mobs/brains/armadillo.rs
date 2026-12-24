@@ -242,10 +242,6 @@ impl Species for Armadillo {
         scared(t.data())
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        t.play("minecraft:entity.armadillo.step", 0.15, 1.0);
-    }
-
     fn sound(&self, _a: &Animal<Self>, body: &Body, which: SoundKind) -> Option<SoundRef> {
         (which == SoundKind::Hurt && scared(&body.data))
             .then(|| SoundRef::Name("minecraft:entity.armadillo.hurt_reduced".to_owned()))

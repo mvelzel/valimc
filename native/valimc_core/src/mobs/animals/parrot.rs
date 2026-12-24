@@ -293,10 +293,6 @@ impl Species for Parrot {
         }
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        t.play("minecraft:entity.parrot.step", 0.15, 1.0);
-    }
-
     /// `getAmbient`: now and then any mob's it knows, drawn from the
     /// level's random (which of them, vanilla leaves to its map's order).
     fn ambient_sound(&self, _a: &Animal<Self>, t: &mut Turn) -> Option<Option<i32>> {

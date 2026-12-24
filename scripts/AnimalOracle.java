@@ -799,6 +799,7 @@ public class AnimalOracle {
           mobs.get(act.mob).hurtServer(level, level.damageSources().mobAttack(mobs.get(act.player)), act.amount); continue;
         }
         var a = (Animal)mobs.get(act.mob);
+        level.acted = a;
         var f = act.player < 0 ? null : fighters.get(act.player);
         if (List.of("ride", "use").contains(act.what) && f.isPassenger() || List.of("jump", "off", "boost", "swap").contains(act.what) && f.getVehicle() != a) { skipped.add(act); continue; }
         if (act.what.equals("use") && MountOracle.sated(a, act.item)) { skipped.add(act); continue; }
@@ -878,14 +879,14 @@ public class AnimalOracle {
         m.absSnapTo(to.x, to.y, to.z, yaw, pitch);
         var moved = m.position().subtract(from);
         m.setOnGroundWithMovement(d.onGround, moved);
-        level.driving = true;
+        level.driving = true; level.acted = m;
         m.doCheckFallDamage(moved.x, moved.y, moved.z, d.onGround);
         level.driving = false;
         var o = new JsonObject(); o.addProperty("tick", t); o.addProperty("player", d.player); o.addProperty("id", m.getId());
         o.add("position", MobAiOracle.bits(to)); o.addProperty("yaw", Float.floatToRawIntBits(yaw)); o.addProperty("pitch", Float.floatToRawIntBits(pitch));
         o.addProperty("on_ground", d.onGround); driven.add(o);
       }
-      level.acting = List.of();
+      level.acting = List.of(); level.acted = null;
       // The players move first, as their connections do before the level ticks.
       var players = new JsonArray();
       for (int i = 0; i < fighters.size(); i++) {

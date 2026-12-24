@@ -8,6 +8,7 @@ pub mod animals;
 pub mod boss;
 pub mod brains;
 pub mod combat;
+pub mod cue;
 pub mod facts;
 pub mod golems;
 pub mod illagers;

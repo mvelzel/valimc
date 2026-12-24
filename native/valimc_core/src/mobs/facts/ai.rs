@@ -32,6 +32,7 @@ pub struct AiMob {
     pub ambient_sound: Option<String>,
     pub ambient_interval: i32,
     pub volume: f64,
+    pub step: StepSound,
     pub monster: bool,
     /// Per path type ordinal: the type's default malus with the mob's
     /// overrides.
@@ -49,13 +50,32 @@ pub struct Visibility {
     pub types: Vec<u16>,
 }
 
-/// How a horse's step on a block sounds (`SoundType`).
+/// What a mob's step sounds like (`playStepSound`, where its movement
+/// emission has sounds), as the type's default makes it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum StepSound {
+    /// Nothing is heard.
+    #[default]
+    Silent,
+    /// The block's own.
+    Block,
+    /// Its own, at a volume and pitch.
+    Own(String, f32, f32),
+}
+
+/// How a block's steps and landings sound (`SoundType`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Step {
     pub volume: f32,
     pub pitch: f32,
     /// `isWoodSoundType`.
     pub wood: bool,
+    /// The step's and the fall's sound events.
+    pub step: i32,
+    pub fall: i32,
+    pub liquid: bool,
+    /// `#crystal_sound_blocks`: it chimes.
+    pub crystal: bool,
 }
 
 /// A modifier a swallowed block gives a sulfur cube.
@@ -206,10 +226,23 @@ pub struct AiFacts {
     pub shulker_look: Vec<[f32; 6]>,
     /// The swing packet's fields after the entity id (main hand).
     pub swing_fields: Vec<u8>,
-    /// By block id; None on a liquid.
+    /// By block id.
     steps: Vec<Option<Step>>,
     /// None where the facts do not hold them (a test's).
     pub cubes: Option<CubeArchetypes>,
+}
+
+fn step_sound(row: Option<&Json>) -> Result<StepSound, String> {
+    Ok(match row {
+        None | Some(Json::Null) => StepSound::Silent,
+        Some(Json::String(_)) => StepSound::Block,
+        Some(row) => match row.as_array()? {
+            [name, volume, pitch] => {
+                StepSound::Own(string(name)?, float_bits(volume)?, float_bits(pitch)?)
+            }
+            _ => return Err("bad step sound".into()),
+        },
+    })
 }
 
 fn flag(name: &str) -> Result<u8, String> {
@@ -266,6 +299,7 @@ impl AiFacts {
                 ambient_sound: optional_string(row.get("ambient_sound"))?,
                 ambient_interval: int(f("ambient_sound_interval")?)?,
                 volume: f("sound_volume")?.as_f64()?,
+                step: step_sound(row.get("step"))?,
                 monster: f("monster")?.as_bool()?,
                 malus,
                 goals: goals(f("goals")?)?,
@@ -310,10 +344,14 @@ impl AiFacts {
             .as_array()?
             .iter()
             .map(|row| match row.as_array()? {
-                [volume, pitch, wood] => Ok(Step {
+                [volume, pitch, wood, step, fall, liquid, crystal] => Ok(Step {
                     volume: float_bits(volume)?,
                     pitch: float_bits(pitch)?,
                     wood: wood.as_bool()?,
+                    step: int(step)?,
+                    fall: int(fall)?,
+                    liquid: liquid.as_bool()?,
+                    crystal: crystal.as_bool()?,
                 }),
                 _ => Err("bad step sound".into()),
             })
@@ -343,7 +381,7 @@ impl AiFacts {
         self.mobs.get(&id)
     }
 
-    /// How a horse's step on block `id` sounds; None on a liquid.
+    /// How steps on block `id` and landings sound.
     pub fn step(&self, id: u16) -> Option<Step> {
         self.steps.get(usize::from(id)).copied().flatten()
     }

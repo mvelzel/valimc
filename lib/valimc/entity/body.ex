@@ -520,30 +520,14 @@ defmodule Valimc.Entity.Body do
   def event_packet(_id, {:sound, name, source, volume, pitch, seed}, %{x: x, y: y, z: z}),
     do: binary(Valimc.Protocol.CombatPackets.sound(name, source, {x, y, z}, volume, pitch, seed))
 
-  # Particles at a point relative to the body (`{:at, offset, up}`: its
-  # position plus `offset`, `up` higher), or at a point (a squid's ink).
-  def event_packet(_id, {:particles, name, {:at, {ox, oy, oz}, up}, delta, speed, count}, %{
-        x: x,
-        y: y,
-        z: z
-      }),
-      do:
-        binary(
-          Valimc.Protocol.CombatPackets.particles(
-            name,
-            {x + ox, y + oy + up, z + oz},
-            delta,
-            speed,
-            count
-          )
-        )
-
   # Absolute particles from an owner-local actor (the dragon's death).
   def event_packet(_id, {:particles, name, {_, _, _} = at, delta, speed, count}, _),
     do: binary(Valimc.Protocol.CombatPackets.particles(name, at, delta, speed, count))
 
-  def event_packet(_id, {:snowflake, at, drift}, _),
-    do: binary(Valimc.Protocol.CombatPackets.snowflake(at, drift))
+  # A native cue's (`mobs::cue`, VMC-042d): `{id, option}` with its encoded
+  # option, its speeds and how the client spreads them.
+  def event_packet(_id, {:particles, {_, _} = particle, at, spread, speeds, count, mode}, _),
+    do: binary(Valimc.Protocol.Particles.packet(particle, at, spread, speeds, count, mode))
 
   # A sound where the mob was (a shulker's teleport, VMC-043e).
   def event_packet(_id, {:sound_at, name, source, position, volume, pitch}, _) do

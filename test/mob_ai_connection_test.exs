@@ -16,7 +16,7 @@ defmodule Valimc.MobAiConnectionTest do
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Food
-  alias Valimc.Protocol.{ItemStack, Wire}
+  alias Valimc.Protocol.{CombatPackets, ItemStack, Particles, Wire}
   alias Valimc.TestClient, as: Client
   alias Valimc.TestPlayer
   alias Valimc.World.Region
@@ -123,6 +123,54 @@ defmodule Valimc.MobAiConnectionTest do
     Valimc.TestWait.until(fn -> TestPlayer.living(pid).health.value == 17.0 end, 30_000)
     assert Valimc.TestBodies.target(raw_entry(owner, uuid)) == {:player, ctx.uuid}
     assert distance(owner, uuid, ctx) < 2.0
+  end
+
+  # `LivingEntity.checkFallDamage` and `playBlockFallSound` (VMC-042d), packed
+  # natively: the same bytes as the encoders'.
+  @tag timeout: 30_000
+  test "a zombie that falls near the player raises dust and is heard", ctx do
+    save(ctx, %Inventory{})
+    {client, _pid} = TestPlayer.login(ctx)
+    {:ok, body} = Body.new("minecraft:zombie")
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {x, z} = {ctx.pose.x + 4.0, ctx.pose.z}
+    :ok = Region.drop_items(owner, [Store.body_record(body, <<41::128>>, {x, 72.0, z})])
+
+    ground = Valimc.TestBlocks.get({floor(x), 63, floor(z)})
+
+    {_, bytes} =
+      Particles.block("minecraft:block", ground, {x, 64.0, z}, {0.0, 0.0, 0.0}, 0.15, 0)
+
+    dust = IO.iodata_to_binary(bytes)
+    {body, client} = Client.await(client, :play, "level_particles", 3_000)
+    # All but how many: by how far it fell before its last tick.
+    size = byte_size(dust) - 2
+    <<head::binary-size(^size), rest::binary>> = body
+    assert head == binary_part(dust, 0, size)
+    assert {count, <<0>>} = Wire.take_varint(rest)
+    assert count in [70, 80]
+
+    {sound, volume, pitch} = Valimc.Data.AiFacts.fall_sound(ground)
+
+    {id, _} =
+      CombatPackets.sound(sound, "hostile", {x, 64.0, z}, volume * 0.5, pitch * 0.75, 0)
+      |> elem(1)
+      |> IO.iodata_to_binary()
+      |> Wire.take_varint()
+
+    await_sound(client, id, volume * 0.5, pitch * 0.75)
+  end
+
+  defp await_sound(client, id, volume, pitch) do
+    {body, client} = Client.await(client, :play, "sound", 3_000)
+    {heard, rest} = Wire.take_varint(body)
+
+    if heard == id do
+      {_, <<_::96, v::float-32, p::float-32, _::64>>} = Wire.take_varint(rest)
+      assert {v, p} == {volume, pitch}
+    else
+      await_sound(client, id, volume, pitch)
+    end
   end
 
   test "a bare-handed husk's hit makes the player hungry", ctx do

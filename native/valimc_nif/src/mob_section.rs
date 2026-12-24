@@ -1191,7 +1191,7 @@ fn mob_section_land<'a>(
 ) -> NifResult<Term<'a>> {
     act(env, &res, id, |rules, mob, events| {
         if let Some(ty) = Type::of(rules.facts, &mob.body.entity_type) {
-            valimc_core::mobs::vitals::landing(rules, ty, mob, events, state, distance);
+            valimc_core::mobs::vitals::landing(rules, ty, mob, events, state, distance, None);
         }
     })
 }
@@ -1484,6 +1484,7 @@ fn interact_outcome(
                 Value::Float(*volume),
                 Value::Float(*pitch),
             ]),
+            InteractEvent::Cue(cue) => cue.value(rows::seed()),
             InteractEvent::Entity(n) => Value::tuple([Value::atom("event"), Value::Int(*n as i64)]),
             InteractEvent::Level(n) => {
                 Value::tuple([Value::atom("level_event"), Value::Int(*n as i64)])

@@ -189,6 +189,13 @@ defmodule Valimc.Session.Events do
   def view(state, {:sound, at, range, packet, _except}),
     do: view(state, {:sound, at, range, packet})
 
+  # The steps, landings and particles of a section's mobs near the player.
+  def view(%{phase: :play, player: %{x: x, y: y, z: z}} = state, {:cues, cues}) do
+    packets = Valimc.Protocol.Cues.near(cues, {x, y, z}, state.chunks)
+    if packets != [], do: send_packets(state, packets)
+    state
+  end
+
   # A sound at a position (VMC-050a): to players within its range of it.
   def view(
         %{phase: :play, player: %{x: px, y: py, z: pz}} = state,

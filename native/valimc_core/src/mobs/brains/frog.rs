@@ -284,10 +284,6 @@ impl Species for Frog {
         true
     }
 
-    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn) {
-        t.play(STEP, 0.15, 1.0);
-    }
-
     fn fall_damage(&self, amount: i64) -> i64 {
         amount - 5
     }

@@ -1004,7 +1004,14 @@ impl Family for Warden {
         buried(&body.data) && !self.bypassing.contains(&hit.source)
     }
 
-    fn hurt_with(&self, _rules: &Rules, body: &mut Body, hit: &Hit, _events: &mut Vec<Event>) {
+    fn hurt_with(
+        &self,
+        _rules: &Rules,
+        body: &mut Body,
+        _at: [f64; 3],
+        hit: &Hit,
+        _events: &mut Vec<Event>,
+    ) {
         self.hurt_by(body, hit);
     }
 
@@ -1073,10 +1080,6 @@ impl Kind for Warden {
         if t.mob.body.mob.persistent || t.mob.body.mob.riding.vehicle.is_some() {
             dig_later(t);
         }
-    }
-
-    fn step_sound(&self, t: &mut Turn) {
-        t.sound("minecraft:entity.warden.step", 10.0, 1.0);
     }
 
     /// `pushEntities`'s `doPush`: what it bumps into angers it, once a second.

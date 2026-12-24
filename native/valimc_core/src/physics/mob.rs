@@ -238,8 +238,8 @@ pub struct Mob {
     /// Its own `nextStep` gap past the distance walked (a turtle's 0.15),
     /// else the next whole block.
     pub step_gap: Option<f32>,
-    /// Out: its move made a step this tick.
-    pub stepped: bool,
+    /// Out: the block its move made a step on this tick.
+    pub stepped: Option<([i32; 3], u16)>,
     /// Out: how far its move went (`flyDist`'s growth), and whether over air.
     pub flown: (f32, bool),
     /// It stands on lava (`canStandOnFluid`, a strider): lava sources hold
@@ -506,8 +506,8 @@ pub struct Ticked {
     pub eye_after: (bool, u16),
     /// The swim sound a goal's own move made (`pre_move`).
     pub pre_swim: Option<f32>,
-    /// Its move made a step (its family's step sound, `playStepSound`).
-    pub step: bool,
+    /// The block its move made a step on (`playStepSound`).
+    pub step: Option<([i32; 3], u16)>,
     /// How far its move went, and whether over air (`Mob::flown`).
     pub flown: (f32, bool),
     /// The block it stands on after the move (`getOnPosLegacy`), on the
@@ -517,6 +517,11 @@ pub struct Ticked {
     pub landing: Option<(u16, f64)>,
     /// The landing block's cell (farmland's trampling, VMC-039a).
     pub landing_pos: Option<[i32; 3]>,
+    /// The dust its landing raises, by the fall it had before its last move.
+    pub dust: Option<Dust>,
+    /// The tops of bubble columns it was in, each time it met one
+    /// (`sendBubbleColumnParticles`).
+    pub bubbles: Vec<[i32; 3]>,
     pub touched: Touched,
     pub climbing: bool,
     /// Inside powder snow after the move (`isInPowderSnow`).
@@ -536,6 +541,23 @@ pub struct Ticked {
     pub slid: bool,
     /// It bounced off what it moved into (`BOUNCE`, and its place is sent).
     pub bounced: bool,
+}
+
+/// What `LivingEntity.checkFallDamage` raises dust by: the block landed on,
+/// how far it had fallen before the move that ended there, and where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dust {
+    pub block: ([i32; 3], u16),
+    pub fall: f64,
+    pub at: [f64; 3],
+}
+
+impl Dust {
+    fn of(w: &World, block: ([i32; 3], u16), fall: f64, m: &Mob) -> Option<Dust> {
+        let air = w.facts.flags(block.1) & 1 != 0;
+        let at = m.position;
+        (m.on_ground && fall > 0.0 && !air).then_some(Dust { block, fall, at })
+    }
 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -1322,7 +1344,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     let on_block = m.on_ground.then_some(moved.material.legacy);
     let on = on_block.map(|(_, state)| state);
     passage::step_on(w.facts, on, &mut m.velocity);
-    let mut slid = false;
+    let (mut slid, mut bubbles) = (false, Vec::new());
     if !drifts.is_empty() {
         let mut it = Drift {
             position: m.position,
@@ -1333,6 +1355,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         let met = passage::drift(w.source, w.facts, &mut it, &drifts)
             .map_err(|u| Fault::Unreadable(u.0))?;
         slid = met.slid;
+        bubbles = met.bubbles;
         if met.caught {
             m.fall_distance = 0.0;
         }
@@ -1377,6 +1400,8 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         on_block,
         landing: moved.landing,
         landing_pos: moved.landing.map(|_| moved.material.legacy.0),
+        dust: moved.dust,
+        bubbles,
         support: moved.material.legacy.1,
         touched,
         climbing,
@@ -1432,11 +1457,13 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         eye_state,
         eye_after: (eye_water, eye_state),
         pre_swim: None,
-        step: false,
+        step: None,
         flown: (0.0, false),
         on_block: None,
         landing: None,
         landing_pos: None,
+        dust: None,
+        bubbles: Vec::new(),
         touched: Touched::default(),
         climbing: false,
         powder_snow: false,
@@ -1459,6 +1486,7 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
     let mut path = Vec::new();
     let mut landing: Option<(u16, f64)> = None;
     let mut landing_pos = None;
+    let mut dust: Option<Dust> = None;
     let mut swim = None;
     let start = moves.first().map_or(end, |d| d.from);
     let mut wet = m.in_water(w, start)?;
@@ -1487,6 +1515,10 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
         }
         if wet {
             m.fall_distance = 0.0;
+        }
+        let raised = Dust::of(w, material.legacy, m.fall_distance, &m);
+        if raised.is_some_and(|r| dust.is_none_or(|d| r.fall > d.fall)) {
+            dust = raised;
         }
         let (next, landed) = rules::fall_step(m.fall_distance, by[1], d.on_ground, wet);
         m.fall_distance = next;
@@ -1559,6 +1591,7 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
     m.driven = None;
     t.landing = landing;
     t.landing_pos = landing_pos;
+    t.dust = dust;
     t.swim = swim;
     Ok(t)
 }
@@ -1588,6 +1621,7 @@ struct Moved {
     actual: [f64; 3],
     fall: f64,
     landing: Option<(u16, f64)>,
+    dust: Option<Dust>,
     /// The fluid depths after the move (re-sampled unless in water before),
     /// and the contacts of a re-sample.
     depths: Depths,
@@ -1684,6 +1718,7 @@ fn mob_move(
     if water {
         fall = 0.0;
     }
+    let dust = Dust::of(w, material.legacy, fall, m);
     let (next, landed) = rules::fall_step(fall, actual[1], m.on_ground, water);
     m.fall_distance = next;
     let landing = landed.map(|d| (material.legacy.1, d));
@@ -1728,6 +1763,7 @@ fn mob_move(
         actual,
         fall: m.fall_distance,
         landing,
+        dust,
         depths,
         found,
         material,
@@ -1760,6 +1796,7 @@ fn no_physics_move(w: &World, m: &mut Mob, depths: Depths) -> Result<Moved, Faul
         actual: requested,
         fall: m.fall_distance,
         landing: None,
+        dust: None,
         depths,
         found: None,
         material,
@@ -1814,7 +1851,7 @@ fn emission(
     let heard = steps(held);
     if heard || lower != below && steps(state) {
         m.next_step = next_step(m);
-        m.stepped = heard;
+        m.stepped = heard.then_some(material.legacy);
         return Ok(None);
     }
     if !water {
@@ -2255,7 +2292,7 @@ impl Default for Mob {
             set_inputs: [None; 3],
             pre_move: None,
             step_gap: None,
-            stepped: false,
+            stepped: None,
             flown: (0.0, false),
             travel: Travel::Ground,
             fluid_pushed: true,

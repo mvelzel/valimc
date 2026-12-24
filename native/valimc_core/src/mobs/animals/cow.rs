@@ -146,6 +146,13 @@ impl Species for Cow {
         variants::properties("cow", data)
     }
 
+    /// `playStepSound`: its variant's.
+    fn step_sound(&self, _a: &Animal<Self>, t: &mut Turn, _on: ([i32; 3], u16)) {
+        if let Some(step) = self.variants.sound(t.data(), "step") {
+            t.cue_sound(step, 0.15, 1.0);
+        }
+    }
+
     fn ambient_sound(&self, _a: &Animal<Self>, t: &mut Turn) -> Option<Option<i32>> {
         Some(self.variants.sound(t.data(), "ambient"))
     }

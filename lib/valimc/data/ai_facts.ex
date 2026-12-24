@@ -1,8 +1,9 @@
 defmodule Valimc.Data.AiFacts do
   @moduledoc """
   What the Elixir side reads of `ai_facts.json` (`MobAiOracle facts`):
-  `Mth.atan2`'s tables, the swing packet's fields after the entity id and
-  the ids of what a sulfur cube's block changes (VMC-043m6).
+  `Mth.atan2`'s tables, the swing packet's fields after the entity id, the
+  ids of what a sulfur cube's block changes (VMC-043m6) and the sound a
+  landing on each block makes (VMC-042d).
   Native mobs read the whole file (`Valimc.Entity.MobFacts`).
   """
   use Valimc.Data.Facts, "registry/ai_facts.json"
@@ -20,6 +21,20 @@ defmodule Valimc.Data.AiFacts do
                       modifier <- archetype["modifiers"],
                       uniq: true,
                       do: modifier["id"]
+
+  @falls @facts["step_sounds"]["types"]
+         |> Enum.map(fn [volume, pitch, _wood, _step, fall, liquid, _crystal] ->
+           [<<volume::float-32>>, <<pitch::float-32>>] = [<<volume::32>>, <<pitch::32>>]
+           if not liquid, do: {fall, volume, pitch}
+         end)
+         |> List.to_tuple()
+  @blocks List.to_tuple(@facts["step_sounds"]["blocks"])
+
+  @doc """
+  What a landing on block `state` sounds like (`SoundType`'s fall sound):
+  `{sound event id, volume, pitch}`, nil on a liquid.
+  """
+  def fall_sound(state), do: elem(@falls, elem(@blocks, Valimc.Data.Blocks.block_id(state)))
 
   @doc "The ids of the attribute modifiers sulfur cubes' archetypes add."
   def cube_modifiers, do: @cube_modifiers
