@@ -295,6 +295,11 @@ pub trait Outside {
         None
     }
 
+    /// Where a mob on `vehicle` gets off it, both as they are now.
+    fn dismount(&mut self, _t: &Turn, _vehicle: &Uuid) -> Option<[f64; 3]> {
+        None
+    }
+
     /// A melee hit on a mob ticking with it, landed now; true when it
     /// killed it (`MobTicks.kills?`).
     fn melee(&mut self, _t: &mut Turn, _target: &Ref) -> bool {

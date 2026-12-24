@@ -520,6 +520,25 @@ impl MobSection {
         } else if let Some(m) = self.mounts.get_mut(&vehicle) {
             m.passengers.push(Seated::mob(uuid, rider));
         }
+        self.reroot(rider);
+    }
+
+    /// The root of mob `id` as its links are now, and of all that ride it.
+    fn reroot(&mut self, id: i32) {
+        let Some(riding) = self.slots.get(&id).map(|s| &s.mob.body.mob.riding) else {
+            return;
+        };
+        let root = riding.vehicle_id.and_then(|v| match self.slots.get(&v) {
+            Some(s) => Some(s.mob.body.mob.riding.root.unwrap_or(s.mob.uuid)),
+            None => self.mounts.get(&v).map(|m| m.uuid),
+        });
+        let riders: Vec<i32> = riding.passengers.iter().map(|p| p.id).collect();
+        if let Some(slot) = self.slots.get_mut(&id) {
+            slot.mob.body.mob.riding.root = root;
+        }
+        for rider in riders {
+            self.reroot(rider);
+        }
     }
 
     /// The section's vehicles that are not mobs, all of them, as its owner
@@ -567,6 +586,9 @@ impl MobSection {
             }
             self.mount_ids.insert(mount.uuid, id);
             self.mounts.insert(id, mount);
+            for r in riders {
+                self.reroot(r);
+            }
         }
     }
 
@@ -633,11 +655,13 @@ impl MobSection {
             }
             (None, None) => {}
         }
+        self.reroot(id);
         for p in passengers {
             if let Some(slot) = self.slots.get_mut(&p) {
                 slot.mob.body.mob.riding.vehicle_id = None;
                 self.waiting.entry(uuid).or_default().insert(p);
             }
+            self.reroot(p);
         }
     }
 
@@ -677,12 +701,12 @@ impl MobSection {
     }
 
     /// Mob `id` got on something in its turn (`Riding::vehicle` alone says
-    /// so, a mob here or one its spawn made that is still to come): the
-    /// links.
+    /// so, a mob here or one its spawn made that is still to come) or off it:
+    /// the links.
     pub fn board(&mut self, id: i32) {
         let new = self.slots.get(&id).is_some_and(|s| {
             let riding = &s.mob.body.mob.riding;
-            riding.vehicle.is_some() && riding.vehicle_id.is_none()
+            riding.vehicle.is_some() != riding.vehicle_id.is_some()
         });
         if new {
             self.unlink(id);

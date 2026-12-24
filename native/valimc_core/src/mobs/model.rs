@@ -355,6 +355,9 @@ pub struct Riding {
     pub vehicle: Option<[u8; 16]>,
     /// The vehicle's network id while linked (not saved).
     pub vehicle_id: Option<i32>,
+    /// The vehicle at the bottom of its stack while linked (`getRootVehicle`;
+    /// not saved).
+    pub root: Option<[u8; 16]>,
     /// Its passengers in order (not saved: the mobs are made again from
     /// their `vehicle`, the players from their session's).
     pub passengers: Vec<Seated>,

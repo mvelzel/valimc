@@ -926,6 +926,7 @@ pub fn convert(from: &Body, mut into: Body) -> Body {
     into.on_ground = from.on_ground;
     into.custom_name = from.custom_name.clone();
     into.preserved = from.preserved.clone();
+    crate::mobs::riding::inherit(from, &mut into);
     into
 }
 

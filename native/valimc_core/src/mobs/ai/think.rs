@@ -290,7 +290,8 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
                     .count() as u8,
             ) / 4.0,
         ),
-        stacked: body.mob.riding.vehicle.is_some() || !body.mob.riding.passengers.is_empty(),
+        vehicle: body.mob.riding.vehicle,
+        rider: body.mob.riding.passengers.first().map(|p| p.uuid),
         extra: Extra {
             data: (kind.is_some_and(|k| k.sensed_data()) || brain.is_some())
                 .then(|| body.data.clone()),
@@ -1536,6 +1537,13 @@ impl<'s, 'w> SectionAi<'s, 'w> {
     /// `AI.resense_entry/3`: a native mob sensed again where it is now.
     pub fn moved(&mut self, mob: &NativeMob) {
         resensed(&self.ctx, mob, &mut self.sensing);
+    }
+
+    /// A rider sensed where its vehicle seats it.
+    pub fn seated(&mut self, mob: &NativeMob) {
+        let position = mob.position;
+        self.sensing
+            .resense(&mob.uuid, |row| row.position = position);
     }
 }
 

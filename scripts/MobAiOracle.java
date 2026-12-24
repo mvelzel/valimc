@@ -1712,6 +1712,7 @@ public class MobAiOracle {
    * priority, then activity): the retreat's look and walk (11, 12), the idle
    * look (15), the celebration's (15) and the idle walk (16).
    */
+  @SuppressWarnings("unchecked")
   static List<net.minecraft.util.RandomSource> gateRandoms(net.minecraft.world.entity.ai.Brain<?> brain, boolean animal) throws Exception {
     var byPriority = (Map<?, ?>)field(net.minecraft.world.entity.ai.Brain.class, "availableBehaviorsByPriority").get(brain);
     var out = new ArrayList<net.minecraft.util.RandomSource>();
@@ -1738,6 +1739,13 @@ public class MobAiOracle {
       var gate = ((Set<?>)((Map<?, ?>)byPriority.get(slot.getKey())).get(slot.getValue())).iterator().next();
       var list = field(net.minecraft.world.entity.ai.behavior.GateBehavior.class, "behaviors").get(gate);
       out.add((net.minecraft.util.RandomSource)field(net.minecraft.world.entity.ai.behavior.ShufflingList.class, "random").get(list));
+    }
+    // A piglin's looks while it rides (VMC-046f2), third of them.
+    if (slots.size() == 5) {
+      var found = new ArrayList<Object>();
+      for (var b : ((Map<?, Set<?>>)byPriority.get(12)).get(net.minecraft.world.entity.schedule.Activity.RIDE))
+        VillageOracle.shuffling(b, found, Collections.newSetFromMap(new IdentityHashMap<>()), 0);
+      out.add(2, (net.minecraft.util.RandomSource)field(net.minecraft.world.entity.ai.behavior.ShufflingList.class, "random").get(found.getFirst()));
     }
     return out;
   }

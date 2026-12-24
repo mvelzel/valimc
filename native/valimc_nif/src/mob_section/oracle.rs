@@ -51,7 +51,7 @@ fn mob_section_oracle_brain(
     gates: Vec<u64>,
     sensors: Vec<i32>,
 ) -> NifResult<Atom> {
-    use valimc_core::mobs::ai::brain::behavior::Gate;
+    use valimc_core::mobs::ai::brain::behavior::{Gate, TriggerGate};
     let mut inner = owned(env, &res)?;
     let slot = inner
         .section
@@ -76,10 +76,16 @@ fn mob_section_oracle_brain(
         let Some(b) = entry.behavior.as_mut() else {
             continue;
         };
-        if let Some(gate) = b.as_any_mut().downcast_mut::<Gate>() {
+        let b = b.as_any_mut();
+        let random = if b.is::<Gate>() {
+            b.downcast_mut::<Gate>().map(|g| &mut g.random)
+        } else {
+            b.downcast_mut::<TriggerGate>().map(|g| &mut g.random)
+        };
+        if let Some(random) = random {
             match seeds.next() {
                 Some(seed) => {
-                    gate.random = valimc_core::mobs::random::LegacyRandom::from_state(seed)
+                    *random = valimc_core::mobs::random::LegacyRandom::from_state(seed)
                         .ok_or(rustler::Error::BadArg)?
                 }
                 None => break,
@@ -190,7 +196,7 @@ fn mob_section_oracle_brain_view<'a>(
     res: ResourceArc<MobSectionRes>,
     id: i32,
 ) -> NifResult<Term<'a>> {
-    use valimc_core::mobs::ai::brain::behavior::Gate;
+    use valimc_core::mobs::ai::brain::behavior::{Gate, TriggerGate};
     let inner = read(&res)?;
     let slot = inner
         .section
@@ -211,8 +217,11 @@ fn mob_section_oracle_brain_view<'a>(
         .behaviors
         .iter()
         .filter_map(|e| e.behavior.as_ref())
-        .filter_map(|b| b.as_any().downcast_ref::<Gate>())
-        .map(|g| g.random.seed)
+        .filter_map(|b| {
+            let b = b.as_any();
+            let gate = b.downcast_ref::<Gate>().map(|g| g.random.seed);
+            gate.or_else(|| Some(b.downcast_ref::<TriggerGate>()?.random.seed))
+        })
         .collect();
     let activity = brain
         .activity()

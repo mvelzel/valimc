@@ -106,10 +106,7 @@ fn a_rider_sits_on_the_ravagers_back_turned_with_it() {
     let at = seat(&rules, ravager, &v, 0, pillager, &r);
     assert!(close(at, [0.5625, 65.6625, 0.5]), "{at:?}");
     // Its dismount location is on top of its box.
-    assert!(close(
-        dismount_location(&rules, ravager, &v),
-        [0.5, 66.2, 0.5]
-    ));
+    assert!(close(top(&rules, ravager, &v), [0.5, 66.2, 0.5]));
 }
 
 #[test]
@@ -168,9 +165,9 @@ fn starting_and_stopping_riding_follows_entity() {
         "its seat is taken"
     );
     assert_eq!(riding(&s, 2).vehicle, Some([1; 16]));
-    // Off at the top of the ravager's box, with the boarding cooldown.
-    let at = stop_riding(&rules, &mut s, 2, false).unwrap();
-    assert!(close(at, [8.5, 66.2, 8.5]), "{at:?}");
+    // Off where it is, with the boarding cooldown.
+    let at = stop_riding(&rules, &mut s, 2, Off::Gone).unwrap();
+    assert!(close(at, [9.5, 64.0, 8.5]), "{at:?}");
     assert_eq!(s.get(2).unwrap().mob.position, at);
     let r = riding(&s, 2);
     assert_eq!((r.vehicle, r.vehicle_id), (None, None));
@@ -178,7 +175,11 @@ fn starting_and_stopping_riding_follows_entity() {
     assert!(riding(&s, 1).passengers.is_empty());
     assert!(!start_riding(&rules, &mut s, 2, 1, false), "cooling down");
     assert!(start_riding(&rules, &mut s, 2, 1, true), "forced");
-    assert_eq!(stop_riding(&rules, &mut s, 3, false), None, "rides nothing");
+    assert_eq!(
+        stop_riding(&rules, &mut s, 3, Off::Gone),
+        None,
+        "rides nothing"
+    );
 }
 
 #[test]
@@ -196,6 +197,24 @@ fn a_removed_vehicle_puts_its_rider_down_where_it_sits() {
     let mut s = stack(&fx);
     assert_eq!(removed(&rules, &mut s, 2), vec![1]);
     assert!(riding(&s, 1).passengers.is_empty());
+}
+
+/// `ConversionType.SINGLE` (VMC-046f2).
+#[test]
+fn a_mobs_successor_takes_its_first_rider() {
+    let fx = Fixture::new();
+    let mut s = stack(&fx);
+    assert_eq!(hand_over(&mut s, 2, [9; 16]), None);
+    assert_eq!(hand_over(&mut s, 1, [9; 16]), Some(2));
+    assert!(s.passengers(1).is_empty());
+    assert_eq!(riding(&s, 2).vehicle, Some([9; 16]));
+    assert_eq!(s.waiting(), [2]);
+    removed(&fx.rules(), &mut s, 1);
+    s.remove(1);
+    let next = fx.mob("minecraft:ravager", 9, [8.5, 64.0, 8.5]);
+    s.insert(9, next, None).unwrap();
+    assert_eq!(riding(&s, 2).vehicle_id, Some(9));
+    assert_eq!(s.passengers(9)[0].id, 2);
 }
 
 #[test]

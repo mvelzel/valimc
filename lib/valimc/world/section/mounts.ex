@@ -309,7 +309,7 @@ defmodule Valimc.World.Section.Mounts do
   end
 
   # Where its riders get off (`getDismountLocationForPassenger`).
-  defp way(%{type: type, yaw: yaw}) do
+  def way(%{type: type, yaw: yaw}) do
     case EntityTypes.fetch(type).dismount do
       way when way in [:beside, :around] -> {way, yaw * 1.0}
       way -> way

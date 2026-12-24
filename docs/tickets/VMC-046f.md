@@ -3,7 +3,7 @@
 Status: In progress
 Milestone: M5
 Depends on: [VMC-044e4](done/VMC-044e4.md) (a mob on a mob),
-[VMC-046c1](VMC-046c1.md) (the zombie horse's rider), [VMC-046d](VMC-046d.md).
+[VMC-046c1](done/VMC-046c1.md) (the zombie horse's rider), [VMC-046d](VMC-046d.md).
 
 Mobs that spawn on other mobs, and those that climb on them later. VMC-044e4 built
 what they need (links, seats, who steers, saves, borders, death); this makes every

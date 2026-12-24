@@ -14,8 +14,11 @@
 //! - **Idle**: look at a player holding what it loves; attack (an adult)
 //!   whom it is angry at, a nemesis or a player wearing no gold; walk away
 //!   from soul fire; looks and walks at random (a stroll, to a piglin, to
-//!   what it looks at); look at a player close by. (Hunting hoglins and
-//!   riding wait in the Elixir, so they do here.)
+//!   what it looks at); look at a player close by. (It hunts no hoglins
+//!   yet.)
+//! - **Ride** (a baby): now and then it picks a baby hoglin it sees, gets
+//!   on it or on the top of the pile on it (three high), looks about and
+//!   gets off after a while, or when either is hurt or its mount grows up.
 //! - **Admire item**: walk to the item; stop if it is too far or out of
 //!   reach too long.
 //! - **Fight**: drop a target no longer the nearest valid; walk to it;
@@ -41,7 +44,7 @@ use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::hooks::{item_id, Hooks};
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{navigation, random_pos, spawn, think, Extra, Opaque};
+use crate::mobs::ai::{navigation, random_pos, ride, spawn, think, Extra, Opaque};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::{MobFacts, Slot as FactSlot};
 use crate::mobs::kinds::{Kind, NavSpec, Registered};
@@ -56,6 +59,10 @@ use std::any::Any;
 pub const PIGLIN: &str = "minecraft:piglin";
 const SPEED: &str = "minecraft:movement_speed";
 const ADMIRE: i64 = 119;
+/// How long a baby waits before it picks a hoglin to ride
+/// (`RIDE_START_INTERVAL`), and how long it wants to (`RIDE_DURATION`).
+const RIDE_WAIT: (i32, i32) = (200, 800);
+const RIDE_TICKS: (i32, i32) = (200, 600);
 
 // Its tests, picks, finder, stop test and sensor (tags).
 const BABY: u32 = 1;
@@ -64,6 +71,7 @@ const NOT_HOLDING_LOVED: u32 = 3;
 const DANCING: u32 = 4;
 const STOP_FLEEING: u32 = 5;
 const HOLDING_WANTED: u32 = 6;
+const RIDES: u32 = 7;
 const HOLDING_LOVED: u32 = 1;
 const FIND_TARGET: u32 = 1;
 const NOT_NEAREST: u32 = 1;
@@ -170,17 +178,26 @@ impl Piglin {
         item.is_some_and(|i| self.loved.contains(&i))
     }
 
+    /// `createLookBehaviors`.
+    fn looks(&self) -> Vec<(Box<dyn Behavior>, i32)> {
+        vec![
+            (bs::look_target(Pick::Player, 8.0), 1),
+            (bs::look_target(Pick::Type(self.piglin), 8.0), 1),
+            (bs::look_target(Pick::Any, 8.0), 1),
+        ]
+    }
+
     fn look_behaviors(&self, gate: LegacyRandom) -> Box<dyn Behavior> {
-        b::run_one(
-            vec![
-                (bs::look_target(Pick::Player, 8.0), 1),
-                (bs::look_target(Pick::Type(self.piglin), 8.0), 1),
-                (bs::look_target(Pick::Any, 8.0), 1),
-                (b::do_nothing(30, 60), 1),
-            ],
-            gate,
-            Conds::NONE,
-        )
+        let mut looks = self.looks();
+        looks.push((b::do_nothing(30, 60), 1));
+        b::run_one(looks, gate, Conds::NONE)
+    }
+
+    /// `isBabyRidingBaby`: a baby on a baby piglin or hoglin.
+    fn baby_on_baby(&self, t: &Turn) -> bool {
+        let on = ride::vehicle(t).filter(|_| baby(t));
+        on.and_then(|v| t.sensing.mob(&v))
+            .is_some_and(|v| v.baby && (v.type_id == self.piglin || v.type_id == self.hoglin))
     }
 
     fn move_behaviors(&self, gate: LegacyRandom) -> Box<dyn Behavior> {
@@ -551,8 +568,8 @@ impl BrainFamily for Piglin {
         _data: &FamilyData,
         random: &mut LegacyRandom,
     ) -> Brain {
-        let [look_gate, move_gate, celebrate_gate, avoid_look_gate, avoid_move_gate] =
-            super::gates(uuid, [0x5A17, 0x9E37, 0x3C6E, 0x7F4A, 0x1B5D]);
+        let [look_gate, move_gate, celebrate_gate, avoid_look_gate, avoid_move_gate, ride_gate] =
+            super::gates(uuid, [0x5A17, 0x9E37, 0x3C6E, 0x7F4A, 0x1B5D, 0x2D3B]);
         use Cond::Present;
         let core = vec![
             bs::look_sink(45, 90),
@@ -582,7 +599,13 @@ impl BrainFamily for Piglin {
             fight::start_attacking(Test::Not(BABY), FIND_TARGET),
             b::inert("StartHuntingHoglin"),
             fight::walk_away(Mem::NearestRepellent, Away::Pos, 1.0, 8, false),
-            b::inert("babySometimesRideBabyHoglin"),
+            fight::copy_sometimes(
+                Test::Family(BABY),
+                Mem::NearestVisibleBabyHoglin,
+                Mem::RideTarget,
+                RIDE_WAIT,
+                RIDE_TICKS,
+            ),
             self.look_behaviors(look_gate),
             self.move_behaviors(move_gate),
             bs::look_and_interact(Pick::Player, 4),
@@ -637,12 +660,19 @@ impl BrainFamily for Piglin {
             self.move_behaviors(avoid_move_gate),
             fight::erase_if(Test::Family(STOP_FLEEING), Mem::AvoidTarget),
         ];
-        // Riding waits for vehicles: nothing sets a ride target yet.
+        let mut looks = self.looks();
+        looks.push((bs::check(Test::Always), 1));
         let ride = vec![
-            b::inert("Mount"),
-            b::inert("SetEntityLookTarget"),
-            b::inert("RideSequence"),
-            b::inert("DismountOrSkipMounting"),
+            b::one_shot(Mount {
+                speed: Speed::of(0.8),
+                hoglin: self.hoglin,
+            }),
+            bs::look_target(Pick::Family(HOLDING_LOVED), 8.0),
+            b::trigger_gate_if(Test::Family(RIDES), looks, ride_gate),
+            b::one_shot(GetOffOrSkip {
+                distance: 8.0,
+                piglin: self.piglin,
+            }),
         ];
         let package = |name, list, memory: &'static [Mem]| {
             Package::from(name, 10, list, Conds::new(&[(memory[0], Present)]), memory)
@@ -672,7 +702,7 @@ impl BrainFamily for Piglin {
                 Mem::AdmiringDisabled,
                 Mem::HuntedRecently,
             ]),
-            &[],
+            &[Mem::HurtBy],
         )
     }
 
@@ -696,6 +726,9 @@ impl BrainFamily for Piglin {
         let target = t.mem_ref(Mem::AttackTarget);
         t.set_aggressive(target.is_some());
         t.put_target(target);
+        if !t.has(Mem::RideTarget) && self.baby_on_baby(t) {
+            ride::stop(t);
+        }
         if !t.has(Mem::CelebrateLocation) {
             t.forget(Mem::Dancing);
         }
@@ -821,6 +854,7 @@ impl BrainFamily for Piglin {
             NOT_HOLDING_LOVED => self.not_holding_loved(t),
             DANCING => flag(t.data(), "dancing"),
             STOP_FLEEING => self.wants_to_stop_fleeing(t),
+            RIDES => ride::vehicle(t).is_some(),
             HOLDING_WANTED => t.has(Mem::NearestPlayerHoldingWantedItem),
             _ => false,
         }
@@ -1220,5 +1254,82 @@ impl Kind for Piglin {
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
         Piglin::data_of()
+    }
+}
+
+/// `Mount.create(speed)`: it walks to what it wants to ride and gets on: on
+/// a hoglin, on whoever sits on top of it up to three high
+/// (`Piglin.startRiding` of a baby).
+#[derive(Clone, Debug, PartialEq)]
+struct Mount {
+    speed: Speed,
+    hoglin: u16,
+}
+
+impl Trigger for Mount {
+    fn conditions(&self) -> Conds {
+        Conds::new(&[
+            (Mem::LookTarget, Cond::Registered),
+            (Mem::WalkTarget, Cond::Absent),
+            (Mem::RideTarget, Cond::Present),
+        ])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        let Some(target) = t.remembered(Mem::RideTarget) else {
+            return false;
+        };
+        if ride::vehicle(t).is_some() {
+            return false;
+        }
+        if t.distance_sq(target.position) >= 1.0 {
+            let speed = self.speed.get(t);
+            bs::look_at_entity(t, target.reference);
+            bs::walk_to_entity(t, target.reference, speed, 1);
+            return true;
+        }
+        let mut onto = target.uuid();
+        if baby(t) && target.type_id == Some(self.hoglin) {
+            for _ in 1..3 {
+                let rider = t.sensing.mob(&onto).and_then(|m| m.rider);
+                onto = rider.unwrap_or(onto);
+            }
+        }
+        ride::start(t, onto);
+        true
+    }
+}
+
+/// `DismountOrSkipMounting.create(distance, wantsToStopRiding)`: it leaves
+/// what it rides, or gives up what it would, once that is dead, too far, no
+/// baby, on foot itself (a piglin), or either was hurt.
+#[derive(Clone, Debug, PartialEq)]
+struct GetOffOrSkip {
+    distance: f64,
+    piglin: u16,
+}
+
+impl Trigger for GetOffOrSkip {
+    fn conditions(&self) -> Conds {
+        Conds::new(&[(Mem::RideTarget, Cond::Registered)])
+    }
+
+    fn trigger(&mut self, t: &mut Turn) -> bool {
+        let target = t.mem_ref(Mem::RideTarget).map(|r| r.uuid);
+        let Some(on) = ride::vehicle(t).or(target) else {
+            return false;
+        };
+        let fit = t.sensing.mob(&on).is_some_and(|m| {
+            m.alive
+                && m.baby
+                && t.distance_sq(m.position) < self.distance * self.distance
+                && (m.type_id != self.piglin || m.vehicle.is_some())
+        });
+        if fit && !t.has(Mem::HurtBy) && !ride::hurt(t, &on) {
+            return false;
+        }
+        ride::stop(t);
+        t.forget(Mem::RideTarget);
+        true
     }
 }

@@ -724,12 +724,13 @@ impl Kind for Shulker {
         }
     }
 
-    /// After its tick: if it cannot stay on its face it finds another or
-    /// teleports, then its peek moves toward the raw one.
+    /// After its tick: on foot, if it cannot stay on its face it finds
+    /// another or teleports, then its peek moves toward the raw one.
     fn after_tick(&self, t: &mut Turn) {
         let s = &self.shared;
         let cell = t.block();
-        if !s.stays(t, cell, face(t.data())) {
+        let rides = t.mob.body.mob.riding.is_passenger();
+        if !rides && !s.stays(t, cell, face(t.data())) {
             match s.surface(t, cell) {
                 None => {
                     s.teleport(t);

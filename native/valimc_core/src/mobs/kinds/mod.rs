@@ -800,6 +800,7 @@ pub fn convert(
     new.custom_name = body.custom_name.clone();
     new.preserved = body.preserved.clone();
     new.portal_cooldown = body.portal_cooldown;
+    crate::mobs::riding::inherit(body, &mut new);
     let from = facts
         .entities
         .id(&body.entity_type)

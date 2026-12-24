@@ -295,6 +295,25 @@ defmodule Valimc.MobRiderConnectionTest do
     Client.close(client)
   end
 
+  # `ConversionType.SINGLE` (VMC-046f2): the player stays on what the pig
+  # became.
+  test "a struck pig's rider rides the zombified piglin", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    at = {ctx.pose.x + 2.0, 64.0, ctx.pose.z}
+    id = horse(ctx, "minecraft:pig", at, %{"equipment" => saddle()})
+    client = mount(client, pid, id)
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    :ok = Region.drop_items(owner, [Valimc.World.Lightning.record(at)])
+
+    TestWait.until(fn ->
+      match?(%{type: "minecraft:zombified_piglin"}, player(pid)[:vehicle])
+    end)
+
+    assert player(pid).vehicle.uuid != @horse
+    assert entry(ctx.key) == nil
+    Client.close(client)
+  end
+
   test "a strider goes by a warped fungus on a stick, which its rider is known for", ctx do
     slots = %{36 => worn("warped_fungus_on_a_stick", 99)}
     TestPlayer.save(ctx, ctx.pose, %Valimc.Menus.Inventory{slots: slots})

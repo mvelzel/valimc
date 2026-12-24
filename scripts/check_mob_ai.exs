@@ -2180,6 +2180,16 @@ checked =
 
           by_id = Map.new(steps, &{&1.id, &1})
 
+          # The mob at the bottom of those `id`, first on each, steers.
+          steered = fn steered, id, by_id ->
+            {_, _, _, _, _, vehicle} = by_id[id].body.shown
+
+            case by_id[vehicle] do
+              %{body: %{shown: {_, _, _, _, [^id | _], _}}} -> steered.(steered, vehicle, by_id)
+              _ -> id
+            end
+          end
+
           entries =
             Enum.map(entries, fn {id, entry} ->
               case by_id[id] do
@@ -2221,19 +2231,11 @@ checked =
                   end
 
                 # A rider steering its vehicle (VMC-044e3): `getNavigation()`
-                # is the vehicle's.
-                first? = fn v ->
-                  riders = for m <- c["mobs"], m["vehicle"] == v, do: m["id"]
-                  Enum.min(riders) == id
-                end
-
+                # is the vehicle's, or that of what the vehicle steers.
                 navigation =
-                  case body.mob.vehicle do
-                    <<v::64, _::64>> when is_map_key(by_id, v) ->
-                      if first?.(v), do: native_body.(v).mob.ai.navigation, else: mind.navigation
-
-                    _ ->
-                      mind.navigation
+                  case steered.(steered, id, by_id) do
+                    ^id -> mind.navigation
+                    v -> native_body.(v).mob.ai.navigation
                   end
 
                 path =

@@ -80,6 +80,9 @@ pub struct EntityType {
     /// its box, and its feet).
     pub passenger_attachments: Vec<[f64; 3]>,
     pub vehicle_attachment: [f64; 3],
+    /// Where its riders get off (`getDismountLocationForPassenger`): "top",
+    /// "around", "beside" or "strider".
+    pub dismount: Option<String>,
     /// A baby's, where they are not the grown one's scaled.
     pub baby: Option<BabyShape>,
 }
@@ -191,6 +194,7 @@ impl EntityTypes {
                     None | Some(Json::Null) => [0.0; 3],
                     Some(p) => point(p)?,
                 },
+                dismount: optional_string(t.get("dismount"))?,
                 baby: match t.get("baby") {
                     None | Some(Json::Null) => None,
                     Some(b) => Some(BabyShape {

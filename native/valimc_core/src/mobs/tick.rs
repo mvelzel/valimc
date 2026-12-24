@@ -30,7 +30,7 @@ use super::model::{
 use super::publish::Physical;
 use super::random::LegacyRandom;
 use super::section::{MobSection, Slot};
-use super::sensing::{Kind as RefKind, Ref};
+use super::sensing::{Kind as RefKind, Ref, Uuid as RefUuid};
 use super::term::Value;
 use super::vitals::{self, Moved, Sky};
 use crate::physics::fluid;
@@ -522,14 +522,11 @@ fn pushable(kind: &Kind, mob: &NativeMob) -> bool {
     kind.pushable && (kind.pushable_ridden || !mob.body.mob.riding.is_vehicle())
 }
 
-/// The stack a mob is part of for the kernel's pushes (VMC-044e4): its
-/// vehicle's uuid, or its own while it carries passengers.
+/// The stack a mob is part of for the kernel's pushes (VMC-044e4): the uuid
+/// of the vehicle at its bottom, its own at least (one that gets on it this
+/// tick no longer pushes it).
 pub fn stack(mob: &NativeMob) -> Option<[u8; 16]> {
-    let riding = &mob.body.mob.riding;
-    riding
-        .vehicle_id
-        .and(riding.vehicle)
-        .or_else(|| riding.is_vehicle().then_some(mob.uuid))
+    Some(mob.body.mob.riding.root.unwrap_or(mob.uuid))
 }
 
 /// `MobMotion.kernel/4`: the kernel's input of a mob at its position.
@@ -1113,8 +1110,6 @@ pub struct Tick {
     /// Per native mob in the tick: its events and effects so far, and
     /// whether its step went through.
     pub turns: std::collections::BTreeMap<i32, TurnState>,
-    /// Where each native mob's tick began.
-    pub starts: crate::physics::cells::CellMap<i32, [f64; 3]>,
 }
 
 /// A native mob's part of the tick.
@@ -1140,7 +1135,6 @@ impl Tick {
         keep: impl Fn(i32) -> bool,
     ) -> Tick {
         let mut turns = std::collections::BTreeMap::new();
-        let mut starts = crate::physics::cells::CellMap::default();
         for (index, e) in order.iter().enumerate() {
             if let Entrant::Native(id) = *e {
                 if let Some(slot) = section.peek_kept(id) {
@@ -1151,7 +1145,6 @@ impl Tick {
                     // only for a move out that waits (`finish`).
                     slot.before = keep(id).then(|| Box::new((slot.mob.clone(), None)));
                     slot.ticked = tick;
-                    starts.insert(id, slot.mob.position);
                     turns.insert(
                         id,
                         TurnState {
@@ -1169,7 +1162,6 @@ impl Tick {
             order,
             next: 0,
             turns,
-            starts,
         }
     }
 
@@ -1225,7 +1217,7 @@ impl Tick {
                             section.relocate(id);
                             self.landed(tw.rules, section, id);
                             let state = self.turns.get_mut(&id).expect("turn");
-                            throw_off(tw.rules, section, id, &mut state.out.effects);
+                            throw_off(tw, section, id, &mut state.out.effects);
                             section.board(id);
                         }
                         self.ride(tw, ai, section, ticker, id);
@@ -1318,7 +1310,12 @@ impl Tick {
                     })
                 });
                 if under {
-                    super::riding::stop_riding(rules, section, p, false);
+                    super::riding::stop_riding(
+                        rules,
+                        section,
+                        p,
+                        super::riding::Off::Beside(tw.world),
+                    );
                 }
             }
             let Some(mut slot) = section.take(p) else {
@@ -1345,11 +1342,8 @@ impl Tick {
                 let r = &v.mob.body.mob.riding;
                 r.controller.is_some() && r.passengers.first().map(|x| x.id) == Some(p)
             });
-            let mut steered = if controls {
-                section.take(vehicle)
-            } else {
-                None
-            };
+            let root = controls.then(|| super::riding::steered(section, vehicle));
+            let mut steered = root.and_then(|v| Some((v, section.take(v)?)));
             let ok = self.turn(
                 tw,
                 ai,
@@ -1359,13 +1353,14 @@ impl Tick {
                 p,
                 &mut slot.mob,
                 &mut slot.travel,
-                steered.as_mut().map(|v| (vehicle, &mut v.mob)),
+                steered.as_mut().map(|(id, v)| (*id, &mut v.mob)),
             );
-            if let Some(v) = steered {
-                section.put(vehicle, v);
+            if let Some((id, v)) = steered {
+                section.put(id, v);
             }
             slot.stepped = ok;
             section.put(p, slot);
+            section.board(p);
             let state = self.turns.get_mut(&p).expect("turn");
             state.stepped = ok;
             state.refused = !ok;
@@ -1382,6 +1377,9 @@ impl Tick {
                 }
             }
             if let Some(slot) = section.get(p) {
+                if still {
+                    ai.seated(&slot.mob);
+                }
                 let mut m = ticker.current[i].clone();
                 m.position = slot.mob.position;
                 m.fall_distance = slot.mob.body.mob.motion.fall_distance;
@@ -1445,7 +1443,7 @@ fn drive(tw: &TurnWorld, mob: &mut NativeMob) {
 
 /// `ejectPassengers` as mob `id` did in its turn: the section's mobs are told
 /// now, its players by the effect, `{:thrown, [{uuid, id}]}`.
-fn throw_off(rules: &Rules, section: &mut MobSection, id: i32, effects: &mut Vec<Effect>) {
+fn throw_off(tw: &TurnWorld, section: &mut MobSection, id: i32, effects: &mut Vec<Effect>) {
     let Some(at) = effects
         .iter()
         .position(|e| matches!(e, Effect::Ai(AiEffect::Eject(_))))
@@ -1459,7 +1457,7 @@ fn throw_off(rules: &Rules, section: &mut MobSection, id: i32, effects: &mut Vec
     if let Some(slot) = section.get_mut(id) {
         slot.mob.body.mob.riding.passengers = mobs;
     }
-    super::riding::eject(rules, section, id, false);
+    super::riding::eject(tw.rules, section, id, super::riding::Off::Beside(tw.world));
     if !players.is_empty() {
         let players = players.iter().map(|p| {
             let uuid = Value::Binary(p.uuid.to_vec());
@@ -1526,9 +1524,11 @@ impl Tick {
         let mut out = std::mem::take(&mut self.turns.get_mut(&id).expect("turn").out);
         // The pushes of the mobs before it, and hits, are in the ticker.
         mob.body.velocity = ticker.current[i].velocity;
-        // Where its tick began (`old[id]`): its body turns from there.
-        let from = self.starts.get(&id).copied().unwrap_or(mob.position);
+        // It moves from here (`setOldPosAndRot`): its body turns by that.
+        let from = mob.position;
         sense(rules, ty, tw.world, mob);
+        let cooldown = &mut mob.body.mob.riding.boarding_cooldown;
+        *cooldown = (*cooldown - 1).max(0);
         let made = {
             let mut outside = SectionOutside {
                 tw,
@@ -2094,6 +2094,13 @@ impl Outside for SectionOutside<'_, '_, '_> {
         self.ticker
             .goal_position(self.tw.world, self.i, &input)
             .ok()
+    }
+
+    fn dismount(&mut self, t: &super::ai::Turn, vehicle: &RefUuid) -> Option<[f64; 3]> {
+        let here = || Some(&self.section.get(self.section.id_of(vehicle)?)?.mob);
+        let steered = t.steer.as_ref().map(|s| &*s.mob);
+        let from = steered.filter(|m| m.uuid == *vehicle).or_else(here)?;
+        super::riding::dismount_location(self.tw.rules, self.tw.world, from, t.mob)
     }
 
     fn melee(&mut self, t: &mut super::ai::Turn, target: &Ref) -> bool {

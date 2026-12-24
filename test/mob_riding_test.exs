@@ -197,4 +197,85 @@ defmodule Valimc.MobRidingTest do
     assert entry(ctx, @ravager) == nil and entry(ctx, @rider) == nil
     assert Process.alive?(elem(ctx.owner, 0))
   end
+
+  # `ConversionType.SINGLE` (VMC-046f2): a pig struck by lightning between a
+  # ravager and a pillager; the zombified piglin sits where it sat.
+  test "a mob that becomes another keeps its seat, its rider and its lead", ctx do
+    {x, z} = ctx.at
+    pig = <<3::128>>
+    lead = {:knot, {floor(x) + 3, 64, floor(z)}}
+
+    records =
+      for {type, uuid, vehicle} <- [
+            {"minecraft:ravager", @ravager, nil},
+            {"minecraft:pig", pig, @ravager},
+            {"minecraft:pillager", @rider, pig}
+          ] do
+        record = record(type, uuid, {x, 64.0, z}, vehicle)
+        %{record | mob: Map.put(record.mob, :no_ai, true)}
+      end
+
+    records =
+      Enum.map(records, fn
+        %{uuid: ^pig} = r -> %{r | mob: Map.put(r.mob, :leash, %{holder: lead})}
+        r -> r
+      end)
+
+    :ok = Region.drop_items(ctx.owner, records)
+    step(ctx, 1)
+    assert entry(ctx, @rider).body.mob.vehicle == pig
+
+    :ok = Region.drop_items(ctx.owner, [Valimc.World.Lightning.record({x, 65.0, z})])
+    strike = fn _ -> with [_ | _] <- step(ctx, 1), do: zombified(ctx) end
+    assert piglin = Enum.find_value(1..10, strike)
+    assert entry(ctx, pig) == nil
+    assert piglin.body.mob.vehicle == @ravager
+    assert piglin.body.mob.leash.holder == lead
+    step(ctx, 1)
+    rider = entry(ctx, @rider)
+    assert rider.body.mob.vehicle == piglin.entity.uuid
+    assert rider.entity.y > entry(ctx, piglin.entity.uuid).entity.y
+  end
+
+  # `Shulker.startRiding` and `stopRiding`; a pig lets its rider off beside
+  # it (`Animal.getDismountLocationForPassenger`).
+  test "a shulker on a pig sits on its floor, and gets off beside it", ctx do
+    {x, z} = ctx.at
+
+    records =
+      for {type, uuid} <- [{"minecraft:pig", @ravager}, {"minecraft:shulker", @rider}] do
+        record = record(type, uuid, {x, 64.0, z})
+        %{record | mob: Map.put(record.mob, :no_ai, type == "minecraft:pig")}
+      end
+
+    records = List.update_at(records, 1, &put_in(&1.data.attach_face, 1))
+    :ok = Region.drop_items(ctx.owner, records)
+    assert :ok = ride(ctx, {:mount, @rider})
+    step(ctx, 5)
+    shulker = entry(ctx, @rider)
+    assert shulker.body.mob.vehicle == @ravager and shulker.body.data.attach_face == 0
+    assert shulker.entity.y > 64.5
+
+    assert :ok = ride(ctx, {:dismount, @rider})
+    step(ctx, 1)
+    shulker = entry(ctx, @rider)
+    assert shulker.body.mob.vehicle == nil
+    {dx, dz} = {abs(shulker.entity.x - x), abs(shulker.entity.z - z)}
+    assert shulker.entity.y == 64.0 and max(dx, dz) == 1.0
+  end
+
+  defp ride(ctx, action) do
+    {pid, _} = ctx.owner
+    TestScope.simulate(pid, ctx.key)
+    Region.ride(ctx.owner, @ravager, action)
+  end
+
+  defp zombified(ctx) do
+    store = Valimc.TestRegion.section(ctx.owner).entities.store
+
+    Enum.find_value(store.entries, fn {_, entry} ->
+      match?(%{body: %{type: "minecraft:zombified_piglin"}}, entry) &&
+        Valimc.TestBodies.entry(entry)
+    end)
+  end
 end

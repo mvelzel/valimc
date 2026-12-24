@@ -11,6 +11,7 @@
 //! shared ones, cloned and compared through their concrete types as goals
 //! are.
 
+use super::behaviors::Test;
 use super::{Conds, Mem};
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::turn::Turn;
@@ -383,6 +384,8 @@ impl Behavior for Gate {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TriggerGate {
     pub running: bool,
+    /// What the mob must hold for them to fire at all.
+    pub when: Test,
     pub children: Vec<Child>,
     pub random: LegacyRandom,
 }
@@ -391,8 +394,18 @@ pub fn trigger_gate(
     list: Vec<(Box<dyn Behavior>, i32)>,
     random: LegacyRandom,
 ) -> Box<dyn Behavior> {
+    trigger_gate_if(Test::Always, list, random)
+}
+
+/// `BehaviorBuilder.sequence(triggerIf(when), triggerOneShuffled(list))`.
+pub fn trigger_gate_if(
+    when: Test,
+    list: Vec<(Box<dyn Behavior>, i32)>,
+    random: LegacyRandom,
+) -> Box<dyn Behavior> {
     Box::new(TriggerGate {
         running: false,
+        when,
         children: children(list),
         random,
     })
@@ -400,6 +413,9 @@ pub fn trigger_gate(
 
 impl Behavior for TriggerGate {
     fn try_start(&mut self, t: &mut Turn) -> bool {
+        if !self.when.holds(t) {
+            return false;
+        }
         shuffle(&mut self.children, &mut self.random);
         for child in self.children.iter_mut() {
             let started = child.behavior.try_start(t);

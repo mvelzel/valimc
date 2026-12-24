@@ -1087,7 +1087,8 @@ defmodule Valimc.World.Section.Mobs do
                  record -> Map.put(record, :uuid, uuid)
                end
 
-             parent = store.entries[id].entity.uuid
+             %{entity: %{uuid: parent}, native: native} = store.entries[id]
+             if native, do: Native.mob_section_hand_over(native, id, uuid)
 
              with {:ok, store} <- Store.remove(store, store.epoch, id, revision),
                   {:ok, store, {_, new_id, _}} <- Store.create_record(store, state.key, record) do
@@ -1573,22 +1574,24 @@ defmodule Valimc.World.Section.Mobs do
         Valimc.Living.LocalDifficulty.at(level, Clock.day_ticks())
       )
 
-    {store, records} =
-      Enum.reduce(conversions, {state.entities.store, []}, fn {id, to}, {store, records} ->
+    {store, made} =
+      Enum.reduce(conversions, {state.entities.store, []}, fn {id, to}, {store, made} ->
         uuid = :crypto.strong_rand_bytes(16)
 
         with %{kind: :mob, entity: e, revision: revision} = entry <- store.entries[id],
              {:ok, record} <- converted(entry, id, uuid, to, special, {e.x, e.y, e.z}),
              {:ok, next} <- Store.remove(store, store.epoch, id, revision) do
           Feed.inherit(uuid, e.uuid)
-          {next, [record | records]}
+          {next, [{entry, record} | made]}
         else
-          _ -> {store, records}
+          _ -> {store, made}
         end
       end)
 
+    made = Enum.reverse(made)
     state = publish_item_views(%{state | entities: %{state.entities | store: store}})
-    adopt_drops(state, Enum.reverse(records))
+    state = adopt_drops(state, Enum.map(made, &elem(&1, 1)))
+    Enum.reduce(made, state, fn {entry, record}, state -> remount(state, entry, record) end)
   end
 
   @doc "A family field of a native mob set by its section (VMC-081d): its store after."

@@ -519,11 +519,16 @@ impl Parts {
         if spawn::level_float(t) < 0.05 {
             let b = inflate(&baby_box(t), 5.0, 3.0, 5.0);
             let chickens = t.mobs_in(Kinds::Types(&[self.chicken]), &b);
-            let free = |c: &&Seen| t.sensing.mob(&c.uuid()).is_some_and(|c| !c.stacked);
+            let free = |c: &&Seen| {
+                t.sensing
+                    .mob(&c.uuid())
+                    .is_some_and(|c| c.vehicle.or(c.rider).is_none())
+            };
             let found = chickens.iter().find(free).map(|c| c.uuid());
             if let Some(chicken) = found {
                 t.mob.body.mob.riding.vehicle = Some(chicken);
-                t.sensing.resense(&chicken, |c| c.stacked = true);
+                let rider = Some(t.uuid);
+                t.sensing.resense(&chicken, |c| c.rider = rider);
                 t.effect(Effect::Jockey(chicken));
             }
         } else if spawn::level_float(t) < 0.05 {
