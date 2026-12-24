@@ -12,6 +12,7 @@ defmodule Valimc.Menus.Recipes.Parser do
   An ingredient is `%{items: MapSet, wire: binary}`: the items it takes and
   its network form, which names a tag by its name.
   """
+  alias Valimc.Data.PotionTypes
   alias Valimc.Menus.Recipes.Display
   alias Valimc.Protocol.{Data, ItemData, ItemStack, ItemTypes, Wire}
   alias Valimc.Text
@@ -200,6 +201,18 @@ defmodule Valimc.Menus.Recipes.Parser do
     }
   end
 
+  # No book shows what a stand brews.
+  defp read("brewing", form) do
+    %{
+      kind: :brewing,
+      type: :brewing,
+      special: true,
+      input: potion_ingredient(form, "input"),
+      reagent: potion_ingredient(form, "reagent"),
+      result: form |> template("output") |> stack()
+    }
+  end
+
   defp read("smithing_transform", form) do
     result = template(form, "result")
 
@@ -376,6 +389,41 @@ defmodule Valimc.Menus.Recipes.Parser do
     if form[key] == nil, do: refuse("no #{key}")
     ingredient(form[key])
   end
+
+  # `PotionIngredient`: an ingredient, and the potions it asks for by number, or
+  # `:any` for one of a potion's items whatever it holds.
+  defp potion_ingredient(form, key) do
+    case form[key] do
+      %{"item" => item} = given ->
+        item |> ingredient() |> Map.put(:potions, potions(given["potion_contents"]))
+
+      _ ->
+        refuse("no #{key} with an item")
+    end
+  end
+
+  defp potions(nil), do: nil
+
+  defp potions(%{"potions" => "#" <> tag} = given) when not is_map_key(given, "effects") do
+    tag = identifier(tag, "tag")
+    MapSet.new(Data.tags()["minecraft:potion"][tag] || refuse("no potion tag #{tag}"))
+  end
+
+  defp potions(%{"potions" => name} = given)
+       when is_binary(name) and binary_part(name, 0, 1) != "#",
+       do: potions(%{given | "potions" => [name]})
+
+  defp potions(%{"potions" => names} = given)
+       when is_list(names) and not is_map_key(given, "effects") do
+    MapSet.new(names, fn name ->
+      name = identifier(name, "potion")
+      PotionTypes.find(name) || refuse("no potion #{name}")
+    end)
+  end
+
+  defp potions(%{"effects" => _}), do: refuse("potion contents by their effects")
+  defp potions(%{}), do: :any
+  defp potions(_), do: refuse("bad potion contents")
 
   @doc "An ingredient's data form: an item, a list of them or a tag."
   def ingredient("#" <> tag) do

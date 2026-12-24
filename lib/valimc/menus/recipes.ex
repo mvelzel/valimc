@@ -5,11 +5,9 @@ defmodule Valimc.Menus.Recipes do
   """
   use Valimc.Data.Facts, "crafting/vanilla_recipes.json"
   alias Valimc.Menus.Recipes.{Parser, Table}
-  alias Valimc.Protocol.Wire
+  alias Valimc.Protocol.{Packets, Wire}
 
   @vanilla @facts["recipes"]
-           # Brewing keeps its own facts until packs change recipes (VMC-008a).
-           |> Enum.reject(fn {_name, form} -> form["type"] == "minecraft:brewing" end)
            |> Enum.map(fn {name, form} ->
              case Parser.parse(name, form) do
                {:ok, recipe} -> recipe
@@ -23,6 +21,12 @@ defmodule Valimc.Menus.Recipes do
 
   @doc "The recipe `name`, or nil."
   def get(name), do: Table.get(table(), name)
+
+  @doc "The recipes a stonecutter shows for `item`, in the order a client names them by."
+  def stonecutting(item), do: Map.get(table().stonecutting, item, [])
+
+  @doc "`ClientboundUpdateRecipesPacket`: what work blocks take and a stonecutter shows."
+  def packet, do: Packets.packet("update_recipes", table().update)
 
   @doc "Whether a player can know recipe `name`."
   def learnable?(name), do: is_map_key(table().book, name)

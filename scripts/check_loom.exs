@@ -63,8 +63,7 @@ defmodule LoomTrace do
 
       before = inventory.payments
 
-      {:ok, nil, inventory, drops} =
-        Click.plan(Menu.loom(choice), nil, inventory, action, slot, button)
+      {inventory, drops} = click(Menu.loom(choice), inventory, action, slot, button)
 
       choice =
         if Loom.looks?(%{action: action, slot: slot}, before, inventory.payments),
@@ -72,6 +71,18 @@ defmodule LoomTrace do
           else: choice
 
       {choice, inventory, drops}
+    end
+  end
+
+  # All of a result thrown out goes on in steps, as in the player's session.
+  defp click(menu, inventory, action, slot, button) do
+    {:ok, nil, next, drops} = Click.plan(menu, nil, inventory, action, slot, button)
+
+    if Click.again?(menu, inventory, next, %{action: action, slot: slot, button: button}, drops) do
+      {last, more} = click(menu, next, action, slot, button)
+      {last, drops ++ more}
+    else
+      {next, drops}
     end
   end
 

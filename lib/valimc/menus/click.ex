@@ -14,7 +14,7 @@ defmodule Valimc.Menus.Click do
   result with an item that has its own click behaviour (bundles), is refused,
   not planned.
   """
-  alias Valimc.Menus.{Bundle, Cartography, Inventory, Loom, MapItems, Menu}
+  alias Valimc.Menus.{Bundle, Cartography, Inventory, Loom, MapItems, Menu, Stonecutter}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @max_bytes 1_048_576
@@ -90,9 +90,9 @@ defmodule Valimc.Menus.Click do
 
   defp gesture(_menu, _state, :quick_craft, _address, _button), do: {:error, :unsupported_click}
 
-  # The result of the open grid, of a cartography table or of a loom.
+  # The result of the open grid, of a cartography table, a loom or a stonecutter.
   defp gesture(menu, state, action, 0, button)
-       when menu.kind in [:inventory, :table, :cartography, :loom],
+       when menu.kind in [:inventory, :table, :cartography, :loom, :stonecutter],
        do: result_gesture(menu, state, action, button)
 
   defp gesture(_menu, {storage, inventory}, action, -999, button)
@@ -554,6 +554,9 @@ defmodule Valimc.Menus.Click do
   defp offered(%{kind: :loom, choice: choice}, %{payments: inputs}),
     do: Loom.result(choice, inputs)
 
+  defp offered(%{kind: :stonecutter, choice: choice}, %{payments: {input}}),
+    do: Stonecutter.result(choice, input)
+
   defp offered(_menu, inventory), do: Inventory.crafting_result(inventory)
 
   defp result_gesture(menu, {_, inventory} = state, :quick_move, button) when button in [0, 1] do
@@ -662,6 +665,19 @@ defmodule Valimc.Menus.Click do
     end
   end
 
+  @doc """
+  Whether a click that threw `drops` goes on: all of a result is thrown out, and
+  the inputs left still make it. One click throws no more than five stacks.
+  """
+  def again?(menu, before, inventory, %{action: :throw, button: 1, slot: slot}, [_ | _]) do
+    with {:ok, 0} <- Menu.address(menu, slot),
+         %ItemStack{} = result <- offered(menu, before),
+         do: made?(offered(menu, inventory), result),
+         else: (_ -> false)
+  end
+
+  def again?(_menu, _before, _inventory, _click, _drops), do: false
+
   defp drop_results(_menu, state, _, 0, drops), do: {:ok, state, drops}
 
   defp drop_results(menu, {_, inventory} = state, original, budget, drops) do
@@ -729,6 +745,9 @@ defmodule Valimc.Menus.Click do
     one = &sized(&1, &1.count - 1)
     {{storage, %{inventory | payments: {one.(banner), one.(dye), item}}}, []}
   end
+
+  defp consume_inputs({storage, %{payments: {input}} = inventory}, %{kind: :stonecutter}),
+    do: {{storage, %{inventory | payments: {sized(input, input.count - 1)}}}, []}
 
   defp consume_inputs({storage, inventory}, _menu) do
     inputs = if inventory.table_inputs, do: Enum.map(0..8, &{:table, &1}), else: 1..4

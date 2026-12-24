@@ -265,6 +265,7 @@ defmodule Valimc.Net.LoginFlow do
     send_packets(state, [
       Valimc.Player.Packets.login(state.player),
       Valimc.Player.Packets.experience(state.player.progression.experience),
+      Valimc.Menus.Recipes.packet(),
       book_settings,
       book,
       level.border,

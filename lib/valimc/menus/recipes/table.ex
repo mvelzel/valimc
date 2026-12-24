@@ -8,6 +8,10 @@ defmodule Valimc.Menus.Recipes.Table do
   - `crafting`: which crafting recipes are worth a look at a grid, by how many
     of its cells are filled and the item of the first of those, in their order;
     `repairs` are those for any two of one item.
+  - `stonecutting`: by item, the recipes a stonecutter shows for it.
+  - `inputs`: by property set, the items its work block takes
+    (`RecipePropertySet`), and `update`, those and the stonecutter's recipes as
+    a client gets them (`ClientboundUpdateRecipesPacket`).
   - `displays`: a tuple of `{name, display, rest}` by the number the client
     knows it by, `rest` being what follows the display in the book's entry.
   - `book`: by name, `{numbers, notification}` of each recipe a player can know.
@@ -23,8 +27,14 @@ defmodule Valimc.Menus.Recipes.Table do
 
     numbered = Enum.with_index(recipes)
 
+    plain = Enum.map(recipes, &Map.drop(&1, [:displays, :option]))
+    inputs = inputs(recipes)
+
     %{
-      recipes: recipes |> Enum.map(&Map.delete(&1, :displays)) |> List.to_tuple(),
+      recipes: List.to_tuple(plain),
+      stonecutting: stonecutting(plain),
+      inputs: inputs,
+      update: update(inputs, recipes),
       numbers: Map.new(numbered, fn {recipe, number} -> {recipe.name, number} end),
       crafting: index(numbered),
       repairs: for({%{kind: :repair_item}, number} <- numbered, do: number),
@@ -111,6 +121,59 @@ defmodule Valimc.Menus.Recipes.Table do
 
   defp items(ingredients),
     do: ingredients |> Enum.reduce(MapSet.new(), &MapSet.union(&1.items, &2)) |> MapSet.to_list()
+
+  # What each work block takes: the ingredients of its recipes at one place.
+  @inputs %{
+    "smithing_template" => {:smithing, :template},
+    "smithing_base" => {:smithing, :base},
+    "smithing_addition" => {:smithing, :addition},
+    "furnace_input" => {:smelting, :input},
+    "blast_furnace_input" => {:blasting, :input},
+    "smoker_input" => {:smoking, :input},
+    "campfire_input" => {:campfire, :input},
+    "brewing_input" => {:brewing, :input},
+    "brewing_reagent" => {:brewing, :reagent}
+  }
+
+  # A recipe that nothing can be placed for counts for none of them.
+  defp usable?(recipe), do: recipe.special or recipe.placement != nil
+
+  defp inputs(recipes) do
+    Map.new(@inputs, fn {set, {type, place}} ->
+      taken =
+        for %{type: ^type} = recipe <- recipes,
+            usable?(recipe),
+            ingredient = Map.fetch!(recipe, place),
+            do: ingredient.items
+
+      {set, Enum.reduce(taken, MapSet.new(), &MapSet.union/2)}
+    end)
+  end
+
+  defp stonecutting(recipes) do
+    for %{type: :stonecutting} = recipe <- Enum.reverse(recipes),
+        usable?(recipe),
+        item <- recipe.input.items,
+        reduce: %{},
+        do: (shown -> Map.update(shown, item, [recipe], &[recipe | &1]))
+  end
+
+  defp update(inputs, recipes) do
+    sets =
+      for {set, items} <- Enum.sort(inputs) do
+        items = Enum.sort(items)
+        [Wire.string("minecraft:" <> set), counted(items, &Wire.varint/1)]
+      end
+
+    options =
+      for %{type: :stonecutting} = recipe <- recipes,
+          usable?(recipe),
+          do: [recipe.input.wire, recipe.option]
+
+    IO.iodata_to_binary([Wire.varint(length(sets)), sets, counted(options, & &1)])
+  end
+
+  defp counted(list, encode), do: [Wire.varint(length(list)), Enum.map(list, encode)]
 
   @doc "What recipe names sort by."
   def order(name) do

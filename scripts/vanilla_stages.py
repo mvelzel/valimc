@@ -724,6 +724,11 @@ STAGES = [
         ('java', 'LoomOracle', '@loom.json'),
         ('check', 'check_loom.exs', '@loom.json'),
     ]),
+    # VMC-034p: a stonecutter's menu, and the recipes a client holds for its work blocks.
+    ('stonecutter', [
+        ('java', 'StonecutterOracle', '@stonecutter.json', '@stonecutter-packet.txt'),
+        ('check', 'check_stonecutter.exs', '@stonecutter.json', '@stonecutter-packet.txt'),
+    ]),
     # VMC-051f2: what a container's lock reads as and which stacks open it.
     ('locks', [
         ('java', 'LockOracle', '@locks.json'),

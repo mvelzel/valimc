@@ -22,7 +22,8 @@ defmodule Valimc.Menus.Menu do
   alias Valimc.Menus.Inventory
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
-  # A loom's `choice` is the pattern chosen (`Valimc.Menus.Loom`).
+  # A loom's `choice` is the pattern chosen (`Valimc.Menus.Loom`), a
+  # stonecutter's the recipe (`Valimc.Menus.Stonecutter`).
   defstruct kind: :inventory, rows: nil, block: nil, disabled: 0, choice: nil, mount: nil
 
   # Menus over a container's plain slots: chests, hoppers (`HopperMenu`),
@@ -56,6 +57,7 @@ defmodule Valimc.Menus.Menu do
   def smithing, do: %__MODULE__{kind: :smithing}
   def cartography, do: %__MODULE__{kind: :cartography}
   def loom(choice), do: %__MODULE__{kind: :loom, choice: choice}
+  def stonecutter(choice), do: %__MODULE__{kind: :stonecutter, choice: choice}
   def beacon, do: %__MODULE__{kind: :beacon}
 
   def dispenser(kind) when kind in [:dropper, :dispenser],
@@ -110,6 +112,7 @@ defmodule Valimc.Menus.Menu do
   def type(%__MODULE__{kind: :beacon}), do: {:ok, 9}
   def type(%__MODULE__{kind: :cartography}), do: {:ok, 23}
   def type(%__MODULE__{kind: :loom}), do: {:ok, 18}
+  def type(%__MODULE__{kind: :stonecutter}), do: {:ok, 24}
   def type(%__MODULE__{kind: :shulker_box}), do: {:ok, 20}
   def type(%__MODULE__{kind: :brewing}), do: {:ok, 11}
   def type(_), do: {:error, :invalid_menu}
@@ -185,6 +188,11 @@ defmodule Valimc.Menus.Menu do
   def address(%__MODULE__{kind: :loom}, 3), do: {:ok, 0}
   def address(%__MODULE__{kind: :loom}, slot) when slot in 4..39, do: {:ok, slot + 5}
   def address(%__MODULE__{kind: :loom}, slot) when slot in [-1, -999], do: {:ok, slot}
+  # `StonecutterMenu` (VMC-034p): the stone, the result.
+  def address(%__MODULE__{kind: :stonecutter}, 0), do: {:ok, {:payment, 0}}
+  def address(%__MODULE__{kind: :stonecutter}, 1), do: {:ok, 0}
+  def address(%__MODULE__{kind: :stonecutter}, slot) when slot in 2..37, do: {:ok, slot + 7}
+  def address(%__MODULE__{kind: :stonecutter}, slot) when slot in [-1, -999], do: {:ok, slot}
   # `BeaconMenu` (VMC-045b1): its payment, then the inventory.
   def address(%__MODULE__{kind: :beacon}, 0), do: {:ok, {:payment, 0}}
   def address(%__MODULE__{kind: :beacon}, slot) when slot in 1..36, do: {:ok, slot + 8}
@@ -248,6 +256,9 @@ defmodule Valimc.Menus.Menu do
   def contents(%__MODULE__{kind: :beacon}, nil, %Inventory{payments: {payment}} = inventory),
     do: {:ok, [payment | Enum.map(9..44, &Inventory.get(inventory, &1))]}
 
+  def contents(%__MODULE__{kind: :stonecutter}, nil, %Inventory{payments: {input}} = inventory),
+    do: {:ok, [input, nil | Enum.map(9..44, &Inventory.get(inventory, &1))]}
+
   def contents(_, _, _), do: {:error, :invalid_menu_contents}
 
   @doc "A furnace's window contents from its cooking state."
@@ -301,6 +312,7 @@ defmodule Valimc.Menus.Menu do
   def visible(%__MODULE__{kind: :enchanting}),
     do: [{:payment, 0}, {:payment, 1} | Enum.to_list(9..44)]
 
+  def visible(%__MODULE__{kind: :stonecutter}), do: [{:payment, 0} | Enum.to_list(9..44)]
   def visible(%__MODULE__{kind: :beacon}), do: [{:payment, 0} | Enum.to_list(9..44)]
 
   @doc "Whether `address` accepts `stack` (vanilla's `Slot.mayPlace`)."
@@ -482,7 +494,7 @@ defmodule Valimc.Menus.Menu do
   # `ItemCombinerMenu.quickMoveStack` and the grindstone's: inputs to the
   # inventory; the inventory to the inputs, else between it and the hotbar.
   def routes(%__MODULE__{kind: kind}, _inventory, {:payment, _}, _stack)
-      when kind in [:anvil, :grindstone, :smithing, :cartography, :loom],
+      when kind in [:anvil, :grindstone, :smithing, :cartography, :loom, :stonecutter],
       do: [Enum.to_list(9..44)]
 
   def routes(%__MODULE__{kind: kind} = menu, _inventory, slot, stack)
@@ -491,6 +503,15 @@ defmodule Valimc.Menus.Menu do
     inputs = for i <- 0..count, may_place?(menu, {:payment, i}, stack), do: {:payment, i}
     rest = if slot in 9..35, do: Enum.to_list(36..44), else: Enum.to_list(9..35)
     if inputs == [], do: [rest], else: [inputs]
+  end
+
+  # A stonecutter takes anything by hand, by a shift click only what it cuts.
+  def routes(%__MODULE__{kind: :stonecutter}, _inventory, slot, stack) do
+    cond do
+      Valimc.Menus.Stonecutter.accepts?(stack) -> [[{:payment, 0}]]
+      slot in 9..35 -> [Enum.to_list(36..44)]
+      true -> [Enum.to_list(9..35)]
+    end
   end
 
   def routes(%__MODULE__{kind: :merchant}, _inventory, {:payment, _}, _stack),

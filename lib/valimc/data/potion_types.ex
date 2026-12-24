@@ -18,6 +18,9 @@ defmodule Valimc.Data.PotionTypes do
   def id("minecraft:" <> _ = name), do: Map.fetch!(@ids, name)
   def id(name) when is_binary(name), do: id("minecraft:" <> name)
 
+  @doc "The number of the potion `name`, or nil."
+  def find(name), do: @ids[name]
+
   def name(id) when is_integer(id) and id >= 0 and id < tuple_size(@potions),
     do: elem(@potions, id)["name"]
 

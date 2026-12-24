@@ -151,8 +151,6 @@ public class LoomOracle {
         int slot=slot(random);
         if(slot<0)input=ContainerInput.PICKUP;
         int button=input==ContainerInput.SWAP?(random.nextInt(6)==0?40:random.nextInt(9)):random.nextInt(2);
-        // ValiMC drops at most five stacks at a click.
-        if(input==ContainerInput.THROW&&slot==3&&Math.min(menu.getBannerSlot().getItem().getCount(),menu.getDyeSlot().getItem().getCount())>5)button=0;
         row.add(input.name().toLowerCase(Locale.ROOT));row.add(slot);row.add(button);
         menu.clicked(slot,button,input,owner);
       }

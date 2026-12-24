@@ -86,7 +86,8 @@ defmodule Valimc.Player.Menus do
           Statistics.opened(state, Blocks.id("beacon"))
           Valimc.Player.Beacon.open(state, position, owner, request.sequence)
 
-        {:open, kind} when kind in [:anvil, :grindstone, :smithing, :cartography, :loom] ->
+        {:open, kind}
+        when kind in [:anvil, :grindstone, :smithing, :cartography, :loom, :stonecutter] ->
           table = kind in [:smithing, :cartography]
           Statistics.opened(state, Blocks.id("#{kind}#{if table, do: "_table"}"))
           Valimc.Player.Anvil.open(state, kind, position, owner, request.sequence)
@@ -624,7 +625,7 @@ defmodule Valimc.Player.Menus do
     do: Valimc.Player.Cargo.click(state, click)
 
   def click(%{table_menu: %{kind: kind}} = state, click)
-      when kind in [:anvil, :grindstone, :smithing, :cartography, :loom] do
+      when kind in [:anvil, :grindstone, :smithing, :cartography, :loom, :stonecutter] do
     if table_player_valid?(state) and current_owner?(state, state.table_menu),
       do: Valimc.Player.Anvil.click(state, click),
       else: close(state)
@@ -892,7 +893,8 @@ defmodule Valimc.Player.Menus do
     end
   end
 
-  def button(%{table_menu: %{kind: :loom, id: id} = menu} = state, payload) do
+  def button(%{table_menu: %{kind: kind, id: id} = menu} = state, payload)
+      when kind in [:loom, :stonecutter] do
     with {container, rest} <- Wire.take_varint(payload),
          {button, <<>>} <- Wire.take_varint(rest),
          true <- container == id and table_player_valid?(state) and current_owner?(state, menu) do

@@ -1,13 +1,13 @@
 defmodule Valimc.Player.Anvil do
   @moduledoc """
-  A player's anvil, grindstone, smithing table, cartography table and loom
-  menus (VMC-038b and c, VMC-051d2, VMC-051f1: `AnvilMenu`, `GrindstoneMenu`,
-  `SmithingMenu`, `CartographyTableMenu`, `LoomMenu`), in the session the group
-  hosts. The inputs (two, or a smithing table's and a loom's three) are the
+  A player's anvil, grindstone, smithing table, cartography table, loom and
+  stonecutter menus (VMC-038b and c, VMC-051d2, VMC-051f1, VMC-034p:
+  `AnvilMenu`, `GrindstoneMenu`, `SmithingMenu`, `CartographyTableMenu`,
+  `LoomMenu`, `StonecutterMenu`), in the session the group hosts. The inputs
+  (two, a smithing table's and a loom's three, a stonecutter's one) are the
   player's menu inputs (`Inventory.payments`: saved with the inventory,
   given back or dropped when the menu closes); clicks on them and the
-  inventory go through the one click engine; the result (window slot 2) is
-  derived from the inputs (`Valimc.Menus.Anvil`) and taken here.
+  inventory go through the one click engine; the result is derived from the inputs (`Valimc.Menus.Anvil`) and taken here.
 
   Taking an anvil's result pays its cost in levels (creative players pay
   none), uses up the input and the addition (or just the repair materials
@@ -16,14 +16,15 @@ defmodule Valimc.Player.Anvil do
   result. Taking a grindstone's result uses up both inputs and leaves
   experience orbs at the grindstone. Taking a smithing table's result
   (`Valimc.Menus.Smithing`: a netherite upgrade or a trim) uses one of each
-  input. A cartography table's (`Valimc.Menus.Cartography`) and a loom's
-  (`Valimc.Menus.Loom`, for the pattern a button chose) are taken by the click
+  input. A cartography table's (`Valimc.Menus.Cartography`), a loom's
+  (`Valimc.Menus.Loom`, for the pattern a button chose) and a stonecutter's
+  (`Valimc.Menus.Stonecutter`, for the recipe chosen) are taken by the click
   engine, as a crafting grid's is. The inputs, the result and the levels
   change in one session callback, in the player's state.
   """
   alias Valimc.Data.Blocks
   alias Valimc.Entity.ExperienceOrbs
-  alias Valimc.Menus.{Anvil, Cartography, Click, Inventory, Loom, Menu}
+  alias Valimc.Menus.{Anvil, Cartography, Click, Inventory, Loom, Menu, Stonecutter}
   alias Valimc.Menus.Packets, as: MenuPackets
   alias Valimc.Player.{Experience, Items, ItemUse, Mining, Statistics}
   alias Valimc.Protocol.{Packets, Wire}
@@ -36,14 +37,17 @@ defmodule Valimc.Player.Anvil do
   # Results the click engine takes: their window slot and sound.
   @taken %{
     cartography: {2, "minecraft:ui.cartography_table.take_result"},
-    loom: {3, "minecraft:ui.loom.take_result"}
+    loom: {3, "minecraft:ui.loom.take_result"},
+    stonecutter: {1, "minecraft:ui.stonecutter.take_result"}
   }
 
-  @doc "Open the `kind` (`:anvil`, `:grindstone`, `:smithing`, `:cartography`, `:loom`) at `position`."
+  @inputs %{smithing: {nil, nil, nil}, loom: {nil, nil, nil}, stonecutter: {nil}}
+
+  @doc "Open the workstation `kind` (`:anvil`, `:loom` and the like) at `position`."
   def open(state, kind, position, owner, sequence) do
     id = rem(state.table_counter, 127) + 1
 
-    inputs = if kind in [:smithing, :loom], do: {nil, nil, nil}, else: {nil, nil}
+    inputs = Map.get(@inputs, kind, {nil, nil})
 
     inventory =
       state.inventory
@@ -61,7 +65,7 @@ defmodule Valimc.Player.Anvil do
       owner: owner,
       block: block,
       name: nil,
-      choice: if(kind == :loom, do: Loom.fresh()),
+      choice: fresh(kind),
       outcome: nil
     }
 
@@ -69,6 +73,10 @@ defmodule Valimc.Player.Anvil do
     send_packets(state, [Packets.ack(sequence), MenuPackets.open_workstation(id, kind)])
     state |> outcome() |> sync()
   end
+
+  defp fresh(:loom), do: Loom.fresh()
+  defp fresh(:stonecutter), do: Stonecutter.fresh()
+  defp fresh(_kind), do: nil
 
   # The result and its cost for the inputs now.
   defp outcome(%{table_menu: %{kind: :anvil} = menu, inventory: inventory} = state) do
@@ -103,12 +111,20 @@ defmodule Valimc.Player.Anvil do
   defp outcome(%{table_menu: %{kind: :loom} = menu, inventory: inventory} = state),
     do: offer(state, Loom.slots_changed(menu.choice, inventory.payments))
 
-  # The pattern chosen is a data slot.
-  defp offer(%{table_menu: menu, inventory: inventory} = state, {index, _} = choice) do
+  defp outcome(%{table_menu: %{kind: :stonecutter} = menu, inventory: inventory} = state),
+    do: offer(state, Stonecutter.slots_changed(menu.choice, elem(inventory.payments, 0)))
+
+  # The pattern or recipe chosen is a data slot.
+  defp offer(%{table_menu: menu, inventory: inventory} = state, choice) do
+    index = elem(choice, 0)
+
     if menu.outcome == nil or index != elem(menu.choice, 0),
       do: send_packets(state, [MenuPackets.property(menu.id, 0, index)])
 
-    result = Loom.result(choice, inventory.payments)
+    result =
+      if menu.kind == :loom,
+        do: Loom.result(choice, inventory.payments),
+        else: Stonecutter.result(choice, elem(inventory.payments, 0))
 
     %{
       state
@@ -120,9 +136,16 @@ defmodule Valimc.Player.Anvil do
     }
   end
 
-  @doc "A loom's button: the pattern to put on the banner."
+  @doc "A loom's button, the pattern to put on the banner, or a stonecutter's, the recipe to cut by."
   def choose(%{table_menu: %{kind: :loom} = menu, inventory: inventory} = state, button) do
     case Loom.choose(menu.choice, inventory.payments, button) do
+      {:ok, choice} -> state |> offer(choice) |> sync()
+      :error -> state
+    end
+  end
+
+  def choose(%{table_menu: %{kind: :stonecutter} = menu} = state, button) do
+    case Stonecutter.choose(menu.choice, button) do
       {:ok, choice} -> state |> offer(choice) |> sync()
       :error -> state
     end
@@ -172,35 +195,40 @@ defmodule Valimc.Player.Anvil do
     end
   end
 
-  def click(%{table_menu: menu} = state, click) do
-    case Click.plan(
-           %Menu{kind: menu.kind, choice: menu.choice},
-           nil,
-           state.inventory,
-           click.action,
-           click.slot,
-           click.button
-         ) do
+  def click(%{table_menu: %{choice: choice} = open, inventory: before} = state, click) do
+    menu = %Menu{kind: open.kind, choice: choice}
+
+    case Click.plan(menu, nil, before, click.action, click.slot, click.button) do
       {:ok, nil, inventory, drops} ->
-        looks? =
-          menu.kind != :loom or Loom.looks?(click, state.inventory.payments, inventory.payments)
-
-        state = sounded(state, click, inventory)
-
         state =
-          case Items.drop(state, inventory, drops) do
-            {:ok, state} ->
-              Statistics.threw(state, drops)
-              state
+          state
+          |> sounded(click, inventory)
+          |> cut(click, inventory, drops)
+          |> thrown(click, inventory, drops)
 
-            :error ->
-              state
-          end
+        looks? = open.kind != :loom or Loom.looks?(click, before.payments, inventory.payments)
+        state = if looks?, do: outcome(state), else: state
 
-        if(looks?, do: outcome(state), else: state) |> sync()
+        if Click.again?(menu, before, state.inventory, click, drops),
+          do: click(state, click),
+          else: sync(state)
 
       {:error, _} ->
         sync(state)
+    end
+  end
+
+  defp thrown(%{table_menu: %{kind: kind}} = state, click, inventory, drops) do
+    case Items.drop(state, inventory, drops) do
+      {:ok, state} ->
+        # What of a stonecutter's shift click finds no room only falls.
+        unless kind == :stonecutter and click.action == :quick_move and click.slot == 1,
+          do: Statistics.threw(state, drops)
+
+        state
+
+      :error ->
+        state
     end
   end
 
@@ -232,13 +260,30 @@ defmodule Valimc.Player.Anvil do
 
   defp sounded(state, _click, _inventory), do: state
 
-  defp taken?(%{slot: result}, result, before, now), do: now != before
+  defp taken?(%{slot: result, action: action}, result, before, now) when action != :pickup_all,
+    do: now != before
 
   # A double click gathers a loom's result too: a banner and a dye are gone.
   defp taken?(%{action: :pickup_all}, _, {banner, dye, _}, {left, over, _}),
     do: banner != left and dye != over
 
   defp taken?(_click, _result, _before, _now), do: false
+
+  # `StonecutterMenu`'s result slot: what was cut counts, and its recipe is known.
+  defp cut(%{table_menu: %{kind: :stonecutter} = menu} = state, click, next, drops) do
+    {input} = state.inventory.payments
+
+    case Stonecutter.cut(menu.choice, click, input, elem(next.payments, 0), drops) do
+      {recipe, count} ->
+        Statistics.crafted(state, recipe.result.item_id, count)
+        Valimc.Player.RecipeBook.used(state, recipe.name, [input])
+
+      nil ->
+        state
+    end
+  end
+
+  defp cut(state, _click, _inventory, _drops), do: state
 
   defp put_inventory(state, inventory), do: %{state | inventory: inventory}
 
