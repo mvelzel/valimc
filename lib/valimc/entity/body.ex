@@ -313,7 +313,8 @@ defmodule Valimc.Entity.Body do
   # start cell, whether it hurts what it lands on (true: an anvil's 2 a block
   # fallen, or how much a block), drops an item where it
   # cannot land, or breaks without one).
-  defp data(@tnt), do: %{fuse: 80, block_state: Blocks.default_state("tnt")}
+  defp data(@tnt),
+    do: %{fuse: 80, block_state: Blocks.default_state("tnt"), fall_distance: 0.0, wet: false}
 
   defp data(@falling),
     do: %{

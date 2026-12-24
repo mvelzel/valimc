@@ -420,7 +420,7 @@ pub fn displace(
         body.on_ground,
     )?;
     let actual = moved.actual;
-    let destination = super::item::translated(body.position, requested, actual);
+    let destination = super::loose::translated(body.position, requested, actual);
     let equal = |a: f64, b: f64| (b - a).abs() < 9.999999747378752e-6;
     let x_collision = !equal(requested[0], actual[0]);
     let z_collision = !equal(requested[2], actual[2]);

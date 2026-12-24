@@ -4,7 +4,7 @@
 use crate::physics::{aabb, facts, t3, v3, view, BoxT, Vec3};
 use crate::player::{fires, path, FiresT, PathT};
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, Term};
-use valimc_core::physics::boat::{self, Boat, Near, States, Status};
+use valimc_core::physics::boat::{self, Boat, Near, Status};
 use valimc_core::physics::border::Border;
 use valimc_core::physics::item::ItemFault;
 use valimc_core::physics::player::pose::Dimensions;
@@ -154,11 +154,11 @@ type Request<'a> = (
     Vec<BoatT>,
     Vec<NearT>,
     Option<(f64, f64, f64, f64)>,
-    (u16, u16, u16, u16, u16),
+    u16,
     bool,
 );
 
-/// One tick of each boat `{view, boats, near, border, states, fast_lava}`:
+/// One tick of each boat `{view, boats, near, border, lily_pad, fast_lava}`:
 /// `{:ok, results}` in input order, each `{:ok, boat, outcome}`,
 /// `{:unreadable, pos}` or `:limit` (the boat keeps its state).
 #[rustler::nif]
@@ -173,7 +173,7 @@ fn physics_boats_dirty<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term
 }
 
 fn step<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
-    let (view_term, boats, near, border, states, fast_lava) = request;
+    let (view_term, boats, near, border, lily_pad, fast_lava) = request;
     let facts = facts()?;
     let mut boats = boats.iter().map(boat).collect::<NifResult<Vec<_>>>()?;
     let near: Vec<Near> = near
@@ -202,13 +202,7 @@ fn step<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
         source: &view,
         facts,
         border: border.as_ref(),
-        states: &States {
-            rising: states.0,
-            dragging: states.1,
-            honey: states.2,
-            slime: states.3,
-            lily_pad: states.4,
-        },
+        lily_pad,
         fast_lava,
     };
     let results = boat::tick_all(&world, &mut boats, &near);
@@ -233,7 +227,7 @@ fn step<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
                 },
             )
                 .encode(env),
-            Err(ItemFault::Limit) | Err(ItemFault::Inside) => atoms::limit().encode(env),
+            Err(ItemFault::Limit) => atoms::limit().encode(env),
             Err(ItemFault::Unreadable(p)) => (atoms::unreadable(), (p[0], p[1], p[2])).encode(env),
         })
         .collect();

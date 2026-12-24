@@ -9,18 +9,16 @@ use super::border::Border;
 use super::collide::{collide_with, colliders, scan_cells, Extra};
 use super::facts::{Facts, EMPTY, WATER};
 use super::fluid::{contacts, current_in, surface, Pushed};
-use super::item::{bounded, f32r, position_ok, translated, ItemFault};
+use super::item::ItemFault;
+use super::loose::{bounded, breaks_fall, f32r, position_ok, translated};
 use super::mob::atan2;
-use super::passage::{self, falling, Kind, Passed, Passer, States};
-use super::player::contacts as touch;
+use super::passage::{self, falling, Kind, Passed, Passer};
 use super::player::paths::{self, Path};
 use super::player::pose::Dimensions;
-use super::player::rules::Stuck;
 use super::projectile::{
     horizontal, length_sqr, lerp_rotation, move_hit_in, normalize, outside_owner, pitch, scale,
     Hit, Projectile, Target, RADIANS_TO_DEGREES,
 };
-use super::ray::meets;
 use super::response::{respond, Response};
 use super::source::{BlockSource, Unreadable};
 use super::support::{motion_at, on_pos, supporting};
@@ -99,7 +97,7 @@ pub struct World<'a> {
     pub source: &'a dyn BlockSource,
     pub facts: &'a Facts,
     pub border: Option<&'a Border>,
-    pub states: &'a States,
+    pub lily_pad: u16,
     /// The first of the water block's states.
     pub water: u16,
     pub fast_lava: bool,
@@ -626,7 +624,7 @@ impl Tick<'_> {
     /// with nothing solid in it), or neither.
     fn dry(&self, p: [i32; 3]) -> Result<Option<bool>, Unreadable> {
         let state = self.state(p)?;
-        if self.w.facts.flags(state) & 1 != 0 || state == self.w.states.lily_pad {
+        if self.w.facts.flags(state) & 1 != 0 || state == self.w.lily_pad {
             return Ok(Some(true));
         }
         let fluid = self.w.facts.fluid(state);
@@ -670,17 +668,8 @@ impl Tick<'_> {
         )?;
         let actual = collide_with(&b, &shapes, requested);
         let to = translated(from, requested, actual);
-        let far = length_sqr(actual);
-        if self.hook.fall != 0.0 && far >= 1.0 {
-            let ahead = scale(normalize(actual), far.sqrt().min(8.0));
-            let end = std::array::from_fn(|i| from[i] + ahead[i]);
-            let breaks = |s| {
-                facts.player.climb(s).climbable
-                    || matches!(touch::stuck(facts, s), Stuck::Cobweb | Stuck::BerryBush)
-            };
-            if meets(source, facts, from, end, &breaks)? {
-                self.hook.fall = 0.0;
-            }
+        if self.hook.fall != 0.0 && breaks_fall(source, facts, from, actual)? {
+            self.hook.fall = 0.0;
         }
         self.hook.position = to;
         let apart = |i: usize| (requested[i] - actual[i]).abs() >= 9.999999747378752e-6;
@@ -753,7 +742,7 @@ impl Tick<'_> {
             velocity: &mut self.hook.velocity,
             stuck: &mut self.hook.stuck,
         };
-        passage::pass(source, facts, self.w.states, &mut passer, &moved, &mut met)?;
+        passage::pass(source, facts, &mut passer, &moved, &mut met)?;
         if met.caught {
             self.hook.fall = 0.0;
         }

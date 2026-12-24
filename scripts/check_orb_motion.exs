@@ -21,4 +21,4 @@ Enum.each(data["launches"], fn row ->
          do: raise("Native launch differs: #{inspect({row, result})}")
 end)
 
-IO.puts("PASS: 56 bit-exact native XP launches (ticks are the orb_travel stage's).")
+IO.puts("PASS: 56 bit-exact native XP launches (ticks are the orbs stage's).")

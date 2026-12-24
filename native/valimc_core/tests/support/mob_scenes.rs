@@ -799,8 +799,8 @@ impl Scene {
                         rng.range(-0.2, 0.2),
                         rng.range(-0.1, 0.1),
                     ],
-                    on_ground: false,
-                    no_gravity: false,
+                    first: true,
+                    ..ItemBody::default()
                 }
             })
             .collect();
@@ -982,7 +982,7 @@ impl Scene {
         }
         for it in self.items.iter_mut() {
             let start = std::time::Instant::now();
-            let r = item::step(&self.rows, &self.facts, it, false, self.border.as_ref());
+            let r = item::step(&self.rows, &self.facts, it, 0, self.border.as_ref(), false);
             let ns = start.elapsed().as_nanos() as u64;
             item_observe(&r, ns);
             if let Ok(s) = &r {

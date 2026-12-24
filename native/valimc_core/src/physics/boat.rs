@@ -11,7 +11,8 @@ use super::border::Border;
 use super::collide::{collide_with, colliders, no_collision, scan_cells, Extra};
 use super::facts::{Facts, Fluid, WATER};
 use super::fluid::{contacts, current_in, eyes_in, Pushed};
-use super::item::{bounded, context, f32r, position_ok, translated, ItemFault, MAX_SCAN};
+use super::item::{context, ItemFault};
+use super::loose::{bounded, f32r, position_ok, translated, MAX_SCAN};
 use super::mob::push;
 use super::passage::{pass, Passed, Passer};
 use super::player::contacts::Touched;
@@ -38,8 +39,6 @@ impl Status {
         matches!(self, Status::UnderWater | Status::UnderFlowingWater)
     }
 }
-
-pub use super::passage::States;
 
 /// What a boat keeps from tick to tick.
 #[derive(Clone, Debug, PartialEq)]
@@ -194,7 +193,7 @@ fn ground_friction(
     source: &dyn BlockSource,
     facts: &Facts,
     b: &Aabb,
-    states: &States,
+    lily_pad: u16,
 ) -> Result<f32, Unreadable> {
     let slab = Aabb {
         min: [b.min[0], b.min[1] - 0.001, b.min[2]],
@@ -218,7 +217,7 @@ fn ground_friction(
                 }
                 let p = [x, y, z];
                 let s = state(source, p)?;
-                if s == states.lily_pad {
+                if s == lily_pad {
                     continue;
                 }
                 let picked = facts.shapes.shape(s, p, &ctx);
@@ -271,7 +270,8 @@ pub struct World<'a> {
     pub source: &'a dyn BlockSource,
     pub facts: &'a Facts,
     pub border: Option<&'a Border>,
-    pub states: &'a States,
+    /// The lily pad it glides over and breaks.
+    pub lily_pad: u16,
     /// The Nether's lava, which pushes harder.
     pub fast_lava: bool,
 }
@@ -461,11 +461,11 @@ fn block_effects(
         fall: 0.0,
         on,
         driven: boat.driven,
-        kind: super::passage::Kind::Boat,
+        kind: super::passage::Kind::Boat(w.lily_pad),
         velocity: &mut boat.velocity,
         stuck: &mut boat.stuck,
     };
-    let touched = pass(w.source, w.facts, w.states, &mut passer, visited, &mut met)?;
+    let touched = pass(w.source, w.facts, &mut passer, visited, &mut met)?;
     if let Some(drag) = met.surfaced {
         boat.above_bubbles = true;
         boat.bubbles_drag = drag;
@@ -526,7 +526,7 @@ fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFaul
         level = found;
         Status::InWater
     } else {
-        let friction = ground_friction(w.source, w.facts, &b, w.states)?;
+        let friction = ground_friction(w.source, w.facts, &b, w.lily_pad)?;
         if friction > 0.0 {
             boat.land_friction = friction;
             Status::OnLand

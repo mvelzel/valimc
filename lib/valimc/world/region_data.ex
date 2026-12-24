@@ -897,7 +897,9 @@ defmodule Valimc.World.RegionData do
       edits: %{},
       records: [],
       events: [],
-      hurts: []
+      hurts: [],
+      met: [],
+      stood: []
     }
 
     acc = Enum.reduce(steps, start, &block_body_step(&1, &2, state.dimension, route, state.key))
@@ -919,6 +921,14 @@ defmodule Valimc.World.RegionData do
       |> Rules.rule_events(Enum.reverse(acc.events))
 
     state = Enum.reduce(Enum.reverse(acc.hurts), state, &Shots.falling_hit(&2, &1))
+
+    state =
+      Enum.reduce(Enum.reverse(acc.met), state, fn {entry, position, met}, next ->
+        Items.show_met(next, entry, position, met)
+      end)
+
+    state = Enum.reduce(acc.stood, state, &Items.light_ore(&2, &1))
+
     Enum.reduce(Enum.reverse(acc.explosions), state, &Shots.explode(&2, &1))
   end
 
@@ -945,6 +955,12 @@ defmodule Valimc.World.RegionData do
         acc
     end
   end
+
+  defp block_body_step({:met, id, position, met}, acc, _, _, _),
+    do: %{acc | met: [{acc.store.entries[id], position, met} | acc.met]}
+
+  defp block_body_step({:stood, position}, acc, _, _, _),
+    do: %{acc | stood: [position | acc.stood]}
 
   defp block_body_step({:hurt, box, amount, source}, acc, _, _, _),
     do: %{acc | hurts: [{box, amount, source} | acc.hurts]}
@@ -1052,7 +1068,11 @@ defmodule Valimc.World.RegionData do
     # (`ExperienceOrb.followNearbyPlayer`), toward half its eye height.
     orbs =
       Enum.map(orbs, fn {id, entry} ->
-        step_input(id, entry) |> Map.put(:target, follow(state.player_targets, entry.entity))
+        step_input(id, entry)
+        |> Map.merge(%{
+          target: follow(state.player_targets, entry.entity),
+          first: entry.age == 0
+        })
       end)
 
     if inputs == [] and orbs == [] do

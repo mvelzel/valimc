@@ -2,10 +2,10 @@ defmodule Valimc.World.BlockBodies do
   @moduledoc """
   The ticks of block-like bodies a region owner runs in its items phase
   (VMC-050a), each moved through the physics kernel
-  (`Physics.Kernel.block_bodies/3`):
+  (`Physics.Kernel.block_bodies/4`):
 
   - A primed TNT burns its fuse and explodes once it runs out
-    (`PrimedTnt.tick`).
+    (`PrimedTnt.tick`). A current pushes it (a TNT cannon).
   - A falling block counts its time and fall distance and, on the ground
     (or concrete powder in water), lands where it can or drops as an item
     (`FallingBlockEntity.tick`, the rules in `Valimc.Blocks.FallingBlock`);
@@ -17,12 +17,14 @@ defmodule Valimc.World.BlockBodies do
     (`FrogspawnBlock.entityInside`, VMC-043k4).
 
   A body the kernel cannot step (a cell it cannot read, past its bounds)
-  stays where it is; its fuse and time go on.
+  stays where it is; its fuse and time go on. The blocks they pass act on both
+  (cobwebs, bubble columns, honey, VMC-097k).
   """
   alias Valimc.Blocks.FallingBlock
   alias Valimc.Data.{BlockFacts, Blocks, Grid}
   alias Valimc.Entity.Body
   alias Valimc.Physics.Kernel
+  alias Valimc.World.{Dimension, View}
 
   @types ["minecraft:tnt", "minecraft:falling_block"]
   @kinds %{"minecraft:tnt" => :tnt, "minecraft:falling_block" => :falling_block}
@@ -47,6 +49,9 @@ defmodule Valimc.World.BlockBodies do
   - `{:drop, id, revision, position, state, events}` for one dropping its item,
   - `{:discard, id, revision, position, events}` for one gone without either,
   - `{:break, cell, state}` for a block that breaks without drops,
+  - `{:met, id, position, met}` before its move for what it met
+    (`Loose.effects/4`), and `{:stood, position}` for one on the ground (it
+    lights redstone ore),
 
   with `events` the level events it raises there (`type` or `{type, data}`),
   and `{:hurt, box, amount, source}` before the landing of an anvil or a
@@ -57,27 +62,34 @@ defmodule Valimc.World.BlockBodies do
   def tick(bodies, border, read) do
     inputs =
       Enum.map(bodies, fn {_, %{entity: e, body: body}} ->
-        {{e.x * 1.0, e.y * 1.0, e.z * 1.0}, body.velocity, body.on_ground, body.no_gravity,
+        {{e.x * 1.0, e.y * 1.0, e.z * 1.0}, body.velocity,
+         {body.on_ground, body.no_gravity, Map.get(body.data, :wet, false)},
+         Map.get(body.data, :stuck), Map.get(body.data, :fall_distance, 0.0) * 1.0,
          Map.fetch!(@kinds, body.type)}
       end)
 
-    {:ok, results} = Kernel.block_bodies(Valimc.World.View.new(), inputs, border)
+    fast_lava = Dimension.current() == :the_nether
+    {:ok, results} = Kernel.block_bodies(View.new(), inputs, border, fast_lava)
 
     Enum.flat_map(Enum.zip(bodies, results), fn {{id, %{entity: e, body: body} = entry}, result} ->
-      {position, moved_y, body} =
+      {position, moved_y, fell, body, met} =
         case result do
-          {:ok, position, velocity, on_ground, moved_y} ->
-            {position, moved_y, %{body | velocity: velocity, on_ground: on_ground}}
+          {:ok, position, velocity, {on_ground, moved_y, fallen, fell, wet}, stuck, met} ->
+            data = Map.merge(body.data, %{stuck: stuck, fall_distance: fallen, wet: wet})
+            body = %{body | velocity: velocity, on_ground: on_ground, data: data}
+            {position, moved_y, fell, body, met}
 
           _ ->
-            {{e.x, e.y, e.z}, 0.0, body}
+            {{e.x, e.y, e.z}, 0.0, nil, body, nil}
         end
 
-      outcome(body, id, entry.revision, position, moved_y, read)
+      if(met, do: [{:met, id, position, met}], else: []) ++
+        if(body.on_ground, do: [{:stood, position}], else: []) ++
+        outcome(body, id, entry.revision, position, moved_y, fell, read)
     end)
   end
 
-  defp outcome(%Body{type: "minecraft:tnt"} = body, id, revision, position, _moved_y, _read) do
+  defp outcome(%Body{type: "minecraft:tnt"} = body, id, revision, position, _, _, _read) do
     fuse = body.data.fuse - 1
 
     if fuse <= 0,
@@ -85,19 +97,20 @@ defmodule Valimc.World.BlockBodies do
       else: [{:moved, id, revision, position, %{body | data: %{body.data | fuse: fuse}}}]
   end
 
-  defp outcome(%Body{data: data} = body, id, revision, {x, y, z} = position, moved_y, read) do
+  defp outcome(%Body{data: data} = body, id, revision, position, moved_y, fell, read) do
+    {x, y, z} = position
+
     if BlockFacts.air?(data.block_state) do
       [{:discard, id, revision, position, []}]
     else
       data = %{data | time: data.time + 1}
-      cell = {floor(x), floor(y), floor(z)}
-      stuck = FallingBlock.powder?(data.block_state) and FallingBlock.water?(read.(cell) || 0)
+      powder = FallingBlock.powder?(data.block_state)
+      passed = if powder, do: passed_water(body.velocity, position, moved_y, read)
+      cell = passed || {floor(x), floor(y), floor(z)}
+      stuck = passed != nil or (powder and FallingBlock.water?(read.(cell) || 0))
 
       cond do
         not body.on_ground and not stuck ->
-          data =
-            if moved_y < 0, do: %{data | fall_distance: data.fall_distance - moved_y}, else: data
-
           if out_of_time?(data.time, elem(cell, 1)),
             do: [drop(id, revision, position, data)],
             else: [
@@ -106,9 +119,22 @@ defmodule Valimc.World.BlockBodies do
             ]
 
         true ->
-          {hits, data} = if body.on_ground, do: fall_damage(data, position), else: {[], data}
+          {hits, data} = fall_damage(data, fell, position)
           hits ++ [land(id, revision, position, cell, data, read)]
       end
+    end
+  end
+
+  # The first still water concrete powder falling faster than a block a tick
+  # passed: it hardens there, not where the tick took it. The speed is the one
+  # before air drag.
+  defp passed_water({vx, vy, vz}, {x, y, z}, moved_y, read) do
+    if vx * vx + vy * vy + vz * vz > 0.98 * 0.98 and moved_y < 0 do
+      Enum.find_value(floor(y - moved_y)..floor(y)//-1, fn by ->
+        cell = {floor(x), by, floor(z)}
+        fluid = BlockFacts.fluid(read.(cell) || 0)
+        if fluid.kind == :water and fluid.source, do: cell
+      end)
     end
   end
 
@@ -165,13 +191,22 @@ defmodule Valimc.World.BlockBodies do
       else: {:discard, id, revision, position, []}
   end
 
-  # `causeFallDamage` of a block that hurts: the living entities in its box
+  # `causeFallDamage` of a block that hurts, `fell` where it lands: the living entities in its box
   # take its damage (an anvil's 2) per block fallen past the first, at most
   # 40, and an anvil wears with a chance of 5% plus 5% per block.
-  defp fall_damage(%{hurts: false} = data, _position), do: {[], data}
+  defp fall_damage(data, fell, _position) when fell == nil or data.hurts == false,
+    do: {[], data}
 
-  defp fall_damage(data, {x, y, z}) do
-    blocks = trunc(Float.ceil(data.fall_distance - 1.0))
+  defp fall_damage(data, {ground, fallen}, position) do
+    # A bed halves the fall, a stalagmite makes it longer (`Block.fallOn`).
+    case Valimc.Living.Landing.call(ground, fallen, false) do
+      {:ok, %{distance: distance}} -> hits(data, distance, position)
+      {:ok, nil} -> {[], data}
+    end
+  end
+
+  defp hits(data, distance, {x, y, z}) do
+    blocks = trunc(Float.ceil(distance - 1.0))
     per_block = if data.hurts == true, do: 2, else: data.hurts
     damage = min(blocks * per_block, 40) * 1.0
     anvil = anvil?(data.block_state)

@@ -34,6 +34,8 @@ state = fn row ->
   }
 end
 
+# How it falls and gets wet is stage `loose_bodies`'.
+own = &%{&1 | stuck: nil, fallen: 0.0, in_water: false}
 bits = fn v -> for n <- Tuple.to_list(v), do: <<n::float-64>> end
 cell = fn c -> List.to_tuple(Enum.map(c["position"], &round/1)) end
 
@@ -80,7 +82,7 @@ for {row, index} <- Enum.with_index(rows) do
       {:ok, actual} ->
         actual.dead == row["after"]["removed"] and actual.on_fire == row["after"]["on_fire"] and
           actual.position == expected.position and
-          actual.motion == expected.motion and
+          own.(actual.motion) == own.(expected.motion) and
           bits.(actual.position) == bits.(expected.position) and
           bits.(actual.motion.velocity) == bits.(expected.motion.velocity)
 

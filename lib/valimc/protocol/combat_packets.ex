@@ -2,15 +2,14 @@ defmodule Valimc.Protocol.CombatPackets do
   @moduledoc """
   The sounds and particles combat sends (VMC-037n): `ClientboundSoundPacket`
   of a sound event at a position and `ClientboundLevelParticlesPacket` of a
-  simple particle, with the sound event, sound source and particle type ids
-  `CombatOracle` extracts.
+  simple particle, with the sound event and sound source ids `CombatOracle`
+  extracts.
   """
   use Valimc.Data.Facts, "registry/combat_facts.json"
   alias Valimc.Protocol.{Packets, Wire}
 
   @sounds @facts["sounds"]
   @sources @facts["sound_sources"]
-  @particles @facts["particles"]
   # A mob type `CombatOracle` does not model yet makes no hurt or death sound
   # (M3 client run 3: hitting a cow closed the attacker's connection).
   @unmodelled %{
@@ -132,7 +131,7 @@ defmodule Valimc.Protocol.CombatPackets do
   defp particle(name), do: Wire.varint(particle_id(name))
 
   @doc "The network id of particle type `name`."
-  def particle_id(name), do: Map.fetch!(@particles, name)
+  def particle_id(name), do: Map.fetch!(Valimc.Protocol.Particles.ids(), name)
 
   @doc "A mob type's hurt and death sounds (nil when not modelled) and sound source."
   def mob_sounds(type), do: Map.get(@facts["mobs"], type, @unmodelled)

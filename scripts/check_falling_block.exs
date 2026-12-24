@@ -75,10 +75,12 @@ for fall <- raw["falls"] do
     a = tick["after"]
 
     input =
-      {List.to_tuple(b["position"]), List.to_tuple(b["velocity"]), b["on_ground"], false,
-       :falling_block}
+      {List.to_tuple(b["position"]), List.to_tuple(b["velocity"]), {b["on_ground"], false, false},
+       nil, b["fall_distance"], :falling_block}
 
-    {:ok, [{:ok, position, velocity, on_ground, _}]} = Kernel.block_bodies(view, [input], nil)
+    {:ok, [{:ok, position, velocity, {on_ground, _, _, _, _}, _, _}]} =
+      Kernel.block_bodies(view, [input], nil)
+
     expected = List.to_tuple(a["position"])
 
     # A tick that lands also slows the body before it goes; only its move compares.

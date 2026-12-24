@@ -248,6 +248,11 @@ impl Visits {
         Visits { list, fault }
     }
 
+    /// Whether `test` holds for a visit.
+    pub fn any(&self, test: &mut dyn FnMut(&Visit) -> bool) -> bool {
+        self.list.iter().any(test)
+    }
+
     /// `visit`'s calls of `visitor` and its result, from the walk.
     pub fn replay(
         &self,

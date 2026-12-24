@@ -7,7 +7,6 @@ use rustler::{Atom, Encoder, Env, NifMap, NifResult, Term};
 use valimc_core::physics::border::Border;
 use valimc_core::physics::hook::{self, Around, Cue, Hook, Owner, Particle, State, Stepped};
 use valimc_core::physics::item::ItemFault;
-use valimc_core::physics::passage::States;
 use valimc_core::physics::projectile::Target;
 use valimc_core::physics::Aabb;
 
@@ -64,7 +63,7 @@ type Request<'a> = (
     Vec<TargetT>,
     Vec<i32>,
     Option<BoundsT>,
-    ((u16, u16, u16, u16, u16), u16, bool),
+    (u16, u16, bool),
 );
 type BoundsT = (f64, f64, f64, f64);
 
@@ -193,7 +192,7 @@ fn physics_hooks_dirty<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term
 }
 
 fn run<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
-    let (view_term, given, targets, deflecting, border, (states, water, fast_lava)) = request;
+    let (view_term, given, targets, deflecting, border, (lily_pad, water, fast_lava)) = request;
     let facts = facts()?;
     let hooks = given
         .iter()
@@ -213,13 +212,7 @@ fn run<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
         source: &view,
         facts,
         border: border.as_ref(),
-        states: &States {
-            rising: states.0,
-            dragging: states.1,
-            honey: states.2,
-            slime: states.3,
-            lily_pad: states.4,
-        },
+        lily_pad,
         water,
         fast_lava,
     };

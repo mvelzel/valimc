@@ -66,6 +66,39 @@ defmodule Valimc.FallingBlockTest do
     refute Enum.any?(entries(owner), &match?(%{body: %Body{type: "minecraft:falling_block"}}, &1))
   end
 
+  # What lies loose meets the blocks it is in (VMC-097k).
+  test "loose things meet blocks: a bubble column, ore, deep water", %{owner: owner} do
+    # Walls around two shafts of three deep water, the left one over soul sand.
+    assert run("fill #{@x - 5} #{@y - 1} #{@z - 1} #{@x + 5} #{@y + 2} #{@z + 1} stone") =~
+             "Successfully filled"
+
+    assert run("fill #{@x - 3} #{@y} #{@z} #{@x - 3} #{@y + 2} #{@z} water") =~ "filled"
+    assert run("fill #{@x} #{@y} #{@z} #{@x} #{@y + 2} #{@z} water") =~ "filled"
+    assert run("setblock #{@x - 3} #{@y - 1} #{@z} soul_sand") =~ "Changed the block"
+
+    Valimc.TestWait.until(fn ->
+      Valimc.Data.Blocks.class(at(@x - 3, @y + 2, @z)) == "BubbleColumnBlock"
+    end)
+
+    stack = ~s({Item:{id:"minecraft:iron_ingot",count:1}})
+    assert run("summon item #{@x - 2.5} #{@y + 0.2} #{@z + 0.5} #{stack}") =~ "Summoned"
+
+    # Falls faster than a block a tick: it hardens at the surface.
+    assert run("setblock #{@x} #{@y + 32} #{@z} red_concrete_powder") =~ "Changed the block"
+
+    assert run("setblock #{@x + 3} #{@y + 2} #{@z} redstone_ore") =~ "Changed the block"
+    assert run("summon tnt #{@x + 3.5} #{@y + 3.5} #{@z + 0.5} {fuse:400}") =~ "Summoned"
+
+    Valimc.TestWait.until(fn ->
+      item = Enum.find(entries(owner), &match?(%{kind: :item}, &1))
+
+      item.entity.y > @y + 2.5 and at(@x, @y + 2, @z) == block("red_concrete") and
+        at(@x + 3, @y + 2, @z) == Valimc.Data.Blocks.state("redstone_ore", %{"lit" => "true"})
+    end)
+
+    assert run("kill @e[type=tnt]") =~ "Killed"
+  end
+
   # A husk: a zombie's armour, and the sun does not burn it (VMC-043b).
   test "an anvil that falls six blocks onto a husk deals it 10 before armor", %{owner: owner} do
     assert run("fill #{@x - 4} #{@y - 1} #{@z - 4} #{@x + 4} #{@y - 1} #{@z + 4} stone") =~

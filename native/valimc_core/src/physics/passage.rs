@@ -1,5 +1,6 @@
-//! What the blocks a boat or minecart passes do to it
-//! (`applyEffectsFromBlocks`): slime under it, bubble columns, honey, lily
+//! What the blocks a body without a will passes do to it (a boat, a minecart,
+//! a hook, an item, an orb, a primed TNT, a falling block;
+//! `applyEffectsFromBlocks`): slime under it, bubble columns, honey, lily
 //! pads, the blocks that slow its next move, and the fire, lava and cactus
 //! contacts its owner turns into damage.
 
@@ -7,30 +8,19 @@ use super::collide::inside_shape;
 use super::facts::{Facts, InsideKind, EMPTY};
 use super::item::{context, ItemFault};
 use super::player::contacts::{self, Body, Source, Touched, Toucher};
-use super::player::paths::{self, Path, Walked};
+use super::player::paths::{Path, Visits, Walked};
 use super::player::pose::Dimensions;
 use super::player::rules::Stuck;
 use super::source::{BlockSource, Unreadable};
 use super::table::Context;
 
-/// The states a vehicle's tick knows by name: a bubble column rising and one
-/// dragging down, honey, slime, and the lily pad a boat glides over.
-#[derive(Clone, Copy, Debug)]
-pub struct States {
-    pub rising: u16,
-    pub dragging: u16,
-    pub honey: u16,
-    pub slime: u16,
-    pub lily_pad: u16,
-}
-
 /// What passes: how a bubble column moves it, and whether it breaks lily pads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
-    /// It rocks on an open bubble column and breaks lily pads.
-    Boat,
+    /// It rocks on an open bubble column and breaks lily pads (their state).
+    Boat(u16),
     /// Thrown up or dragged under, up to a speed.
-    Cart,
+    Entity,
     /// The same, at any speed (`Projectile.onInsideBubbleColumn`).
     Projectile,
 }
@@ -60,7 +50,7 @@ pub struct Passed {
     pub pads: Vec<[i32; 3]>,
     /// A boat over an open bubble column: whether that drags down.
     pub surfaced: Option<bool>,
-    /// The open tops of bubble columns a projectile was in.
+    /// The open tops of bubble columns it was in, but a boat.
     pub bubbles: Vec<[i32; 3]>,
     /// Whether something broke its fall.
     pub caught: bool,
@@ -83,7 +73,6 @@ pub(super) fn falling(bottom: f64, fall: f64) -> Context {
 pub fn pass(
     source: &dyn BlockSource,
     facts: &Facts,
-    states: &States,
     it: &mut Passer,
     visited: &[Path],
     met: &mut Passed,
@@ -91,8 +80,8 @@ pub fn pass(
     let from = visited.last().map_or(it.position, |p| p.from);
     let moved = std::array::from_fn(|i| it.position[i] - from[i]);
     // `SlimeBlock.stepOn`.
-    if it.on_ground && it.on == Some(states.slime) && !it.driven {
-        sink_in(it.velocity);
+    if it.on_ground && !it.driven {
+        step_on(facts, it.on, it.velocity);
     }
     let catalog = [it.size];
     let walked = Walked::new();
@@ -106,7 +95,10 @@ pub fn pass(
         sinking: false,
     };
     let ctx = falling(it.position[1], it.fall);
-    columns(source, facts, states, it, &catalog, visited, met)?;
+    let visits = walked.get_or_init(|| Visits::walk(&catalog, visited, 0));
+    if meets(source, facts, it.kind, visits) {
+        columns(source, facts, it, visits, met)?;
+    }
     let mut touched = contacts::touched_walked(
         source,
         facts,
@@ -132,25 +124,45 @@ pub(super) fn opened(facts: &Facts, over: u16, p: [i32; 3]) -> bool {
     shape.shape.is_empty() && facts.fluid(over).kind == EMPTY
 }
 
+/// Whether a visited block is one `columns` knows, or cannot be read. Most
+/// bodies are in the air or on plain ground.
+fn meets(source: &dyn BlockSource, facts: &Facts, kind: Kind, visits: &Visits) -> bool {
+    visits.any(
+        &mut |v| match source.state(v.position[0], v.position[1], v.position[2]) {
+            None => true,
+            Some(s) => {
+                kind == Kind::Boat(s)
+                    || matches!(
+                        facts.player.inside(s).kind,
+                        InsideKind::Cobweb
+                            | InsideKind::PowderSnow
+                            | InsideKind::Honey
+                            | InsideKind::Rising
+                            | InsideKind::Dragging
+                    )
+            }
+        },
+    )
+}
+
 /// The cobwebs, powder snow, bubble columns, honey and lily pads it passes
 /// (`entityInside` of their blocks), in the order it meets them. Berry bushes
 /// hold only the living.
 fn columns(
     source: &dyn BlockSource,
     facts: &Facts,
-    states: &States,
     it: &mut Passer,
-    catalog: &[Dimensions],
-    visited: &[Path],
+    visits: &Visits,
     met: &mut Passed,
 ) -> Result<(), ItemFault> {
     let unreadable = |u: Unreadable| super::player::Fault::Unreadable(u.0);
     let mut seen: Vec<[i32; 3]> = Vec::new();
-    paths::visit(catalog, visited, 0, &mut |v| {
+    visits.replay(&mut |v| {
         if seen.contains(&v.position) {
             return Ok(());
         }
         let s = state(source, v.position).map_err(unreadable)?;
+        let inside = facts.player.inside(s).kind;
         let slows = match contacts::stuck(facts, s) {
             Stuck::Cobweb => Some([0.25, 0.05f32 as f64, 0.25]),
             Stuck::PowderSnow => {
@@ -169,7 +181,7 @@ fn columns(
             met.caught = true;
             return Ok(());
         }
-        if s == states.honey {
+        if inside == InsideKind::Honey {
             seen.push(v.position);
             if !it.on_ground && slide(it.velocity, it.position, it.size.width, v.position) {
                 met.slid = true;
@@ -177,32 +189,34 @@ fn columns(
             }
             return Ok(());
         }
-        if s == states.lily_pad && it.kind == Kind::Boat {
+        if it.kind == Kind::Boat(s) {
             if !met.pads.contains(&v.position) {
                 met.pads.push(v.position);
             }
             return Ok(());
         }
-        if s != states.rising && s != states.dragging {
+        if !matches!(inside, InsideKind::Rising | InsideKind::Dragging) {
             return Ok(());
         }
         seen.push(v.position);
         if !v.precise() {
             return Ok(());
         }
-        let drag = s == states.dragging;
+        let drag = inside == InsideKind::Dragging;
         let above = [v.position[0], v.position[1] + 1, v.position[2]];
         let over = state(source, above).map_err(unreadable)?;
         let open = opened(facts, over, v.position);
-        if open && it.kind == Kind::Boat {
+        if open && matches!(it.kind, Kind::Boat(_)) {
             met.surfaced = Some(drag);
-        } else if it.kind == Kind::Projectile {
+        } else {
             if open {
                 met.bubbles.push(v.position);
             }
-            it.velocity[1] = flung(it.velocity[1], open, drag);
-        } else if !it.driven {
-            it.velocity[1] = bubbled(it.velocity[1], open, drag);
+            if it.kind == Kind::Projectile {
+                it.velocity[1] = flung(it.velocity[1], open, drag);
+            } else if !it.driven {
+                it.velocity[1] = bubbled(it.velocity[1], open, drag);
+            }
         }
         met.caught |= !open;
         Ok(())

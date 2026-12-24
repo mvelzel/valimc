@@ -53,7 +53,7 @@ defmodule Valimc.World.Projectiles do
   alias Valimc.Living.{DamageSource, Enchant}
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.ItemStack
-  alias Valimc.World.EntityPortals
+  alias Valimc.World.{EntityPortals, Loose}
   alias Valimc.World.Portal.Contact
   alias Valimc.World.Scoreboard.Allies
 
@@ -287,7 +287,7 @@ defmodule Valimc.World.Projectiles do
         else: []
 
     douse = if doused != [] and may, do: [{:doused, doused}], else: []
-    hiss ++ douse ++ Enum.flat_map(bubbles, &splash/1)
+    hiss ++ douse ++ Enum.flat_map(bubbles, &Loose.bubbles/1)
   end
 
   def passed(_entry, _result, _context), do: []
@@ -323,11 +323,6 @@ defmodule Valimc.World.Projectiles do
   defp travels?(%Body{type: @rocket, data: data}), do: data[:attached] == nil
   defp travels?(%Body{type: type, data: d}) when type in [@arrow, @trident], do: not d.in_ground
   defp travels?(_body), do: true
-
-  defp splash(cell) do
-    for {name, at, spread, speed} <- Valimc.Protocol.Particles.bubbles(cell),
-        do: {:particles, name, at, spread, speed, 1}
-  end
 
   # `Projectile.burn/3` where the step ended.
   defp burned(body, {:ok, {{_, y, _} = at, _, _, _, _, _}, _hit, {_, _, steps, _}, _}) do

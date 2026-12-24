@@ -115,9 +115,6 @@ public class CombatOracle {
       "minecraft:entity.splash_potion.throw", "minecraft:entity.player.teleport",
       "minecraft:entity.ender_eye.launch", "minecraft:entity.ender_eye.death", "minecraft:entity.skeleton.shoot",
       "minecraft:entity.shulker_bullet.hit", "minecraft:entity.shulker_bullet.hurt");
-  static final List<String> PARTICLES = List.of("minecraft:sweep_attack", "minecraft:snowflake", "minecraft:damage_indicator",
-      "minecraft:explosion", "minecraft:explosion_emitter", "minecraft:dragon_breath", "minecraft:squid_ink", "minecraft:glow_squid_ink", "minecraft:crit", "minecraft:block");
-
   @SuppressWarnings({"unchecked", "rawtypes"})
   static JsonElement encode(DataComponentType type, Object value, com.mojang.serialization.DynamicOps<JsonElement> ops) {
     return (JsonElement) type.codecOrThrow().encodeStart(ops, value).getOrThrow();
@@ -191,8 +188,6 @@ public class CombatOracle {
       sounds.addProperty(BuiltInRegistries.SOUND_EVENT.getKey(event).toString(), BuiltInRegistries.SOUND_EVENT.getId(event));
     var sources = new JsonObject();
     for (var source : net.minecraft.sounds.SoundSource.values()) sources.addProperty(source.getName(), source.ordinal());
-    var particles = new JsonObject();
-    for (var name : PARTICLES) particles.addProperty(name, BuiltInRegistries.PARTICLE_TYPE.getId(BuiltInRegistries.PARTICLE_TYPE.getValue(Identifier.parse(name))));
     var out = new JsonObject();
     out.add("items", items);
     out.add("packet_sounds", new Gson().toJsonTree(SOUNDS));
@@ -201,7 +196,6 @@ public class CombatOracle {
     out.add("mobs", mobs);
     out.add("sounds", sounds);
     out.add("sound_sources", sources);
-    out.add("particles", particles);
     var damageTypes = new JsonObject();
     lookup.lookupOrThrow(Registries.DAMAGE_TYPE).listElements()
         .sorted(Comparator.comparing(h -> h.key().identifier().toString())).forEach(h -> {

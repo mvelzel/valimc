@@ -42,7 +42,7 @@ struct RiderT {
 fn fault<'a>(env: Env<'a>, fault: ItemFault) -> Term<'a> {
     match fault {
         ItemFault::Unreadable(p) => unreadable(env, valimc_core::physics::source::Unreadable(p)),
-        ItemFault::Limit | ItemFault::Inside => (atoms::error(), atoms::limit()).encode(env),
+        ItemFault::Limit => (atoms::error(), atoms::limit()).encode(env),
     }
 }
 

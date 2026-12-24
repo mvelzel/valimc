@@ -17,9 +17,34 @@ defmodule Valimc.Physics.ItemStepTest do
   defp item(position \\ {0.5, 65.5, 0.5}, motion \\ %ItemMotionState{}),
     do: %{id: 7, position: position, motion: motion}
 
-  test "missing and embedded geometry refuse rather than inventing air" do
+  test "missing geometry refuses rather than inventing air" do
     assert [{:error, {:missing_block, _}}] = ItemStep.run(View.of(%{}), [item()], nil)
-    assert [{:error, :item_inside_block}] = ItemStep.run(frame(), [item({0.5, 63.5, 0.5})], nil)
+  end
+
+  test "an item inside a block is pushed towards its open side" do
+    [{:ok, pushed}] = ItemStep.run(frame(), [item({0.5, 63.7, 0.5})], nil)
+    {_x, y, _z} = pushed.motion.velocity
+    assert y > 0 and elem(pushed.position, 1) > 63.7
+  end
+
+  test "honey, cobwebs and a bubble column act on an item" do
+    fall = fn state ->
+      motion = %ItemMotionState{velocity: {0.0, -0.4, 0.0}, age: 5}
+
+      Enum.reduce(1..3, item({0.5, 64.9, 0.5}, motion), fn _tick, item ->
+        [{:ok, next}] = ItemStep.run(frame(1, state), [item], nil)
+        next
+      end)
+    end
+
+    state = &Valimc.Data.Blocks.state/2
+    air = fall.(0)
+    web = fall.(state.("cobweb", %{}))
+    column = fall.(state.("bubble_column", %{"drag" => "false"}))
+    assert elem(air.position, 1) == 64.0
+    assert elem(web.position, 1) > 64.4
+    water = fall.(state.("water", %{}))
+    assert elem(column.motion.velocity, 1) > elem(water.motion.velocity, 1) + 0.05
   end
 
   test "a falling item lands on the floor and ages" do

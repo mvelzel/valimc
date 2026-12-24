@@ -946,10 +946,10 @@ STAGES = [
         ('java', 'SleepOracle', 'fixtures', '@sleep-fixtures.json'),
         ('check', 'check_sleep.exs', '@sleep-fixtures.json'),
     ]),
-    # VMC-050a: a primed TNT's motion through the physics kernel.
-    ('tnt_travel', [
-        ('java', 'TntTravelOracle', '@tnt-travel.json'),
-        ('check', 'check_tnt_travel.exs', '@tnt-travel.json'),
+    # VMC-097k: items, orbs, primed TNT and falling blocks in every kind of block.
+    ('loose_bodies', [
+        ('java', 'LooseBodiesOracle', '@loose-bodies.json'),
+        ('check', 'check_loose_bodies.exs', '@loose-bodies.json'),
     ]),
     # VMC-046a1: a boat's and a raft's tick, in water, on land and among others.
     ('boats', [
@@ -1731,10 +1731,6 @@ STAGES = [
         ('java', 'ItemDropOracle', '@item-launch.json'),
         ('check', 'check_item_drop.exs', '@item-launch.json'),
     ]),
-    ('item_travel', [
-        ('java', 'ItemTravelOracle', '@item-travel.json'),
-        ('check', 'check_item_travel.exs', '@item-travel.json'),
-    ]),
     ('item_merge', [
         ('java', 'ItemMergeOracle', '@item-merge.json'),
         ('check', 'check_item_merge.exs', '@item-merge.json'),
@@ -1783,9 +1779,9 @@ STAGES = [
         ('java', 'OrbMotionOracle', '@orb-motion.json'),
         ('check', 'check_orb_motion.exs', '@orb-motion.json'),
     ]),
-    ('orb_travel', [
-        ('java', 'OrbTravelOracle', '@orb-travel.json'),
-        ('check', 'check_orb_travel.exs', '@orb-travel.json'),
+    ('orbs', [
+        ('java', 'OrbOracle', '@orbs.json'),
+        ('check', 'check_orbs.exs', '@orbs.json'),
     ]),
     ('item_burn', [
         ('java', 'ItemBurnOracle', '@item-burn.json'),

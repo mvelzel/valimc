@@ -43,6 +43,48 @@ defmodule Valimc.World.Section.Items do
     end)
   end
 
+  # What the blocks the moved items and orbs passed show, and the redstone ore
+  # they lie on.
+  defp show_all(state, steps) do
+    Enum.reduce(steps, state, fn %{id: id, position: position, motion: motion} = step, acc ->
+      acc =
+        case step do
+          %{met: %{} = met} ->
+            entry = acc.entities.store.entries[id]
+            if entry, do: show_met(acc, entry, position, met), else: acc
+
+          _ ->
+            acc
+        end
+
+      if motion.on_ground, do: light_ore(acc, position), else: acc
+    end)
+  end
+
+  @doc "What the body of `entry` met on its tick to `position` (`Loose.effects/3`)."
+  def show_met(state, entry, position, met) do
+    source = if entry.kind in [:item, :orb], do: "ambient", else: "neutral"
+    quiet = entry.kind == :item or match?(%{body: %{type: "minecraft:tnt"}}, entry)
+
+    met
+    |> Valimc.World.Loose.effects(position, source, quiet)
+    |> Enum.reduce(state, &Shots.projectile_effect(&2, entry, &1))
+  end
+
+  @doc "Redstone ore under what lies at `position` lights up (`RedStoneOreBlock.stepOn`)."
+  def light_ore(state, position) do
+    cell = Valimc.World.Footsteps.under(position)
+    block = if in_region?(state, cell), do: read_block(state, cell)
+    lit = block && Valimc.Blocks.RedstoneOre.lights(block)
+
+    if lit do
+      edit = {:edit, cell, block, lit, nil, [:updates]}
+      elem(Valimc.World.Section.Rules.rule_run(state, %{actions: [edit]}), 0)
+    else
+      state
+    end
+  end
+
   # Which items merge depends only on which items there are, where they
   # stand, their stacks and whether they may merge: the spatial index counts
   # those changes (`Spatial`'s `items`), so a merge pass runs only after one, and
@@ -256,6 +298,7 @@ defmodule Valimc.World.Section.Items do
           end
         end)
         |> douse(doused)
+        |> show_all(steps)
       end
 
     {nearby, away} =

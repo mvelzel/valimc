@@ -9,9 +9,10 @@ use super::border::Border;
 use super::collide::{collide_with, colliders, scan_cells, Extra};
 use super::facts::Facts;
 use super::fluid::{contacts, current_in, normalize, Pushed};
-use super::item::{bounded, f32r, position_ok, translated, ItemFault, MAX_SCAN};
+use super::item::ItemFault;
+use super::loose::{bounded, f32r, position_ok, translated, MAX_SCAN};
 use super::mob::{atan2, push};
-use super::passage::{falling, pass, Passed, Passer, States};
+use super::passage::{falling, pass, Passed, Passer};
 use super::player::contacts::Touched;
 use super::player::paths::{self, Path};
 use super::player::pose::Dimensions;
@@ -115,6 +116,8 @@ pub struct Outcome {
     pub lava: bool,
     /// Whether it slid down honey (a sound and particles, by chance).
     pub slid: bool,
+    /// The open tops of bubble columns it was in.
+    pub bubbles: Vec<[i32; 3]>,
     /// The speed it touched water with (`doWaterSplashEffect`).
     pub splash: Option<[f64; 3]>,
     /// The fire, fluid and cactus contacts of its block passes.
@@ -131,7 +134,6 @@ pub struct World<'a> {
     pub facts: &'a Facts,
     pub rails: &'a dyn Rails,
     pub border: Option<&'a Border>,
-    pub states: &'a States,
     /// The Nether's lava, which pushes harder.
     pub fast_lava: bool,
 }
@@ -454,13 +456,14 @@ fn block_effects(
         fall: cart.fall,
         on,
         driven: false,
-        kind: super::passage::Kind::Cart,
+        kind: super::passage::Kind::Entity,
         velocity: &mut cart.velocity,
         stuck: &mut cart.stuck,
     };
-    let touched = pass(w.source, w.facts, w.states, &mut passer, &here, &mut met)?;
+    let touched = pass(w.source, w.facts, &mut passer, &here, &mut met)?;
     out.touched.push(touched);
     out.slid |= met.slid;
+    out.bubbles.append(&mut met.bubbles);
     if met.caught {
         cart.fall = 0.0;
     }

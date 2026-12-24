@@ -8,7 +8,6 @@ use rustler::{Atom, Encoder, Env, NifMap, NifResult, ResourceArc, Term};
 use valimc_core::physics::border::Border;
 use valimc_core::physics::cart::{self, Cart, Kind, Near};
 use valimc_core::physics::item::ItemFault;
-use valimc_core::physics::passage::States;
 use valimc_core::physics::player::pose::Dimensions;
 use valimc_core::physics::Aabb;
 
@@ -60,6 +59,7 @@ struct OutcomeT {
     fell: Option<(u16, f64)>,
     lava: bool,
     slid: bool,
+    bubbles: Vec<(i32, i32, i32)>,
     splash: Option<Vec3>,
     touched: Vec<FiresT>,
     pushed: Vec<(usize, Vec3)>,
@@ -131,11 +131,10 @@ type Request<'a> = (
     Vec<CartT>,
     Vec<NearT>,
     Option<(f64, f64, f64, f64)>,
-    (u16, u16, u16, u16, u16),
     bool,
 );
 
-/// One tick of each minecart `{view, carts, near, border, states, fast_lava}`
+/// One tick of each minecart `{view, carts, near, border, fast_lava}`
 /// with the rails of `rules`: `{:ok, results}` in input order, each `{:ok,
 /// cart, outcome}`, `{:unreadable, pos}` or `:limit` (it keeps its state).
 #[rustler::nif]
@@ -158,7 +157,7 @@ fn physics_carts_dirty<'a>(
 }
 
 fn step<'a>(env: Env<'a>, rules: &BlockRules, request: Request<'a>) -> NifResult<Term<'a>> {
-    let (view_term, given, near, border, states, fast_lava) = request;
+    let (view_term, given, near, border, fast_lava) = request;
     let facts = facts()?;
     let mut carts = given.iter().map(cart).collect::<NifResult<Vec<_>>>()?;
     let near: Vec<Near> = near
@@ -189,13 +188,6 @@ fn step<'a>(env: Env<'a>, rules: &BlockRules, request: Request<'a>) -> NifResult
         facts,
         rails: rules.tracks()?,
         border: border.as_ref(),
-        states: &States {
-            rising: states.0,
-            dragging: states.1,
-            honey: states.2,
-            slime: states.3,
-            lily_pad: states.4,
-        },
         fast_lava,
     };
     let results = cart::tick_all(&world, &mut carts, &near);
@@ -214,6 +206,7 @@ fn step<'a>(env: Env<'a>, rules: &BlockRules, request: Request<'a>) -> NifResult
                     fell: o.fell,
                     lava: o.lava,
                     slid: o.slid,
+                    bubbles: o.bubbles.iter().map(|p| (p[0], p[1], p[2])).collect(),
                     splash: o.splash.map(t3),
                     touched: o.touched.iter().map(fires).collect(),
                     pushed: o.pushed.iter().map(|&(i, p)| (i, t3(p))).collect(),
@@ -221,7 +214,7 @@ fn step<'a>(env: Env<'a>, rules: &BlockRules, request: Request<'a>) -> NifResult
                 },
             )
                 .encode(env),
-            Err(ItemFault::Limit) | Err(ItemFault::Inside) => atoms::limit().encode(env),
+            Err(ItemFault::Limit) => atoms::limit().encode(env),
             Err(ItemFault::Unreadable(p)) => (atoms::unreadable(), (p[0], p[1], p[2])).encode(env),
         })
         .collect();

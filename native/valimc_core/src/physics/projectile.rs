@@ -1043,7 +1043,7 @@ fn fly(
         &extra,
     )?;
     let actual = super::collide::collide_with(body, &shapes, requested);
-    p.position = super::item::translated(p.position, requested, actual);
+    p.position = super::loose::translated(p.position, requested, actual);
     let mut walked = paths::Paths::new();
     paths::record(&mut walked, old, actual, requested);
     // `Mth.equal` on each horizontal axis.
@@ -1072,7 +1072,7 @@ pub fn step(
         .velocity
         .iter()
         .all(|v| v.is_finite() && v.abs() <= MAX_SPEED)
-        || !super::item::position_ok(p.position)
+        || !super::loose::position_ok(p.position)
     {
         return Err(ItemFault::Limit);
     }
@@ -1147,7 +1147,7 @@ pub fn step(
             fast_lava,
         ),
     }?;
-    if !super::item::position_ok(stepped.projectile.position) {
+    if !super::loose::position_ok(stepped.projectile.position) {
         return Err(ItemFault::Limit);
     }
     Ok(stepped)

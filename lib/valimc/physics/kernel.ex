@@ -26,14 +26,7 @@ defmodule Valimc.Physics.Kernel do
 
   @none {[], nil}
 
-  # The states a boat's and a minecart's tick know by name.
-  @vehicle_states {
-    Valimc.Data.Blocks.state("bubble_column", %{"drag" => "false"}),
-    Valimc.Data.Blocks.state("bubble_column", %{"drag" => "true"}),
-    Valimc.Data.Blocks.default_state("honey_block"),
-    Valimc.Data.Blocks.default_state("slime_block"),
-    Valimc.Data.Blocks.default_state("lily_pad")
-  }
+  @lily_pad Valimc.Data.Blocks.default_state("lily_pad")
 
   @doc "Extra colliders: entity boxes and the stationary world border (or nil)."
   def extra(entities \\ [], border \\ nil)
@@ -237,43 +230,22 @@ defmodule Valimc.Physics.Kernel do
   end
 
   @doc """
-  One tick for each item `{position, velocity, on_ground, no_gravity}`:
-  `{:ok, results}` in order, each `{:ok, position, velocity, on_ground, lava,
-  fire_contacts, in_water}`: whether it began in lava; its fire, lava, water
-  and cactus contacts; its water flag after the final fluid update. Other
-  results are `:inside`, `{:unreadable, position}` or `:limit`.
+  One tick for each item `{position, velocity, {on_ground, no_gravity,
+  in_water, first}, stuck, fallen}` (`first` its first tick, `stuck` what slows
+  its next move or nil, `fallen` how far it has fallen) in a `world` `{fast_lava, seed}`: whether lava flows as in
+  the Nether, and a 24-bit draw for the push of an item out of a block.
+  `{:ok, results}` in order, each `{:ok, position, velocity, {on_ground, lava,
+  in_water, fallen}, fire_contacts, stuck, met}`: whether it began in lava; its water
+  flag after the final fluid update; its fire, lava, water and cactus
+  contacts; and what it met, nil or `%{slid, bounced, bubbles, splash}`
+  (`valimc_core::physics::loose::Met`). Other results are `{:unreadable,
+  position}` or `:limit`.
   """
-  def items(_view, [], _border), do: {:ok, []}
+  def items(_view, [], _border, _world), do: {:ok, []}
 
-  def items(view, items, border) do
+  def items(view, items, border, world) do
     region =
       items
-      |> Enum.map(fn {{x, y, z}, velocity, _, _} ->
-        expand({x - 1.0, y - 2.0, z - 1.0, x + 1.0, y + 2.0, z + 1.0}, velocity)
-      end)
-      |> Enum.reduce(&union/2)
-
-    bounds =
-      case border do
-        nil -> nil
-        border -> elem(BorderSnapshot.bounds(border), 1)
-      end
-
-    cells = Enum.reduce(items, 0, fn {_, velocity, _, _}, sum -> sum + scan_cells(velocity) end)
-    Native.dispatch(:physics_items, cells, [native(view, region), items, bounds, true])
-  end
-
-  @doc """
-  One tick for each experience orb `{position, velocity, on_ground, target,
-  draws}`, `target` the followed player's position at half its eye height or
-  nil, `draws` four 24-bit `nextFloat` draws for a jump in lava: results as
-  `items/3`'s.
-  """
-  def orbs(_view, [], _border), do: {:ok, []}
-
-  def orbs(view, orbs, border) do
-    region =
-      orbs
       |> Enum.map(fn {{x, y, z}, velocity, _, _, _} ->
         expand({x - 1.0, y - 2.0, z - 1.0, x + 1.0, y + 2.0, z + 1.0}, velocity)
       end)
@@ -285,8 +257,38 @@ defmodule Valimc.Physics.Kernel do
         border -> elem(BorderSnapshot.bounds(border), 1)
       end
 
-    cells = Enum.reduce(orbs, 0, fn {_, velocity, _, _, _}, sum -> sum + scan_cells(velocity) end)
-    Native.dispatch(:physics_orbs, cells, [native(view, region), orbs, bounds])
+    cells =
+      Enum.reduce(items, 0, fn {_, velocity, _, _, _}, sum -> sum + scan_cells(velocity) end)
+
+    Native.dispatch(:physics_items, cells, [native(view, region), items, bounds, world])
+  end
+
+  @doc """
+  One tick for each experience orb `{position, velocity, {on_ground, no_gravity,
+  in_water, first}, stuck, fallen, target, draws}`, `target` the followed player's position at half its eye height or
+  nil, `draws` four 24-bit `nextFloat` draws for a jump in lava: results as
+  `items/4`'s.
+  """
+  def orbs(_view, [], _border, _world), do: {:ok, []}
+
+  def orbs(view, orbs, border, world) do
+    region =
+      orbs
+      |> Enum.map(fn {{x, y, z}, velocity, _, _, _, _, _} ->
+        expand({x - 1.0, y - 2.0, z - 1.0, x + 1.0, y + 2.0, z + 1.0}, velocity)
+      end)
+      |> Enum.reduce(&union/2)
+
+    bounds =
+      case border do
+        nil -> nil
+        border -> elem(BorderSnapshot.bounds(border), 1)
+      end
+
+    cells =
+      Enum.reduce(orbs, 0, fn {_, velocity, _, _, _, _, _}, sum -> sum + scan_cells(velocity) end)
+
+    Native.dispatch(:physics_orbs, cells, [native(view, region), orbs, bounds, world])
   end
 
   @doc """
@@ -454,16 +456,19 @@ defmodule Valimc.Physics.Kernel do
 
   @doc """
   One tick for each primed TNT or falling block `{position, velocity,
-  on_ground, no_gravity, kind}` (kind `:tnt` or `:falling_block`): `{:ok,
-  results}` in order, each `{:ok, position, velocity, on_ground, moved_y}`,
+  {on_ground, no_gravity, wet}, stuck, fallen, kind}` (kind `:tnt` or
+  `:falling_block`): `{:ok, results}` in order, each `{:ok, position,
+  velocity, {on_ground, moved_y, fallen, fell, wet}, stuck, met}`, `fell`
+  the block it landed on and how far it had fallen or nil and `met` as `items/4`'s,
   `{:unreadable, position}` or `:limit`.
   """
-  def block_bodies(_view, [], _border), do: {:ok, []}
+  def block_bodies(view, bodies, border, fast_lava \\ false)
+  def block_bodies(_view, [], _border, _fast_lava), do: {:ok, []}
 
-  def block_bodies(view, bodies, border) do
+  def block_bodies(view, bodies, border, fast_lava) do
     region =
       bodies
-      |> Enum.map(fn {{x, y, z}, velocity, _, _, _} ->
+      |> Enum.map(fn {{x, y, z}, velocity, _, _, _, _} ->
         expand({x - 1.5, y - 2.0, z - 1.5, x + 1.5, y + 3.0, z + 1.5}, velocity)
       end)
       |> Enum.reduce(&union/2)
@@ -475,9 +480,16 @@ defmodule Valimc.Physics.Kernel do
       end
 
     cells =
-      Enum.reduce(bodies, 0, fn {_, velocity, _, _, _}, sum -> sum + 8 * scan_cells(velocity) end)
+      Enum.reduce(bodies, 0, fn {_, velocity, _, _, _, _}, sum ->
+        sum + 8 * scan_cells(velocity)
+      end)
 
-    Native.dispatch(:physics_block_bodies, cells, [native(view, region), bodies, bounds])
+    Native.dispatch(:physics_block_bodies, cells, [
+      native(view, region),
+      bodies,
+      bounds,
+      fast_lava
+    ])
   end
 
   @doc """
@@ -563,7 +575,7 @@ defmodule Valimc.Physics.Kernel do
       |> Enum.reduce(&union/2)
 
     Native.dispatch(:physics_boats, vehicle_units(boats, near), [
-      {native(view, region), boats, near, bounds(border), @vehicle_states, fast_lava}
+      {native(view, region), boats, near, bounds(border), @lily_pad, fast_lava}
     ])
   end
 
@@ -588,7 +600,7 @@ defmodule Valimc.Physics.Kernel do
 
     Native.dispatch(:physics_carts, vehicle_units(carts, near), [
       rules,
-      {native(view, region), carts, near, bounds(border), @vehicle_states, fast_lava}
+      {native(view, region), carts, near, bounds(border), fast_lava}
     ])
   end
 
@@ -619,7 +631,7 @@ defmodule Valimc.Physics.Kernel do
 
     Native.dispatch(:physics_hooks, cells + length(hooks) * length(targets), [
       {native(view, region), hooks, targets, deflecting, bounds(border),
-       {@vehicle_states, @water, fast_lava}}
+       {@lily_pad, @water, fast_lava}}
     ])
   end
 

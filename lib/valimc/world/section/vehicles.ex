@@ -254,31 +254,10 @@ defmodule Valimc.World.Section.Vehicles do
   `near/4`'s).
   """
   def effects(state, entry, position, outcome, met) do
-    state
-    |> splash(entry, position, outcome.splash)
-    |> slide(entry, position, outcome.slid)
+    outcome
+    |> Valimc.World.Loose.effects(position, "neutral")
+    |> Enum.reduce(state, &Shots.projectile_effect(&2, entry, &1))
     |> pushes(outcome.pushed, met)
-  end
-
-  defp splash(state, _entry, _position, nil), do: state
-
-  # `Entity.doWaterSplashEffect` of an entity nobody controls.
-  defp splash(state, entry, position, {x, y, z}) do
-    volume = min(1.0, :math.sqrt(x * x * 0.2 + y * y + z * z * 0.2) * 0.2)
-    pitch = 1.0 + (:rand.uniform() - :rand.uniform()) * 0.4
-    sound(state, entry, position, "minecraft:entity.generic.splash", volume, pitch)
-  end
-
-  defp slide(state, _entry, _position, false), do: state
-
-  # `HoneyBlock.maybeDoSlideEffects`.
-  defp slide(state, entry, position, true) do
-    state =
-      if :rand.uniform(5) == 1,
-        do: sound(state, entry, position, "minecraft:block.honey_block.slide", 1.0, 1.0),
-        else: state
-
-    if :rand.uniform(5) == 1, do: event(state, entry, position, 53), else: state
   end
 
   defp pushes(state, pushed, met) do

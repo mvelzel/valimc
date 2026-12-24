@@ -16,6 +16,7 @@ pub mod fluid;
 pub mod hook;
 pub mod item;
 pub mod join;
+pub mod loose;
 pub mod mob;
 pub mod orb;
 pub mod passage;

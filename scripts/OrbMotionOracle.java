@@ -7,7 +7,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.phys.*;
 
-/** Original calls to native XP constructors with supplied launch draws; ticks are OrbTravelOracle's. */
+/** Original calls to native XP constructors with supplied launch draws; ticks are OrbOracle's. */
 public class OrbMotionOracle {
   static final Gson JSON = new Gson();
   static double[] launchDraws;

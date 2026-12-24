@@ -28,6 +28,7 @@ use valimc_core::physics::explosion;
 use valimc_core::physics::facts::Facts;
 use valimc_core::physics::fluid;
 use valimc_core::physics::item::{self, ItemBody, ItemFault};
+use valimc_core::physics::loose::Met;
 use valimc_core::physics::orb::{self, OrbBody};
 use valimc_core::physics::source::{BlockSource, Rows, Scene, States};
 use valimc_core::physics::{Aabb, Context, Unreadable};
@@ -271,20 +272,65 @@ fn physics_border_clear(
     subject.is_none_or(|(x, z)| border.collider(x, z, &aabb(body)).is_none())
 }
 
-type OrbT = (Vec3, Vec3, bool, Option<Vec3>, (u32, u32, u32, u32));
+/// What a tick did to a loose body besides moving it (`loose::Met`).
+#[derive(rustler::NifMap)]
+struct MetT {
+    slid: bool,
+    bounced: Option<((i32, i32, i32), u16)>,
+    bubbles: Vec<(i32, i32, i32)>,
+    splash: Option<Vec3>,
+}
 
-/// One tick for each orb `{position, velocity, on_ground, target, draws}`
-/// (`ExperienceOrb.tick` with `Entity.move`, pulled toward `target` when it
-/// follows a player; `draws` are the jump in lava's four 24-bit float draws):
-/// results as `physics_items`'.
+/// `met`, or nil for nothing worth telling.
+fn met_t(met: &Met) -> Option<MetT> {
+    let cell = |p: [i32; 3]| (p[0], p[1], p[2]);
+    (*met != Met::default()).then(|| MetT {
+        slid: met.slid,
+        bounced: met.bounced.map(|(p, state)| (cell(p), state)),
+        bubbles: met.bubbles.iter().map(|&p| cell(p)).collect(),
+        splash: met.splash.map(t3),
+    })
+}
+
+/// A loose body's slowing (nil for none).
+fn stuck(given: Option<Vec3>) -> [f64; 3] {
+    given.map_or([0.0; 3], v3)
+}
+
+fn stuck_t(stuck: [f64; 3]) -> Option<Vec3> {
+    (stuck != [0.0; 3]).then(|| t3(stuck))
+}
+
+/// The push out of a block of the `i`th body of a batch: a 24-bit draw, the
+/// first one's `seed` itself.
+fn push_draw(seed: u32, i: usize) -> u32 {
+    seed.wrapping_add((i as u32).wrapping_mul(0x9e37_79b1)) & 0xff_ffff
+}
+
+type OrbT = (
+    Vec3,
+    Vec3,
+    (bool, bool, bool, bool),
+    Option<Vec3>,
+    f64,
+    Option<Vec3>,
+    (u32, u32, u32, u32),
+);
+
+/// One tick for each orb `{position, velocity, {on_ground, no_gravity,
+/// wet, first}, stuck,
+/// target, draws}` (`ExperienceOrb.tick` with `Entity.move`, pulled toward
+/// `target` when it follows a player; `draws` are the jump in lava's four
+/// 24-bit float draws): results as `physics_items`'.
 #[rustler::nif]
 fn physics_orbs<'a>(
     env: Env<'a>,
     view_term: Term<'a>,
     orbs: Vec<OrbT>,
     border: Option<(f64, f64, f64, f64)>,
+    world: (bool, u32),
 ) -> NifResult<Term<'a>> {
-    orbs_step(env, view_term, orbs, border)
+    orbs_step(env, view_term, orbs, border, world)
 }
 
 /// `physics_orbs` for batches past the normal scheduler's budget.
@@ -294,8 +340,9 @@ fn physics_orbs_dirty<'a>(
     view_term: Term<'a>,
     orbs: Vec<OrbT>,
     border: Option<(f64, f64, f64, f64)>,
+    world: (bool, u32),
 ) -> NifResult<Term<'a>> {
-    orbs_step(env, view_term, orbs, border)
+    orbs_step(env, view_term, orbs, border, world)
 }
 
 fn orbs_step<'a>(
@@ -303,21 +350,29 @@ fn orbs_step<'a>(
     view_term: Term<'a>,
     orbs: Vec<OrbT>,
     border: Option<(f64, f64, f64, f64)>,
+    world: (bool, u32),
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let bodies: Vec<(OrbBody, Option<[f64; 3]>, [u32; 4])> = orbs
         .into_iter()
-        .map(|(p, v, on_ground, target, (a, b, c, d))| {
-            (
-                OrbBody {
-                    position: v3(p),
-                    velocity: v3(v),
-                    on_ground,
-                },
-                target.map(v3),
-                [a, b, c, d],
-            )
-        })
+        .map(
+            |(p, v, (on_ground, no_gravity, wet, first), slows, fall, target, (a, b, c, d))| {
+                (
+                    OrbBody {
+                        fall,
+                        position: v3(p),
+                        velocity: v3(v),
+                        on_ground,
+                        no_gravity,
+                        stuck: stuck(slows),
+                        wet,
+                        first,
+                    },
+                    target.map(v3),
+                    [a, b, c, d],
+                )
+            },
+        )
         .collect();
     let Some(region) = union(
         &bodies
@@ -343,18 +398,20 @@ fn orbs_step<'a>(
     });
     let results: Vec<Term> = bodies
         .iter()
-        .map(|(b, target, draws)| {
-            match orb::step(&view, facts, b, *target, *draws, border.as_ref()) {
+        .enumerate()
+        .map(|(i, (b, target, draws))| {
+            let draws = (*draws, push_draw(world.1, i));
+            match orb::step(&view, facts, b, *target, draws, border.as_ref(), world.0) {
                 Ok(s) => (
                     atoms::ok(),
                     t3(s.body.position),
                     t3(s.body.velocity),
-                    s.body.on_ground,
-                    s.lava,
+                    (s.body.on_ground, s.lava, s.body.wet, s.body.fall),
                     crate::player::fires(&s.touched),
+                    stuck_t(s.body.stuck),
+                    met_t(&s.met),
                 )
                     .encode(env),
-                Err(ItemFault::Inside) => atoms::inside().encode(env),
                 Err(ItemFault::Limit) => atoms::limit().encode(env),
                 Err(ItemFault::Unreadable(p)) => {
                     (atoms::unreadable(), (p[0], p[1], p[2])).encode(env)
@@ -365,21 +422,23 @@ fn orbs_step<'a>(
     Ok(ok(env, results))
 }
 
-type ItemT = (Vec3, Vec3, bool, bool);
+type ItemT = (Vec3, Vec3, (bool, bool, bool, bool), Option<Vec3>, f64);
 
-/// One tick for each item (`ItemEntity.tick` with `Entity.move`, refreshing
-/// resting items when `refresh`): `{:ok, results}` in input order, each
-/// `{:ok, position, velocity, on_ground, lava, fire_contacts}`, `:inside`,
-/// `{:unreadable, pos}` or `:limit` (the item keeps its state).
+/// One tick for each item `{position, velocity, {on_ground, no_gravity, wet,
+/// first}, stuck, fallen}` (`ItemEntity.tick` with `Entity.move`) in a `world`
+/// `{fast_lava, seed}`, its seed drawing the pushes out of blocks: `{:ok,
+/// results}` in input order, each `{:ok, position, velocity, {on_ground, lava,
+/// wet, fallen}, fire_contacts, stuck, met}`, `{:unreadable, pos}` or `:limit` (the
+/// item keeps its state).
 #[rustler::nif]
 fn physics_items<'a>(
     env: Env<'a>,
     view_term: Term<'a>,
     items: Vec<ItemT>,
     border: Option<(f64, f64, f64, f64)>,
-    refresh: bool,
+    world: (bool, u32),
 ) -> NifResult<Term<'a>> {
-    items_step(env, view_term, items, border, refresh)
+    items_step(env, view_term, items, border, world)
 }
 
 /// `physics_items` for batches past the normal scheduler's budget.
@@ -389,9 +448,9 @@ fn physics_items_dirty<'a>(
     view_term: Term<'a>,
     items: Vec<ItemT>,
     border: Option<(f64, f64, f64, f64)>,
-    refresh: bool,
+    world: (bool, u32),
 ) -> NifResult<Term<'a>> {
-    items_step(env, view_term, items, border, refresh)
+    items_step(env, view_term, items, border, world)
 }
 
 fn items_step<'a>(
@@ -399,16 +458,20 @@ fn items_step<'a>(
     view_term: Term<'a>,
     items: Vec<ItemT>,
     border: Option<(f64, f64, f64, f64)>,
-    refresh: bool,
+    world: (bool, u32),
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let bodies: Vec<ItemBody> = items
         .into_iter()
-        .map(|(p, v, on_ground, no_gravity)| ItemBody {
+        .map(|(p, v, flags, slows, fall)| ItemBody {
+            fall,
             position: v3(p),
             velocity: v3(v),
-            on_ground,
-            no_gravity,
+            on_ground: flags.0,
+            no_gravity: flags.1,
+            stuck: stuck(slows),
+            wet: flags.2,
+            first: flags.3,
         })
         .collect();
     let Some(region) = union(
@@ -435,25 +498,26 @@ fn items_step<'a>(
     });
     let results: Vec<Term> = bodies
         .iter()
-        .map(
-            |b| match item::step(&view, facts, b, refresh, border.as_ref()) {
+        .enumerate()
+        .map(|(i, b)| {
+            let draw = push_draw(world.1, i);
+            match item::step(&view, facts, b, draw, border.as_ref(), world.0) {
                 Ok(s) => (
                     atoms::ok(),
                     t3(s.body.position),
                     t3(s.body.velocity),
-                    s.body.on_ground,
-                    s.lava,
+                    (s.body.on_ground, s.lava, s.body.wet, s.body.fall),
                     crate::player::fires(&s.touched),
-                    s.water,
+                    stuck_t(s.body.stuck),
+                    met_t(&s.met),
                 )
                     .encode(env),
-                Err(ItemFault::Inside) => atoms::inside().encode(env),
                 Err(ItemFault::Limit) => atoms::limit().encode(env),
                 Err(ItemFault::Unreadable(p)) => {
                     (atoms::unreadable(), (p[0], p[1], p[2])).encode(env)
                 }
-            },
-        )
+            }
+        })
         .collect();
     Ok(ok(env, results))
 }
@@ -1272,25 +1336,27 @@ fn physics_exposure<'a>(
     Ok(ok(env, seen))
 }
 
-/// `{position, velocity, on_ground, no_gravity, kind}`, kind `:tnt` or
-/// `:falling_block`.
-type BlockBodyT<'a> = (Vec3, Vec3, bool, bool, Atom);
+/// `{position, velocity, {on_ground, no_gravity, wet}, stuck, fallen, kind}`, kind
+/// `:tnt` or `:falling_block`.
+type BlockBodyT<'a> = (Vec3, Vec3, (bool, bool, bool), Option<Vec3>, f64, Atom);
 
 mod kinds {
     rustler::atoms! { tnt, falling_block }
 }
 
 /// One tick for each primed TNT or falling block (VMC-050a): `{:ok,
-/// results}` in input order, each `{:ok, position, velocity, on_ground,
-/// moved_y}`, `{:unreadable, pos}` or `:limit` (the body keeps its state).
+/// results}` in input order, each `{:ok, position, velocity, {on_ground,
+/// moved_y, fallen, fell, wet}, stuck, met}`, `{:unreadable, pos}` or `:limit` (the body keeps its
+/// state).
 #[rustler::nif]
 fn physics_block_bodies<'a>(
     env: Env<'a>,
     view_term: Term<'a>,
     bodies: Vec<BlockBodyT<'a>>,
     border: Option<(f64, f64, f64, f64)>,
+    fast_lava: bool,
 ) -> NifResult<Term<'a>> {
-    block_bodies_step(env, view_term, bodies, border)
+    block_bodies_step(env, view_term, bodies, border, fast_lava)
 }
 
 /// `physics_block_bodies` for batches past the normal scheduler's budget.
@@ -1300,8 +1366,9 @@ fn physics_block_bodies_dirty<'a>(
     view_term: Term<'a>,
     bodies: Vec<BlockBodyT<'a>>,
     border: Option<(f64, f64, f64, f64)>,
+    fast_lava: bool,
 ) -> NifResult<Term<'a>> {
-    block_bodies_step(env, view_term, bodies, border)
+    block_bodies_step(env, view_term, bodies, border, fast_lava)
 }
 
 fn block_bodies_step<'a>(
@@ -1309,10 +1376,11 @@ fn block_bodies_step<'a>(
     view_term: Term<'a>,
     bodies: Vec<BlockBodyT<'a>>,
     border: Option<(f64, f64, f64, f64)>,
+    fast_lava: bool,
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let mut inputs = Vec::with_capacity(bodies.len());
-    for (p, v, on_ground, no_gravity, kind) in bodies {
+    for (p, v, (on_ground, no_gravity, wet), slows, fall, kind) in bodies {
         let kind = if kind == kinds::tnt() {
             block_body::Kind::Tnt
         } else if kind == kinds::falling_block() {
@@ -1325,6 +1393,9 @@ fn block_bodies_step<'a>(
             velocity: v3(v),
             on_ground,
             no_gravity,
+            stuck: stuck(slows),
+            fall,
+            wet,
         };
         inputs.push((body, kind));
     }
@@ -1352,22 +1423,23 @@ fn block_bodies_step<'a>(
     });
     let results: Vec<Term> = inputs
         .iter()
-        .map(
-            |(b, kind)| match block_body::step(&view, facts, b, *kind, border.as_ref()) {
+        .map(|(b, kind)| {
+            match block_body::step(&view, facts, b, *kind, border.as_ref(), fast_lava) {
                 Ok(s) => (
                     atoms::ok(),
                     t3(s.body.position),
                     t3(s.body.velocity),
-                    s.body.on_ground,
-                    s.moved_y,
+                    (s.body.on_ground, s.moved_y, s.body.fall, s.fell, s.body.wet),
+                    stuck_t(s.body.stuck),
+                    met_t(&s.met),
                 )
                     .encode(env),
-                Err(ItemFault::Limit) | Err(ItemFault::Inside) => atoms::limit().encode(env),
+                Err(ItemFault::Limit) => atoms::limit().encode(env),
                 Err(ItemFault::Unreadable(p)) => {
                     (atoms::unreadable(), (p[0], p[1], p[2])).encode(env)
                 }
-            },
-        )
+            }
+        })
         .collect();
     Ok(ok(env, results))
 }

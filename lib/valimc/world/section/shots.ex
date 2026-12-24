@@ -494,6 +494,11 @@ defmodule Valimc.World.Section.Shots do
     state
   end
 
+  def projectile_effect(state, entry, {:bounced, at}) do
+    GameEvents.emit(:bounce, at, fn -> GameEvents.source(entry) end)
+    state
+  end
+
   def projectile_effect(state, _entry, {:game_event, event, at}) do
     GameEvents.emit(event, at, &GameEvents.actor/0)
     state

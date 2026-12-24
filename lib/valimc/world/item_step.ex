@@ -2,10 +2,11 @@ defmodule Valimc.World.ItemStep do
   @moduledoc """
   Item ticks through the physics kernel (VMC-077l): vanilla's `ItemEntity.tick`
   movement (currents, gravity or buoyancy, collision with blocks and the
-  border, bounce, block speed and friction) for many items in one call. The
-  region owner runs it in its items phase; ageing stays here. An item the
-  kernel cannot step (embedded in a block, near a chunk that cannot be read,
-  out of bounds) keeps its state.
+  border, bounce, block speed and friction, the push out of a block) and what
+  the blocks it passes do to it (cobwebs, bubble columns, honey, VMC-097k) for
+  many items in one call. The region owner runs it in its items phase; ageing
+  stays here. An item the kernel cannot step (near a chunk that cannot be
+  read, out of bounds) keeps its state.
   """
   alias Valimc.Entity.{ItemBurning, ItemMotionState}
   alias Valimc.Physics.Kernel
@@ -25,7 +26,8 @@ defmodule Valimc.World.ItemStep do
   @doc """
   The experience orbs a region owner's tick moves (VMC-077i): each orb
   `%{position, motion, target}` stepped like `steps/1`'s items, pulled toward
-  its `target` (nil when it follows no player), jumping at random in lava.
+  its `target` (nil when it follows no player), jumping at random in lava;
+  `first` on its first tick.
   """
   def orb_steps(orbs) do
     for {:ok, orb} <-
@@ -37,16 +39,19 @@ defmodule Valimc.World.ItemStep do
   @doc """
   The next state of each orb `%{position, motion, target}`, as `run/3`'s for
   items. An orb's optional `draws` (four integers below 2^24) are the jump in
-  lava's `nextFloat` draws; fresh random ones otherwise.
+  lava's `nextFloat` draws; fresh random ones otherwise. `world` as `run/5`'s.
   """
-  def run_orbs(view, orbs, border, rain \\ nil) do
+  def run_orbs(view, orbs, border, rain \\ nil, world \\ nil) do
     inputs =
       Enum.map(orbs, fn %{position: {x, y, z}, motion: m} = orb ->
         draws = Map.get_lazy(orb, :draws, fn -> {draw(), draw(), draw(), draw()} end)
-        {{x * 1.0, y * 1.0, z * 1.0}, m.velocity, m.on_ground, Map.get(orb, :target), draws}
+
+        {{x * 1.0, y * 1.0, z * 1.0}, m.velocity,
+         {m.on_ground, m.no_gravity, m.in_water, Map.get(orb, :first, false)}, Map.get(m, :stuck),
+         Map.get(m, :fallen, 0.0), Map.get(orb, :target), draws}
       end)
 
-    {:ok, results} = Kernel.orbs(view, inputs, border)
+    {:ok, results} = Kernel.orbs(view, inputs, border, world || world())
     rain = rain || rain(view)
     Enum.zip_with(orbs, results, &result(&1, &2, false, rain))
   end
@@ -54,22 +59,28 @@ defmodule Valimc.World.ItemStep do
   @doc """
   The next state of each `%{position, motion: %ItemMotionState{}}` (other keys
   pass through; `fire_immune` for one fire cannot hurt): `{:ok, item}` with
-  `dead` whether it burned up and `on_fire` the flag clients see, or
-  `{:error, reason}` per item, in order. `rain` tells whether it rains on a
+  `dead` whether it burned up, `on_fire` the flag clients see and `met` what
+  it met (`Loose.effects/3`), or `{:error, reason}` per item, in order. `rain`
+  tells whether it rains on a
   body at a position with its top at a height (`RainQuery` over `view` when
-  nil).
+  nil), `world` is `Kernel.items/4`'s, this dimension's and a fresh draw when
+  nil.
   """
-  def run(view, items, border, rain \\ nil) do
+  def run(view, items, border, rain \\ nil, world \\ nil) do
     inputs =
       Enum.map(items, fn %{position: {x, y, z}, motion: m} ->
-        {{x * 1.0, y * 1.0, z * 1.0}, m.velocity, m.on_ground, m.no_gravity}
+        {{x * 1.0, y * 1.0, z * 1.0}, m.velocity,
+         {m.on_ground, m.no_gravity, m.in_water, m.age == 0}, Map.get(m, :stuck),
+         Map.get(m, :fallen, 0.0)}
       end)
 
-    {:ok, results} = Kernel.items(view, inputs, border)
+    {:ok, results} = Kernel.items(view, inputs, border, world || world())
     rain = rain || rain(view)
     Enum.zip_with(items, results, &result(&1, &2, true, rain))
   end
 
+  # Lava flows further in the Nether.
+  defp world, do: {Valimc.World.Dimension.current() == :the_nether, draw()}
   defp draw, do: :rand.uniform(16_777_216) - 1
 
   # A column that cannot be read is dry: the item keeps burning.
@@ -78,12 +89,8 @@ defmodule Valimc.World.ItemStep do
   # An item's counters tick with its motion; an orb's age is its owner's.
   # Both burn (VMC-034n4d): `dead` once fire, lava or a cactus took the last
   # of its health; rain where the move ended puts them out (VMC-034n4e).
-  defp result(entity, {:ok, position, velocity, on_ground, lava, fires, water}, item, rain) do
-    entity = %{entity | motion: %{entity.motion | in_water: water}}
-    result(entity, {:ok, position, velocity, on_ground, lava, fires}, item, rain)
-  end
-
-  defp result(entity, {:ok, position, velocity, on_ground, lava, fires}, item, rain) do
+  defp result(entity, {:ok, position, velocity, flags, fires, stuck, met}, item, rain) do
+    {on_ground, lava, water, fallen} = flags
     motion = if item, do: ItemMotionState.tick(entity.motion), else: entity.motion
     {_, y, _} = position
     type = if item, do: "minecraft:item", else: "minecraft:experience_orb"
@@ -95,14 +102,18 @@ defmodule Valimc.World.ItemStep do
     {:ok,
      Map.merge(entity, %{
        position: position,
-       motion: %{motion | velocity: velocity, on_ground: on_ground},
+       motion:
+         motion
+         |> Map.merge(%{velocity: velocity, on_ground: on_ground, in_water: water})
+         |> Map.put(:stuck, stuck)
+         |> Map.put(:fallen, fallen),
        dead: dead,
        on_fire: on_fire,
-       doused: doused
+       doused: doused,
+       met: met
      })}
   end
 
-  defp result(_entity, :inside, _, _), do: {:error, :item_inside_block}
   defp result(_entity, :limit, _, _), do: {:error, :item_motion_limit}
   defp result(_entity, {:unreadable, position}, _, _), do: {:error, {:missing_block, position}}
 end

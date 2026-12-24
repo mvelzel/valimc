@@ -21,10 +21,10 @@ import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.*;
 
 /**
- * Actual ExperienceOrb behaviour: tick + Entity.move in a loaded world (no peers, block effects or
- * burning), scanForMerges among supplied orbs, and awardWithDirection's merge-or-spawn choice.
+ * Actual ExperienceOrb behaviour: scanForMerges among supplied orbs, and awardWithDirection's
+ * merge-or-spawn choice. Its tick is LooseBodiesOracle's.
  */
-public class OrbTravelOracle {
+public class OrbOracle {
  static class Section extends LevelChunkSection {
   private Section(){super((PalettedContainerFactory)null);}
   public boolean hasFluid(){return true;}
@@ -102,38 +102,6 @@ public class OrbTravelOracle {
   var m=ExperienceOrb.class.getDeclaredMethod("setValue",int.class);m.setAccessible(true);m.invoke(orb,value);
  }
 
- static JsonArray travel(World world)throws Exception{
-  var rows=new JsonArray();var random=new Random(34);
-  var player=(Target)unsafe.allocateInstance(Target.class);
-  field(Entity.class,"position").set(player,new Vec3(4.5,64,.5));field(Entity.class,"eyeHeight").setFloat(player,1.62f);
-  for(var floor:List.of(Blocks.STONE,Blocks.ICE,Blocks.SLIME_BLOCK,Blocks.HONEY_BLOCK,Blocks.OAK_SLAB))for(int layout=0;layout<6;layout++)
-   for(var position:List.of(new Vec3(.5,64,.5),new Vec3(.5,65.5,.5),new Vec3(.5,64.125,.5)))
-    for(var velocity:List.of(Vec3.ZERO,new Vec3(.3,.2,-.1),new Vec3(.7,-.8,.7)))for(boolean follows:new boolean[]{false,true}){
-     world.blocks=new LinkedHashMap<>();world.target=follows?player:null;
-     for(int x=-6;x<=6;x++)for(int z=-6;z<=6;z++)world.blocks.put(new BlockPos(x,63,z),floor.defaultBlockState());
-     if(layout==1)for(int z=-5;z<=5;z++)for(int y=64;y<=67;y++)world.blocks.put(new BlockPos(2,y,z),Blocks.STONE.defaultBlockState());
-     if(layout==5)for(int x=-6;x<=6;x++)for(int z=-6;z<=6;z++)world.blocks.put(new BlockPos(x,66,z),Blocks.STONE.defaultBlockState());
-     if(layout>=2&&layout<=4){var fluid=layout==4?Blocks.LAVA:Blocks.WATER;for(int x=-4;x<=4;x++)for(int z=-4;z<=4;z++)world.blocks.put(new BlockPos(x,64,z),fluid.defaultBlockState().setValue(LiquidBlock.LEVEL,layout==3?Math.min(7,x+4):0));}
-     var orb=new Orb(world,position,velocity);
-     if(orb.getBbWidth()!=.5f||orb.getBbHeight()!=.5f)throw new AssertionError("Unexpected orb dimensions");
-     for(int tick=0;tick<24;tick++){
-      // tickCount 3 never scans for merges; the age never reaches its end.
-      orb.tickCount=3;world.queries.clear();var row=new JsonObject();row.add("before",snapshot(orb));
-      int[] draws={random.nextInt(1<<24),random.nextInt(1<<24),random.nextInt(1<<24),random.nextInt(1<<24)};
-      floatCalls=0;field(Entity.class,"random").set(orb,tape(draws,null));
-      orb.tick();
-      if(floatCalls!=0&&floatCalls!=4)throw new AssertionError("Lava draws");
-      var followed=(Player)field(ExperienceOrb.class,"followingPlayer").get(orb);
-      row.add("target",followed==null?JsonNull.INSTANCE:vec(followed.getX(),followed.getY()+(double)followed.getEyeHeight()/2,followed.getZ()));
-      row.add("draws",new Gson().toJsonTree(draws));row.addProperty("jumped",floatCalls==4);
-      row.add("after",snapshot(orb));orb.requested=null;
-      var states=new JsonArray();for(var p:world.queries){var s=new JsonObject();s.add("position",vec(p.getX(),p.getY(),p.getZ()));s.addProperty("state",Block.getId(world.blocks.getOrDefault(p,Blocks.AIR.defaultBlockState())));states.add(s);}
-      row.add("states",states);row.addProperty("layout",layout);row.addProperty("tick",tick);rows.add(row);
-     }
-    }
-  return rows;
- }
-
  static JsonArray merges(World world)throws Exception{
   var rows=new JsonArray();var random=new Random(40);
   double[] dxs={0,.5,.75,Math.nextDown(1.0),1.0,-Math.nextDown(1.0),-1.0,-.25};
@@ -191,9 +159,9 @@ public class OrbTravelOracle {
   world.blocks=new HashMap<>();world.queries=new HashSet<>();world.orbs=new ArrayList<>();world.nextId=1;
   world.chunk=(Chunk)unsafe.allocateInstance(Chunk.class);world.chunk.sections=new LevelChunkSection[]{(Section)unsafe.allocateInstance(Section.class)};
   var output=new JsonObject();
-  var travel=travel(world);var merges=merges(world);var awards=awards(world);
-  output.add("travel",travel);output.add("merges",merges);output.add("awards",awards);
+  var merges=merges(world);var awards=awards(world);
+  output.add("merges",merges);output.add("awards",awards);
   Files.writeString(Path.of(args[0]),new Gson().toJson(output));
-  System.out.println("PASS: "+travel.size()+" actual ExperienceOrb.tick/Entity.move steps, "+merges.size()+" scanForMerges scenes and "+awards.size()+" awardWithDirection runs; no block effects, burning or peers.");
+  System.out.println("PASS: "+merges.size()+" scanForMerges scenes and "+awards.size()+" awardWithDirection runs.");
  }
 }

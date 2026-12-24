@@ -18,7 +18,12 @@ defmodule Valimc.Entity.ItemMotionState do
             thrower: nil,
             # Ticks nothing hurts it (`invulnerableTime`: a cushion's item that
             # lightning struck, VMC-034r); a record kept before has none.
-            spared: 0
+            spared: 0,
+            # What slows its next move (`stuckSpeedMultiplier`: a cobweb or
+            # powder snow it was in, VMC-097k); vanilla does not save it.
+            stuck: nil,
+            # How far it has fallen: a long fall ends on powder snow.
+            fallen: 0.0
 
   def tick(%__MODULE__{} = state), do: advance(state, 1)
 

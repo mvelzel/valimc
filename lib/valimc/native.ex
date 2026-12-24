@@ -46,7 +46,7 @@ defmodule Valimc.Native do
     set_blocks: {40, :set_blocks_dirty},
     block_updates: {2_000, :block_updates_dirty},
     light_update: {15_625, :light_update_dirty},
-    # Per cell an item tick scans (`Physics.Kernel.items/3` estimates them):
+    # Per cell an item tick scans (`Physics.Kernel.items/4` estimates them):
     # 110 µs for a scan of 1,024 cells of fences, walls and stairs (VMC-077l).
     physics_items: {120, :physics_items_dirty},
     # An orb tick scans as an item tick does.
@@ -265,8 +265,8 @@ defmodule Valimc.Native do
   def physics_obstructs(_state, _position, _context, _bodies),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_items(_view, _items, _border, _refresh), do: :erlang.nif_error(:nif_not_loaded)
-  def physics_orbs(_view, _orbs, _border), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_items(_view, _items, _border, _world), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_orbs(_view, _orbs, _border, _world), do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_mobs_begin(_view, _mobs, _players, _border, _colliders \\ []),
     do: :erlang.nif_error(:nif_not_loaded)
@@ -475,16 +475,18 @@ defmodule Valimc.Native do
   def path_facts_init(_types, _flags), do: :erlang.nif_error(:nif_not_loaded)
   def path_find(_view, _requests), do: :erlang.nif_error(:nif_not_loaded)
   def path_find_dirty(_view, _requests), do: :erlang.nif_error(:nif_not_loaded)
-  def physics_orbs_dirty(_view, _orbs, _border), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_orbs_dirty(_view, _orbs, _border, _world), do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_items_dirty(_view, _items, _border, _refresh),
+  def physics_items_dirty(_view, _items, _border, _world),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_explosion(_view, _center, _radius, _seed, _min_y, _height, _resist),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_exposure(_view, _center, _bodies), do: :erlang.nif_error(:nif_not_loaded)
-  def physics_block_bodies(_view, _bodies, _border), do: :erlang.nif_error(:nif_not_loaded)
+
+  def physics_block_bodies(_view, _bodies, _border, _fast_lava),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_boats(_request), do: :erlang.nif_error(:nif_not_loaded)
   def physics_boats_dirty(_request), do: :erlang.nif_error(:nif_not_loaded)
@@ -537,7 +539,7 @@ defmodule Valimc.Native do
   def physics_projectiles_dirty(_view, _projectiles, _targets, _border, _fast_lava),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_block_bodies_dirty(_view, _bodies, _border),
+  def physics_block_bodies_dirty(_view, _bodies, _border, _fast_lava),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_player_query(_player, _target, _flags), do: :erlang.nif_error(:nif_not_loaded)
