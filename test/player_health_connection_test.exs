@@ -143,8 +143,12 @@ defmodule Valimc.PlayerHealthConnectionTest do
            }
 
     assert next.simulation_clock.tick == state.simulation_clock.tick + 1
+    # The stale token ticks nothing; the clock's own next tick may have come.
     send(pid, {:player_tick, token})
-    assert Valimc.TestPlayer.living(pid).health == next.player.living.health
+    later = Valimc.TestConn.state(pid)
+    ticks = later.simulation_clock.tick - next.simulation_clock.tick
+    assert later.player.living.health.cooldown == 19 - ticks
+    next = later
 
     Valimc.TestConn.replace(pid, fn state ->
       %{

@@ -37,6 +37,12 @@ scene = fn layout ->
         layout == 3 and abs(x) <= 1 and abs(z) <= 1 and y in 64..65 ->
           Blocks.default_state("water")
 
+        layout == 4 and {x, y, z} == {0, 64, 0} ->
+          Blocks.default_state("cobweb")
+
+        layout == 5 and abs(x) <= 1 and abs(z) <= 1 and y in 64..65 ->
+          Blocks.default_state("bubble_column")
+
         true ->
           0
       end
@@ -74,9 +80,11 @@ for fall <- raw["falls"] do
     b = tick["before"]
     a = tick["after"]
 
+    stuck = List.to_tuple(b["stuck"])
+
     input =
       {List.to_tuple(b["position"]), List.to_tuple(b["velocity"]), {b["on_ground"], false, false},
-       nil, b["fall_distance"], :falling_block}
+       if(stuck != {0.0, 0.0, 0.0}, do: stuck), b["fall_distance"], :falling_block}
 
     {:ok, [{:ok, position, velocity, {on_ground, _, _, _, _}, _, _}]} =
       Kernel.block_bodies(view, [input], nil)

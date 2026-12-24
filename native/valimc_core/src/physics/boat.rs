@@ -568,6 +568,10 @@ fn led(w: &World, boat: &mut Boat, in_liquid: bool, out: &mut Outcome) -> Result
         if let Some((pull, turn)) = lead::pull(&own, own.movement, &held.holder, slack, held.quad) {
             boat.velocity = std::array::from_fn(|i| boat.velocity[i] + pull[i]);
             held.momentum += turn;
+            // `Entity.checkFallDistanceAccumulation`.
+            if boat.velocity[1] > -0.5 {
+                boat.fall = boat.fall.min(1.0);
+            }
         }
     }
     boat.yaw = (boat.yaw as f64 - held.momentum) as f32;
@@ -631,7 +635,6 @@ fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFaul
         out.splash = Some(hit);
     }
     boat.wet = depths.water > 0.0;
-    led(w, boat, boat.wet || out.lava, &mut out)?;
     // Water ends a fall, lava halves it.
     if boat.wet {
         boat.fall = 0.0;
@@ -639,6 +642,7 @@ fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFaul
     if out.lava {
         boat.fall *= 0.5;
     }
+    led(w, boat, boat.wet || out.lava, &mut out)?;
     let moves = if boat.driven {
         boat.velocity = [0.0; 3];
         boat.spin = 0.0;
