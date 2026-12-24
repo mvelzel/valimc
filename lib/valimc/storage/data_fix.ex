@@ -1,9 +1,9 @@
 defmodule Valimc.Storage.DataFix do
   @moduledoc """
-  Region and entity chunks of older data versions, upgraded as vanilla 26.3's
+  Region and entity chunks and player files of older data versions, upgraded as vanilla 26.3's
   data fixers upgrade them (VMC-028d).
 
-  ValiMC upgrades chunks from data version #{4899} on: 26.2 (4903) and 26.3's
+  ValiMC upgrades them from data version #{4899} on: 26.2 (4903) and 26.3's
   snapshots. After 4899 vanilla's fixer (`DataFixers`) has these fixes, each
   applied, in order, to data older than its schema:
 
@@ -95,13 +95,13 @@ defmodule Valimc.Storage.DataFix do
   def oldest, do: @oldest
 
   @doc """
-  A region (`:chunk`) or entities (`:entities`) chunk at the pinned data
-  version: `{:ok, root}` (upgraded when older, `DataVersion` set), or
+  A region (`:chunk`) or entities (`:entities`) chunk, or a `:player` file, at
+  the pinned data version: `{:ok, root}` (upgraded when older, `DataVersion` set), or
   `Schema.check/2`'s error for a version ValiMC does not upgrade. `dimension`
   is the chunk's, as vanilla's chunk storage passes it to the fixer.
   """
   def upgrade(kind, root, dimension \\ "minecraft:overworld")
-      when kind in [:chunk, :entities] do
+      when kind in [:chunk, :entities, :player] do
     current = Schema.data_version()
 
     case Schema.version(kind, root) do

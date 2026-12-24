@@ -134,6 +134,40 @@ defmodule Valimc.Player.Storage do
     end
   end
 
+  @doc """
+  The players of the world at `base` offline, folded over `fun.({uuid, state}, acc)`
+  one at a time: each file with the log's frames after it. `{:ok, acc}`, or the
+  first `{:error, reason}` of a file or of `fun`, which gives `{:ok, acc}`.
+  """
+  def reduce(base, acc, fun) do
+    logged =
+      for {{:player, uuid}, seq, frame} <- Log.stored_frames(base), reduce: %{} do
+        all -> Map.update(all, uuid, [{seq, frame}], &[{seq, frame} | &1])
+      end
+
+    filed =
+      for path <- Path.wildcard(path(base, <<0::128>>) |> Path.dirname() |> Path.join("*.pose")),
+          {:ok, <<_::128>> = uuid} <- [
+            path |> Path.basename(".pose") |> Base.decode16(case: :mixed)
+          ],
+          do: uuid
+
+    Enum.reduce_while(Enum.uniq(filed ++ Map.keys(logged)), {:ok, acc}, fn uuid, {:ok, acc} ->
+      with {:ok, {seq, records}} <- read_file(path(base, uuid)),
+           frames = for({s, frame} <- logged[uuid] || [], s > seq, do: {s, frame}),
+           frames = frames |> Enum.sort() |> Enum.dedup_by(&elem(&1, 0)),
+           frames = for({_, frame} <- frames, do: :erlang.binary_to_term(frame)),
+           records = RegionStorage.fold(records, frames),
+           {:ok, state} <-
+             PlayerState.from_records(Map.put(records, {:player, :uuid}, uuid), uuid),
+           {:ok, acc} <- fun.({uuid, state}, acc) do
+        {:cont, {:ok, acc}}
+      else
+        error -> {:halt, error}
+      end
+    end)
+  end
+
   defp read_file(path) do
     case File.read(path, [:raw]) do
       {:ok, bytes} when byte_size(bytes) > 4_194_304 ->

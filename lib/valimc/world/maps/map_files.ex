@@ -85,6 +85,9 @@ defmodule Valimc.World.Maps.MapFiles do
     NBT.write_compressed({:compound, root}, :gzip)
   end
 
+  @doc "The maps' directory in a vanilla world."
+  def vanilla_path, do: @vanilla
+
   @doc """
   Takes the maps of the vanilla world at `source` into the ValiMC world at
   `base`. One that does not read is left out, as vanilla leaves it blank.

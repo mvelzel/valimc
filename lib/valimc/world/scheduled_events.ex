@@ -4,12 +4,10 @@ defmodule Valimc.World.ScheduledEvents do
   (`TimerQueue.Packed`): events `{time, id}` in their order, a function's ID or
   `#` and a tag's. `Valimc.Commands.GameLoop` holds them while the world runs.
 
-  The times are game times, and an import and an export leave each world its
-  own game time, so they move the times along.
+  The times are game times, which an import and an export take along.
   """
   alias Valimc.Data.NBT
   alias Valimc.Storage.{DataFix, DurableFile, Schema}
-  alias Valimc.World.{ClockRecord, ClockStore}
 
   @vanilla "data/minecraft/scheduled_events.dat"
 
@@ -48,40 +46,23 @@ defmodule Valimc.World.ScheduledEvents do
 
   defp event(_tag), do: nil
 
-  @doc """
-  Takes the events of the vanilla world at `source`, whose game time is
-  `time`, into the new ValiMC world at `base`, whose time starts at 0.
-  """
-  def import_file(source, base, time),
-    do: copy(Path.join(source, @vanilla), path(base), -time)
+  @doc "Takes the events of the vanilla world at `source` into the new ValiMC world at `base`."
+  def import_file(source, base), do: copy(Path.join(source, @vanilla), path(base))
 
-  @doc """
-  Writes the events of the ValiMC world at `base` where vanilla keeps them in
-  `destination`, a world with the game time `time`.
-  """
-  def export_file(base, destination, time),
-    do: copy(path(base), Path.join(destination, @vanilla), time - game_time(base))
+  @doc "Writes the events of the ValiMC world at `base` where vanilla keeps them in `destination`."
+  def export_file(base, destination), do: copy(path(base), Path.join(destination, @vanilla))
 
-  defp copy(from, to, moved) do
+  defp copy(from, to) do
     case read(from) do
       {:ok, []} ->
         :ok
 
       {:ok, events} ->
         File.mkdir_p!(Path.dirname(to))
-        write(to, for({time, id} <- events, do: {time + moved, id}))
+        write(to, events)
 
       error ->
         error
-    end
-  end
-
-  defp game_time(base) do
-    with {:ok, bytes} <- File.read(ClockStore.path(base)),
-         {:ok, record} <- ClockRecord.decode(bytes) do
-      record.game_time
-    else
-      _ -> 0
     end
   end
 

@@ -555,6 +555,25 @@ defmodule Valimc.Entity.EntityTag do
   @doc "What the living state `fields` (its effects, attributes) of a player gives."
   def living(fields), do: tags(@mob, fields)
 
+  @doc """
+  The effects and attributes the entity data `tags` give a player, `{effects,
+  attributes}`; an entry that is none is left out, as vanilla leaves it.
+  """
+  def read_living(tags),
+    do: {entries(tags["active_effects"], &effect/1), entries(tags["attributes"], &attribute/1)}
+
+  defp entries({:list, _} = list, read) do
+    for tag <- NBT.items(list), {key, value} <- [entry(tag, read)], into: %{}, do: {key, value}
+  end
+
+  defp entries(_none, _read), do: %{}
+
+  defp entry(tag, read) do
+    read.(tag)
+  rescue
+    MatchError -> :error
+  end
+
   @doc "`write/1` of an entity of `type` that is no mob, by the fields of a patch."
   def write(type, %{data: data} = fields),
     do: Map.merge(tags(@body, fields), tags(family(type), data))

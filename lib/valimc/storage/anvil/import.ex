@@ -25,20 +25,19 @@ defmodule Valimc.Storage.Anvil.Import do
   is skipped, as vanilla skips it. Every entity ValiMC does not run or cannot
   hold is preserved per chunk for export, and so is one whose reading fails,
   which is logged and reported.
-  Every other vanilla file except chunk storage (`level.dat`, world and dimension data
-  such as world generation settings, game rules, weather and world border) is
-  kept under `vanilla/` for export, except the overworld's raids (VMC-044e1,
-  `Valimc.Storage.Anvil.Raids`), which become raid records in their centres'
-  regions, and the scoreboard (VMC-052b), the command storages
-  (VMC-053q1) and the data packs and scheduled functions (VMC-053r1), which
-  become the world's own. A player's kept statistics and
-  advancements (`players/stats` and `players/advancements`, VMC-052a and
-  VMC-052c) become its own as it first joins. The world's generation settings
-  are also recorded
-  in `world.json` (VMC-028a), so clients get its hashed seed and `/seed` its
-  seed. Each imported chunk is lit alone and keeps that light in its column
-  image (VMC-077c), as a generated chunk does; vanilla's stored light is not
-  read. POI files are not imported: ValiMC finds them by their blocks.
+  The players (`Valimc.Storage.Anvil.Players`) and what the world saves beside
+  them (`Valimc.Storage.Anvil.WorldData`, VMC-055c) become ValiMC's: time, weather,
+  rules, borders, the dragon fight and the rest, with the raids (VMC-044e1), the
+  scoreboard (VMC-052b), the command storages (VMC-053q1), the boss bars and maps,
+  and the data packs and scheduled functions (VMC-053r1). A file of them that does
+  not read is left aside: logged, reported and kept, and ValiMC starts without it.
+
+  The other files of the world, and those that hold more than ValiMC does, are kept
+  under `vanilla/` for export. The world's generation settings are also recorded in
+  `world.json` (VMC-028a), so clients get its hashed seed and `/seed` its seed. Each
+  imported chunk is lit alone and keeps that light in its column image (VMC-077c), as
+  a generated chunk does; vanilla's stored light is not read. POI files are not
+  imported: ValiMC finds them by their blocks.
 
   Run with the server stopped, into a new or empty directory:
 
@@ -48,11 +47,11 @@ defmodule Valimc.Storage.Anvil.Import do
   require Logger
 
   alias Valimc.Data.Grid
-  alias Valimc.Storage.Anvil.{BlockEntity, Chunk, Entity, Raids, RegionFile}
+  alias Valimc.Storage.Anvil.{BlockEntity, Chunk, Entity, Players, Raids, RegionFile, WorldData}
   alias Valimc.Data.NBT
   alias Valimc.Native
 
-  alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Settings, Spec}
+  alias Valimc.World.{BlockEntities, Blocks, Containers, RegionStorage, Spec}
   alias Valimc.World.{BossBars, CommandStorage, ScheduledEvents}
   alias Valimc.World.Maps.MapFiles
   alias Valimc.World.Scoreboard.{Board, Saved}
@@ -70,59 +69,98 @@ defmodule Valimc.Storage.Anvil.Import do
     started = System.monotonic_time(:millisecond)
 
     with :ok <- empty(destination),
-         {:ok, spawn} <- read_spawn(source),
-         {:ok, raids} <- read_raids(source),
-         {:ok, board} <- Saved.read(Path.join(source, Saved.vanilla_path())),
-         {:ok, jobs} <- jobs(source, raids) do
+         {:ok, spawn, level} <- read_level(source) do
       File.mkdir_p!(destination)
+      settings = read_settings(source)
+      generator = imported_generator(settings)
+      # What does not read stays with what is kept, and the rest is imported.
+      {raids, aside} = read_raids(source)
+      {fight, aside} = read_fight(source, generator, aside)
+      players = Players.import(source, destination, spawn)
       spool = Path.join(destination, @spool)
 
-      strays =
-        jobs
-        |> Enum.filter(& &1.entities)
-        |> Task.async_stream(&strays/1, timeout: :infinity)
-        |> Enum.flat_map(fn {:ok, strays} -> spool(strays, spool) end)
+      with {:ok, jobs} <- jobs(source, raids, fight) do
+        strays =
+          jobs
+          |> Enum.filter(& &1.entities)
+          |> Task.async_stream(&strays/1, timeout: :infinity)
+          |> Enum.flat_map(fn {:ok, strays} -> spool(strays, spool) end)
 
-      # A region nothing else is saved in, but an entity lies in.
-      jobs = Enum.uniq_by(jobs ++ strays, &{&1.dimension, &1.region})
+        left = Enum.flat_map(players.left, &spool(left_behind(&1), spool))
 
-      totals =
-        jobs
-        |> Task.async_stream(&import_region(&1, spool, destination),
-          ordered: false,
-          timeout: :infinity
-        )
-        |> Enum.reduce(empty_report(), fn {:ok, report}, totals -> add_report(totals, report) end)
+        # A region nothing else is saved in, but an entity lies in.
+        jobs = Enum.uniq_by(jobs ++ strays ++ left, &{&1.dimension, &1.region})
 
-      File.rm_rf!(spool)
+        totals =
+          jobs
+          |> Task.async_stream(&import_region(&1, spool, destination),
+            ordered: false,
+            timeout: :infinity
+          )
+          |> Enum.reduce(empty_report(), fn {:ok, report}, totals ->
+            add_report(totals, report)
+          end)
 
-      case totals.failures do
-        [] ->
-          :ok = Settings.write(destination, %{spawn: spawn})
-          :ok = Spec.write(destination, imported_generator(read_settings(source)))
-          if board != %Board{}, do: :ok = Saved.write(Saved.path(destination), board)
-          :ok = CommandStorage.import_files(source, destination)
-          :ok = BossBars.import_file(source, destination)
-          level = level_data(source)
-          :ok = DataPack.import(source, destination, level)
-          time = NBT.to_integer(Map.get(level, "Time", {:long, 0}), 64)
-          :ok = ScheduledEvents.import_file(source, destination, time)
-          :ok = MapFiles.import_files(source, destination)
-          :ok = keep_world_data(source, Path.join(destination, "vanilla"))
+        File.rm_rf!(spool)
 
-          {:ok,
-           totals
-           |> Map.delete(:failures)
-           |> Map.merge(%{
-             spawn: spawn.position,
-             raids: raids |> Map.values() |> Enum.concat() |> length(),
-             milliseconds: System.monotonic_time(:millisecond) - started
-           })}
+        case totals.failures do
+          [] ->
+            :ok = Spec.write(destination, generator)
+            :ok = DataPack.import(source, destination, level)
 
-        failures ->
-          {:error, {:region_writes_failed, failures}}
+            data = WorldData.import(source, destination, level, spawn)
+            aside = aside ++ import_files(source, destination)
+
+            for {file, reason} <- aside ++ data,
+                do: Logger.warning("#{file} is left aside: #{inspect(reason)}")
+
+            left = for {file, _} <- aside, do: file
+            :ok = keep_world_data(source, Path.join(destination, "vanilla"), left)
+            errors = players.errors ++ aside ++ data
+
+            {:ok,
+             totals
+             |> add_report(%{errors: errors, error_count: length(errors)})
+             |> Map.delete(:failures)
+             |> Map.merge(%{
+               spawn: spawn.position,
+               players: players.players,
+               raids: raids |> Map.values() |> Enum.concat() |> length(),
+               milliseconds: System.monotonic_time(:millisecond) - started
+             })}
+
+          failures ->
+            {:error, {:region_writes_failed, failures}}
+        end
       end
     end
+  end
+
+  # The files ValiMC keeps in vanilla's own form: `[{file, reason}]` for those
+  # that do not read.
+  defp import_files(source, destination) do
+    results = [
+      {Saved.vanilla_path(), fn -> import_scoreboard(source, destination) end},
+      {"data/*/command_storage.dat", fn -> CommandStorage.import_files(source, destination) end},
+      {BossBars.vanilla_path(), fn -> BossBars.import_file(source, destination) end},
+      {ScheduledEvents.vanilla_path(),
+       fn -> ScheduledEvents.import_file(source, destination) end},
+      {MapFiles.vanilla_path(), fn -> MapFiles.import_files(source, destination) end}
+    ]
+
+    for {file, import} <- results, {:error, reason} <- [attempt(import)], do: {file, reason}
+  end
+
+  defp import_scoreboard(source, destination) do
+    with {:ok, board} <- Saved.read(Path.join(source, Saved.vanilla_path())) do
+      if board != %Board{}, do: Saved.write(Saved.path(destination), board), else: :ok
+    end
+  end
+
+  defp attempt(import) do
+    import.()
+  rescue
+    error -> {:error, {:unreadable, Exception.message(error)}}
   end
 
   defp empty(destination) do
@@ -139,7 +177,8 @@ defmodule Valimc.Storage.Anvil.Import do
     end
   end
 
-  defp read_spawn(source) do
+  # `level.dat`'s spawn and its data.
+  defp read_level(source) do
     with {:ok, bytes} <- File.read(Path.join(source, "level.dat")),
          {:ok, level} <- NBT.read_compressed(bytes, :gzip),
          {:ok, _} <- DataFix.readable(:level, level),
@@ -163,18 +202,11 @@ defmodule Valimc.Storage.Anvil.Import do
          position: {x, y, z},
          yaw: angle.(spawn["yaw"]),
          pitch: angle.(spawn["pitch"])
-       }}
+       }, data}
     else
       {:error, _} = error -> error
       _ -> {:error, :invalid_level_dat}
     end
-  end
-
-  defp level_data(source) do
-    {:ok, {:compound, %{"Data" => {:compound, data}}}} =
-      NBT.read_compressed(File.read!(Path.join(source, "level.dat")), :gzip)
-
-    data
   end
 
   # The imported world's generator (VMC-028a): the settings of its
@@ -207,8 +239,9 @@ defmodule Valimc.Storage.Anvil.Import do
   # ## Its regions
 
   # A job for each vanilla region that holds something, by dimension: its chunk
-  # and entity files and the raids centred in it. The overworld must have a folder.
-  defp jobs(source, raids) do
+  # and entity files, the raids centred in it and the dragon `fight` of the End's
+  # first. The overworld must have a folder.
+  defp jobs(source, raids, fight) do
     jobs =
       for dimension <- Dimension.ids() do
         dir = Path.join([source, "dimensions", "minecraft", Atom.to_string(dimension)])
@@ -216,13 +249,17 @@ defmodule Valimc.Storage.Anvil.Import do
         entities = region_files(Path.join(dir, "entities"))
         raids = Enum.group_by(raids[dimension], &raid_region/1)
 
-        for region <- Enum.uniq(Map.keys(chunks) ++ Map.keys(entities) ++ Map.keys(raids)) do
+        fights = if fight != nil and dimension == :the_end, do: %{{0, 0} => fight}, else: %{}
+        found = Enum.flat_map([chunks, entities, raids, fights], &Map.keys/1)
+
+        for region <- Enum.uniq(found) do
           %{
             dimension: dimension,
             region: region,
             chunks: chunks[region],
             entities: entities[region],
-            raids: raids[region] || []
+            raids: raids[region] || [],
+            fight: fights[region]
           }
         end
       end
@@ -232,13 +269,21 @@ defmodule Valimc.Storage.Anvil.Import do
       else: {:error, :no_overworld_regions}
   end
 
+  # Each dimension's raids, and `{file, reason}` of those that do not read.
   defp read_raids(source) do
-    Enum.reduce_while(Dimension.ids(), {:ok, %{}}, fn dimension, {:ok, raids} ->
-      case Raids.read(source, dimension) do
-        {:ok, records} -> {:cont, {:ok, Map.put(raids, dimension, records)}}
-        error -> {:halt, error}
+    Enum.reduce(Dimension.ids(), {%{}, []}, fn dimension, {raids, aside} ->
+      case attempt(fn -> Raids.read(source, dimension) end) do
+        {:ok, records} -> {Map.put(raids, dimension, records), aside}
+        {:error, why} -> {Map.put(raids, dimension, []), [{Raids.path(dimension), why} | aside]}
       end
     end)
+  end
+
+  defp read_fight(source, generator, aside) do
+    case WorldData.fight(source, Map.get(generator, "seed", 0)) do
+      {:ok, fight} -> {fight, aside}
+      {:error, unread} -> {nil, [unread | aside]}
+    end
   end
 
   defp raid_region(%{center: {x, _, z}}), do: region_of(x, z)
@@ -264,6 +309,11 @@ defmodule Valimc.Storage.Anvil.Import do
     {job.dimension, live |> Enum.group_by(& &1.region) |> Map.to_list()}
   end
 
+  # A vehicle ValiMC does not run that a player left the game in: it stays, kept
+  # in the chunk it is in.
+  defp left_behind({dimension, {x, z}, tag}),
+    do: {dimension, [{region_of(x, z), [{:preserved, {Grid.chunk_key(x, z), tag}}]}]}
+
   # Written to those regions' spools: the regions' jobs.
   defp spool({dimension, strays}, spool) do
     for {region, strays} <- strays do
@@ -271,7 +321,7 @@ defmodule Valimc.Storage.Anvil.Import do
       bytes = :erlang.term_to_binary(strays)
       path = spool_path(spool, dimension, region)
       File.write!(path, [<<byte_size(bytes)::64>>, bytes], [:append])
-      %{dimension: dimension, region: region, chunks: nil, entities: nil, raids: []}
+      %{dimension: dimension, region: region, chunks: nil, entities: nil, raids: [], fight: nil}
     end
   end
 
@@ -293,8 +343,10 @@ defmodule Valimc.Storage.Anvil.Import do
     Dimension.within(job.dimension, fn ->
       converted = convert(job)
       found = convert_entities(job, :own)
-      live = once(found.live ++ spooled(spool, job))
-      groups = groups(converted.chunks, live, found.preserved, job.raids)
+      {left, strays} = Enum.split_with(spooled(spool, job), &match?({:preserved, _}, &1))
+      preserved = found.preserved ++ Enum.map(left, &elem(&1, 1))
+      live = once(found.live ++ strays)
+      groups = groups(converted.chunks, live, preserved, job)
 
       written =
         for group <- groups, do: write_region(destination, job.dimension, group)
@@ -444,7 +496,7 @@ defmodule Valimc.Storage.Anvil.Import do
   end
 
   # `{ValiMC region, its part of the job}`.
-  defp groups(chunks, live, preserved, raids) do
+  defp groups(chunks, live, preserved, job) do
     of = fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end
 
     parts =
@@ -452,7 +504,8 @@ defmodule Valimc.Storage.Anvil.Import do
         chunks: Enum.group_by(chunks, &Grid.region_key(&1.chunk)),
         live: Enum.group_by(live, fn [%{x: x, y: y, z: z} | _] -> of.({x, y, z}) end),
         preserved: Enum.group_by(preserved, fn {chunk, _} -> Grid.region_key(chunk) end),
-        raids: Enum.group_by(raids, &of.(&1.center))
+        raids: Enum.group_by(job.raids, &of.(&1.center)),
+        fight: if(job.fight, do: %{{0, 0} => job.fight}, else: %{})
       ]
 
     keys = for {_, groups} <- parts, key <- Map.keys(groups), uniq: true, do: key
@@ -527,7 +580,12 @@ defmodule Valimc.Storage.Anvil.Import do
 
   # World data ValiMC does not model, kept for export (VMC-021e3): everything but
   # chunk storage (region, entities and POI files), the lock and backups.
-  defp keep_world_data(source, kept) do
+  # `aside` names those of ValiMC's own files that did not read.
+  defp keep_world_data(source, kept, aside) do
+    own =
+      [Saved.vanilla_path(), BossBars.vanilla_path(), ScheduledEvents.vanilla_path()] ++
+        Enum.map(Dimension.ids(), &Raids.path/1)
+
     source
     |> Path.join("**")
     |> Path.wildcard(match_dot: false)
@@ -535,12 +593,8 @@ defmodule Valimc.Storage.Anvil.Import do
     |> Enum.reject(fn path ->
       Path.extname(path) in [".mca", ".mcc"] or
         Path.basename(path) in ["session.lock", "level.dat_old"] or
-        Path.relative_to(path, source) in Enum.map(Dimension.ids(), &Raids.path/1) or
-        Path.relative_to(path, source) in [
-          Saved.vanilla_path(),
-          BossBars.vanilla_path(),
-          ScheduledEvents.vanilla_path()
-        ] or String.starts_with?(Path.relative_to(path, source), "datapacks/")
+        Path.relative_to(path, source) in (own -- aside) or
+        String.starts_with?(Path.relative_to(path, source), "datapacks/")
     end)
     |> Enum.each(fn path ->
       target = Path.join(kept, Path.relative_to(path, source))
@@ -587,6 +641,8 @@ defmodule Valimc.Storage.Anvil.Import do
       if group.raids == [],
         do: parts,
         else: Map.put(parts, :raids, Map.new(group.raids, &{&1.id, &1}))
+
+    parts = if group.fight == [], do: parts, else: Map.put(parts, :arena, group.fight)
 
     result =
       with {:ok, parts} <- container_part(containers, parts),
@@ -651,7 +707,8 @@ defmodule Valimc.Storage.Anvil.Import do
     case WorldFolder.with_open(destination, fn -> run(Path.expand(source), destination) end) do
       {:ok, report} ->
         IO.puts(
-          "Imported #{report.chunks} chunks into #{report.regions} regions in #{report.milliseconds} ms"
+          "Imported #{report.chunks} chunks into #{report.regions} regions and " <>
+            "#{report.players} players in #{report.milliseconds} ms"
         )
 
         IO.puts("Skipped (not full): #{inspect(report.skipped)}; errors: #{report.error_count}")

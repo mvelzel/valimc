@@ -211,12 +211,11 @@ defmodule Valimc.FunctionsTest do
       file = Path.join(vanilla, ScheduledEvents.vanilla_path())
       File.mkdir_p!(Path.dirname(file))
       :ok = ScheduledEvents.write(file, events)
-      :ok = ScheduledEvents.import_file(vanilla, ours, 100)
+      :ok = ScheduledEvents.import_file(vanilla, ours)
 
-      assert ScheduledEvents.read(ScheduledEvents.path(ours)) ==
-               {:ok, [{5, "t:a"}, {5, "#t:b"}, {100, "t:a"}]}
+      assert ScheduledEvents.read(ScheduledEvents.path(ours)) == {:ok, events}
 
-      :ok = ScheduledEvents.export_file(ours, back, 100)
+      :ok = ScheduledEvents.export_file(ours, back)
 
       assert ScheduledEvents.read(Path.join(back, ScheduledEvents.vanilla_path())) ==
                {:ok, events}

@@ -14,17 +14,17 @@ defmodule Valimc.Storage.Anvil.Export do
 
   Raids (VMC-044e1) go to their dimension's `raids` saved data
   (`Valimc.Storage.Anvil.Raids`), numbered in id order; raiders, live and
-  preserved, name theirs by that number. The scoreboard (VMC-052b), the command storages (VMC-053q1) and each
-  player's statistics and advancements (VMC-052a and VMC-052c, `players/stats`
-  and `players/advancements`) are written as vanilla's; the rest of a player is
-  not exported yet.
+  preserved, name theirs by that number. The scoreboard (VMC-052b), the command
+  storages (VMC-053q1), boss bars, maps and scheduled functions, each player
+  (`Valimc.Storage.Anvil.Players`) and the rest of the world's data, from its time to
+  its borders (`Valimc.Storage.Anvil.WorldData`, VMC-055c), are written as vanilla's.
 
-  The vanilla world data an import kept (`vanilla/`: `level.dat`, world
-  generation settings, game rules...) is written back, `level.dat` with the
-  world's current spawn. A world that was never imported gets a new `level.dat`
-  at its spawn and its generation settings (`world_gen_settings.dat`,
-  VMC-028a), so vanilla generates the same world around it. Region files are written crash-safely (`RegionWriter`), one
-  bounded task per vanilla region.
+  The vanilla files an import kept (`vanilla/`) are written back first, `level.dat`
+  with the world's current spawn, time and difficulty. A world that was never
+  imported gets a new `level.dat` at its spawn and its generation settings
+  (`world_gen_settings.dat`, VMC-028a), so vanilla generates the same world around
+  it. Region files are written crash-safely (`RegionWriter`), one bounded task per
+  vanilla region.
 
   Run with the server stopped, into a new or empty directory:
 
@@ -32,9 +32,7 @@ defmodule Valimc.Storage.Anvil.Export do
       bin/valimc eval 'Valimc.Storage.Anvil.Export.cli(["VALIMC_WORLD", "VANILLA_WORLD"])'
   """
   alias Valimc.Data.Grid
-  alias Valimc.Player.Advancements.Progress
-  alias Valimc.Player.Statistics
-  alias Valimc.Storage.Anvil.{Chunk, Entity, Raids, RegionWriter}
+  alias Valimc.Storage.Anvil.{Chunk, Entity, Players, Raids, RegionWriter, WorldData}
   alias Valimc.Data.NBT
 
   alias Valimc.World.{BlockEntities, Blocks, RegionStorage, Settings, Spec}
@@ -75,7 +73,10 @@ defmodule Valimc.Storage.Anvil.Export do
                :ok <- CommandStorage.export_files(source, destination),
                :ok <- BossBars.export_file(source, destination),
                :ok <- MapFiles.export_files(source, destination),
-               :ok <- write_players(source, destination),
+               :ok <- Players.export(source, destination),
+               {:ok, fight} <- fight(source, keys[:the_end]),
+               :ok <- WorldData.export(source, destination, fight),
+               :ok <- ScheduledEvents.export_file(source, destination),
                :ok <- write_level(source, destination),
                :ok <- write_settings(source, destination) do
             {:ok,
@@ -166,33 +167,12 @@ defmodule Valimc.Storage.Anvil.Export do
     end
   end
 
-  # Each player's statistics and advancements, over the files an import kept
-  # of them. A player without a criterion has no advancements file.
-  defp write_players(source, destination) do
-    for path <- Path.wildcard(Path.join([source, "players", "*.pose"])),
-        {:ok, uuid} <- [path |> Path.basename(".pose") |> Base.decode16(case: :lower)],
-        reduce: :ok do
-      :ok ->
-        with {:ok, _storage, player} <- Valimc.Player.Storage.read(source, uuid) do
-          files =
-            [{Statistics.file(uuid), Statistics.encode(player.statistics)}] ++
-              if player.advancements != %{},
-                do: [{Progress.file(uuid), Progress.encode(player.advancements)}],
-                else: []
-
-          Enum.reduce_while(files, :ok, fn {file, text}, :ok ->
-            target = Path.join(destination, file)
-            File.mkdir_p!(Path.dirname(target))
-
-            case Valimc.Storage.DurableFile.write(target, text) do
-              :ok -> {:cont, :ok}
-              error -> {:halt, error}
-            end
-          end)
-        end
-
-      error ->
-        error
+  # The End's dragon fight, held by its first region.
+  defp fight(source, keys) do
+    if {0, 0} in keys do
+      with {:ok, stored} <- RegionStorage.read(source, :the_end, {0, 0}), do: {:ok, stored.arena}
+    else
+      {:ok, nil}
     end
   end
 
@@ -371,10 +351,7 @@ defmodule Valimc.Storage.Anvil.Export do
 
       data = if spawn, do: Map.put(data, "spawn", spawn), else: data
       data = Map.put(data, "DataPacks", DataPack.export(source, destination))
-      time = NBT.to_integer(Map.get(data, "Time", {:long, 0}), 64)
-      :ok = ScheduledEvents.export_file(source, destination, time)
-      level = NBT.write_compressed({:compound, Map.put(root, "Data", {:compound, data})}, :gzip)
-      Valimc.Storage.DurableFile.write(Path.join(destination, "level.dat"), level)
+      write_level(source, destination, root, data)
     else
       {:error, :enoent} -> new_level(source, destination)
       {:error, _} = error -> error
@@ -382,19 +359,19 @@ defmodule Valimc.Storage.Anvil.Export do
     end
   end
 
+  defp write_level(source, destination, root, data) do
+    with {:ok, data} <- WorldData.level(source, data) do
+      level = NBT.write_compressed({:compound, Map.put(root, "Data", {:compound, data})}, :gzip)
+      Valimc.Storage.DurableFile.write(Path.join(destination, "level.dat"), level)
+    end
+  end
+
   # `PrimaryLevelData` of a new world as a dedicated server saves it, with the
-  # world's spawn and default game mode; vanilla fills what it omits.
+  # world's spawn; vanilla fills what it omits.
   defp new_level(source, destination) do
     {:ok, saved} = Settings.read(source)
-    %{spawn: spawn, default_game_mode: mode} = Map.merge(Settings.defaults(), saved)
-
+    %{spawn: spawn} = Map.merge(Settings.defaults(), saved)
     version = Schema.data_version()
-
-    game_type =
-      Enum.find_index(
-        ~w(survival creative adventure spectator)a,
-        &(&1 == mode)
-      )
 
     data = %{
       "DataVersion" => {:int, version},
@@ -409,7 +386,6 @@ defmodule Valimc.Storage.Anvil.Export do
       "version" => {:int, 19_133},
       "version_history" => {:list, {:int, [version]}},
       "LevelName" => {:string, "world"},
-      "GameType" => {:int, game_type},
       "initialized" => {:byte, 1},
       "allowCommands" => {:byte, 0},
       "WasModded" => {:byte, 0},
@@ -418,9 +394,7 @@ defmodule Valimc.Storage.Anvil.Export do
       "spawn" => {:compound, spawn_fields(spawn)}
     }
 
-    :ok = ScheduledEvents.export_file(source, destination, 0)
-    level = NBT.write_compressed({:compound, %{"Data" => {:compound, data}}}, :gzip)
-    Valimc.Storage.DurableFile.write(Path.join(destination, "level.dat"), level)
+    write_level(source, destination, %{}, data)
   end
 
   # `RespawnData`'s fields as `level.dat` keeps them.

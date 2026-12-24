@@ -111,6 +111,13 @@ STAGES = [
         ('check', 'check_mob_crossing.exs', '@mobs.json', '@imported'),
         ('java', 'MobCrossingOracle', 'verify', '@mobs.json', '@imported/exported-world', '@server'),
     ]),
+    # VMC-055c: players and every file of world data from a vanilla world to ValiMC and back.
+    ('world_crossing', [
+        ('java', 'WorldCrossingOracle', 'generate', '@vanilla', '@facts.json'),
+        ('check', 'check_world_crossing.exs', '@facts.json', '@imported'),
+        ('java', 'WorldCrossingOracle', 'verify', '@facts.json', '@imported/exported-world', '@imported/exported-bare',
+         '@server'),
+    ]),
     ('light', [
         ('java', 'ChunkOracle', 'generate', '@world', '@chunks.json'),
         ('java', 'LightOracle', '@chunks.json', '@light.json', '@light.bin'),

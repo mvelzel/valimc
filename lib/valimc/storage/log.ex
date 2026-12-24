@@ -158,6 +158,17 @@ defmodule Valimc.Storage.Log do
     end
   end
 
+  @doc "Every frame the log of the world at `base` holds, offline: `[{owner, seq, frame}]`."
+  def stored_frames(base) do
+    for n <- 0..(stripes() - 1),
+        dir = dir(base, n),
+        File.dir?(dir),
+        {:ok, %{frames: frames}} <- [RegionLog.read(dir)],
+        %{ops: ops} <- frames,
+        {:frame, owner, seq, frame} <- ops,
+        do: {owner, seq, frame}
+  end
+
   @doc """
   `owner`'s checkpoint holds its frames up to `seq` (on every running region
   stripe; one that is not running reads the checkpoint when it opens).
