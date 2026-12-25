@@ -10,6 +10,7 @@ defmodule Valimc.Entity.Hanging do
   derives it wherever a record of one is made or moved.
   """
   use Valimc.Data.Facts, "registry/hanging_facts.json"
+  use Valimc.Data.Tags
 
   alias Valimc.Data.{Box, EntityTypes, Float32}
   alias Valimc.Entity.Body
@@ -23,7 +24,14 @@ defmodule Valimc.Entity.Hanging do
   @types [@painting | @frames]
 
   @variants Map.new(@facts["paintings"], &{&1["id"], {&1["width"], &1["height"]}})
-  @placeable for %{"id" => id, "placeable" => true} <- @facts["paintings"], do: id
+  tagged(placeable_variants(tags),
+    do:
+      for(
+        id <- ids(tags, "painting_variant", "placeable"),
+        do: Data.registry_name("minecraft:painting_variant", id)
+      )
+  )
+
   # What a painting shows before its variant is known: the registry's first.
   @first Data.registry_name("minecraft:painting_variant", 0)
 
@@ -71,7 +79,7 @@ defmodule Valimc.Entity.Hanging do
   def horizontal?(facing), do: facing in 2..5
 
   @doc "The placeable variants, and a variant's `{width, height}` in blocks."
-  def placeable, do: @placeable
+  def placeable, do: placeable_variants()
   def size(variant), do: Map.fetch!(@variants, variant)
 
   @doc """

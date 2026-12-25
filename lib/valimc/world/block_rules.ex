@@ -24,7 +24,7 @@ defmodule Valimc.World.BlockRules do
   """
   import Bitwise
   alias Valimc.{Native, Worldgen}
-  alias Valimc.Data.{BlockFacts, Tags}
+  alias Valimc.Data.{BlockFacts, TagFacts, Tags}
   alias Valimc.World.Dimension
 
   # What the rules build (`golem::Golem`): golems with their data, a wither
@@ -85,8 +85,8 @@ defmodule Valimc.World.BlockRules do
       "fluids" => Valimc.Blocks.Fluids.native_facts(),
       "placement" => Valimc.Data.Facts.read!("physics/placement.json"),
       "redstone" => Valimc.Data.Facts.read!("physics/redstone.json"),
-      "growth" => Valimc.Data.Facts.read!("physics/growth.json"),
-      "transformers" => Valimc.Data.Facts.read!("physics/block_transformers.json"),
+      "growth" => TagFacts.read!("physics/growth.json", tags),
+      "transformers" => TagFacts.read!("physics/block_transformers.json", tags),
       "frosted_ice_dampening" => dampening("frosted_ice"),
       "ice_dampening" => dampening("ice"),
       "copper" => Valimc.Data.Facts.read!("physics/copper.json"),

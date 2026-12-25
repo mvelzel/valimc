@@ -20,7 +20,7 @@ defmodule Valimc.Blocks.Loot do
   alias Valimc.Blocks.CookingRecipes
   alias Valimc.Menus.Recipes
   alias Valimc.Native
-  alias Valimc.Data.Tags
+  alias Valimc.Data.{TagFacts, Tags}
   alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes, Registries}
 
   @doc "The native loot registry, parsed from the facts on first use."
@@ -190,10 +190,11 @@ defmodule Valimc.Blocks.Loot do
   def registries(tags \\ Tags.current(), smelting \\ CookingRecipes.smelting()) do
     tags = Tags.complete(tags)
 
-    Valimc.Data.Facts.read!("loot/registries.json")
+    "loot/registries.json"
+    |> TagFacts.read!(tags)
     |> Map.put("tags", Map.new(@tagged, &{&1, Registries.named(&1, tags[&1])}))
     |> Map.put("smelting", smelting)
-    |> Map.put("trades", Valimc.Data.Facts.read!("loot/trades.json"))
+    |> Map.put("trades", TagFacts.read!("loot/trades.json", tags))
   end
 
   @doc """

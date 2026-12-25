@@ -741,6 +741,11 @@ STAGES = [
         ('java', 'PackTagsOracle', '@pack-tags.json'),
         ('check', 'check_pack_tags.exs', '@pack-tags.json'),
     ]),
+    # VMC-008b2: the tags that definitions name, for the facts made of them.
+    ('tag_sources', [
+        ('regen', 'TagSourcesOracle', '@tag-sources.json'),
+        ('same', '@tag-sources.json', 'priv/registry/tag_sources.json'),
+    ]),
     # VMC-034p: a stonecutter's menu, and the recipes a client holds for its work blocks.
     ('stonecutter', [
         ('java', 'StonecutterOracle', '@stonecutter.json', '@stonecutter-packet.txt'),
@@ -1835,7 +1840,9 @@ STAGES = [
 # runs the oracle on a jar with the pack's tags for vanilla's, `with_tag_pack.exs` the check
 # in a server that loaded the pack: stage `tagged_NAME`.
 TAGGED = ('beacons', 'loom', 'springs', 'hand_use', 'lectern', 'shelves', 'explosion', 'combat',
-          'fishing', 'boats', 'hoppers', 'enchantment_effects', 'cooking_fuel', 'locks')
+          'fishing', 'boats', 'hoppers', 'enchantment_effects', 'cooking_fuel', 'locks',
+          'enchanting_table', 'anvil', 'player_steps', 'sleep', 'loot', 'trades', 'hangings',
+          'projectiles')
 TAGGED_CHECK = 'with_tag_pack.exs'
 
 
@@ -1850,3 +1857,41 @@ def tagged(steps):
 
 
 STAGES += [(f'tagged_{name}', list(tagged(steps))) for name, steps in STAGES if name in TAGGED]
+
+
+# VMC-008b2: the generated facts vanilla makes out of its tags (`Valimc.Data.TagFacts.files/0`),
+# written by their own oracles on a server whose tags are a pack's: stage `tag_facts_NAME`.
+TAG_FACTS = {
+    'animal_facts': ('protocol/instruments.json', 'registry/animal_facts.json'),
+    'ai_facts': ('registry/ai_facts.json',),
+    'block_facts': ('registry/block_facts.json',),
+    'dispensers': ('physics/dispensers.json',),
+    'growth': ('physics/block_transformers.json', 'physics/growth.json'),
+    'hostile_facts': ('registry/hostile_facts.json',),
+    'loot': ('loot/registries.json',),
+    'sleep': ('physics/sleep.json',),
+    'spawn_facts': ('registry/spawn_facts.json',),
+    'trades': ('loot/trades.json',),
+    'village_facts': ('registry/village_facts.json',),
+}
+
+
+def tag_facts(name, steps):
+    pack = '@world/datapacks/tags'
+    outs = {target.removeprefix('priv/'): out for kind, out, target, *_ in steps if kind == 'same'}
+    outs = {file: outs[file] for file in TAG_FACTS[name]}
+    yield 'java', 'TagPack', 'make', pack, '7'
+    for kind, target, *args in steps:
+        if kind == 'regen' and any(out in args for out in outs.values()):
+            yield 'java', 'TagPack', 'run', pack, target, *args
+    yield 'check', 'check_tag_facts.exs', '@world', *(arg for pair in outs.items() for arg in pair)
+
+
+STAGES += [(f'tag_facts_{name}', list(tag_facts(name, steps))) for name, steps in STAGES
+           if name in TAG_FACTS]
+STAGES += [('tag_facts_mining_tools', [
+    ('java', 'TagPack', 'make', '@world/datapacks/tags', '7'),
+    ('java', 'TagPack', 'run', '@world/datapacks/tags', 'MiningToolOracle', '@mining-tools.json',
+     '@mining-tool-cases.json'),
+    ('check', 'check_tag_facts.exs', '@world', 'physics/mining_tools.json', '@mining-tools.json'),
+])]

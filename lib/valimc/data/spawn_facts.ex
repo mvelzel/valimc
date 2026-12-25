@@ -18,12 +18,7 @@ defmodule Valimc.Data.SpawnFacts do
   use Valimc.Data.Facts, "registry/spawn_facts.json"
   alias Valimc.Data.EntityTypes
 
-  @types @facts["types"]
   @dimensions @facts["dimensions"]
-
-  @doc "The types that breathe under water (`canBreatheUnderwater`)."
-  def water_breathers,
-    do: for({name, %{"water_breather" => true}} <- @types, do: name)
 
   @doc "A dimension's spawn facts (string keys), or nil."
   def dimension(name), do: @dimensions[name]
@@ -49,10 +44,11 @@ defmodule Valimc.Data.SpawnFacts do
   end
 
   @doc """
-  The kernel's facts: `biome_ids` maps biome names to registry ids, `tags`
-  biome tag names to lists of ids.
+  The kernel's facts under `tags`: `biome_ids` maps biome names to registry ids.
   """
   def native(biome_ids, tags) do
+    facts = Valimc.Data.TagFacts.read!("registry/spawn_facts.json", tags)
+
     categories =
       for name <-
             ~w(monster creature ambient axolotls underground_water_creature water_creature water_ambient misc),
@@ -60,7 +56,7 @@ defmodule Valimc.Data.SpawnFacts do
           do: {name, EntityTypes.category(String.to_atom(name))}
 
     types =
-      for {name, spawn} <- @types, facts = EntityTypes.fetch(name), into: %{} do
+      for {name, spawn} <- facts["types"], facts = EntityTypes.fetch(name), into: %{} do
         {name,
          Map.merge(spawn, %{
            "id" => facts.id,
@@ -85,9 +81,9 @@ defmodule Valimc.Data.SpawnFacts do
       "categories" => categories,
       "types" => types,
       "biomes" => biomes,
-      "biome_tags" => tags,
+      "biome_tags" => tags["minecraft:worldgen/biome"],
       "dimensions" => @dimensions,
-      "states" => @facts["states"]
+      "states" => facts["states"]
     }
   end
 end

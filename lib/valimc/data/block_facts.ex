@@ -16,6 +16,7 @@ defmodule Valimc.Data.BlockFacts do
   alias Valimc.Data.Float32
   import Bitwise
   use Valimc.Data.Facts, "registry/block_facts.json"
+  use Valimc.Data.Tags
   alias Valimc.Native
   alias Valimc.Data.Box
 
@@ -54,12 +55,55 @@ defmodule Valimc.Data.BlockFacts do
   @bits @facts["flag_bits"]
         |> Enum.with_index()
         |> Map.new(fn {n, i} -> {String.to_atom(n), i} end)
+
+  # The flags no tag has a say in (`flag?/2`), as generated.
   @flag_states states.("flags")
   @flags palette.("flags", & &1)
 
+  # The columns a tag has a say in (`Valimc.Data.TagFacts`), as `{states, palette}`:
+  # they follow the tags in force.
+  tagged followed(tags) do
+    columns = Valimc.Data.TagFacts.read!("registry/block_facts.json", tags)["columns"]
+
+    column = fn name, decode ->
+      {Base.decode16!(columns[name]["states"], case: :lower),
+       columns[name]["palette"] |> Enum.map(decode) |> List.to_tuple()}
+    end
+
+    %{
+      flags: column.("flags", & &1),
+      climb:
+        column.("climb", fn c ->
+          %{
+            climbable: c["climbable"],
+            glide_through: c["glide_through"],
+            scaffolding: c["scaffolding"],
+            ladder_facing: c["ladder_facing"],
+            trapdoor_facing: c["trapdoor_facing"],
+            trapdoor_open: c["trapdoor_open"]
+          }
+        end),
+      heightmap: Base.decode16!(columns["heightmap"]["states"], case: :lower),
+      # As the physics kernel reads them.
+      motion:
+        column.("motion", fn m ->
+          {{m["friction"] * 1.0, m["speed_factor"] * 1.0, m["jump_factor"] * 1.0,
+            m["bounciness"] * 1.0},
+           {m["suppresses_bounce"], m["support_holds_y"], m["speed_override"]}}
+        end),
+      boundary:
+        column.("boundary", fn b ->
+          {b["blocks_flow"], b["ice"],
+           Map.fetch!(%{"none" => 0, "piston" => 1, "shulker" => 2}, b["context"])}
+        end)
+    }
+  end
+
+  for {name, width} <- [{"climb", 1}, {"motion", 1}, {"boundary", 1}],
+      byte_size(states.(name)) != width * @count,
+      do: raise("Block fact column #{name} has other bytes per state")
+
   @shape_states states.("shape")
-  @boundary_states states.("boundary")
-  @motion_states states.("motion")
   @fluid_states states.("fluid")
   @fluids palette.("fluid", fn f ->
             %{
@@ -71,18 +115,6 @@ defmodule Valimc.Data.BlockFacts do
             }
           end)
   @remains palette.("fluid", & &1["replacement"])
-
-  @climb_states states.("climb")
-  @climbs palette.("climb", fn c ->
-            %{
-              climbable: c["climbable"],
-              glide_through: c["glide_through"],
-              scaffolding: c["scaffolding"],
-              ladder_facing: c["ladder_facing"],
-              trapdoor_facing: c["trapdoor_facing"],
-              trapdoor_open: c["trapdoor_open"]
-            }
-          end)
 
   @inside_kinds ~w(none fire soul_fire powder_snow cobweb berry_bush lava_cauldron cauldron
                    honey rising dragging)a
@@ -155,7 +187,6 @@ defmodule Valimc.Data.BlockFacts do
               end)
 
   @replaceability states.("replaceability")
-  @heightmap_states states.("heightmap")
   @heightmap_bits @facts["heightmap_types"]
                   |> Enum.with_index()
                   |> Map.new(fn {name, i} ->
@@ -253,24 +284,9 @@ defmodule Valimc.Data.BlockFacts do
                           do:
                             {id, String.to_integer(properties["distance"]),
                              properties["bottom"] == "true"}
-  @native_motion Enum.map(columns["motion"]["palette"], fn m ->
-                   {{m["friction"] * 1.0, m["speed_factor"] * 1.0, m["jump_factor"] * 1.0,
-                     m["bounciness"] * 1.0},
-                    {m["suppresses_bounce"], m["support_holds_y"], m["speed_override"]}}
-                 end)
   @native_fluids Enum.map(columns["fluid"]["palette"], fn f ->
                    {f["kind"], f["amount"], f["height"] * 1.0, f["source"], f["falling"]}
                  end)
-  @native_boundaries Enum.map(columns["boundary"]["palette"], fn b ->
-                       context =
-                         case b["context"] do
-                           "none" -> 0
-                           "piston" -> 1
-                           "shulker" -> 2
-                         end
-
-                       {b["blocks_flow"], b["ice"], context}
-                     end)
 
   def count, do: @count
 
@@ -289,14 +305,24 @@ defmodule Valimc.Data.BlockFacts do
   @doc "The flag bit set of a state."
   def flags(state) do
     skip = 2 * state
-    <<_::binary-size(^skip), index::16, _::binary>> = @flag_states
-    elem(@flags, index)
+    %{flags: {states, palette}} = followed()
+    <<_::binary-size(^skip), index::16, _::binary>> = states
+    elem(palette, index)
   end
 
   @doc "Whether a state has flag `name` (one of the oracle's `flag_bits`)."
-  def flag?(state, name), do: (flags(state) >>> Map.fetch!(@bits, name) &&& 1) == 1
+  def flag?(state, name) when name in [:suffocating, :connection_exception],
+    do: (flags(state) >>> Map.fetch!(@bits, name) &&& 1) == 1
 
-  def air?(state), do: (flags(state) &&& 1) == 1
+  def flag?(state, name), do: (generated(state) >>> Map.fetch!(@bits, name) &&& 1) == 1
+
+  def air?(state), do: (generated(state) &&& 1) == 1
+
+  defp generated(state) do
+    skip = 2 * state
+    <<_::binary-size(^skip), index::16, _::binary>> = @flag_states
+    elem(@flags, index)
+  end
 
   @doc "How much light a state takes (`getLightDampening`), 0 to 15."
   def dampening(state), do: :binary.at(@light, state) &&& 15
@@ -307,7 +333,10 @@ defmodule Valimc.Data.BlockFacts do
   @doc "What base block removal leaves: the state's fluid as a block (air when it has none)."
   def fluid_remains(state), do: elem(@remains, :binary.at(@fluid_states, state))
 
-  def climb(state), do: elem(@climbs, :binary.at(@climb_states, state))
+  def climb(state) do
+    %{climb: {states, palette}} = followed()
+    elem(palette, :binary.at(states, state))
+  end
 
   @doc """
   What standing inside does (`:fire`, `:soul_fire`, `:powder_snow`, `:cobweb`,
@@ -346,7 +375,7 @@ defmodule Valimc.Data.BlockFacts do
   def replaceability(state), do: :binary.at(@replaceability, state)
 
   @doc "The heightmap predicates as a mask (bit order of `heightmap_types`)."
-  def heightmap(state), do: :binary.at(@heightmap_states, state)
+  def heightmap(state), do: :binary.at(followed().heightmap, state)
 
   def heightmap?(state, type),
     do: (heightmap(state) >>> Map.fetch!(@heightmap_bits, type) &&& 1) == 1
@@ -370,15 +399,19 @@ defmodule Valimc.Data.BlockFacts do
   end
 
   @doc "Installs the table of other `tags`, in force from `Valimc.World.TagSwap.commit/2` on."
-  def install!(_tags) do
-    case Native.block_facts_init(native_columns()) do
+  def install!(tags) do
+    case Native.block_facts_init(native_columns(__tagged__(:followed, tags))) do
       :ok -> :ok
       other -> raise "block fact installation failed: #{inspect(other)}"
     end
   end
 
-  defp native_columns do
+  defp native_columns(followed) do
     states = 0..(@count - 1)
+    {flag_states, flags} = followed.flags
+    {motion_states, motion} = followed.motion
+    {boundary_states, boundaries} = followed.boundary
+    {climb_states, climbs} = followed.climb
 
     fluids =
       for id <- states do
@@ -402,8 +435,8 @@ defmodule Valimc.Data.BlockFacts do
       end)
 
     %{
-      flags: for(id <- states, into: <<>>, do: <<flags(id)::64>>),
-      heightmaps: @heightmap_states,
+      flags: for(<<index::16 <- flag_states>>, into: <<>>, do: <<elem(flags, index)::64>>),
+      heightmaps: followed.heightmap,
       fluid: for({kind, _} <- fluids, into: <<>>, do: <<kind>>),
       fluid_level: for({_, level} <- fluids, into: <<>>, do: <<level>>),
       fluid_remains: for(id <- states, into: <<>>, do: <<fluid_remains(id)::16>>),
@@ -421,14 +454,14 @@ defmodule Valimc.Data.BlockFacts do
           shape_states: @shape_states,
           shapes: @native_shapes,
           scaffolding: @native_scaffolding,
-          motion_states: @motion_states,
-          motion: @native_motion,
+          motion_states: motion_states,
+          motion: Tuple.to_list(motion),
           fluid_states: @fluid_states,
           fluids: @native_fluids,
-          boundary_states: @boundary_states,
-          boundaries: @native_boundaries,
-          climb_states: @climb_states,
-          climbs: native_climbs(),
+          boundary_states: boundary_states,
+          boundaries: Tuple.to_list(boundaries),
+          climb_states: climb_states,
+          climbs: native_climbs(climbs),
           inside_states: @inside_states,
           insides: native_insides(),
           hazard_states: @hazard_states,
@@ -470,10 +503,10 @@ defmodule Valimc.Data.BlockFacts do
            index}
   end
 
-  defp native_climbs,
+  defp native_climbs(climbs),
     do:
       for(
-        c <- Tuple.to_list(@climbs),
+        c <- Tuple.to_list(climbs),
         do:
           {c.climbable, c.glide_through, c.scaffolding, c.ladder_facing, c.trapdoor_facing,
            c.trapdoor_open}

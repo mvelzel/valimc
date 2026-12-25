@@ -48,8 +48,12 @@ defmodule Valimc.Data.Tags do
     Module.put_attribute(__CALLER__.module, :tagged_values, {name, tags, value})
 
     quote do
-      unquote(tags) = Valimc.Data.Tags.vanilla()
-      Module.put_attribute(__MODULE__, unquote(literal), unquote(value))
+      # A function, so that its variables stay out of the module's body.
+      Module.put_attribute(
+        __MODULE__,
+        unquote(literal),
+        (fn unquote(tags) -> unquote(value) end).(Valimc.Data.Tags.vanilla())
+      )
 
       defp unquote(name)() do
         case :persistent_term.get(unquote(@key), nil) do

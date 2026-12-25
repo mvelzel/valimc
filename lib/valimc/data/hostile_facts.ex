@@ -8,6 +8,7 @@ defmodule Valimc.Data.HostileFacts do
   (`Valimc.Entity.MobFacts`).
   """
   use Valimc.Data.Facts, "registry/hostile_facts.json"
+  use Valimc.Data.Tags
 
   @drop_chance (fn bits ->
                   <<f::float-32>> = <<bits::signed-32>>
@@ -16,9 +17,15 @@ defmodule Valimc.Data.HostileFacts do
   @burn @facts["monsters_burn"]
   @burn_period @burn["period"]
   @burn_frames Enum.map(@burn["keyframes"], &{&1["ticks"], &1["value"]})
-  @equippable Map.new(@facts["equippable"], fn {item, [slot, types, _sound, _by_hand, _sheared]} ->
-                {item, {String.to_atom(slot), types}}
-              end)
+
+  tagged(worn(tags),
+    do:
+      Map.new(
+        Valimc.Data.TagFacts.read!("registry/hostile_facts.json", tags)["equippable"],
+        fn {item, [slot, types | _]} -> {item, {String.to_atom(slot), types}} end
+      )
+  )
+
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
   @effect_modifiers Map.new(@facts["effect_modifiers"], fn {effect, rows} ->
                       {effect,
@@ -60,7 +67,7 @@ defmodule Valimc.Data.HostileFacts do
   Where an equippable item is worn (`Equippable.slot`) and the types that may
   wear it (nil: any): `{slot, types}`, or nil for an item not worn.
   """
-  def equippable(item), do: @equippable[item]
+  def equippable(item), do: worn()[item]
 
   @doc """
   The attribute modifiers effect `name` gives at `amplifier`

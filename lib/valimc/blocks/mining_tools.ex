@@ -13,47 +13,59 @@ defmodule Valimc.Blocks.MiningTools do
            Enum.all?(0..(@items - 1), &(ItemTypes.item(&1) != nil)),
          do: raise("Wrong mining tool catalog version")
 
-  @profiles Enum.map(@facts["profiles"], fn
-              nil ->
-                nil
+  # Each stock tool's rules, and which of them each item has.
+  tagged tools(tags) do
+    facts = Valimc.Data.TagFacts.read!("physics/mining_tools.json", tags)
 
-              p ->
-                rules =
-                  Enum.map(p["rules"], fn rule ->
-                    ids = rule["blocks"]
-                    speed = rule["speed"]
-                    correct = rule["correct"]
+    profiles =
+      Enum.map(facts["profiles"], fn
+        nil ->
+          nil
 
-                    unless Enum.all?(ids, &(is_integer(&1) and &1 >= 0 and &1 < @blocks)) and
-                             length(ids) == MapSet.size(MapSet.new(ids)) and
-                             (is_nil(speed) or
-                                (is_number(speed) and speed >= 0 and speed <= @float_max)) and
-                             (is_nil(correct) or is_boolean(correct)),
-                           do: raise("Invalid mining tool rule")
+        p ->
+          rules =
+            Enum.map(p["rules"], fn rule ->
+              ids = rule["blocks"]
+              speed = rule["speed"]
+              correct = rule["correct"]
 
-                    {MapSet.new(ids), speed, correct}
-                  end)
+              unless Enum.all?(ids, &(is_integer(&1) and &1 >= 0 and &1 < @blocks)) and
+                       length(ids) == MapSet.size(MapSet.new(ids)) and
+                       (is_nil(speed) or
+                          (is_number(speed) and speed >= 0 and speed <= @float_max)) and
+                       (is_nil(correct) or is_boolean(correct)),
+                     do: raise("Invalid mining tool rule")
 
-                unless is_number(p["default_speed"]) and p["default_speed"] >= 0 and
-                         p["default_speed"] <= @float_max and
-                         is_integer(p["damage_per_block"]) and p["damage_per_block"] >= 0 and
-                         is_boolean(p["creative"]),
-                       do: raise("Invalid mining tool properties")
-
-                %{
-                  speed: p["default_speed"],
-                  damage: p["damage_per_block"],
-                  creative: p["creative"],
-                  rules: rules
-                }
+              {MapSet.new(ids), speed, correct}
             end)
-            |> List.to_tuple()
-  @item_profiles Base.decode16!(@facts["items"], case: :lower)
+
+          unless is_number(p["default_speed"]) and p["default_speed"] >= 0 and
+                   p["default_speed"] <= @float_max and
+                   is_integer(p["damage_per_block"]) and p["damage_per_block"] >= 0 and
+                   is_boolean(p["creative"]),
+                 do: raise("Invalid mining tool properties")
+
+          %{
+            speed: p["default_speed"],
+            damage: p["damage_per_block"],
+            creative: p["creative"],
+            rules: rules
+          }
+      end)
+      |> List.to_tuple()
+
+    items = Base.decode16!(facts["items"], case: :lower)
+
+    unless byte_size(items) == @items * 2 and
+             Enum.all?(for(<<id::16 <- items>>, do: id), &(&1 < tuple_size(profiles))),
+           do: raise("Incomplete mining tool catalog")
+
+    {profiles, items}
+  end
+
   @blocked MapSet.new(@facts["blocked_items"])
-  unless byte_size(@item_profiles) == @items * 2 and
-           Enum.all?(for(<<id::16 <- @item_profiles>>, do: id), &(&1 < tuple_size(@profiles))) and
-           Enum.all?(@blocked, &(&1 >= 0 and &1 < @items)),
-         do: raise("Incomplete mining tool catalog")
+  unless Enum.all?(@blocked, &(&1 >= 0 and &1 < @items)),
+    do: raise("Incomplete mining tool catalog")
 
   def speed(stack, state) when is_integer(state) and state >= 0 and state < @count do
     case profile(stack) do
@@ -103,9 +115,10 @@ defmodule Valimc.Blocks.MiningTools do
 
   defp profile(%ItemStack{item_id: id, removed: removed})
        when is_integer(id) and id >= 0 and id < @items do
-    if MapSet.member?(removed, "minecraft:tool"),
-      do: nil,
-      else: elem(@profiles, uint16(@item_profiles, id))
+    if not MapSet.member?(removed, "minecraft:tool") do
+      {profiles, items} = tools()
+      elem(profiles, uint16(items, id))
+    end
   end
 
   # Speed and harvest permission independently use their first defined matching rule.

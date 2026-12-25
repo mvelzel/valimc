@@ -837,8 +837,10 @@ public class GrowthOracle {
     var transformers=new JsonObject();int rows=0;
     var keys=new ArrayList<>(registry.listElements().toList());
     keys.sort(Comparator.comparing(h->h.key().identifier().toString()));
-    BlockState[] open={Blocks.AIR.defaultBlockState(),Blocks.CAVE_AIR.defaultBlockState()};
-    BlockState[] closed={Blocks.STONE.defaultBlockState(),Blocks.WATER.defaultBlockState(),Blocks.OAK_LEAVES.defaultBlockState()};
+    // What is above counts by `#air`, which a data pack may change.
+    var tops=java.util.stream.Stream.concat(java.util.stream.Stream.of(Blocks.AIR,Blocks.CAVE_AIR,Blocks.STONE,Blocks.WATER,Blocks.OAK_LEAVES),
+      java.util.stream.StreamSupport.stream(BuiltInRegistries.BLOCK.getTagOrEmpty(net.minecraft.tags.BlockTags.AIR).spliterator(),false).map(h->h.value()).limit(3))
+      .distinct().map(Block::defaultBlockState).collect(java.util.stream.Collectors.partitioningBy(s->s.is(net.minecraft.tags.BlockTags.AIR)));
     for(var holder:keys){
       var entries=new JsonArray();
       for(var data:holder.value().transforms()){
@@ -858,8 +860,8 @@ public class GrowthOracle {
           var state=Block.stateById(id);
           int[] got=new int[2];
           for(int a=0;a<2;a++){
-            var tops=a==0?open:closed;Integer seen=null;
-            for(var top:tops)for(boolean walls:new boolean[]{false,true})for(long seed:new long[]{1,2}){
+            Integer seen=null;
+            for(var top:tops.get(a==0))for(boolean walls:new boolean[]{false,true})for(long seed:new long[]{1,2}){
               probe.cells=new HashMap<>();probe.cells.put(origin,state);probe.cells.put(origin.above(),top);
               if(walls)for(var d:Direction.values())if(d!=Direction.UP)probe.cells.put(origin.relative(d),Blocks.STONE.defaultBlockState());
               var result=provider.getOptionalState(probe,RandomSource.create(seed),origin);

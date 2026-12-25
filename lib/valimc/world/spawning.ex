@@ -64,7 +64,7 @@ defmodule Valimc.World.Spawning do
   def install!(tags) do
     biomes = Data.registries()["minecraft:worldgen/biome"]
     ids = Map.new(biomes, &{&1, Data.registry_id("minecraft:worldgen/biome", &1)})
-    native = SpawnFacts.native(ids, tags["minecraft:worldgen/biome"])
+    native = SpawnFacts.native(ids, tags)
     {:ok, _} = Native.spawn_facts_install(Map.put(native, "structures", overrides()))
     :ok
   end

@@ -13,16 +13,16 @@ defmodule Valimc.World.Pois do
   @min_y -64
   @max_y 319
 
-  @types Valimc.Data.VillageFacts.pois()
+  alias Valimc.Data.VillageFacts
+  @types VillageFacts.pois()
 
   @by_state for {name, t} <- @types, state <- t.states, into: %{}, do: {state, name}
-  @village for {name, t} <- @types, "minecraft:village" in t.tags, into: MapSet.new(), do: name
 
   @doc "The POI type of block `state` (`PoiTypes.forState`), or nil."
   def of_state(state), do: Map.get(@by_state, state)
 
   @doc "The POI types tagged `minecraft:village` (`PoiTypeTags.VILLAGE`), sorted."
-  def village_types, do: Enum.sort(@village)
+  def village_types, do: Enum.sort(VillageFacts.village_pois())
 
   @doc "Sum claim maps (a group's sections')."
   def merge(claims), do: Enum.reduce(claims, %{}, &Map.merge(&2, &1, fn _, a, b -> a + b end))
@@ -88,7 +88,8 @@ defmodule Valimc.World.Pois do
         state = world.read.(pos),
         state != nil,
         type = of_state(state),
-        type != nil and MapSet.member?(@village, type) and @types[type].max_tickets > 0,
+        type != nil and MapSet.member?(VillageFacts.village_pois(), type) and
+          @types[type].max_tickets > 0,
         into: MapSet.new(),
         do: section(pos)
   end

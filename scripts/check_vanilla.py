@@ -264,7 +264,7 @@ class Runner:
     def declared_inputs(self, target, args):
         """(relative path, absolute path, digest) of every repo file the oracle may read."""
         out = []
-        for pattern in sorted({p for name in classes(target, args) for p in self.sources.declared(name)}):
+        for pattern in dict.fromkeys(p for name in classes(target, args) for p in self.sources.declared(name)):
             base, files = oracle_cache.expand(root, pattern, [heavy.main_checkout()])
             for relative in files:
                 with self.memo_guard:
@@ -273,9 +273,10 @@ class Runner:
         return out
 
     def key(self, target, args, given, work):
+        sources = [self.sources.closure_digest(name) for name in classes(target, args)]
         payload = {
             'format': oracle_cache.FORMAT, 'runtime': self.identity, 'class': target,
-            'sources': [self.sources.closure_digest(name) for name in classes(target, args)],
+            'sources': sources[0] if len(sources) == 1 else sources,
             'inputs': [(relative, digest) for relative, _, digest in self.declared_inputs(target, args)],
             'env': {name: os.environ.get(name) for run in classes(target, args)
                     for name in self.sources.environment(run)},

@@ -185,6 +185,8 @@ class Cache:
                 for variant in variants:
                     for match in re.finditer(re.escape(variant) + r'/([^/"\\\s]+)', text):
                         pending.append(match.group(1))
+        # A directory brings what is in it (`DatapackOracle` makes `world` and names `world/datapacks/sample`).
+        chosen = {name for name in chosen if not any(name.startswith(other + '/') for other in chosen)}
         temporary = self.directory / f'.tmp-{uuid.uuid4().hex}'
         temporary.mkdir()
         try:

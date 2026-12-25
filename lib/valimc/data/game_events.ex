@@ -5,16 +5,27 @@ defmodule Valimc.Data.GameEvents do
   its tags let hear it. Events are named by atoms of their registry names.
   """
   use Valimc.Data.Facts, "physics/game_events.json"
-  import Bitwise
+  use Valimc.Data.Tags
 
   @names Enum.map(@facts["events"], fn [name | _] -> String.to_atom(name) end)
   @frequencies Map.new(@facts["events"], fn [name, n | _] -> {String.to_atom(name), n} end)
-  @tags [:vibrations, :shrieker, :warden, :allay, :sneaking]
-  @tagged Map.new(Enum.with_index(@tags), fn {tag, bit} ->
-            {tag,
-             for([name, _, _, tags] <- @facts["events"], (tags >>> bit &&& 1) == 1, do: name)
-             |> MapSet.new(&String.to_atom/1)}
-          end)
+
+  tagged(heard(tags),
+    do:
+      Map.new(
+        [
+          vibrations: "vibrations",
+          shrieker: "shrieker_can_listen",
+          warden: "warden_can_listen",
+          allay: "allay_can_listen",
+          sneaking: "ignore_vibrations_sneaking"
+        ],
+        fn {key, tag} ->
+          {key, MapSet.new(ids(tags, "game_event", tag), &Enum.at(@names, &1))}
+        end
+      )
+  )
+
   @pitches @facts["resonance"]
            |> Enum.map(fn bits ->
              <<pitch::float-32>> = <<bits::32>>
@@ -34,7 +45,7 @@ defmodule Valimc.Data.GameEvents do
   `:warden` and `:allay` (what each can listen to), or `:sneaking` (ignored
   of an entity that steps carefully).
   """
-  def in?(event, tag), do: event in Map.fetch!(@tagged, tag)
+  def in?(event, tag), do: event in Map.fetch!(heard(), tag)
 
   @doc "The event amethyst answers a vibration of `frequency` with, and its pitch."
   def resonance(frequency) when frequency in 1..15,
