@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M6
-Depends on: the other slices of [VMC-097](../VMC-097.md), whose client runs come first.
+Depends on: the other slices of [VMC-097](VMC-097.md), whose client runs come first.
 
 Every client run so far had one player. What two players do together is only proven by
 tests that speak the protocol, never by two unmodified clients that must show each other

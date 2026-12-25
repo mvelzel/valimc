@@ -12,7 +12,7 @@ tickets-to-be behind these rows.
 | Area | Missing |
 |---|---|
 | Protocol | Signed chat and command signatures, resource packs, dialogs |
-| Entities | A boat that a minecart takes aboard; small differences, each named in its slice of [VMC-097](tickets/VMC-097.md) |
+| Entities | A boat that a minecart takes aboard; small differences, each named in its slice of [VMC-097](tickets/done/VMC-097.md) |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |
 | Data packs | Worldgen, functions, predicates, loot tables, advancements and recipes work, with the item tags recipes name; item modifiers, other uses of tags and other registries do not |

@@ -67,15 +67,15 @@ wither and the warden fight; and an operator has the commands, functions, backup
 import and export to run it. The slices and the gate are in
 [VMC-096](tickets/done/VMC-096.md).
 
-## M6 — Nothing missing for players (now)
+## M6 — Nothing missing for players (complete)
 
-A survival player runs into nothing that is not there. First a
-[checklist](tickets/done/VMC-030.md) of all that vanilla has, then the recipe book and the
-special recipes, fishing, trial spawners and vaults, the last work blocks, brushes,
-cushions and spectators, the small differences, and scenes with two real clients. The
-slices and the gate are in [VMC-097](tickets/VMC-097.md).
+A survival player runs into nothing that is not there: a
+[checklist](tickets/done/VMC-030.md) knows of all that vanilla has, and what it still lacks
+is an operator's or M7's. The recipe book and the special recipes, fishing, trial spawners
+and vaults, the last work blocks, brushes, cushions and spectators work, and two real
+clients played together. The slices and the gate are in [VMC-097](tickets/done/VMC-097.md).
 
-## M7 — A public server
+## M7 — A public server (next)
 
 Signed chat (VMC-009), resource packs and dialogs (VMC-054), the rest of data packs
 (VMC-008) and commands (VMC-053), many players (VMC-057), a matched comparison of speed

@@ -10,8 +10,8 @@ serve to compare revisions on the same host.
 
 ## Baseline
 
-Taken on December 24, 2026 at ab46bb55 (M5 complete) in the `bench` environment, one benchmark
-at a time at a load average of 2 to 4. A tick has 50 ms.
+Taken on December 25, 2026 at 65a7cc72 (M6 complete) in the `bench` environment, one benchmark
+at a time at a load average of 2 to 5. A tick has 50 ms.
 
 ### Survival groups
 
@@ -21,28 +21,28 @@ rules and durable commits. The owner's whole tick is timed, on ten schedulers.
 
 | Workload | Mobs | Ticks | p50 | p95 | p99 | Max | Over 50 ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| One player | 99 | 600 | 6.7 ms | 9.8 ms | 10.8 ms | 11.9 ms | 0 |
-| Eight players | 301 | 600 | 10.2 ms | 13.2 ms | 14.9 ms | 20.0 ms | 0 |
-| Village under a level 5 raid, hard, all waves | 115–139 | 12,780 | 9.9 ms | 13.2 ms | 14.7 ms | 26.9 ms | 0 |
+| One player | 91–93 | 3 × 200 | 6.8–6.9 ms | 8.3–8.8 ms | 8.8–11.1 ms | 12.4 ms | 0 |
+| Eight players | 308–318 | 3 × 200 | 10.6–11.1 ms | 13.8–13.9 ms | 14.7–15.4 ms | 17.6 ms | 0 |
+| Village under a level 5 raid, hard, all waves | 99–110 | 12,040 | 9.8 ms | 12.8 ms | 14.2 ms | 24.9 ms | 0 |
 
 ### A generated world on two cores
 
 `bench/tick_budget.exs`: one player at view 32 and simulation 10 in a vanilla world,
 the VM limited to two normal and two dirty schedulers, as on a two-core server.
-Two runs of 30 seconds each; both are shown.
+Three runs of 30 seconds each.
 
 | | Mobs around the player | Flying at 20 blocks/s into new terrain |
 |---|---:|---:|
-| Ticks per second | 20.0, 20.0 | 20.0, 20.0 |
-| Mean tick | 11.4, 12.3 ms | 7.6, 7.5 ms |
-| p99 tick, at most | 30, 30 ms | 30, 30 ms |
-| Loaded chunks | 3,725 | about 5,000 |
-| Simulated mobs | 159, 160 | 61, 57 |
-| New chunks sent | – | 2,541, 2,546 |
+| Ticks per second | 20.0 | 20.0 |
+| Mean tick | 10.7–10.8 ms | 7.8–7.9 ms |
+| p99 tick, at most | 30 ms | 30 ms |
+| Loaded chunks | 3,725 | 4,918 |
+| Simulated mobs | 160–164 | 43–47 |
+| New chunks sent | – | 2,519–2,526 |
 | Time without the player's own chunk | 0 | 0 |
 | Owner's largest heap | 167 MiB | 167 MiB |
 
-Of a tick with mobs, entities take 6 ms, block ticks 2.5 ms and spawning 1.4 to 1.6 ms;
+Of a tick with mobs, entities take 6 ms, block ticks 2 to 3 ms and spawning 1 ms;
 everything else together stays near 2 ms.
 
 ### Generation
@@ -53,21 +53,25 @@ everything else together stays near 2 ms.
 | Terrain through carvers, one thread | 3.6 ms a chunk |
 | Decoration, one thread | 0.69 ms a chunk |
 | Light and final chunk, one thread | 0.22 ms a chunk |
-| Teleport into new terrain at view 10 (`fresh_terrain.exs`, five hops) | first chunk after 0.05–0.10 s, all 473 after 0.88–1.17 s |
+| Teleport into new terrain at view 10 (`fresh_terrain.exs`, five hops) | first chunk after 0.05–0.11 s, all 473 after 0.87–1.28 s |
 
-### What M5 cost
+### What M6 cost
 
-The server before M5 (4e2a09cc) and after, in alternating runs on the same day, three to
-six of each:
+The server before M6 (ab46bb55) and after, in alternating runs on the same day, three of
+each and one of the raid:
 
 | | Before | After |
 |---|---:|---:|
-| One player, p50 | 6.0–6.3 ms | 6.7–6.8 ms |
-| Eight players, p50 | 10.4–10.8 ms | 10.8–11.2 ms |
-| Flying into new terrain, mean tick | 6.3–6.8 ms | 7.9–8.3 ms |
-| Teleport into new terrain, whole view | 0.9–1.2 s | 0.9–1.3 s |
+| One player, mean tick | 6.3–6.5 ms | 6.8–6.9 ms |
+| Eight players, mean tick | 10.0–10.2 ms | 10.6–11.0 ms |
+| Raid, mean tick | 9.3 ms | 9.6 ms |
+| Mobs in a generated world, mean tick | 10.0–10.4 ms | 10.7–10.8 ms |
+| Flying into new terrain, mean tick | 7.2–7.4 ms | 7.8–7.9 ms |
+| Teleport into new terrain, whole view | 0.87–1.23 s | 0.87–1.28 s |
 
-[VMC-096](tickets/done/VMC-096.md#speed) says where it goes.
+That is 4 to 8%, nearly all of it in entities: mobs now sense, push and strike over a
+section's border ([VMC-097c](tickets/done/VMC-097c.md)), and what lies or flies meets the
+blocks it passes. What M5 cost is in [VMC-096](tickets/done/VMC-096.md#speed).
 
 ## Matched comparisons
 

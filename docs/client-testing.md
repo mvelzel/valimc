@@ -3,7 +3,7 @@
 A client run checks what only a player's screen can show: that things look, sound and
 feel right. What a test or a vanilla oracle already proves is not repeated here. One
 tester agent plays; one client runs at a time, across all checkouts, but for the scenes
-of [VMC-097](tickets/VMC-097.md) that need two players.
+of [VMC-097](tickets/done/VMC-097.md) that need two players.
 
 ## Playing
 
