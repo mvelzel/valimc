@@ -29,20 +29,21 @@ pub fn bounded(v: [f64; 3], bound: f64) -> bool {
     v.iter().all(|c| c.abs() <= bound)
 }
 
-/// The jump power for a block's jump factor and Jump Boost's amplifier (-1
-/// for none).
-pub fn jump_power(factor: f64, amplifier: i32) -> f64 {
+/// The jump power of a `strength` for a block's jump factor and Jump Boost's
+/// amplifier (-1 for none).
+pub fn jump_power(strength: f64, factor: f64, amplifier: i32) -> f64 {
     let bonus = if amplifier < 0 {
         0.0
     } else {
         f32r(f32r(0.1) * (amplifier + 1) as f64)
     };
-    f32r(f32r(f32r(0.42) * f32r(factor)) + bonus)
+    f32r(f32r(f32r(strength) * f32r(factor)) + bonus)
 }
 
 /// `LivingEntity.jumpFromGround`: sprinting adds a push along the yaw.
 pub fn jump(
     v: [f64; 3],
+    strength: f64,
     factor: f64,
     sprint: bool,
     yaw: f64,
@@ -55,7 +56,7 @@ pub fn jump(
     {
         return Err(Fault::Limit("invalid_velocity"));
     }
-    let power = jump_power(factor, amplifier);
+    let power = jump_power(strength, factor, amplifier);
     let [x, y, z] = v;
     Ok(if power <= EPSILON {
         v
@@ -106,7 +107,7 @@ impl Default for Air {
     }
 }
 
-fn modified(base: f64, modifier: f64) -> f64 {
+pub(crate) fn modified(base: f64, modifier: f64) -> f64 {
     f32r(1.0 - f32r(f32r(1.0 - f32r(base)) * f32r(modifier))).clamp(0.0, 1.0)
 }
 
@@ -716,7 +717,7 @@ pub fn sneak_edges(
 ) -> Result<([f64; 3], usize), Fault> {
     if !bounded(requested, 64.0)
         || !(0.0..=60_000_000.0).contains(&f.fall_distance)
-        || !(0.0..=4.0).contains(&f.max_step)
+        || !(0.0..=16.0).contains(&f.max_step)
     {
         return Err(Fault::Limit("invalid_sneak_edges"));
     }
@@ -807,8 +808,8 @@ mod tests {
 
     #[test]
     fn a_standing_jump_rises_by_the_jump_power() {
-        let v = jump([0.0, 0.0, 0.0], 1.0, false, 0.0, -1).unwrap();
-        assert_eq!(v[1], jump_power(1.0, -1));
+        let v = jump([0.0, 0.0, 0.0], 0.42, 1.0, false, 0.0, -1).unwrap();
+        assert_eq!(v[1], jump_power(0.42, 1.0, -1));
     }
 
     #[test]

@@ -355,7 +355,12 @@ defmodule Valimc.World.Section.Leashes do
          true <- in_region?(state, position),
          %{kind: :open, mode: mode, eye: eye, expires: expires, player: player} <- grant,
          true <- mode != :spectator and is_integer(expires) and now < expires,
-         true <- Valimc.Living.Interaction.within_block?(mode, eye, position),
+         true <-
+           Valimc.Living.Interaction.within_block?(
+             Valimc.Menus.MenuAccess.reach(grant),
+             eye,
+             position
+           ),
          # Sneaking with an item skips the fence's use; a lead binds anyway
          # (`LeadItem.useOn`).
          true <-

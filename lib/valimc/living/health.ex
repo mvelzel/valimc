@@ -139,8 +139,8 @@ defmodule Valimc.Living.Health do
     do: bounded?(pool, 0, @max_absorption) and Float32.round(pool) == pool
 
   @doc "Clamp the pool to the effects' maximum; `incoming` starts a newly applied dose's amplifier."
-  def reconcile_absorption(pool, effects, incoming \\ nil) do
-    {:ok, derived} = Attributes.absorption(effects)
+  def reconcile_absorption(pool, effects, incoming \\ nil, own \\ %{}) do
+    {:ok, derived} = Attributes.absorption(effects, 0.0, own)
     {:ok, pool} = set_absorption(pool, derived.maximum)
 
     if incoming == nil do

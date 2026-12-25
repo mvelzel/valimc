@@ -81,7 +81,9 @@ defmodule Valimc.AttributeConnectionTest do
       )
 
     client = command(client, "attribute @s max_health get", "attribute.value.get.success")
-    client = command(client, "attribute @s gravity base set 0", "not supported yet")
+    client = command(client, "attribute @s gravity base set 0", "base_value.set.success")
+    client = told(client, pid, "gravity", {0.0, []})
+    assert Valimc.Player.Kinetics.attributes(player(pid)).gravity == 0.0
     client = command(client, "attribute @s follow_range get", "attribute.failed.no_attribute")
     client = command(client, "kill", "death.attack.genericKill")
     client = Client.send_packet(client, :play, "client_command", Wire.varint(0))
@@ -89,9 +91,66 @@ defmodule Valimc.AttributeConnectionTest do
 
     # A new life keeps the base values, not the modifiers.
     assert %{health: %{value: 30.0, maximum: 30.0}, attributes: own} = player(pid).living
-    assert own == %{"minecraft:max_health" => %{base: 30.0, modifiers: []}}
+
+    assert own == %{
+             "minecraft:max_health" => %{base: 30.0, modifiers: []},
+             "minecraft:gravity" => %{base: 0.0, modifiers: []}
+           }
+
+    client = told(client, pid, "gravity", {0.0, []})
     client = told(client, pid, "max_health", {30.0, []})
     told(client, pid, "movement_speed", {0.10000000149011612, []})
+  end
+
+  test "every attribute a player has can be changed, is told where vanilla tells it, and acts" do
+    {client, pid, _} = join("Attr")
+    client = command(client, "gamemode survival", "commands.gamemode.success.self")
+
+    client =
+      for name <- Valimc.Living.Weapons.player_attributes(), reduce: client do
+        client ->
+          "minecraft:" <> short = name
+          fact = Attributes.fetch(short)
+          set = fact["min"] + (fact["max"] - fact["min"]) / 1000
+          # Commands read no exponent.
+          text = :erlang.float_to_binary(set, [:compact, decimals: 20])
+          answer = "base_value.set.success"
+          client = command(client, "attribute @s #{short} base set #{text}", answer)
+          assert %{^name => %{base: ^set}} = player(pid).living.attributes
+
+          client =
+            if fact["syncable"] and short not in ["armor", "waypoint_receive_range"],
+              do: told(client, pid, short, {set, []}),
+              else: client
+
+          command(client, "attribute @s #{short} base reset", "base_value.reset.success")
+      end
+
+    # Armour of its own, a longer arm, a stronger one.
+    client = command(client, "attribute @s armor base set 7.5", "base_value.set.success")
+    assert Valimc.Player.OwnAttributes.worn(TestConn.state(pid)).armor == 7
+    client = told(client, pid, "armor", {7.0, []})
+
+    client =
+      command(
+        client,
+        "attribute @s block_interaction_range base set 20",
+        "base_value.set.success"
+      )
+
+    client = told(client, pid, "block_interaction_range", {20.0, []})
+    assert Valimc.Living.Interaction.block_range(player(pid)) == 20.0
+
+    client =
+      command(client, "attribute @s max_absorption base set 6", "base_value.set.success")
+
+    client = command(client, "effect give @s absorption 60 0", "effect.give.success")
+    assert player(pid).living.absorption == 4.0
+
+    _client =
+      command(client, "attribute @s max_absorption base set -1", "base_value.set.success")
+
+    assert player(pid).living.absorption == 3.0
   end
 
   test "what items, effects and the game mode add is read and not taken away" do

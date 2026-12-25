@@ -106,9 +106,6 @@ defmodule Valimc.Commands.Attribute do
   defp refuse!(:too_many, _target, name, _op),
     do: Error.refuse!("#{name} already has the most modifiers ValiMC keeps")
 
-  defp refuse!(:unsupported, _target, name, _op),
-    do: Error.refuse!("Changing #{name} of a player is not supported yet")
-
   defp refuse!(_gone, _target, _name, _op), do: Error.fail!("argument.entity.notfound.entity")
 
   defp id({:modifier, id}), do: id

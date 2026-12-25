@@ -64,9 +64,8 @@ defmodule Valimc.Player.Explosions do
       state = if hurts, do: blown(state, damage, explosion), else: state
       # Blast Protection's `explosion_knockback_resistance` (VMC-037q).
       resistance =
-        state.inventory
-        |> Valimc.Living.Armor.equipment()
-        |> Valimc.Living.Armor.attributes()
+        state
+        |> Valimc.Player.OwnAttributes.worn()
         |> Valimc.Living.Armor.enchanted_value("minecraft:explosion_knockback_resistance")
 
       flying = player.game_mode.current == :creative and player.abilities.flying

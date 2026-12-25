@@ -300,7 +300,7 @@ defmodule Valimc.World.PlayerTracker do
   end
 
   defp absorption_attribute(player) do
-    {:ok, derived} = Attributes.absorption(player.living.effects)
+    {:ok, derived} = Attributes.absorption(player.living.effects, 0.0, player.living.attributes)
     Packets.attribute(player.entity_id, derived.attribute)
   end
 

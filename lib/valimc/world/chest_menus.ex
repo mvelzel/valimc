@@ -76,7 +76,13 @@ defmodule Valimc.World.ChestMenus do
          true <-
            grant.kind == :open or
              Enum.all?(positions, fn at ->
-               MenuAccess.valid_view?(:chest, block(sections, at), grant.mode, grant.eye, at)
+               MenuAccess.valid_view?(
+                 :chest,
+                 block(sections, at),
+                 MenuAccess.reach(grant),
+                 grant.eye,
+                 at
+               )
              end) or {:error, :invalid_menu_context},
          :ok <- unlocked(sections, positions, block, grant),
          :ok <- sealed(sections, positions, grant) do
@@ -262,7 +268,13 @@ defmodule Valimc.World.ChestMenus do
              view = sections[section(at)].container_viewers.views[viewer]
 
              view != nil and view.ref == ref and view.position == position and
-               MenuAccess.valid_view?(:chest, block(sections, at), actor.mode, actor.eye, at)
+               MenuAccess.valid_view?(
+                 :chest,
+                 block(sections, at),
+                 MenuAccess.reach(actor),
+                 actor.eye,
+                 at
+               )
            end) or {:error, :stale_container_view},
          {:ok, entry} <- entry(sections, positions),
          {:ok, slots, inventory, drops} <-

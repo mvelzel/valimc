@@ -24,7 +24,7 @@ defmodule Valimc.Player.Mining do
 
     World.Chunk.valid_y?(y) and
       Valimc.Living.Interaction.within_block?(
-        p.game_mode.current,
+        Valimc.Living.Interaction.block_range(p),
         Valimc.Living.Interaction.eye(p),
         {x, y, z}
       )
@@ -212,7 +212,8 @@ defmodule Valimc.Player.Mining do
         block,
         state.mining_water,
         state.player.motion.on_ground,
-        state.player.living.effects
+        state.player.living.effects,
+        state.player.living.attributes
       )
 
     {:ok, attempt, events} =

@@ -563,7 +563,9 @@ defmodule Valimc.Player.Attack do
             EnchantmentEffects.attribute_modifiers([{:mainhand, enchantments}]),
           do: {id, amount, op}
 
-    ratio = Attributes.value(name, Weapons.player_base(name), enchanted)
+    own = player.living.attributes
+    {base, modifiers} = OwnAttributes.merge(own, name, Weapons.player_base(name), enchanted)
+    ratio = Attributes.value(name, base, modifiers)
     base = Melee.sweep_damage(ratio, hit.base)
     {x0, y0, z0, x1, y1, z1} = box(view)
     reach = {x0 - 1.0, y0 - 0.25, z0 - 1.0, x1 + 1.0, y1 + 0.25, z1 + 1.0}

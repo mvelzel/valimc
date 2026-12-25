@@ -219,8 +219,8 @@ defmodule Valimc.Living.Attributes do
 
   def absorption_level(effects), do: amplifier(effects, @absorption)
 
-  @doc "Maximum absorption from the Absorption effect."
-  def absorption(effects, base \\ 0.0) do
+  @doc "Maximum absorption from the Absorption effect, a `base` and what a player has of its `own`."
+  def absorption(effects, base \\ 0.0, own \\ %{}) do
     if Effects.valid?(effects) and is_number(base) and base >= 0 and
          base <= @max_absorption["max"] do
       modifiers =
@@ -229,12 +229,13 @@ defmodule Valimc.Living.Attributes do
           amplifier -> [{"minecraft:effect.absorption", (amplifier + 1) * 4.0, 0}]
         end
 
-      value = Enum.reduce(modifiers, base, fn {_, amount, 0}, value -> value + amount end)
+      name = "minecraft:max_absorption"
+      {base, modifiers} = OwnAttributes.merge(own, name, base, modifiers)
 
       {:ok,
        %{
          attribute: {@max_absorption["id"], base, modifiers},
-         maximum: Float32.round(min(@max_absorption["max"], value))
+         maximum: Float32.round(value(name, base, modifiers))
        }}
     else
       {:error, :invalid_absorption}

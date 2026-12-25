@@ -196,7 +196,7 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
     }
     if op == atoms::jump() {
         let (v, factor, sprint, yaw, amplifier): (Vec3, f64, bool, f64, i32) = args.decode()?;
-        reply!(rules::jump(v3(v), factor, sprint, yaw, amplifier).map(t3))
+        reply!(rules::jump(v3(v), 0.42, factor, sprint, yaw, amplifier).map(t3))
     } else if op == atoms::air_step() {
         let (v, a): (Vec3, AirT) = args.decode()?;
         ok(t3(rules::air_step(v3(v), &air_facts(&a))).encode(env))

@@ -817,7 +817,7 @@
 "jfr": {"none": "vanilla's profilers; ValiMC has /spark"},
 "locate": {"tested": "command_scripts"},
 "data": {"tested": "command_scripts"},
-"attribute": {"partial": "a player's jump, gravity, step, reach for blocks, armour and the rest", "in": "VMC-053"},
+"attribute": {"tested": "test/attribute_connection_test.exs"},
 "dialog": {"tested": "dialogs"}
 }},
 "command_argument_type": {"all": {"tested": "commands"}, "entries": {

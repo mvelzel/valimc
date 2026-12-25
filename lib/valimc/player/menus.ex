@@ -289,6 +289,7 @@ defmodule Valimc.Player.Menus do
     grant = %{
       kind: kind,
       mode: state.player.game_mode.current,
+      reach: Valimc.Living.Interaction.block_range(state.player),
       eye: Valimc.Living.Interaction.eye(state.player),
       expires: System.monotonic_time(:millisecond) + 250,
       hand: hand,
@@ -324,10 +325,7 @@ defmodule Valimc.Player.Menus do
       feet: {state.player.x, state.player.y, state.player.z},
       # The opener's luck, which loot an opened chest unpacks reads.
       luck:
-        case state.player do
-          %{living: living} -> Valimc.Living.Attributes.luck(living.effects, living.attributes)
-          _ -> 0.0
-        end
+        Valimc.Living.Attributes.luck(state.player.living.effects, state.player.living.attributes)
     }
 
     case state.table_menu do
@@ -478,7 +476,7 @@ defmodule Valimc.Player.Menus do
       Valimc.Menus.MenuAccess.valid_view?(
         menu.kind,
         block,
-        state.player.game_mode.current,
+        Valimc.Living.Interaction.block_range(state.player),
         Valimc.Living.Interaction.eye(state.player),
         menu.position
       )
@@ -743,6 +741,7 @@ defmodule Valimc.Player.Menus do
   defp container_click(%{table_menu: menu} = state, click) do
     actor = %{
       mode: state.player.game_mode.current,
+      reach: Valimc.Living.Interaction.block_range(state.player),
       eye: Valimc.Living.Interaction.eye(state.player),
       position: {state.player.x, state.player.y, state.player.z},
       health: state.player.living.health.value,

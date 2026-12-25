@@ -4,9 +4,9 @@
 //! faults, pushes) is digested exactly (`{:?}` prints every float's shortest
 //! round trip, the sign of zero included). The expected digests are the
 //! kernel's before its optimisation (of what it says of a step and a landing
-//! since VMC-042d, for items since VMC-097k, of a mob's herd since VMC-097c and of
-//! the fluids it floats in since VMC-008b4, too); a change in any scene's behaviour shows
-//! as that scene's digest. `MOB_PARITY_PRINT=1` prints the digests.
+//! since VMC-042d, for items since VMC-097k, of a mob's herd since VMC-097c, of the
+//! fluids it floats in since VMC-008b4 and of its movement efficiency since VMC-053r9,
+//! too); a change in any scene's behaviour shows as that scene's digest. `MOB_PARITY_PRINT=1` prints the digests.
 
 mod support;
 
@@ -19,12 +19,12 @@ const TICKS: usize = 60;
 
 /// `(seed, mix, items)` and the digests of mobs and items.
 const EXPECTED: &[(u64, bool, u64, u64)] = &[
-    (1, false, 0x3e5163f686fbb53f, 0x47a1843e4081a7e6),
-    (2, false, 0xa402bca593ff8bce, 0xea985d083ebd1387),
-    (3, false, 0x805b62b1b260d5b3, 0x03e904884938dafb),
-    (4, false, 0x57658231a3c79321, 0x790893fb83162379),
-    (5, true, 0xffeb255e6e58c015, 0x58b17b25acaaea1b),
-    (6, true, 0x7fa08040d3350bfd, 0xd94219ae23ac7ab2),
+    (1, false, 0x848385e580f29d7d, 0x47a1843e4081a7e6),
+    (2, false, 0x67d6ad3565def35a, 0xea985d083ebd1387),
+    (3, false, 0xae4dcf5d55f9fb79, 0x03e904884938dafb),
+    (4, false, 0x3e2884f9b2b99df1, 0x790893fb83162379),
+    (5, true, 0xa08627410da3e9af, 0x58b17b25acaaea1b),
+    (6, true, 0x6a1fd3d434604217, 0xd94219ae23ac7ab2),
 ];
 
 fn run(seed: u64, crowded: bool) -> (u64, u64) {
