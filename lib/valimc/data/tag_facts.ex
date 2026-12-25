@@ -14,7 +14,7 @@ defmodule Valimc.Data.TagFacts do
   (`TagSourcesOracle`); the rules vanilla has in code are here.
   """
   import Bitwise
-  alias Valimc.Data.{Blocks, EntityTypes, Facts, Tags}
+  alias Valimc.Data.{Blocks, EntityTypes, Facts, TagClasses, Tags}
 
   @doc "The files `read!/2` works out again for other tags."
   def files,
@@ -22,7 +22,7 @@ defmodule Valimc.Data.TagFacts do
            physics/dispensers.json physics/growth.json physics/mining_tools.json physics/sleep.json
            protocol/instruments.json registry/ai_facts.json registry/animal_facts.json
            registry/block_facts.json registry/hostile_facts.json registry/spawn_facts.json
-           registry/village_facts.json)
+           registry/village_facts.json) ++ TagClasses.files()
 
   @doc "The facts of `file` under `tags`; also while a module compiles."
   def read!(file, tags) do
@@ -536,6 +536,21 @@ defmodule Valimc.Data.TagFacts do
       |> first.("shovel", turned.("turns_into_dirt_path", "dirt_path"))
 
     %{facts | "transformers" => transformers}
+  end
+
+  @classes TagClasses.files()
+  def patch(file, facts, tags) when file in @classes do
+    # In the order of the registry: none, flowing water, water, flowing lava, lava.
+    fluids =
+      raw("registry/block_facts.json")["columns"]["fluid"]
+      |> expand()
+      |> Tuple.to_list()
+      |> Enum.map(fn
+        %{"kind" => 0} -> 0
+        %{"kind" => kind, "source" => source} -> 2 * kind - if(source, do: 0, else: 1)
+      end)
+
+    TagClasses.patch(file, facts, tags, raw("physics/tag_classes.json"), List.to_tuple(fluids))
   end
 
   # What an item without a behaviour of its own does; a spawn egg's comes after the tag's.

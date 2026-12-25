@@ -37,6 +37,9 @@ pub enum Track {
 pub trait Rails {
     /// The shape and effect of a rail's state, none for another block's.
     fn rail(&self, state: u16) -> Option<(Shape, Track)>;
+
+    /// Whether the state is in `#rails`, which another block can be too.
+    fn tagged(&self, state: u16) -> bool;
     /// `isRedstoneConductor`.
     fn conducts(&self, state: u16) -> bool;
 }
@@ -214,7 +217,7 @@ impl World<'_> {
     /// The cell of `at`, or the rail right below it.
     fn track_cell(&self, at: [f64; 3]) -> Result<[i32; 3], Unreadable> {
         let [x, y, z] = floor(at);
-        let below = self.rail([x, y - 1, z])?.is_some();
+        let below = self.rails.tagged(self.state([x, y - 1, z])?);
         Ok([x, if below { y - 1 } else { y }, z])
     }
 
@@ -420,7 +423,7 @@ fn gravity(cart: &Cart) -> f64 {
 /// `getBlockSpeedFactor`: a rail slows nothing.
 fn speed_factor(w: &World, cart: &Cart, support: Option<[i32; 3]>) -> Result<f64, Unreadable> {
     let cell = floor(cart.position);
-    if w.rail(cell)?.is_some() {
+    if w.rails.tagged(w.state(cell)?) {
         return Ok(1.0);
     }
     let feet = *motion_at(w.source, w.facts, cell)?;

@@ -42,6 +42,8 @@ INPUTS = {
                     'priv/worldgen/block_state_providers.json', 'priv/worldgen/material_rules.json',
                     'priv/worldgen/noise_settings.json', 'priv/worldgen/processor_lists.json',
                     'priv/worldgen/structure_templates.json', 'scripts/shape_blocks.txt'],
+    'TagClassOracle': ['priv/physics/placement.json', 'priv/physics/support.json', 'priv/protocol/tags.json',
+                       'priv/worldgen/shapes.json', 'priv/worldgen/survival.json'],
     'VersionMetadata': ['research/server-*.jar'],
 }
 
@@ -58,7 +60,7 @@ ALIASES = {
 
 # Oracles that fill every core with their own thread pool. One runs at a time, with
 # `-XX:ActiveProcessorCount` set to the cores the run's other jobs leave free.
-THREADED = {'SupportOracle', 'ShapeOracle', 'PlacementOracle'}
+THREADED = {'SupportOracle', 'ShapeOracle', 'PlacementOracle', 'TagClassOracle'}
 
 # Wall seconds of the heaviest stages (October 2026, five jobs on ten cores), used to
 # order a run until `.local/oracle-cache/timings.json` has measured ones; others 15 s.
@@ -745,6 +747,15 @@ STAGES = [
     ('tag_sources', [
         ('regen', 'TagSourcesOracle', '@tag-sources.json'),
         ('same', '@tag-sources.json', 'priv/registry/tag_sources.json'),
+    ]),
+    # VMC-008b3: which states stand in for others where a tag decides in the tables of support,
+    # shape updates and placement; and those tables under a pack's tags.
+    ('tag_classes', [
+        ('java', 'TagClassOracle', '@tag-classes.json'),
+        ('same', '@tag-classes.json', 'priv/physics/tag_classes.json'),
+        ('java', 'TagPack', 'make', '@world/datapacks/tags', '7'),
+        ('java', 'TagPack', 'run', '@world/datapacks/tags', 'TagClassOracle', '@tag-cases.json', 'cases'),
+        ('check', 'with_tag_pack.exs', '@world', 'check_tag_classes.exs', '@tag-cases.json'),
     ]),
     # VMC-034p: a stonecutter's menu, and the recipes a client holds for its work blocks.
     ('stonecutter', [
@@ -1842,7 +1853,7 @@ STAGES = [
 TAGGED = ('beacons', 'loom', 'springs', 'hand_use', 'lectern', 'shelves', 'explosion', 'combat',
           'fishing', 'boats', 'hoppers', 'enchantment_effects', 'cooking_fuel', 'locks',
           'enchanting_table', 'anvil', 'player_steps', 'sleep', 'loot', 'trades', 'hangings',
-          'projectiles')
+          'projectiles', 'rails', 'minecarts', 'wild', 'storms', 'fluids')
 TAGGED_CHECK = 'with_tag_pack.exs'
 
 

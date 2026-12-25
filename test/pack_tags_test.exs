@@ -9,6 +9,7 @@ defmodule Valimc.PackTagsTest do
   alias Valimc.Data.{Blocks, Facts, TagFacts, Tags}
   alias Valimc.Protocol.{Data, ItemTypes}
   alias Valimc.Storage.{DataPack, PackTags}
+  alias Valimc.World.BlockRules
 
   @moduletag :tmp_dir
 
@@ -112,6 +113,23 @@ defmodule Valimc.PackTagsTest do
     end
   end
 
+  # The table's last class is then without a state (`Partition::parse`).
+  test "what a tag no longer holds up falls, also when nothing is left in it" do
+    [dandelion, stone, grass] = Enum.map(~w(dandelion stone grass_block), &Blocks.default_state/1)
+
+    stands = fn blocks ->
+      tags = put_in(Tags.vanilla(), ["minecraft:block", "minecraft:supports_vegetation"], blocks)
+      _ = BlockRules.native()
+      rules = BlockRules.build(Tags.complete(tags))
+      cases = for below <- [stone, grass], do: {dandelion, 0, [{0, -1, 0, below}], 15}
+      {:ok, {results, []}} = Valimc.Native.rules_support_cases(rules, cases, [])
+      results
+    end
+
+    assert stands.([Blocks.id("stone")]) == [{true, 0}, {false, -1}]
+    assert stands.([]) == [{false, -1}, {false, -1}]
+  end
+
   test "every `tagged` value is worked out again for other tags" do
     tags = put_in(Tags.vanilla(), ["minecraft:item", "minecraft:beacon_payment_items"], [7])
     prepared = Tags.prepare(tags)
@@ -176,7 +194,8 @@ defmodule Valimc.PackTagsTest do
   # What is right to be vanilla's: generation, whose packs have a path of their own
   # (`mix valimc.worldgen_packs`), the tests for "no pack changed them", and the
   # names of vanilla's damage tags.
-  @vanilla_meant ~w(blocks/loot commands/datapacks data/tag_facts protocol/damage_types storage/pack_tags
+  @vanilla_meant ~w(blocks/loot commands/datapacks data/tag_classes data/tag_facts
+                     protocol/damage_types storage/pack_tags
                      worldgen)
 
   test "`Tags.vanilla/0` is asked for where it is meant" do

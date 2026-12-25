@@ -89,6 +89,7 @@ def plan(steps):
 def audit(sources):
     """Every oracle and checker is registered; inputs are declared; regeneration only feeds comparisons."""
     used = {step[1] for _, steps in STAGES for step in steps if step[0] in ('java', 'regen', 'check', 'app')}
+    used |= {step[3] for _, steps in STAGES for step in steps if step[1] == TAGGED_CHECK}
     problems = []
     problems += [f'UNREGISTERED: scripts/{p.name} is not in vanilla_stages.py'
                  for p in sorted((root / 'scripts').glob('*.java')) if p.stem not in used and p.stem not in HELPERS]
