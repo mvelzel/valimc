@@ -144,14 +144,18 @@ def used(pid):
     return sum(row[1] for row in mine), sum(row[2] for row in mine) / 1024
 
 
-def start(kind, target, folder, java):
+def start(kind, target, folder, java, cores):
     environment = {key: value for key, value in os.environ.items() if not key.startswith('VALIMC_')}
     if kind == 'valimc':
         command = [str(pathlib.Path(target).resolve() / 'bin/valimc'), 'start']
         environment |= {'RELEASE_NODE': 'swarm@127.0.0.1', 'VALIMC_CONSOLE': 'false', 'VALIMC_WORLD': 'world'}
+        if cores:
+            environment['ERL_FLAGS'] = f'+S {cores}:{cores} +SDcpu {cores}:{cores}'
     else:
         if not (folder / 'eula.txt').exists():
             sys.exit('Another server starts only once its EULA is accepted: --accept-eula says so.')
+        if cores:
+            java = [*java, f'-XX:ActiveProcessorCount={cores}']
         command = [*java, '-jar', str(pathlib.Path(target).resolve()), 'nogui']
     log = (folder / 'server.log').open('w')
     return subprocess.Popen(command, cwd=folder, env=environment, stdin=subprocess.DEVNULL,
@@ -184,7 +188,7 @@ def play(work, kind, target, options):
         (folder / 'eula.txt').write_text('eula=true\n')
     (folder / 'workload.json').write_text(json.dumps(work))
 
-    server = start(kind, target, folder, options.java.split())
+    server = start(kind, target, folder, options.java.split(), options.cores)
     swarm = None
     try:
         ready(server, rcon_port, folder)
@@ -267,7 +271,7 @@ def record(work, kind, target, options):
     whole = {
         'at': now.isoformat(timespec='seconds'), 'workload': work, 'settings': settings,
         'target': {'kind': kind, 'path': str(target), 'digest': file_digest(target),
-                   'java': None if kind == 'valimc' else options.java},
+                   'java': None if kind == 'valimc' else options.java, 'cores': options.cores},
         'revision': revision(), 'host': host(), 'result': result,
     }
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -281,6 +285,7 @@ def show(path):
     clients, server, work = whole['result']['clients'], whole['result']['server'], whole['workload']
     times = lambda key: (lambda h: f"{h['p50_ms']:.0f} / {h['p99_ms']:.0f} / {h['max_ms']:.0f}" if h and h.get('count') else '–')(clients[key])
     print(f"{path}\n{whole['target']['kind']}: {work['name']}, {work['players']} players, "
+          f"{whole['target'].get('cores') or 'all'} cores, "
           f"{clients['timing']['playing_at_end']} at the end")
     for label, key in [('joined', 'joined'), ('view complete', 'view_complete'), ('answer to a block action', 'answer'),
                        ('swing seen by others', 'swing_seen'), ('ping', 'ping'), ('twenty ticks', 'twenty_ticks')]:
@@ -310,6 +315,7 @@ def main():
     for each in (run, again):
         each.add_argument('--server', action='append', default=[], metavar='NAME=PATH')
         each.add_argument('--java', default='java -Xms4G -Xmx4G', help='what starts a jar')
+        each.add_argument('--cores', type=int, help='tell the server that the host has this many')
         each.add_argument('--accept-eula', action='store_true', help="you accept Minecraft's EULA for these servers")
         each.add_argument('--keep', action='store_true', help='keep the world and the log')
     options = parser.parse_args()

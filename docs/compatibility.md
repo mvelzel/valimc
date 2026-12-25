@@ -11,7 +11,7 @@ the slices behind these rows.
 
 | Area | Missing |
 |---|---|
-| Protocol | Resource packs, dialogs |
+| Protocol | Dialogs of data packs |
 | Entities | A boat that a minecart takes aboard; small differences, each named in its slice of [VMC-097](tickets/done/VMC-097.md) |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The slices of VMC-053 in [VMC-098](tickets/VMC-098.md) |

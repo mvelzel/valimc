@@ -927,6 +927,11 @@ STAGES = [
         ('java', 'BookOracle', 'cases', '@books.json'),
         ('check', 'check_books.exs', '@books.json'),
     ]),
+    # VMC-054b: dialogs written as data.
+    ('dialogs', [
+        ('java', 'DialogOracle', 'cases', '@dialogs.json'),
+        ('check', 'check_dialogs.exs', '@dialogs.json'),
+    ]),
     # VMC-005d: the item each state gives, and block items with data placed,
     # picked and dropped again.
     ('block_data', [

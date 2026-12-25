@@ -8,6 +8,7 @@ defmodule Valimc.Player.Signs do
   alias Valimc.Data.Grid
   alias Valimc.Protocol.Packets
   alias Valimc.Text
+  alias Valimc.Text.Dialog
   alias Valimc.World
   alias Valimc.World.Region
 
@@ -29,8 +30,19 @@ defmodule Valimc.Player.Signs do
         state
 
       true ->
-        for {:command, command} <- reply.clicks,
-            do: send(self(), {:player, state.player.uuid, {:sign_command, position, command}})
+        for click <- reply.clicks do
+          case click do
+            {:command, command} ->
+              send(self(), {:player, state.player.uuid, {:sign_command, position, command}})
+
+            {:dialog, dialog} ->
+              with {:ok, dialog} <- Dialog.holder(dialog),
+                   do: send_packets(state, [Dialog.show(dialog)])
+
+            :custom ->
+              :ok
+          end
+        end
 
         state
     end

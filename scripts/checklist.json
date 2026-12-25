@@ -818,7 +818,7 @@
 "locate": {"partial": "poi", "in": "VMC-053"},
 "data": {"partial": "computed values", "in": "VMC-053"},
 "attribute": {"partial": "a player's size", "in": "VMC-053"},
-"dialog": {"partial": "dialogs show, their buttons do nothing", "in": "VMC-054"}
+"dialog": {"tested": "dialogs"}
 }},
 "command_argument_type": {"all": {"tested": "commands"}, "entries": {
 "resource_selector": {"missing": "/test", "in": "VMC-053"}
@@ -844,9 +844,9 @@
 "recipes": {"missing": "the knowledge book", "in": "VMC-053"}
 }},
 "debug_subscription": {"all": {"none": "vanilla's tools for testing itself"}},
-"dialog_action_type": {"all": {"missing": "dialogs on the screen: buttons do nothing", "in": "VMC-054"}},
-"dialog_body_type": {"all": {"missing": "dialogs on the screen: buttons do nothing", "in": "VMC-054"}},
-"dialog_type": {"all": {"missing": "dialogs on the screen: buttons do nothing", "in": "VMC-054"}},
+"dialog_action_type": {"all": {"tested": "dialogs"}},
+"dialog_body_type": {"all": {"tested": "dialogs"}},
+"dialog_type": {"all": {"tested": "dialogs"}},
 "dispenser": {"all": {"tested": "test/dispensing_test.exs"}, "entries": {
 "black_shulker_box": {"tested": "dispensers"},
 "blue_shulker_box": {"tested": "dispensers"},
@@ -934,7 +934,7 @@
 }},
 "height_provider_type": {"all": {"none": "counted by what uses it"}},
 "incoming_rpc_methods": {"all": {"none": "vanilla's management port for a panel; ValiMC has RCON and its own pages"}},
-"input_control_type": {"all": {"missing": "dialogs on the screen: buttons do nothing", "in": "VMC-054"}},
+"input_control_type": {"all": {"tested": "dialogs"}},
 "int_provider_type": {"all": {"none": "counted by what uses it"}},
 "item": {"all": {"tested": "item_metadata"}},
 "loot_condition_type": {"all": {"tested": "command_scripts"}, "entries": {
@@ -984,8 +984,8 @@
 "chat_session_update": {"tested": "signed_chat"},
 "recipe_book_change_settings": {"tested": "test/recipe_book_connection_test.exs"},
 "recipe_book_seen_recipe": {"tested": "test/recipe_book_connection_test.exs"},
-"cookie_response": {"missing": "what a server asks through dialogs and cookies", "in": "VMC-054"},
-"custom_click_action": {"missing": "what a server asks through dialogs and cookies", "in": "VMC-054"},
+"cookie_response": {"tested": "test/sign_connection_test.exs"},
+"custom_click_action": {"tested": "test/sign_connection_test.exs"},
 "block_entity_tag_query": {"missing": "an operator's copy of data with F3+I", "in": "VMC-054"},
 "entity_tag_query": {"missing": "an operator's copy of data with F3+I", "in": "VMC-054"},
 "lock_difficulty": {"none": "only a world opened from the menu sends it"},

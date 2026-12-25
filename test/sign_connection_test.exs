@@ -82,7 +82,12 @@ defmodule Valimc.SignConnectionTest do
 
     side = Sign.edited(Sign.blank().front, ["", "", "", ""])
     [_ | rest] = side.messages
-    side = %{side | messages: [{:compound, command} | rest], filtered: side.filtered}
+
+    # Its second line opens a dialog (VMC-054b).
+    dialog = %{"type" => {:string, "notice"}, "title" => {:string, "Read me"}}
+    event = %{"action" => {:string, "show_dialog"}, "dialog" => {:compound, dialog}}
+    shown = {:compound, %{"text" => {:string, "?"}, "click_event" => {:compound, event}}}
+    side = %{side | messages: [{:compound, command}, shown | tl(rest)], filtered: side.filtered}
     sign = %{Sign.blank() | front: side, op: true, waxed: true}
     {:ok, nbt} = Valimc.World.BlockEntities.encode_nbt(Sign.write(sign, at, TestBlocks.get(at)))
     {:ok, owner} = TestWorld.existing_owner(ctx.key)
@@ -91,6 +96,11 @@ defmodule Valimc.SignConnectionTest do
     # The player stands north of the sign, which faces them (they placed it).
     click(client, at, 2, 2)
     TestWait.until(fn -> TestConn.state(pid).player.progression.experience.level == 3 end)
+    {<<0, dialog::binary>>, client} = Client.await(client, :play, "show_dialog")
+
+    assert {:ok, {:compound, %{"type" => {:string, "minecraft:notice"}}}} = NBT.decode(dialog)
+    # A button's `custom` action is the client's word, which nobody asked for.
+    Client.send_packet(client, :play, "custom_click_action", [Wire.string("a:b"), <<1, 0>>])
     # A waxed sign takes the use: the second sign stays in hand.
     assert %{count: 1} = Inventory.get(TestConn.state(pid).inventory, 36)
     Client.barrier(client)
