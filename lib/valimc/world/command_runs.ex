@@ -14,13 +14,18 @@ defmodule Valimc.World.CommandRuns do
   @typedoc """
   What a run does next: `{:run, job}`, a command with what follows it, or
   `{:step, dimension, position, request}`, a question to the section there
-  (`step/3`), whose answer is the next thing; `:done` ends it.
+  (`step/3`), whose answer is the next thing, or `{:structure, dimension,
+  position}`, what a structure block with power does; `:done` ends it.
 
   A job is `%{command, time, track, name, dimension, position, rotation,
   then}`: `name` a component, `track` whether what it says is kept, `then` the
   function of `{successes, output}` that gives what is next.
   """
-  @type next :: {:run, map()} | {:step, atom(), tuple(), term()} | :done
+  @type next ::
+          {:run, map()}
+          | {:step, atom(), tuple(), term()}
+          | {:structure, atom(), tuple()}
+          | :done
 
   # A group is busy or changes hands for a few milliseconds at a time.
   @tries 100

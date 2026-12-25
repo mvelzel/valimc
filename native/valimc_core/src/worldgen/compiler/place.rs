@@ -11,6 +11,7 @@ use std::sync::Arc;
 use super::{BiomeSource, Worldgen};
 use crate::column::{Column, HEIGHT as COLUMN_HEIGHT, MIN_Y as COLUMN_MIN_Y};
 use crate::rules::growth::{draw, Generated, Grower};
+use crate::rules::Rules;
 use crate::worldgen::blocks::BLOCK_ENTITY;
 use crate::worldgen::random::Random;
 use crate::worldgen::region::{Area, BlockEntityData, ProtoChunk, Region};
@@ -19,7 +20,7 @@ use crate::worldgen::structure::piece::BoundingBox;
 use crate::worldgen::structure::place::{place_in_chunk, Ctx, Placer};
 use crate::worldgen::structure::{jigsaw_place, Start};
 use crate::worldgen::surface;
-use crate::worldgen::template::{Mirror, PlaceSettings, Processor, Rotation};
+use crate::worldgen::template::{Mirror, OwnTemplates, PlaceSettings, Processor, Rotation};
 
 /// What `/place` places.
 #[derive(Clone, Debug)]
@@ -31,12 +32,15 @@ pub enum Placement {
         mirror: Mirror,
         integrity: f32,
         strict: bool,
+        entities: bool,
     },
     Structure(String),
     Jigsaw {
         pool: String,
         target: String,
         max_depth: i32,
+        /// Whether the jigsaw blocks stay.
+        keep: bool,
     },
     /// A sapling's tree (`TreeGrower.growTree`, VMC-039a) at the sapling's
     /// cell, from its grower.
@@ -63,6 +67,23 @@ impl Placement {
             ),
             Generated::At(id) => (Placement::Feature(id.to_string()), pos),
         }
+    }
+}
+
+impl Worldgen {
+    /// The size of template `id` of the packs (`StructureTemplate.getSize`).
+    pub fn template_size(
+        &mut self,
+        biome_source: &BiomeSource,
+        id: &str,
+    ) -> Result<Option<[i32; 3]>, String> {
+        let decoration = self.decoration(biome_source)?;
+        let templates = decoration.templates()?;
+        Ok(if templates.has(id) {
+            Some(templates.template(id)?.size)
+        } else {
+            None
+        })
     }
 }
 
@@ -147,6 +168,7 @@ impl Worldgen {
         biome_source: &BiomeSource,
         placement: &Placement,
         pos: [i32; 3],
+        own: &OwnTemplates,
     ) -> Result<Plan, String> {
         let here = chunk_of(pos[0], pos[2]);
         let plan = match placement {
@@ -167,7 +189,7 @@ impl Worldgen {
                 ..
             } => {
                 let decoration = self.decoration(biome_source)?;
-                let templates = decoration.templates()?;
+                let templates = decoration.templates()?.with_own(own);
                 if !templates.has(id) {
                     return Ok(Plan::Invalid);
                 }
@@ -201,10 +223,12 @@ impl Worldgen {
                 pool,
                 target,
                 max_depth,
+                ..
             } => {
                 let env = self.structure_env(biome_source)?;
                 let config = jigsaw_config(pool, target, *max_depth)?;
-                match env.jigsaw_anywhere(&config, pos)? {
+                let registry = env.registry.with_own(own);
+                match env.jigsaw_anywhere(&registry, &config, pos)? {
                     Some(pieces) if !pieces.is_empty() => {
                         let range = pieces
                             .iter()
@@ -280,8 +304,17 @@ impl Worldgen {
         pos: [i32; 3],
         chunks: Vec<ProtoChunk>,
         seed: i64,
+        live: Option<&Rules>,
+        own: &OwnTemplates,
     ) -> Result<Option<Placed>, String> {
         let decoration = self.decoration(biome_source)?;
+        let templates = match placement {
+            Placement::Template { .. } | Placement::Jigsaw { .. } => {
+                Some(decoration.templates()?.with_own(own))
+            }
+            _ => None,
+        };
+        let templates = templates.as_ref();
         let originals: HashMap<(i32, i32), Vec<u16>> = chunks
             .iter()
             .map(|c| ((c.x, c.z), c.blocks.clone()))
@@ -312,6 +345,7 @@ impl Worldgen {
             )?;
             region.write_radius = size;
             region.lenient = true;
+            region.live = live;
             let placed = match placement {
                 Placement::Feature(id) => {
                     let feature = decoration
@@ -337,8 +371,9 @@ impl Worldgen {
                     mirror,
                     integrity,
                     strict,
+                    entities,
                 } => {
-                    let templates = decoration.templates()?;
+                    let templates = templates.ok_or("no structure templates")?;
                     let template = templates.template(id)?;
                     let processors = if *integrity < 1.0 {
                         vec![Processor::BlockRot {
@@ -348,8 +383,9 @@ impl Worldgen {
                     } else {
                         Vec::new()
                     };
-                    let settings =
+                    let mut settings =
                         template_settings(*rotation, *mirror, *integrity, *strict, processors);
+                    settings.ignore_entities = !entities;
                     let update = 2 | if *strict { 816 } else { 0 };
                     templates.place(
                         &decoration,
@@ -383,13 +419,16 @@ impl Worldgen {
                     pool,
                     target,
                     max_depth,
+                    keep,
                 } => {
                     let env = env.as_ref().expect("structure env");
                     let config = jigsaw_config(pool, target, *max_depth)?;
-                    let Some(mut pieces) = env.jigsaw_anywhere(&config, pos)? else {
+                    let registry = env.registry.with_own(own);
+                    let Some(mut pieces) = env.jigsaw_anywhere(&registry, &config, pos)? else {
                         return Ok(None);
                     };
-                    let placer = Placer::new(&decoration, self.seed)?;
+                    let mut placer = Placer::new(&decoration, self.seed)?;
+                    placer.templates = templates;
                     let everywhere = BoundingBox::new(
                         i32::MIN,
                         i32::MIN,
@@ -407,7 +446,7 @@ impl Worldgen {
                             chunk: chunk_of(pos[0], pos[2]),
                             reference: pos,
                         };
-                        jigsaw_place::post_process(piece, &mut c)?;
+                        jigsaw_place::place_piece(piece, &mut c, *keep)?;
                     }
                     true
                 }

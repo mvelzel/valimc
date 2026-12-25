@@ -29,6 +29,8 @@ column = fn chunk ->
   end
 end
 
+rules = Valimc.World.BlockRules.native()
+
 {failures, placed} =
   Enum.reduce(cases, {[], 0}, fn c, {failures, placed} ->
     [x0, z0, size] = c["area"]
@@ -40,7 +42,17 @@ end
 
     {ours, changed} =
       try do
-        case Native.worldgen_place(state, source, spec, {px, py, pz}, input, base, seed) do
+        case Native.worldgen_place(
+               state,
+               source,
+               spec,
+               {px, py, pz},
+               input,
+               base,
+               seed,
+               rules,
+               []
+             ) do
           {:ok, nil} ->
             {false, []}
 

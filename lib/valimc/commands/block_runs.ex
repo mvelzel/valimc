@@ -131,6 +131,10 @@ defmodule Valimc.Commands.BlockRuns do
   defp follow({:step, dimension, position, request}),
     do: dimension |> CommandRuns.step(position, request) |> follow()
 
+  # A structure block with power (VMC-054c).
+  defp follow({:structure, dimension, position}),
+    do: Valimc.Commands.Structures.triggered(dimension, position)
+
   @doc """
   Runs a `t:Valimc.World.CommandRuns.next/0` job's command in the calling
   process: how often it succeeded, and the last it said, after the time.

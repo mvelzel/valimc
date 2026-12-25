@@ -134,13 +134,14 @@ defmodule Valimc.Storage.DataFix do
   def oldest, do: @oldest
 
   @doc """
-  A region (`:chunk`) or entities (`:entities`) chunk, or a `:player` file, at
+  A region (`:chunk`) or entities (`:entities`) chunk, a `:player` file or a
+  `:structure`, at
   the pinned data version: `{:ok, root}` (upgraded when older, `DataVersion` set), or
   `Schema.check/2`'s error for a version ValiMC does not upgrade. `dimension`
   is the chunk's, as vanilla's chunk storage passes it to the fixer.
   """
   def upgrade(kind, root, dimension \\ "minecraft:overworld")
-      when kind in [:chunk, :entities, :player] do
+      when kind in [:chunk, :entities, :player, :structure] do
     current = Schema.data_version()
 
     case Schema.version(kind, root) do
@@ -276,6 +277,43 @@ defmodule Valimc.Storage.DataFix do
   defp fix(fix, _kind, tag, _)
        when fix in [:blending_data, :blending_heights, :merge_terrain_status],
        do: tag
+
+  # A structure's blocks hold block entities under `nbt`, and one saved with
+  # several palettes has a list of them.
+  defp fix(fix, :structure, tag, _) do
+    {:compound, root} = walk(tag, fix)
+
+    root =
+      with %{"blocks" => {:list, {:compound, blocks}}} <- root do
+        blocks =
+          for block <- blocks do
+            case block do
+              %{"nbt" => {:compound, nbt} = tag} ->
+                if fix == :remove_bed_block_entity and bed?(tag),
+                  do: Map.delete(block, "nbt"),
+                  else: %{block | "nbt" => {:compound, block_entity(fix, nbt)}}
+
+              _ ->
+                block
+            end
+          end
+
+        %{root | "blocks" => {:list, {:compound, blocks}}}
+      end
+
+    root =
+      with %{"palettes" => {:list, {:list, palettes}}} <- root do
+        palettes =
+          for palette <- palettes do
+            with {:compound, states} <- palette,
+                 do: {:compound, Enum.map(states, &element(fix, "palette", &1))}
+          end
+
+        %{root | "palettes" => {:list, {:list, palettes}}}
+      end
+
+    {:compound, root}
+  end
 
   ## Fixes wherever their type occurs
 

@@ -8,7 +8,15 @@ defmodule Valimc.Session.Play do
   view distance (`packet/3`).
   """
 
-  alias Valimc.Protocol.{ClientCommand, ClientInformation, ClientTick, Data, Packets}
+  alias Valimc.Protocol.{
+    BuilderBlocks,
+    ClientCommand,
+    ClientInformation,
+    ClientTick,
+    Data,
+    Packets
+  }
+
   alias Valimc.Protocol.{SignedChat, Wire}
 
   alias Valimc.Session.{Chat, ChunkSender, Commands, Replication}
@@ -60,6 +68,10 @@ defmodule Valimc.Session.Play do
     do: %{state | last_action: System.monotonic_time(:millisecond)}
 
   defp acted(state), do: state
+
+  # What a structure block's or jigsaw block's button asks runs as a command.
+  defp built({state, nil}), do: state
+  defp built({state, action}), do: Commands.command(state, action)
 
   # Who may not ask is not answered.
   defp tag_query(state, id, target) do
@@ -349,6 +361,25 @@ defmodule Valimc.Session.Play do
         case Valimc.Protocol.SetCommandBlock.decode(payload) do
           {:ok, update} -> Valimc.Player.CommandBlocks.edit(state, update)
           {:error, _} -> reject(state, "Malformed command block")
+        end
+
+      # The screens of structure blocks and jigsaw blocks (VMC-054c).
+      "set_structure_block" ->
+        case BuilderBlocks.structure(payload) do
+          {:ok, update} -> built(Valimc.Player.BuilderBlocks.structure(state, update))
+          {:error, _} -> reject(state, "Malformed structure block")
+        end
+
+      "set_jigsaw_block" ->
+        case BuilderBlocks.jigsaw(payload) do
+          {:ok, update} -> Valimc.Player.BuilderBlocks.jigsaw(state, update)
+          {:error, _} -> reject(state, "Malformed jigsaw block")
+        end
+
+      "jigsaw_generate" ->
+        case BuilderBlocks.generate(payload) do
+          {:ok, request} -> built(Valimc.Player.BuilderBlocks.generate(state, request))
+          {:error, _} -> reject(state, "Malformed jigsaw block")
         end
 
       # A book written in or signed (VMC-051b).

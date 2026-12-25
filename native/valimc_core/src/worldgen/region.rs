@@ -5,6 +5,7 @@
 //! heightmaps, post-processing marks, scheduled ticks and pending block
 //! entities.
 
+use super::template::{Mirror, Rotation};
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
@@ -73,6 +74,9 @@ pub struct Entity {
     /// Whether it rides the entity added just before it (a chicken jockey,
     /// a drowned on a zombie nautilus).
     pub rides: bool,
+    /// For a template's: how the template was turned and mirrored, which an
+    /// entity that hangs follows.
+    pub turned: Option<(Rotation, Mirror)>,
 }
 
 /// A start a chunk references, of a structure that overrides natural spawns
@@ -470,6 +474,9 @@ pub struct Region<'a> {
     /// `WorldGenRegion`; `/place` (VMC-053) writes the level, as far as the
     /// area it holds.
     pub write_radius: i32,
+    /// Placing by hand (VMC-054c): live play's rules, for the shape updates of
+    /// blocks no generated structure holds, which generation's lack.
+    pub live: Option<&'a crate::rules::Rules>,
 }
 
 impl<'a> Region<'a> {
@@ -501,6 +508,7 @@ impl<'a> Region<'a> {
             fault: None,
             lenient: false,
             lenient_reads: 0,
+            live: None,
             write_radius: 1,
         })
     }

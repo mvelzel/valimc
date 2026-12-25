@@ -44,6 +44,7 @@ defmodule Valimc.World.Section.Rules do
   alias Valimc.World.Section.{
     Beacons,
     Carts,
+    BuilderBlocks,
     CommandBlocks,
     Hives,
     Machines,
@@ -846,6 +847,7 @@ defmodule Valimc.World.Section.Rules do
     |> put_outputs(Map.get(part, :outputs, []))
     |> Machines.dispense(for({cell} <- Map.get(part, :dispensed, []), do: cell))
     |> CommandBlocks.powered(Map.get(part, :signals, []))
+    |> BuilderBlocks.powered(Map.get(part, :signals, []))
   end
 
   # Moving pistons' block entities the rules changed (VMC-048b): nil for one

@@ -260,7 +260,15 @@ fn growth_trees(
                 .generated(&table, grows)
                 .ok_or("nothing grows at the case's cell")?;
             let (placement, at) = Placement::grown(generated, [x, y, z]);
-            let placed = worldgen.place(&source, &placement, at, protos, seed)?;
+            let placed = worldgen.place(
+                &source,
+                &placement,
+                at,
+                protos,
+                seed,
+                None,
+                &Default::default(),
+            )?;
             Ok(placed.map(|p| {
                 let mut blocks: Vec<_> = p
                     .blocks

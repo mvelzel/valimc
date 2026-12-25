@@ -718,13 +718,18 @@ defmodule Valimc.Native do
   def worldgen_map_outline(_state, _biome_source, _centre, _scale, _y, _water),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def worldgen_place_plan(_state, _biome_source, _spec, _pos),
+  def worldgen_own_template(_entry), do: :erlang.nif_error(:nif_not_loaded)
+
+  def worldgen_template_size(_state, _biome_source, _id),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def worldgen_place_plan(_state, _biome_source, _spec, _pos, _own),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def worldgen_grow(_state, _biome_source, _rules, _pos, _chunks, _base, _seed),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def worldgen_place(_state, _biome_source, _spec, _pos, _chunks, _base, _seed),
+  def worldgen_place(_state, _biome_source, _spec, _pos, _chunks, _base, _seed, _rules, _own),
     do: :erlang.nif_error(:nif_not_loaded)
 
   ## Loot (VMC-072a, entity drops VMC-037n)

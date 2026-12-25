@@ -27,6 +27,7 @@ defmodule Valimc.Commands.Datapacks do
   alias Valimc.Protocol.ItemTypes
   alias Valimc.Storage.{DataPack, PackTags}
   alias Valimc.Text
+  alias Valimc.Worldgen.OwnTemplates
 
   @reward_ms 60_000
   @features ~w(minecart_improvements redstone_experiments trade_rebalance)
@@ -103,11 +104,15 @@ defmodule Valimc.Commands.Datapacks do
     {:reply, view(state), state}
   end
 
-  def handle_call({:select, ids}, _from, state),
-    do: {:reply, :ok, load(%{look(state) | selected: ids})}
+  def handle_call({:select, ids}, _from, state) do
+    OwnTemplates.clear()
+    {:reply, :ok, load(%{look(state) | selected: ids})}
+  end
 
   def handle_call(:reload, _from, state) do
     state = look(state)
+    # `StructureTemplateManager.onResourceManagerReload`.
+    OwnTemplates.clear()
     {:reply, :ok, load(%{state | selected: state.selected ++ found(state)})}
   end
 

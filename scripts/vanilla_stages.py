@@ -281,6 +281,11 @@ STAGES = [
         ('java', 'DataFixOracle', '@older-cases.json', '@upgrade.json'),
         ('check', 'check_data_fix.exs', '@upgrade.json', '@content.json', '@older', '@imported'),
     ]),
+    # VMC-054c: structure files, read and written.
+    ('structure_files', [
+        ('java', 'StructureFileOracle', '@files.json'),
+        ('check', 'check_structure_files.exs', '@files.json'),
+    ]),
     ('worldgen_datapack', [
         ('java', 'DatapackOracle', 'make', '@world/datapacks/sample'),
         ('java', 'DecorationOracle', '@live.json', '*', 'live', 'pack', '--packs', '@world/datapacks/sample'),

@@ -8,8 +8,11 @@ defmodule Valimc.Commands.Place do
   give their column images, the generator places into proto chunks made from
   them with a random seeded here (vanilla uses the level's random), and the
   blocks and block entities that changed are written back through the region
-  owners, fenced at the revision the images were read at. Entities a structure
-  would add are left out until mobs exist.
+  owners, fenced at the revision the images were read at.
+
+  The structures the world saved itself (`Valimc.Worldgen.OwnTemplates`,
+  VMC-054c) go ahead of those of the packs here, and structure blocks and jigsaw
+  blocks place through the same code (`put_template!/3`, `put_jigsaw!/3`).
   """
   alias Valimc.Data.Grid
   require Logger
@@ -19,14 +22,18 @@ defmodule Valimc.Commands.Place do
   alias Valimc.Commands.{Feedback, Source}
   alias Valimc.Text
   alias Valimc.Native
+  alias Valimc.Commands.EntityData, as: Entities
+  alias Valimc.Entity.{Body, EntityData, Hanging, Store}
+  alias Valimc.Text.{Reader, Snbt}
+  alias Valimc.Worldgen.OwnTemplates
 
   @template_ids Valimc.Worldgen.Facts.templates()
   @pool_ids Valimc.Worldgen.Facts.template_pools()
   @structure_ids Valimc.Worldgen.Facts.structures()
 
-  @doc "`PlaceCommand.SUGGEST_TEMPLATES`: every template id."
+  @doc "`PlaceCommand.SUGGEST_TEMPLATES`: every template id, the world's own among them."
   def suggest(["place", "template", "template"], _arguments, _source),
-    do: {:resources, @template_ids}
+    do: {:resources, Enum.uniq(OwnTemplates.list() ++ @template_ids)}
 
   def suggest(_path, _arguments, _source), do: {:resources, []}
 
@@ -53,19 +60,25 @@ defmodule Valimc.Commands.Place do
   # ---- jigsaw ----
 
   defp jigsaw(%{"pool" => pool, "target" => target, "max_depth" => depth} = arguments, source) do
-    unless pool in @pool_ids, do: Error.fail!("commands.place.jigsaw.invalid", [pool])
+    unless pool?(pool), do: Error.fail!("commands.place.jigsaw.invalid", [pool])
     pos = position(source, arguments["position"])
-
-    place!(
-      source,
-      {"jigsaw", [pool, target], depth, 1.0, false},
-      pos,
-      "commands.place.jigsaw.failed"
-    )
+    put_jigsaw!(source, %{pool: pool, target: target, levels: depth, keep: false}, pos)
 
     {x, y, z} = pos
     Feedback.success(source, Text.translatable("commands.place.jigsaw.success", [x, y, z]))
     1
+  end
+
+  @doc "Whether there is a template pool `id`."
+  def pool?(id), do: id in @pool_ids
+
+  @doc """
+  Places the pieces of `pool` that join a jigsaw named `target` at `position`
+  in the source's dimension (`JigsawPlacement.generateJigsaw`), or fails.
+  """
+  def put_jigsaw!(source, %{pool: pool, target: target, levels: levels, keep: keep}, position) do
+    spec = {"jigsaw", [pool, target], levels, 1.0, keep}
+    place!(source, spec, position, "commands.place.jigsaw.failed", own: OwnTemplates.all())
   end
 
   # ---- structure ----
@@ -83,23 +96,19 @@ defmodule Valimc.Commands.Place do
 
   defp template(%{"template" => id} = arguments, source) do
     pos = position(source, arguments["pos"])
-    rotation = Map.get(arguments, "rotation", "none")
-    mirror = Map.get(arguments, "mirror", "none")
-    integrity = Map.get(arguments, "integrity", 1.0)
-    seed = Map.get(arguments, "seed", 0)
-    strict = "strict" in arguments.literals
-    # `StructureBlockEntity.createRandom`: seed 0 is the current time.
-    random = if seed == 0, do: System.system_time(:millisecond), else: seed
-    spec = {"template", [id, rotation, mirror], 0, integrity * 1.0, strict}
 
-    place!(
+    put_template!(
       source,
-      spec,
-      pos,
-      "commands.place.template.failed",
-      random,
-      "commands.place.template.invalid",
-      id
+      %{
+        id: id,
+        rotation: Map.get(arguments, "rotation", "none"),
+        mirror: Map.get(arguments, "mirror", "none"),
+        integrity: Map.get(arguments, "integrity", 1.0) * 1.0,
+        seed: Map.get(arguments, "seed", 0),
+        strict: "strict" in arguments.literals,
+        entities: true
+      },
+      pos
     )
 
     {x, y, z} = pos
@@ -112,6 +121,40 @@ defmodule Valimc.Commands.Place do
     1
   end
 
+  @doc """
+  Places the template `id`, the world's own or a pack's, at `position` in the
+  source's dimension (`StructureTemplate.placeInWorld`), or fails.
+  """
+  def put_template!(source, %{id: id, rotation: rotation, mirror: mirror} = how, position) do
+    names = [id, rotation, mirror] ++ if(how.entities, do: [], else: ["bare"])
+    # `StructureBlockEntity.createRandom`: seed 0 is the current time.
+    seed = if how.seed == 0, do: System.system_time(:millisecond), else: how.seed
+
+    place!(
+      source,
+      {"template", names, 0, how.integrity, how.strict},
+      position,
+      "commands.place.template.failed",
+      seed: seed,
+      invalid: {"commands.place.template.invalid", [id]},
+      own: own(id)
+    )
+  end
+
+  defp own(id), do: with(%{handle: handle} <- OwnTemplates.get(id), do: [{id, handle}]) || []
+
+  @doc "The size of the packs' template `id`, or nil."
+  def pack_size(dimension, id) do
+    if id in @template_ids do
+      {state, biome_source} = generator!(dimension, "template")
+      generate!(fn -> Native.worldgen_template_size(state, biome_source, id) end)
+    end
+    |> case do
+      {:ok, size} -> size
+      nil -> nil
+    end
+  end
+
   # ---- placement ----
 
   defp position(source, nil) do
@@ -121,12 +164,16 @@ defmodule Valimc.Commands.Place do
 
   defp position(source, coordinates), do: Source.block_in_world!(source, coordinates)
 
-  defp place!(source, spec, pos, failed, random \\ nil, invalid \\ nil, id \\ nil) do
+  # `seed`: the random's, drawn without one; `invalid`: how it fails without
+  # such a template; `own`: the world's own templates it may use.
+  defp place!(source, spec, pos, failed, opts \\ []) do
     {state, biome_source} = generator!(source.dimension, elem(spec, 0))
+    own = Keyword.get(opts, :own, [])
 
-    case generate!(fn -> Native.worldgen_place_plan(state, biome_source, spec, pos) end) do
+    case generate!(fn -> Native.worldgen_place_plan(state, biome_source, spec, pos, own) end) do
       {:ok, :invalid} ->
-        Error.fail!(invalid, [id])
+        {key, arguments} = opts[:invalid]
+        Error.fail!(key, arguments)
 
       {:ok, :failed} ->
         Error.fail!(failed)
@@ -140,10 +187,22 @@ defmodule Valimc.Commands.Place do
         chunks = chunks(area)
         images = images!(source, chunks)
         input = for {cx, cz} = c <- chunks, do: {cx, cz, Map.fetch!(images, c)}
-        seed = random || :rand.uniform(1 <<< 62)
+        seed = opts[:seed] || :rand.uniform(1 <<< 62)
+
+        rules = Valimc.World.BlockRules.native()
 
         case generate!(fn ->
-               Native.worldgen_place(state, biome_source, spec, pos, input, base(), seed)
+               Native.worldgen_place(
+                 state,
+                 biome_source,
+                 spec,
+                 pos,
+                 input,
+                 base(),
+                 seed,
+                 rules,
+                 own
+               )
              end) do
           {:ok, nil} ->
             Error.fail!(failed)
@@ -218,17 +277,74 @@ defmodule Valimc.Commands.Place do
   # The entities placement added (VMC-042b), adopted by the groups owning
   # their sections as a summoned body is.
   defp add!(source, entities) do
-    Valimc.Worldgen.FullChunk.entity_records([%{entities: entities}])
+    {turned, generated} = Enum.split_with(entities, & &1.turned)
+
+    records =
+      Enum.flat_map(turned, &template_entity/1) ++
+        Valimc.Worldgen.FullChunk.entity_records([%{entities: generated}])
+
+    records
     |> Enum.group_by(&Grid.section(source.dimension, Grid.chunk_key(&1.x, &1.z)))
     |> Enum.each(fn {section, records} ->
-      with {:ok, owner} <- Valimc.World.owner(section),
-           :ok <- Valimc.World.Region.drop_items(owner, records) do
+      with {:ok, _} <- Valimc.World.owner(section),
+           :ok <- Entities.owned(section, &Valimc.World.Region.add_entities(&1, records)) do
         :ok
       else
         _ -> Logger.warning("/place left out #{length(records)} entities in #{inspect(section)}")
       end
     end)
   end
+
+  # `StructureTemplate.placeEntities`: loaded from what the template saved,
+  # another entity than the one saved, turned with the template.
+  defp template_entity(%{nbt: nbt, position: {x, y, z} = position, turned: turned} = entity) do
+    with {:ok, {{:compound, %{"id" => {:string, id}} = fields}, _}} <-
+           Error.catching(fn -> Snbt.parse_compound(Reader.new(nbt)) end),
+         type = if(String.contains?(id, ":"), do: id, else: "minecraft:" <> id),
+         true <- Valimc.Data.EntityTypes.fetch(type) != nil,
+         {_yaw, pitch} = rotation(fields),
+         fields =
+           fields
+           |> Map.drop(~w(id UUID Pos))
+           |> Map.put("Rotation", {:list, {:float, [float(entity.yaw), pitch]}}),
+         {:ok, made} <- EntityData.made(type, fields, position, :crypto.strong_rand_bytes(16)) do
+      for {record, _team} <- made do
+        if Hanging.hanging?(record[:type]),
+          do: hang(record, turned, {floor(x), floor(y), floor(z)}),
+          else: record
+      end
+    else
+      _ ->
+        Logger.warning("A structure's entity at #{inspect(position)} left out")
+        []
+    end
+  end
+
+  defp float(value), do: <<value::float-32>>
+
+  defp rotation(%{"Rotation" => {:list, {:float, [yaw, pitch]}}}), do: {yaw, pitch}
+  defp rotation(_fields), do: {float(0.0), float(0.0)}
+
+  # `HangingEntity.rotate` and `mirror`, then `setPos`, which hangs it where it
+  # is. Its position is settled from both when it is taken in.
+  defp hang(%{data: %{facing: facing} = data} = record, {quarters, mirror}, cell) do
+    facing =
+      if Hanging.horizontal?(facing),
+        do: facing |> quarters(quarters) |> mirrored(mirror),
+        else: facing
+
+    data = %{data | facing: facing, cell: cell}
+    {:ok, body} = Body.restore(%{record | data: data})
+    {body, {x, y, z}} = Hanging.settle(body, {record.x, record.y, record.z})
+    Store.body_record(body, record.uuid, {x, y, z})
+  end
+
+  defp quarters(facing, quarters), do: Hanging.turned(rem(Hanging.turn(facing) + quarters, 4))
+
+  # LEFT_RIGHT turns north and south around, FRONT_BACK west and east.
+  defp mirrored(facing, 1) when facing in [2, 3], do: 5 - facing
+  defp mirrored(facing, 2) when facing in [4, 5], do: 9 - facing
+  defp mirrored(facing, _mirror), do: facing
 
   # One box edit over every region the placement touches, its block entity
   # records with their blocks (VMC-077o): all of it or none. Vanilla's

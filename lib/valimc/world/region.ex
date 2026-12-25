@@ -754,6 +754,21 @@ defmodule Valimc.World.Region do
   def edit_command_block({pid, epoch}, position, update),
     do: call(pid, {:command_block, epoch, position, {:edit, update}}, budget(pid, 1000))
 
+  @doc "`{:ok, {state, record} | nil}`: the structure block or jigsaw block at `position` (VMC-054c)."
+  def builder_block({pid, epoch}, position),
+    do: call(pid, {:builder_blocks, epoch, {:at, position}}, budget(pid, 1000))
+
+  @doc """
+  `fields` of the `:structure` or `:jigsaw` block at `position` changed: `{:ok,
+  record}`, or `{:ok, nil}` where there is none.
+  """
+  def edit_builder_block({pid, epoch}, position, kind, fields),
+    do: call(pid, {:builder_blocks, epoch, {:edit, position, kind, fields}}, budget(pid, 1000))
+
+  @doc "`{:ok, positions}` of the corner structure blocks named `name` from `min` to `max`."
+  def structure_corners({pid, epoch}, min, max, name),
+    do: call(pid, {:builder_blocks, epoch, {:corners, min, max, name}}, budget(pid, 1000))
+
   @doc "The book on a lectern resolved (VMC-051b), while `book` is still the one there."
   def lectern_book({pid, epoch}, position, book, resolved),
     do: call(pid, {:lectern_book, epoch, position, book, resolved}, budget(pid, 1000))

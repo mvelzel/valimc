@@ -1,4 +1,5 @@
 # Mannequins (VMC-053r6): summoned, read, changed, hurt, pushed and asked whom they show.
+gamerule mob_drops false
 kill @e
 summon mannequin 5.5 90 5.5 {Tags:[doll],NoGravity:1b}
 data get entity @e[tag=doll,limit=1] profile
@@ -54,3 +55,4 @@ kill @e
 summon cow 5.5 90 5.5 {NoAI:1b,Tags:[under],Passengers:[{id:"mannequin",Tags:[doll]}]}
 execute as @e[tag=doll] on vehicle run data get entity @s Tags
 kill @e
+gamerule mob_drops true

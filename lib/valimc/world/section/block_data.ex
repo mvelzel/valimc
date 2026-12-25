@@ -10,14 +10,14 @@ defmodule Valimc.World.Section.BlockData do
   alias Valimc.Protocol.{ItemData, Packets}
   alias Valimc.Text.SavedData
   alias Valimc.World.{BlockEntities, Blocks, StoredContainers}
-  alias Valimc.World.Section.{CommandBlocks, Hives, Rules}
+  alias Valimc.World.Section.{BuilderBlocks, CommandBlocks, Hives, Rules}
 
   import Valimc.World.Section, only: [route_key: 1]
 
   # Blocks that hold no data ValiMC reads (a bell, a comparator) take none.
   @holding ~w(minecraft:beehive minecraft:banner minecraft:skull minecraft:enchanting_table
               minecraft:beacon minecraft:command_block minecraft:copper_golem_statue
-              minecraft:ender_chest)
+              minecraft:ender_chest minecraft:structure_block minecraft:jigsaw)
 
   @doc "The compound of the block at `position`, or nil: an owned container's or a preserved one."
   def tag(state, position) do
@@ -32,6 +32,9 @@ defmodule Valimc.World.Section.BlockData do
 
       CommandBlock.command_block?(block) ->
         CommandBlocks.tag(state, position)
+
+      BuilderBlocks.builder?(block) ->
+        BuilderBlocks.tag(state, position)
 
       Beehive.hive?(block) ->
         Hives.tag(state, position)
@@ -120,6 +123,7 @@ defmodule Valimc.World.Section.BlockData do
 
       with {:ok, state} <- load(state, position, block, type, {:compound, fields}) do
         state = if command, do: CommandBlocks.loaded(state, position, command), else: state
+        state = BuilderBlocks.loaded(state, position)
         state = Rules.light_changed(state, [Grid.chunk_key(x, z)])
         Rules.publish_block_entity(state, position)
         {:ok, Rules.notify_container_changed(state, position)}
@@ -307,7 +311,7 @@ defmodule Valimc.World.Section.BlockData do
         Valimc.World.publish(route_key(state), {:block_batch, [{chunk, frame}]})
       end
 
-      Hives.placed(state, position)
+      state |> Hives.placed(position) |> BuilderBlocks.loaded(position)
     else
       _ -> state
     end

@@ -861,13 +861,36 @@ fn block_age(
 
 /// Structure templates (each decoded on first use), processor lists and
 /// state transforms.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Templates {
-    templates: HashMap<String, TemplateEntry>,
-    lists: HashMap<String, Arc<Vec<Processor>>>,
+    templates: Arc<HashMap<String, TemplateEntry>>,
+    /// A world's own templates, ahead of the packs' (VMC-054c).
+    own: OwnTemplates,
+    lists: Arc<HashMap<String, Arc<Vec<Processor>>>>,
     /// Per state that changes: clockwise 90, 180, counterclockwise 90,
     /// mirrored left-right and front-back.
-    transforms: HashMap<u16, [u16; 5]>,
+    transforms: Arc<HashMap<u16, [u16; 5]>>,
+}
+
+/// The templates a world saved itself (`WORLD/generated`, VMC-054c), by
+/// identifier; those of its packs are the facts'.
+pub type OwnTemplates = Arc<HashMap<String, Arc<OwnTemplate>>>;
+
+/// A saved template, and what jigsaw placement reads of it.
+#[derive(Debug)]
+pub struct OwnTemplate {
+    pub template: Arc<Template>,
+    pub outline: super::structure::TemplateOutline,
+}
+
+impl OwnTemplate {
+    /// A template in the form of an entry of `structure_templates.json`.
+    pub fn parse(json: &Json) -> Result<OwnTemplate, String> {
+        Ok(OwnTemplate {
+            template: TemplateEntry::parse(json)?.template(),
+            outline: super::structure::parse_template(json)?,
+        })
+    }
 }
 
 /// A template as the facts give it.
@@ -877,6 +900,53 @@ struct TemplateEntry {
     palettes: Vec<CompactPalette>,
     entities: Vec<TemplateEntity>,
     decoded: OnceLock<Arc<Template>>,
+}
+
+impl TemplateEntry {
+    fn parse(entry: &Json) -> Result<TemplateEntry, String> {
+        let size = entry.field("size")?.as_array()?;
+        let size = [size[0].as_i32()?, size[1].as_i32()?, size[2].as_i32()?];
+        let palettes = entry
+            .field("blocks")?
+            .as_array()?
+            .iter()
+            .map(|p| CompactPalette::parse(p, size))
+            .collect::<Result<Vec<_>, _>>()?;
+        let entities = match entry.get("entities") {
+            None => Vec::new(),
+            Some(rows) => rows
+                .as_array()?
+                .iter()
+                .map(|row| {
+                    let r = row.as_array()?;
+                    Ok(TemplateEntity {
+                        pos: [r[0].as_f64()?, r[1].as_f64()?, r[2].as_f64()?],
+                        block_pos: [r[3].as_i32()?, r[4].as_i32()?, r[5].as_i32()?],
+                        nbt: Arc::from(r[6].as_str()?),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        };
+        Ok(TemplateEntry {
+            size,
+            palettes,
+            entities,
+            decoded: OnceLock::new(),
+        })
+    }
+
+    /// The template, decoded once.
+    fn template(&self) -> Arc<Template> {
+        self.decoded
+            .get_or_init(|| {
+                Arc::new(Template {
+                    size: self.size,
+                    palettes: self.palettes.iter().map(|p| p.blocks(self.size)).collect(),
+                    entities: self.entities.clone(),
+                })
+            })
+            .clone()
+    }
 }
 
 /// A palette as the facts encode it: its distinct states (with whether
@@ -971,52 +1041,26 @@ impl Templates {
         table: &BlockTable,
     ) -> Result<Templates, String> {
         let mut out = Templates::default();
+        let mut entries = HashMap::new();
         for (id, entry) in templates.entries()? {
-            let size = entry.field("size")?.as_array()?;
-            let size = [size[0].as_i32()?, size[1].as_i32()?, size[2].as_i32()?];
-            let palettes = entry
-                .field("blocks")?
-                .as_array()?
-                .iter()
-                .map(|p| CompactPalette::parse(p, size))
-                .collect::<Result<Vec<_>, _>>()?;
-            let entities = match entry.get("entities") {
-                None => Vec::new(),
-                Some(rows) => rows
-                    .as_array()?
-                    .iter()
-                    .map(|row| {
-                        let r = row.as_array()?;
-                        Ok(TemplateEntity {
-                            pos: [r[0].as_f64()?, r[1].as_f64()?, r[2].as_f64()?],
-                            block_pos: [r[3].as_i32()?, r[4].as_i32()?, r[5].as_i32()?],
-                            nbt: Arc::from(r[6].as_str()?),
-                        })
-                    })
-                    .collect::<Result<Vec<_>, String>>()?,
-            };
-            out.templates.insert(
-                id.clone(),
-                TemplateEntry {
-                    size,
-                    palettes,
-                    entities,
-                    decoded: OnceLock::new(),
-                },
-            );
+            entries.insert(id.clone(), TemplateEntry::parse(entry)?);
         }
+        out.templates = Arc::new(entries);
+        let mut turned = HashMap::new();
         for row in transforms.field("transforms")?.as_array()? {
             let row = row.as_array()?;
             let id = |i: usize| row[i].as_i32().map(|v| v as u16);
-            out.transforms
-                .insert(id(0)?, [id(1)?, id(2)?, id(3)?, id(4)?, id(5)?]);
+            turned.insert(id(0)?, [id(1)?, id(2)?, id(3)?, id(4)?, id(5)?]);
         }
+        out.transforms = Arc::new(turned);
+        let mut parsed = HashMap::new();
         for (id, list) in lists.entries()? {
             // A list that this slice cannot place stays out; naming it fails.
             if let Ok(processors) = Self::parse_list(list, table) {
-                out.lists.insert(id.clone(), Arc::new(processors));
+                parsed.insert(id.clone(), Arc::new(processors));
             }
         }
+        out.lists = Arc::new(parsed);
         Ok(out)
     }
 
@@ -1048,8 +1092,6 @@ impl Templates {
         }
     }
 
-    /// A template, decoded once; one the pack lacks is empty, as
-    /// `StructureTemplateManager.getOrCreate` makes it.
     /// A processor list's processors (an identifier or an inline list), as
     /// a structure piece's settings take them.
     pub fn processor_list(
@@ -1060,29 +1102,29 @@ impl Templates {
         Ok(self.processors(json, table)?.as_ref().clone())
     }
 
-    /// Whether the template exists (`StructureTemplateManager.get`).
-    pub fn has(&self, id: &str) -> bool {
-        self.templates.contains_key(id)
+    /// These templates with a world's own ahead of them.
+    pub fn with_own(&self, own: &OwnTemplates) -> Templates {
+        Templates {
+            own: own.clone(),
+            ..self.clone()
+        }
     }
 
+    /// Whether the template exists (`StructureTemplateManager.get`).
+    pub fn has(&self, id: &str) -> bool {
+        self.own.contains_key(id) || self.templates.contains_key(id)
+    }
+
+    /// A template; one neither the world nor its packs have is empty, as
+    /// `StructureTemplateManager.getOrCreate` makes it.
     pub fn template(&self, id: &str) -> Result<Arc<Template>, String> {
-        let Some(entry) = self.templates.get(id) else {
-            return Ok(Arc::new(Template::default()));
-        };
-        Ok(entry
-            .decoded
-            .get_or_init(|| {
-                Arc::new(Template {
-                    size: entry.size,
-                    palettes: entry
-                        .palettes
-                        .iter()
-                        .map(|p| p.blocks(entry.size))
-                        .collect(),
-                    entities: entry.entities.clone(),
-                })
-            })
-            .clone())
+        if let Some(own) = self.own.get(id) {
+            return Ok(own.template.clone());
+        }
+        Ok(self
+            .templates
+            .get(id)
+            .map_or_else(|| Arc::new(Template::default()), TemplateEntry::template))
     }
 
     /// `state.mirror(mirror).rotate(rotation)`; states without a row are
@@ -1504,6 +1546,8 @@ impl Templates {
                 nbt: drawn.over(Some(&entity.nbt)).map(Into::into),
                 persistent: entity.nbt.contains("PersistenceRequired:1b"),
                 rides: drawn.vehicle.is_some(),
+                turned: (!settings.finalize_entities)
+                    .then_some((settings.rotation, settings.mirror)),
             });
         }
         Ok(())

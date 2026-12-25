@@ -826,7 +826,13 @@ impl Decoration {
         d: usize,
         replaced: Option<([i32; 3], u16)>,
     ) -> Result<u16, String> {
-        self.rules.update_shape(region, state, pos, d, replaced)
+        match (
+            self.rules.update_shape(region, state, pos, d, replaced),
+            region.live,
+        ) {
+            (Err(_), Some(live)) => live.live_update_shape(region, state, pos, d, replaced),
+            (updated, _) => updated,
+        }
     }
 
     /// Shape update parity cases (VMC-026a, `ShapeOracle code`): per case a
