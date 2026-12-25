@@ -130,9 +130,9 @@ defmodule Valimc.World.BlockRules do
     VMC-039c), `{:edit, position, from, to, event}` (a mob
     eating a block, VMC-043c: `from` becomes `to`, or nil destroys it, after
     a break event of data `event`, or nil; `{:edit, ..., options}` with
-    `:updates`, `:survives`, `:drops` and `:unobstructed`, no living body in
-    the cell, VMC-037q), `{:ignite, position}` (fire set in an empty cell, or the
-    campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
+    `:updates`, `:survives`, `:drops`, `:known_shape`, no update around it at
+    all (VMC-054d), and `:unobstructed`, no living body in the cell,
+    VMC-037q), `{:ignite, position}` (fire set in an empty cell, or the campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
     not explode), `{:spark, position}` and `{:conduct, position}` (a
     lightning bolt's fire, and its strike on the block there, VMC-039d), and
     redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
@@ -387,7 +387,8 @@ defmodule Valimc.World.BlockRules do
     flags =
       if(:updates in options, do: 1, else: 0) + if(:survives in options, do: 2, else: 0) +
         if(:drops in options, do: 4, else: 0) + if(:unobstructed in options, do: 8, else: 0) +
-        if(:golem in options, do: 16, else: 0) + if(:wither in options, do: 32, else: 0)
+        if(:golem in options, do: 16, else: 0) + if(:wither in options, do: 32, else: 0) +
+        if(:known_shape in options, do: 64, else: 0)
 
     <<16, pos(position)::binary, 0, 0, from::16, to::16, event::32-signed, flags, 0::24>>
   end

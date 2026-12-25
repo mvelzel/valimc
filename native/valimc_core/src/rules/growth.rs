@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::updater::{Engine, World, ALL, CLIENTS, UPDATE_LIMIT};
+use super::updater::{Engine, World, ALL, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
 use crate::worldgen::blocks::{
     BlockSet, BlockTable, FENCE_GATE, FLUID_FLOWING_WATER, FLUID_WATER, SOLID,
 };
@@ -792,7 +792,12 @@ impl<W: World> Engine<'_, W> {
                 if let Some(data) = event {
                     self.event(pos, super::fluid::BREAK, data);
                 }
-                let flags = if options & 1 != 0 { ALL } else { CLIENTS };
+                let flags = match options {
+                    // A debug stick's change (VMC-054d), which nothing around it sees.
+                    o if o & 64 != 0 => CLIENTS | KNOWN_SHAPE,
+                    o if o & 1 != 0 => ALL,
+                    _ => CLIENTS,
+                };
                 i32::from(self.set_block(pos, to, flags, UPDATE_LIMIT))
             }
             None => i32::from(self.destroy(pos, options & 4 != 0, UPDATE_LIMIT)),
