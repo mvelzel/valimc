@@ -22,6 +22,7 @@ defmodule Valimc.Session.Events do
 
   alias Valimc.World
 
+  alias Valimc.Session.Replication
   alias Valimc.World.{ChestLidReplication}
 
   # The block menus whose views their owner notifies (VMC-077i3).
@@ -183,10 +184,10 @@ defmodule Valimc.Session.Events do
   end
 
   # `/fillbiome` (VMC-053j4): the new biomes of chunks this player has loaded.
-  # A packet not sent yet that a reply brought is stale after a change of its
-  # chunk; it is asked for again (VMC-077e).
+  # A packet not sent yet that a reply brought goes out before the change of its
+  # chunk (VMC-057b).
   def view(%{phase: :play} = state, {:chunks_biomes, entries}) do
-    state = forget_ready(state, Enum.map(entries, &elem(&1, 0)))
+    state = Replication.send_ready(state, Enum.map(entries, &elem(&1, 0)))
 
     entries =
       for {chunk, bytes} <- entries, MapSet.member?(state.chunks, chunk), do: {chunk, bytes}
@@ -196,7 +197,7 @@ defmodule Valimc.Session.Events do
   end
 
   def view(%{phase: :play} = state, {:block_batch, updates}) do
-    state = forget_ready(state, Enum.map(updates, &chunk_of(elem(&1, 0))))
+    state = Replication.send_ready(state, Enum.map(updates, &chunk_of(elem(&1, 0))))
     frames = for {target, frame} <- updates, sends?(state.chunks, target), do: frame
     send_frames(state, frames)
     state
@@ -334,9 +335,6 @@ defmodule Valimc.Session.Events do
       state
     end
   end
-
-  defp forget_ready(state, chunks),
-    do: %{state | chunk_sender: Valimc.Session.ChunkSender.forget(state.chunk_sender, chunks)}
 
   # Light after block changes reaches a client only for a chunk on the edge of
   # what it has, as vanilla sends it (`ChunkMap.isChunkOnTrackedBorder`):

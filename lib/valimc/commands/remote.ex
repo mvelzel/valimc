@@ -10,7 +10,8 @@ defmodule Valimc.Commands.Remote do
   """
   alias Valimc.Text.Error
 
-  @timeout 1000
+  # A server that lags answers late, as vanilla's does; only one that is stuck does not.
+  @timeout 10_000
 
   @doc "`[{target, reply}]` in `targets` order; `op_fun.(target)` is each target's operation."
   def run_all(targets, op_fun) do
