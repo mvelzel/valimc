@@ -711,7 +711,7 @@ impl Player {
                     unpricked: false,
                     sinking: false,
                 },
-                grounded: motion.physical_ground,
+                grounded: motion.stride.ground,
                 careful: self.shift,
                 known_movement: motion.known_movement,
                 support_state: before.legacy.1,
@@ -725,7 +725,7 @@ impl Player {
                 &FluidControls {
                     water: depths.water,
                     lava: depths.lava,
-                    on_ground: motion.physical_ground,
+                    on_ground: motion.stride.ground,
                     jump: self.jump_held(),
                     shift: self.loaded && self.shift_pressed,
                     ..FluidControls::default()
@@ -780,7 +780,7 @@ impl Player {
         }
         let spectator = self.spectator();
         let step =
-            self.prepare_collision(w, velocity, velocity, &body, motion.physical_ground, fall)?;
+            self.prepare_collision(w, velocity, velocity, &body, motion.stride.ground, fall)?;
         let actual = w.displacement(
             &body,
             step.requested,
@@ -820,7 +820,7 @@ impl Player {
                     lava: depths.water <= 0.0,
                     gravity,
                     falling: velocity[1] <= 0.0,
-                    on_ground: motion.physical_ground,
+                    on_ground: motion.stride.ground,
                     sprint: self.sprint,
                     dolphins_grace: self.dolphins_grace,
                     water_efficiency: self.attributes.water_efficiency,
@@ -854,7 +854,7 @@ impl Player {
                 finished,
                 velocity[1],
                 &Air {
-                    on_ground: motion.physical_ground,
+                    on_ground: motion.stride.ground,
                     friction: after_friction(&before),
                     friction_modifier: self.attributes.friction_modifier,
                     air_drag_modifier: self.attributes.air_drag_modifier,

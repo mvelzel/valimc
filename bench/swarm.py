@@ -56,6 +56,9 @@ WORKLOADS = {
         'about': 'Everyone alone in a generated world at night, 400 blocks from the next, with the mobs that come.',
         'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'warm_seconds': 30,
         'first_commands': ['time set midnight'], 'commands': SURFACE, 'properties': {}},
+    'far': {
+        'about': 'As `apart`, 2,000 blocks from the next: far enough to have nothing to do with each other.',
+        'like': 'apart', 'spacing': 2000},
     'explore': {
         'about': 'Everyone flies straight on at 10 blocks a second into terrain nobody has seen.',
         'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'motion': 'fly', 'speed': 10,
