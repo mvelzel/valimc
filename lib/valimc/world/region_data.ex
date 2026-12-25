@@ -162,6 +162,8 @@ defmodule Valimc.World.RegionData do
     {:knotted, nil},
     # Likewise those that hold a vehicle or a solid body (`Section.fleet/1`).
     {:fleet, nil},
+    # And those whose stores a plan holds (`Section.busy_siblings/1`).
+    {:busy, nil},
     {:sibling_effects, []},
     # Whether the section's mobs were last given a vehicle (VMC-046a2,
     # `Section.Riding.sync/2`).
@@ -171,6 +173,9 @@ defmodule Valimc.World.RegionData do
     # The group's native mob world (VMC-081d, `Native.mob_world_set/2`): its
     # level, players and sections, as the group hands it in.
     {:mob_world, nil},
+    # The masks of its simulated chunks and what they were made of
+    # (`Section.mask/2`).
+    {:masks, nil},
     # The players standing in the section, as their group's trackers last
     # published them (`Valimc.Player.Host.track/1`): their rows, and the
     # packets not yet in a frame.
@@ -2804,7 +2809,7 @@ defmodule Valimc.World.RegionData do
       busy = write_busy(state) ->
         {:reply, {:error, busy}, state}
 
-      Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) ->
+      busy_siblings(state) != [] ->
         {:reply, Error.retry(:region_busy), state}
 
       true ->
@@ -3342,9 +3347,7 @@ defmodule Valimc.World.RegionData do
       %{
         state
         | storage:
-            RegionStorage.checkpoint(state.storage, parts, state.blocks,
-              wrap: &{:resource, state.epoch, &1}
-            )
+            RegionStorage.checkpoint(state.storage, parts, state.blocks, epoch: state.epoch)
       }
     else
       state
@@ -3388,7 +3391,7 @@ defmodule Valimc.World.RegionData do
   end
 
   defp simulated_block_ticks(state, tick) do
-    state = post_process(state)
+    state = state |> remember_masks() |> post_process()
 
     # Only chunks a simulation ticket covers tick; due ticks elsewhere wait
     # untouched (vanilla's `LevelTicks`).
@@ -3486,12 +3489,7 @@ defmodule Valimc.World.RegionData do
   end
 
   defp random_phase(state, speed) do
-    mask =
-      Valimc.Entity.NativeMobs.simulated_mask(
-        state.key,
-        Enum.reject(state.tickets.simulated, &RegionGeneration.absent?(state.generation, &1))
-      )
-
+    mask = mask(state, :present)
     if mask != 0, do: %{speed: min(speed, 4096), mask: mask}
   end
 
@@ -3615,12 +3613,14 @@ defmodule Valimc.World.RegionData do
             not (entry.kind == :object and Body.still?(entry.body.type)),
             do: entry
       else
-        around = for {cx, cz} <- chunks, dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
-        around = MapSet.new(around)
+        around? = fn {cx, cz} ->
+          Enum.any?(-1..1, fn dx ->
+            Enum.any?(-1..1, &MapSet.member?(chunks, {cx + dx, cz + &1}))
+          end)
+        end
 
-        for kind <- [:item, :orb, :object],
-            {_, entry} <- Store.in_chunks(store, around, kind),
-            do: entry
+        for id <- Valimc.Entity.Spatial.loose(store.spatial, around?),
+            do: Map.fetch!(store.entries, id)
       end
 
     others =
@@ -4562,7 +4562,7 @@ defmodule Valimc.World.RegionData do
 
       mask =
         if native != nil and MapSet.size(simulated) > 0,
-          do: Valimc.Entity.NativeMobs.simulated_mask(state.key, simulated),
+          do: mask(state, :simulated),
           else: 0
 
       {tracking, publication} =

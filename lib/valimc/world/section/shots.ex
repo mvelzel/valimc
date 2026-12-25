@@ -102,7 +102,7 @@ defmodule Valimc.World.Section.Shots do
       end
 
     if (projectiles == [] and clouds == [] and hooks == []) or write_busy(state) != nil or
-         Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) do
+         busy_siblings(state) != [] do
       state
     else
       state |> tick_shots(projectiles, clouds) |> Fishing.tick(hooks)
@@ -327,13 +327,13 @@ defmodule Valimc.World.Section.Shots do
 
   defp shot_by(_body), do: nil
 
-  # What projectiles may hit: the owning group's living mobs, crystals,
-  # vehicles and players, `%{id, ref, uuid, type, position, box}`. With
+  # What projectiles may hit: the living mobs, crystals and vehicles around the
+  # section and the group's players, `%{id, ref, uuid, type, position, box}`. With
   # `multipart`, a dragon is its parts; `:shots` adds the projectiles others hit.
   def projectile_targets(state, multipart \\ false) do
     mobs =
       for {sid, %{body: %{type: type} = body, entity: e}} <-
-            group_entries(state),
+            near_entries(state),
           # A native mob's row (VMC-081d) is a living body's.
           match?(%Valimc.Entity.NativeBody{}, body) or
             (multipart == :shots and Projectile.hittable?(type)) or
@@ -989,7 +989,7 @@ defmodule Valimc.World.Section.Shots do
 
     found =
       for {id, %{body: %Body{type: ^cloud} = body, entity: %{x: x, y: y, z: z}}} <-
-            group_entries(state),
+            near_entries(state),
           Valimc.Data.Box.intersects?(EffectCloud.box(body, {x, y, z}), box),
           dragons?(state, body.data.owner),
           do: id

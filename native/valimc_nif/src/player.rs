@@ -8,6 +8,7 @@
 use crate::physics::{aabb, facts, t3, v3, view, BoxT, Vec3};
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, NifUntaggedEnum, Term};
 use valimc_core::physics::border::Border;
+use valimc_core::physics::mob::Attributes;
 use valimc_core::physics::player::contacts::{Contact, Source, Touched};
 use valimc_core::physics::player::frame::{self, Moved, Rested};
 use valimc_core::physics::player::kinetics::Kinetics;
@@ -50,6 +51,19 @@ pub(crate) struct MotionT {
 /// The distance walked and the next step's, `onGround` and what holds it up.
 type StrideT = (f64, f64, bool, Option<(i32, i32, i32)>);
 
+/// What of a player's attributes its travel reads (`Valimc.Player.Kinetics.attributes/1`).
+#[derive(NifMap)]
+pub(crate) struct AttributesT {
+    jump_strength: f64,
+    gravity: f64,
+    step_height: f64,
+    water_efficiency: f64,
+    friction_modifier: f64,
+    air_drag_modifier: f64,
+    bounciness: f64,
+    movement_efficiency: f64,
+}
+
 #[derive(NifMap)]
 pub(crate) struct PlayerT {
     position: Vec3,
@@ -71,7 +85,7 @@ pub(crate) struct PlayerT {
     levitation: Option<i32>,
     dolphins_grace: bool,
     weaving: bool,
-    water_efficiency: f64,
+    attributes: AttributesT,
     gliding: bool,
     glider: bool,
     rockets: u32,
@@ -139,6 +153,20 @@ pub(crate) fn motion_t(m: &Motion) -> MotionT {
 /// change its velocity no more).
 const MAX_ROCKETS: u32 = 64;
 
+fn attributes(a: &AttributesT) -> Attributes {
+    Attributes {
+        jump_strength: a.jump_strength,
+        gravity: a.gravity,
+        step_height: a.step_height,
+        water_efficiency: a.water_efficiency,
+        friction_modifier: a.friction_modifier,
+        air_drag_modifier: a.air_drag_modifier,
+        bounciness: a.bounciness,
+        movement_efficiency: a.movement_efficiency,
+        ..Attributes::default()
+    }
+}
+
 pub(crate) fn player(p: &PlayerT) -> NifResult<Player> {
     let mode = if p.mode == atoms::survival() {
         Mode::Survival
@@ -170,7 +198,7 @@ pub(crate) fn player(p: &PlayerT) -> NifResult<Player> {
         levitation: p.levitation,
         dolphins_grace: p.dolphins_grace,
         weaving: p.weaving,
-        water_efficiency: p.water_efficiency,
+        attributes: attributes(&p.attributes),
         gliding: p.gliding,
         glider: p.glider,
         rockets: p.rockets.min(MAX_ROCKETS),

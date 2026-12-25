@@ -499,6 +499,7 @@ pub fn travel_attributes(rules: &Rules, ty: Type, mob: &NativeMob) -> Attributes
         friction_modifier: value("minecraft:friction_modifier"),
         air_drag_modifier: value("minecraft:air_drag_modifier"),
         bounciness: value("minecraft:bounciness"),
+        movement_efficiency: value("minecraft:movement_efficiency"),
     }
 }
 

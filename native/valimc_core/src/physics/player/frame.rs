@@ -188,7 +188,7 @@ pub fn validate(
         p.motion.on_ground,
         fall,
     )?;
-    let actual = w.displacement(&body, step.requested, &ctx, spectator)?;
+    let actual = w.displacement(&body, step.requested, &ctx, p.step_height(), spectator)?;
     // What it passes may end its fall before the move adds to it (VMC-060b1).
     let mut softened;
     let mut p = p;
@@ -412,7 +412,7 @@ pub fn query(
                 std::array::from_fn(|i| b.min[i].min(s.min[i])),
                 std::array::from_fn(|i| b.max[i].max(s.max[i])),
             )
-            .expand_towards([0.0, 0.6, 0.0])
+            .expand_towards([0.0, p.step_height().max(0.6) as f64, 0.0])
             .expand_towards([0.0, -0.001, 0.0]);
             let b = Aabb::new(
                 std::array::from_fn(|i| u.min[i].min(kinetic.min[i])),

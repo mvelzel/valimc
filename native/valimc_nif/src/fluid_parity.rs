@@ -266,7 +266,7 @@ fn fluid_scene(
     // FluidOracle runs no fire's own ticks.
     let fire = table.block("fire").map_err(|_| atoms::invalid_state())?;
     let mut random = Random::legacy(seed);
-    let absent = HashSet::new();
+    let absent = Default::default();
     let mut positions = chunk_ticks.map(|(seed, _)| RandomTicks::new(64, seed));
     let mut out = Vec::new();
     let mut blossoms = None;

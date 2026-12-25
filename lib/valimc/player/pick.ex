@@ -26,7 +26,11 @@ defmodule Valimc.Player.Pick do
 
     with true <- state.life_stage == :alive,
          true <-
-           Interaction.within_block?(player.game_mode.current, Interaction.eye(player), position),
+           Interaction.within_block?(
+             Interaction.block_range(player),
+             Interaction.eye(player),
+             position
+           ),
          section = Grid.section(player.dimension, Grid.chunk_key(x, z)),
          {:ok, {pid, _} = owner} when pid == self() <- World.existing_owner(section),
          data = data == 1 and state.inventory.infinite_materials,

@@ -74,7 +74,7 @@ defmodule Valimc.Player.Buckets do
   def aim(player, content) do
     {ex, ey, ez} = eye = Interaction.eye(player)
     {vx, vy, vz} = Clip.view_vector(player.pitch, player.yaw)
-    range = Interaction.block_range(player.game_mode.current)
+    range = Interaction.block_range(player)
     to = {ex + vx * range, ey + vy * range, ez + vz * range}
     states = read(player.dimension, Clip.cells(eye, to))
     fluids = %{empty: :source_only, any: :any}

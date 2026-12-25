@@ -339,44 +339,83 @@ defmodule Valimc.World.Section.Rules do
         end)
 
       outcome = BlockRules.run(state.blocks, stores, input, absent)
-      parts = by_section(outcome, state) |> lit_by(lit_by)
 
-      busy =
-        Enum.any?(parts, fn {key, part} ->
-          own = key == state.key
-          containers = if own, do: state.containers, else: siblings[key].containers
+      if outcome.quiet,
+        do: {%{state | torch_toggles: outcome.toggles, block_events: []}, outcome},
+        else: ran(state, input, outcome, siblings, lit_by)
+    end
+  end
 
-          (Enum.any?(part.destroyed, &elem(&1, 2)) or
-             ContainerLifecycle.replaced(containers, part.changes) != []) and
-            if(own, do: write_busy(state) != nil, else: siblings[key].busy)
-        end)
+  # A run's outcome, written to the sections it reached.
+  defp ran(state, input, outcome, siblings, lit_by) do
+    parts = by_section(outcome, state) |> lit_by(lit_by)
 
-      cond do
-        busy and Map.get(input, :actions, []) != [] ->
-          {state, nil}
+    busy =
+      Enum.any?(parts, fn {key, part} ->
+        own = key == state.key
+        containers = if own, do: state.containers, else: siblings[key].containers
 
-        # A random phase is not retried: its draws are this tick's.
-        busy ->
-          {%{state | rule_backlog: [Map.delete(input, :random) | state.rule_backlog]}, nil}
+        (Enum.any?(part.destroyed, &elem(&1, 2)) or
+           ContainerLifecycle.replaced(containers, part.changes) != []) and
+          if(own, do: write_busy(state) != nil, else: siblings[key].busy)
+      end)
 
-        true ->
-          {own, theirs} = Map.pop(parts, state.key)
-          if GameEvents.listening?(), do: noises(state, outcome, input)
+    cond do
+      busy and Map.get(input, :actions, []) != [] ->
+        {state, nil}
 
-          state = %{
-            state
-            | torch_toggles: outcome.toggles,
-              block_events: outcome.pending_events,
-              piston_order: next_piston_order(outcome.pistons, state.piston_order)
-          }
+      # A random phase is not retried: its draws are this tick's.
+      busy ->
+        {%{state | rule_backlog: [Map.delete(input, :random) | state.rule_backlog]}, nil}
 
-          state = play_redstone(state, outcome, input)
-          trail(state, outcome.trails)
-          warm_portal(outcome.changes)
-          state = if own, do: apply_rules(state, own), else: state
-          effects = for {key, part} <- theirs, do: {key, {:rules, part}}
-          {%{state | sibling_effects: state.sibling_effects ++ effects}, outcome}
-      end
+      true ->
+        {own, theirs} = Map.pop(parts, state.key)
+        if GameEvents.listening?(), do: noises(state, outcome, input)
+
+        state = %{
+          state
+          | torch_toggles: outcome.toggles,
+            block_events: outcome.pending_events,
+            piston_order: next_piston_order(outcome.pistons, state.piston_order)
+        }
+
+        state = play_redstone(state, outcome, input)
+        trail(state, outcome.trails)
+        warm_portal(outcome.changes)
+        state = if own, do: apply_rules(state, own), else: state
+        effects = for {key, part} <- theirs, do: {key, {:rules, part}}
+        {%{state | sibling_effects: state.sibling_effects ++ effects}, outcome}
+    end
+  end
+
+  @reads {__MODULE__, :reads}
+
+  @doc """
+  A group's tick, in which the block rules read the level (its rules, weather,
+  border and players) once and not for each run: they do not change under it.
+  """
+  def ticking(fun) do
+    Process.put(@reads, %{})
+
+    try do
+      fun.()
+    after
+      Process.delete(@reads)
+    end
+  end
+
+  defp once(key, fun) do
+    case Process.get(@reads) do
+      nil ->
+        fun.()
+
+      %{^key => value} ->
+        value
+
+      reads ->
+        value = fun.()
+        Process.put(@reads, Map.put(reads, key, value))
+        value
     end
   end
 
@@ -516,20 +555,29 @@ defmodule Valimc.World.Section.Rules do
   # (`isHandlingTick`: block, random and chunk ticks and block events), the
   # tick order its new moving pistons take, the border and build height.
   defp piston_context(state, input) do
-    {min_y, height} = Valimc.World.Dimension.bounds(state.dimension)
+    {border, build} = once(:bounds, fn -> bounds(state.dimension) end)
 
     %{
       events: state.block_events,
       run_events: Map.has_key?(input, :block_events),
       handling_tick: Map.get(input, :handling_tick, false),
       order: state.piston_order,
-      border:
-        case Valimc.Physics.BorderSnapshot.bounds(Clock.border_snapshot(state.dimension)) do
-          {:ok, bounds} -> bounds
-          {:error, _} -> {-3.0e7, -3.0e7, 3.0e7, 3.0e7}
-        end,
-      build: {min_y, min_y + height - 1}
+      border: border,
+      build: build
     }
+  end
+
+  # The world border and the build height of `dimension`.
+  defp bounds(dimension) do
+    {min_y, height} = Valimc.World.Dimension.bounds(dimension)
+
+    border =
+      case Valimc.Physics.BorderSnapshot.bounds(Clock.border_snapshot(dimension)) do
+        {:ok, bounds} -> bounds
+        {:error, _} -> {-3.0e7, -3.0e7, 3.0e7, 3.0e7}
+      end
+
+    {border, {min_y, min_y + height - 1}}
   end
 
   # The next tick order after the moving pistons `pistons` and `from`.
@@ -654,7 +702,9 @@ defmodule Valimc.World.Section.Rules do
 
   # The rules' level settings: the dimension's fluid attributes, the source
   # conversion game rules and whether TNT explodes (VMC-047a).
-  defp fluid_options(state) do
+  defp fluid_options(state), do: once(:fluids, fn -> read_fluid_options(state) end)
+
+  defp read_fluid_options(state) do
     Valimc.Blocks.Fluids.options(
       Valimc.World.Dimension.facts(state.dimension).type,
       Valimc.World.GameRules.get(:water_source_conversion),
@@ -663,7 +713,9 @@ defmodule Valimc.World.Section.Rules do
   end
 
   # The level around a run (`BlockRules.level/1`, VMC-031c).
-  defp level(state) do
+  defp level(state), do: once(:level, fn -> read_level(state) end)
+
+  defp read_level(state) do
     {difficulty, _} = Clock.difficulty()
     {zoom_seed, _} = Spec.client_info(Spec.current(), state.dimension)
 
@@ -1207,6 +1259,7 @@ defmodule Valimc.World.Section.Rules do
   def release_effect(state, {:raw_block, position, block, previous, lit}) do
     state = retire_container_changes(state, %{position => block}, previous)
     Valimc.World.publish(route_key(state), {:block, position, block})
+    Valimc.World.Changes.note([position])
 
     if lit != [],
       do:
@@ -1490,6 +1543,7 @@ defmodule Valimc.World.Section.Rules do
     # Clients relight from the light packets after the block updates; neighbours
     # relight their ring from the changed blocks.
     Valimc.World.publish(route_key(state), {:block_batch, effects.batch.frames ++ light})
+    Valimc.World.Changes.note(Map.keys(effects.batch.edits))
     Valimc.World.LightHalo.forward(state, effects.batch.edits)
     Valimc.Data.Metrics.add(:block_edits, map_size(effects.batch.edits))
     holders_placed(state, effects.batch.edits)

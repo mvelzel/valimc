@@ -57,11 +57,19 @@ public class PlayerStepOracle {
   }
 
   static void scene(String name, List<MobAiOracle.Block> blocks, Vec3 at, boolean flying, List<Input> inputs) throws Exception {
+    scene(name, blocks, at, flying, inputs, Map.of());
+  }
+
+  /** With base values of its attributes other than a player's (VMC-053r9). */
+  static void scene(String name, List<MobAiOracle.Block> blocks, Vec3 at, boolean flying, List<Input> inputs, Map<String, Double> bases) throws Exception {
     level.blocks.clear(); level.entities.clear(); level.scans = new HashMap<>();
     for (var b : blocks) level.blocks.put(new BlockPos(b.x(), b.y(), b.z()), b.state());
     Walker client = new Walker(level, 1), server = new Walker(level, 2);
     level.heard = server; level.out = null;
-    for (var p : List.of(client, server)) { place(p, at); p.getAbilities().flying = flying; }
+    for (var p : List.of(client, server)) {
+      place(p, at); p.getAbilities().flying = flying;
+      for (var b : bases.entrySet()) p.getAttribute(BuiltInRegistries.ATTRIBUTE.get(net.minecraft.resources.Identifier.parse(b.getKey())).get()).setBaseValue(b.getValue());
+    }
     var ticks = new JsonArray();
     boolean ground = false;
     for (var in : inputs) for (int i = 0; i < in.ticks; i++) {
@@ -106,6 +114,7 @@ public class PlayerStepOracle {
       ticks.add(row);
     }
     var c = new JsonObject(); c.addProperty("name", name); c.add("at", vec(at)); c.addProperty("flying", flying);
+    var given = new JsonObject(); bases.forEach(given::addProperty); c.add("attributes", given);
     var rows = new JsonArray();
     for (var b : level.blocks.entrySet()) {
       var r = new JsonArray(); r.add(b.getKey().getX()); r.add(b.getKey().getY()); r.add(b.getKey().getZ());
@@ -194,6 +203,16 @@ public class PlayerStepOracle {
     // Falls into water from ever higher, and a flight through puddles.
     for (int i = 0; i < 6; i++) scene("dive" + i, field(8, pool), new Vec3(.5, 69 + i * 8, .5), false, wander(110 + i, 120, -99, .4, .1, .5));
     scene("skim", field(8, puddles), start, true, wander(120, 200, 0, 0, 0, .5));
+    // Bodies that jump, fall, step, slide, bounce and swim otherwise.
+    for (int i = 0; i < 24; i++) {
+      var random = new Random(200 + i); var bases = new TreeMap<String, Double>();
+      double[][] ranges = {{0, 1.2}, {.005, .2}, {0, 2.2}, {0, 1.6}, {.2, 2.5}, {0, .95}, {0, 1}, {0, 1}, {.03, .25}};
+      var names = List.of("jump_strength", "gravity", "step_height", "friction_modifier", "air_drag_modifier", "bounciness", "movement_efficiency", "water_movement_efficiency", "movement_speed");
+      for (int k = 0; k < names.size(); k++) if (random.nextInt(3) == 0 || k == i % names.size())
+        bases.put(names.get(k), random.nextDouble(ranges[k][0], ranges[k][1]));
+      scene("able" + i, field(8, List.of(plain, risen, pool, puddles).get(i % 4)), i % 4 == 2 ? new Vec3(.5, 66, .5) : start, false,
+        wander(200 + i, 300, i % 4 == 2 ? -99 : 0, .4, .2, .4), bases);
+    }
     // Under a low roof it crouches without sneaking.
     java.util.function.BiFunction<Integer, Integer, List<BlockState>> low = (x, z) -> List.of(floors.get(Math.floorMod(x / 2 + z / 2, 6)), air, x > 1 ? of(Blocks.STONE_SLAB).setValue(SlabBlock.TYPE, SlabType.TOP) : air);
     for (int i = 0; i < 2; i++) scene("low" + i, field(8, low), start, false, wander(100 + i, 400, 0, .2, .3, .2));

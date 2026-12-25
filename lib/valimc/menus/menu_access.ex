@@ -133,10 +133,15 @@ defmodule Valimc.Menus.MenuAccess do
 
   defp blockless(_block), do: nil
 
-  @doc "Whether a player in `mode` at `eye` still reaches `menu`'s block at `position`."
-  def valid_view?(menu, block, mode, {x, y, z} = eye, position)
-      when mode in @modes and is_number(x) and is_number(y) and is_number(z),
-      do: menu(block) == menu and Interaction.within_block?(mode, eye, position, 4.0)
+  @doc "How far the player of a grant or an actor reaches blocks."
+  def reach(%{reach: reach}) when is_number(reach), do: reach
+  def reach(%{mode: mode}), do: mode
+
+  @doc "Whether a player of this `reach` at `eye` still reaches `menu`'s block at `position`."
+  def valid_view?(menu, block, reach, {x, y, z} = eye, position)
+      when (reach in @modes or is_number(reach)) and is_number(x) and is_number(y) and
+             is_number(z),
+      do: menu(block) == menu and Interaction.within_block?(reach, eye, position, 4.0)
 
   def valid_view?(_, _, _, _, _), do: false
 
@@ -148,14 +153,14 @@ defmodule Valimc.Menus.MenuAccess do
         menu,
         block,
         position,
-        %{mode: mode, eye: eye, health: hp, expires: expires},
+        %{mode: mode, eye: eye, health: hp, expires: expires} = actor,
         now
       )
       when mode in [:survival, :creative, :adventure] and is_number(hp) and hp > 0 and
              is_integer(expires) and is_integer(now) do
     cond do
       expired?(expires, now) -> {:error, :expired_container_context}
-      valid_view?(menu, block, mode, eye, position) -> :ok
+      valid_view?(menu, block, reach(actor), eye, position) -> :ok
       true -> {:error, :invalid_container_context}
     end
   end
@@ -212,20 +217,20 @@ defmodule Valimc.Menus.MenuAccess do
         {:error, :no_menu_provider}
 
       menu == :table and opening ->
-        if block == @table and Interaction.within_block?(grant.mode, grant.eye, position),
+        if block == @table and Interaction.within_block?(reach(grant), grant.eye, position),
           do: :open,
           else: :pass
 
       menu in @blockless and opening ->
         if blockless(block) == menu and
-             Interaction.within_block?(grant.mode, grant.eye, position),
+             Interaction.within_block?(reach(grant), grant.eye, position),
            do: {:open, menu},
            else: :pass
 
       menu not in @blockless and not entry?(menu, block, entry) ->
         {:error, :missing_menu_entry}
 
-      opening and not Interaction.within_block?(grant.mode, grant.eye, position) ->
+      opening and not Interaction.within_block?(reach(grant), grant.eye, position) ->
         {:error, :invalid_menu_context}
 
       menu == :chest and opening and not provider?(block, true, above, false) ->
@@ -238,7 +243,7 @@ defmodule Valimc.Menus.MenuAccess do
       menu == :storage and opening and above == :blocked and grant.mode != :spectator ->
         {:error, :blocked_shulker_box}
 
-      not valid_view?(menu, block, grant.mode, grant.eye, position) ->
+      not valid_view?(menu, block, reach(grant), grant.eye, position) ->
         {:error, :invalid_menu_context}
 
       menu in @blockless ->
@@ -270,7 +275,7 @@ defmodule Valimc.Menus.MenuAccess do
       expired?(expires, now) ->
         {:error, :expired_menu_grant}
 
-      Interaction.within_block?(mode, grant.eye, position) and opens?(grant) ->
+      Interaction.within_block?(reach(grant), grant.eye, position) and opens?(grant) ->
         {:error, :unsupported_block_entity}
 
       true ->

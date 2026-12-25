@@ -117,6 +117,17 @@ defmodule Valimc.World.BlockRules do
         do: [temperature, frozen, precipitation, name in burnout]
   end
 
+  # What a run that did nothing gives (`run/4`).
+  @quiet Map.merge(
+           Map.new(
+             ~w(changes destroyed ticks fluid_ticks events sounds block_events primed dispensed
+                signals outputs pistons pending_events executed pushes hidden drawn grown strikes
+                raised golems fallen trails cursors)a,
+             &{&1, []}
+           ),
+           %{quiet: true, results: [], toggles: [], stopped: nil, skipped: nil, updates: nil}
+         )
+
   @doc """
   One engine run in a section's storage, reading across the stores of
   `siblings` (the group's other sections; `absent` lists their chunks not
@@ -252,108 +263,130 @@ defmodule Valimc.World.BlockRules do
         result -> result
       end
 
-    %{
-      changes:
-        for(<<x::32-signed, y::32-signed, z::32-signed, s::16 <- changed>>, do: {{x, y, z}, s}),
-      destroyed:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, s::16, flags::8 <- destroyed>>,
-          do: {{x, y, z}, s, (flags &&& 1) == 1, (flags &&& 2) == 2}
-        ),
-      ticks:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, block::16, delay::32-signed,
-            priority::8-signed <- scheduled>>,
-          do: {{x, y, z}, block, delay, priority}
-        ),
-      fluid_ticks:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, kind::8, delay::32-signed <- fluid>>,
-          do: {{x, y, z}, kind, delay}
-        ),
-      events:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, type::32-signed,
-            data::32-signed <- events>>,
-          do: {{x, y, z}, type, data}
-        ),
-      results: results,
-      sounds:
-        for(
-          <<x::float-64, y::float-64, z::float-64, sound::16, volume::float-32, pitch::float-32,
-            actor::8 <- sounds>>,
-          do: {{x, y, z}, sound, volume, pitch, actor == 1}
-        ),
-      block_events:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, block::16, b0::32-signed,
-            b1::32-signed <- block_events>>,
-          do: {{x, y, z}, block, b0, b1}
-        ),
-      primed: for(<<x::32-signed, y::32-signed, z::32-signed <- primed>>, do: {x, y, z}),
-      dispensed: for(<<x::32-signed, y::32-signed, z::32-signed <- dispensed>>, do: {x, y, z}),
-      signals:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, on::8 <- signals>>,
-          do: {{x, y, z}, on == 1}
-        ),
-      toggles:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, at::64-signed <- toggles>>,
-          do: {{x, y, z}, at}
-        ),
-      outputs:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, output::32-signed <- outputs>>,
-          do: {{x, y, z}, if(output < 0, do: nil, else: output)}
-        ),
-      pistons:
-        for(<<record::binary-size(40) <- kept>>, do: Valimc.Blocks.MovingPistons.unpack(record)) ++
-          for(<<x::32-signed, y::32-signed, z::32-signed <- gone>>, do: {{x, y, z}, nil}),
-      pending_events: unpack_events(pending),
-      executed: unpack_events(executed),
-      pushes:
-        for(
-          <<record::binary-size(40), progress::float-32, state::16, landed <- pushes>>,
-          do:
-            (
-              {position, moving} = Valimc.Blocks.MovingPistons.unpack(record)
-              {position, moving, progress, state, landed == 1}
-            )
-        ),
-      hidden: for(<<x::32-signed, y::32-signed, z::32-signed <- hidden>>, do: {x, y, z}),
-      drawn:
-        for(<<x::32-signed, y::32-signed, z::32-signed, s::16 <- drawn>>, do: {{x, y, z}, s}),
-      grown: for(<<x::32-signed, y::32-signed, z::32-signed <- grown>>, do: {x, y, z}),
-      strikes: for(<<x::32-signed, z::32-signed, random::64 <- strikes>>, do: {{x, z}, random}),
-      raised:
-        for(<<x::32-signed, y::32-signed, z::32-signed, n::8 <- raised>>, do: {{x, y, z}, n}),
-      golems:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, golem::8 <- golems>>,
-          do: {{x, y, z}, elem(@golems, golem)}
-        ),
-      fallen:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, s::16, damage::8 <- fallen>>,
-          do: {{x, y, z}, s, damage}
-        ),
-      trails:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, vx::float-64, vy::float-64, vz::float-64,
-            lifetime::float-64, open::8 <- trails>>,
-          do: {{x, y, z}, {vx, vy, vz}, lifetime, open == 1}
-        ),
-      cursors:
-        for(
-          <<x::32-signed, y::32-signed, z::32-signed, faces::8, charge::32-signed,
-            update::32-signed, decay::32-signed <- cursors>>,
-          do: {{x, y, z}, if(faces < 64, do: faces), charge, update, decay}
-        ),
-      stopped: stopped,
-      skipped: skipped,
-      updates: updates
-    }
+    # Most of a tick's runs do nothing: nothing is unpacked, and `quiet` says so.
+    quiet =
+      Enum.all?(
+        [changed, destroyed, scheduled, fluid, events, sounds, block_events, primed, outputs] ++
+          [dispensed, signals, kept, gone, pending, executed, pushes, hidden, golems, drawn] ++
+          [grown, strikes, raised, fallen, trails, cursors],
+        &(&1 == <<>>)
+      )
+
+    if quiet do
+      %{
+        @quiet
+        | results: results,
+          toggles: unpack_toggles(toggles),
+          stopped: stopped,
+          skipped: skipped,
+          updates: updates
+      }
+    else
+      %{
+        quiet: false,
+        changes:
+          for(<<x::32-signed, y::32-signed, z::32-signed, s::16 <- changed>>, do: {{x, y, z}, s}),
+        destroyed:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, s::16, flags::8 <- destroyed>>,
+            do: {{x, y, z}, s, (flags &&& 1) == 1, (flags &&& 2) == 2}
+          ),
+        ticks:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, block::16, delay::32-signed,
+              priority::8-signed <- scheduled>>,
+            do: {{x, y, z}, block, delay, priority}
+          ),
+        fluid_ticks:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, kind::8, delay::32-signed <- fluid>>,
+            do: {{x, y, z}, kind, delay}
+          ),
+        events:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, type::32-signed,
+              data::32-signed <- events>>,
+            do: {{x, y, z}, type, data}
+          ),
+        results: results,
+        sounds:
+          for(
+            <<x::float-64, y::float-64, z::float-64, sound::16, volume::float-32, pitch::float-32,
+              actor::8 <- sounds>>,
+            do: {{x, y, z}, sound, volume, pitch, actor == 1}
+          ),
+        block_events:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, block::16, b0::32-signed,
+              b1::32-signed <- block_events>>,
+            do: {{x, y, z}, block, b0, b1}
+          ),
+        primed: for(<<x::32-signed, y::32-signed, z::32-signed <- primed>>, do: {x, y, z}),
+        dispensed: for(<<x::32-signed, y::32-signed, z::32-signed <- dispensed>>, do: {x, y, z}),
+        signals:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, on::8 <- signals>>,
+            do: {{x, y, z}, on == 1}
+          ),
+        toggles: unpack_toggles(toggles),
+        outputs:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, output::32-signed <- outputs>>,
+            do: {{x, y, z}, if(output < 0, do: nil, else: output)}
+          ),
+        pistons:
+          for(<<record::binary-size(40) <- kept>>, do: Valimc.Blocks.MovingPistons.unpack(record)) ++
+            for(<<x::32-signed, y::32-signed, z::32-signed <- gone>>, do: {{x, y, z}, nil}),
+        pending_events: unpack_events(pending),
+        executed: unpack_events(executed),
+        pushes:
+          for(
+            <<record::binary-size(40), progress::float-32, state::16, landed <- pushes>>,
+            do:
+              (
+                {position, moving} = Valimc.Blocks.MovingPistons.unpack(record)
+                {position, moving, progress, state, landed == 1}
+              )
+          ),
+        hidden: for(<<x::32-signed, y::32-signed, z::32-signed <- hidden>>, do: {x, y, z}),
+        drawn:
+          for(<<x::32-signed, y::32-signed, z::32-signed, s::16 <- drawn>>, do: {{x, y, z}, s}),
+        grown: for(<<x::32-signed, y::32-signed, z::32-signed <- grown>>, do: {x, y, z}),
+        strikes: for(<<x::32-signed, z::32-signed, random::64 <- strikes>>, do: {{x, z}, random}),
+        raised:
+          for(<<x::32-signed, y::32-signed, z::32-signed, n::8 <- raised>>, do: {{x, y, z}, n}),
+        golems:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, golem::8 <- golems>>,
+            do: {{x, y, z}, elem(@golems, golem)}
+          ),
+        fallen:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, s::16, damage::8 <- fallen>>,
+            do: {{x, y, z}, s, damage}
+          ),
+        trails:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, vx::float-64, vy::float-64, vz::float-64,
+              lifetime::float-64, open::8 <- trails>>,
+            do: {{x, y, z}, {vx, vy, vz}, lifetime, open == 1}
+          ),
+        cursors:
+          for(
+            <<x::32-signed, y::32-signed, z::32-signed, faces::8, charge::32-signed,
+              update::32-signed, decay::32-signed <- cursors>>,
+            do: {{x, y, z}, if(faces < 64, do: faces), charge, update, decay}
+          ),
+        stopped: stopped,
+        skipped: skipped,
+        updates: updates
+      }
+    end
+  end
+
+  defp unpack_toggles(toggles) do
+    for <<x::32-signed, y::32-signed, z::32-signed, at::64-signed <- toggles>>,
+      do: {{x, y, z}, at}
   end
 
   defp pack_action({:empty, position, fluid, retry, secondary}) do

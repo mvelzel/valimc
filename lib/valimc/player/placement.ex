@@ -1019,7 +1019,12 @@ defmodule Valimc.Player.Placement do
   defp remove(state, position, sequence, eye) do
     with {:ok, owner} <- owner(position),
          {:ok, observed} <- Region.observe_blocks(owner, [position]),
-         true <- Valimc.Living.Interaction.within_block?(:creative, eye, position),
+         true <-
+           Valimc.Living.Interaction.within_block?(
+             Valimc.Living.Interaction.block_range(state.player),
+             eye,
+             position
+           ),
          # Operator blocks stay for others (`ServerPlayerGameMode.destroyBlock`).
          true <-
            not Valimc.Blocks.Placement.operator_block?(observed.blocks[position]) or

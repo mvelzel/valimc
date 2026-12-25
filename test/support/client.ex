@@ -810,17 +810,19 @@ defmodule Valimc.TestRegion do
   end
 
   @doc """
-  `set_published/2`, then wait until `connection` has seen the edit, as it has before
-  its next tick on an idle host: the edit drops geometry it sampled earlier, so a tick
-  between the two would have no frame (VMC-073).
+  `set_published/2`, then wait until the session of `connection` has seen the edit, when
+  it stands beside it: the edit drops geometry it sampled earlier, so a tick between the
+  two would have no frame (VMC-073).
   """
-  def set_published(position, block, connection) do
-    generation = :sys.get_state(connection, 30_000).pose_generation
+  def set_published({x, _, z} = position, block, connection) do
+    %{pose_generation: generation, player: player} = :sys.get_state(connection, 30_000)
 
     with :ok <- set_published(position, block) do
-      Valimc.TestWait.until(fn ->
-        :sys.get_state(connection, 30_000).pose_generation > generation
-      end)
+      if abs(x + 0.5 - player.x) <= 4 and abs(z + 0.5 - player.z) <= 4,
+        do:
+          Valimc.TestWait.until(fn ->
+            :sys.get_state(connection, 30_000).pose_generation > generation
+          end)
 
       :ok
     end

@@ -177,15 +177,9 @@ defmodule Valimc.Entity.Store do
     # Resting items age on their chunk's clock (VMC-081l): only the awake
     # ones are walked.
     memberships =
-      for {chunk, ticks} <- chunk_ticks,
+      for {ids, chunk} <- Spatial.awake_or_moving(state.spatial),
+          ticks = Map.get(chunk_ticks, chunk),
           is_integer(ticks) and ticks > 0,
-          kind <- [:object, :item, :orb],
-          ids =
-            if(kind == :item,
-              do: Map.get(state.spatial.awake, chunk),
-              else: Map.get(state.spatial.chunks, {chunk, kind})
-            ),
-          ids != nil,
           do: {ids, ticks}
 
     count = Enum.reduce(memberships, 0, fn {ids, _}, count -> count + MapSet.size(ids) end)

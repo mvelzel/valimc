@@ -2,6 +2,7 @@
 
 use crate::cell_count::CellCounts;
 use crate::flags::{BlockFlags, MOTION_BLOCKING, WORLD_SURFACE};
+use crate::hash::CellMap;
 use crate::light::LightFacts;
 use crate::light_grid::{light_alone, Blocks, ChunkLight, Kind, Layer, LightGrid, TooLarge};
 use crate::piston::Moving;
@@ -674,7 +675,7 @@ pub struct ColumnStore {
     pub chunk_min: (i32, i32),
     pub chunk_size: i32,
     pub layers: Box<[u16; HEIGHT]>,
-    pub columns: HashMap<(i32, i32), Column>,
+    pub columns: CellMap<(i32, i32), Column>,
     pub budget_bytes: usize,
     /// Random ticks (VMC-081g1): the ticking states, every section's
     /// ticking count and the level's position generator.
@@ -686,19 +687,19 @@ pub struct ColumnStore {
     /// `chunk_min - 1 + (ax, az)`.
     pub light: LightGrid,
     /// Light restored columns were stored with, until `light_init` adopts it.
-    stored: HashMap<(i32, i32), ChunkLight>,
+    stored: CellMap<(i32, i32), ChunkLight>,
     /// Known chunks of the ring, as their owners last sent them.
-    pub halo: HashMap<(i32, i32), Column>,
+    pub halo: CellMap<(i32, i32), Column>,
     /// The base profile as a column, which untouched region chunks read.
     flat: Column,
     /// Whether the region's dimension has sky light (VMC-026b).
     pub sky: bool,
     /// Moving pistons' block entities by chunk (VMC-048b), which snapshots
     /// share.
-    pub pistons: HashMap<(i32, i32), crate::piston::ChunkPistons>,
+    pub pistons: CellMap<(i32, i32), crate::piston::ChunkPistons>,
     /// Generated chunks' packet parts their jobs prepared (VMC-081c2), until
     /// first asked for.
-    prepared: HashMap<(i32, i32), Arc<Prepared>>,
+    prepared: CellMap<(i32, i32), Arc<Prepared>>,
 }
 
 impl ColumnStore {
@@ -716,16 +717,16 @@ impl ColumnStore {
             chunk_size,
             flat: Column::from_layers(&layers),
             layers,
-            columns: HashMap::new(),
+            columns: CellMap::default(),
             budget_bytes,
             random: RandomTicks::new((chunk_size * chunk_size) as usize, seed),
             cells: CellCounts::new((chunk_size * chunk_size) as usize),
             light: LightGrid::new(ring, ring),
-            stored: HashMap::new(),
-            halo: HashMap::new(),
+            stored: CellMap::default(),
+            halo: CellMap::default(),
             sky: true,
-            pistons: HashMap::new(),
-            prepared: HashMap::new(),
+            pistons: CellMap::default(),
+            prepared: CellMap::default(),
         }
     }
 

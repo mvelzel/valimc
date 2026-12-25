@@ -76,6 +76,71 @@ defmodule Valimc.World.Section do
     do: map_size(vehicles) > 0 or map_size(solids) > 0
 
   @doc """
+  The section's `:simulated` chunks as a 64-bit mask, or those of them that
+  are `:present` (generated). They change with tickets and generation, so the
+  tick keeps them (`remember_masks/1`).
+  """
+  def mask(state, which) do
+    %{simulated: simulated, present: present} = masks(state)
+    if which == :simulated, do: simulated, else: present
+  end
+
+  def remember_masks(state), do: %{state | masks: masks(state)}
+
+  defp masks(%{tickets: %{simulated: of}, generation: %{absent: absent}} = state) do
+    case state.masks do
+      %{of: ^of, absent: ^absent} = masks ->
+        masks
+
+      _ ->
+        %{
+          of: of,
+          absent: absent,
+          simulated: Valimc.Entity.NativeMobs.simulated_mask(state.key, of),
+          present:
+            Valimc.Entity.NativeMobs.simulated_mask(state.key, MapSet.difference(of, absent))
+        }
+    end
+  end
+
+  @doc """
+  Those of `group_stores/1` of this section and the eight around it, this one
+  first. What entities do to each other reaches no further than the 128
+  blocks of a section, while a group may have hundreds of them.
+  """
+  def near_stores(state) do
+    [
+      {state.key, state.entities.store}
+      | for key <- beside(state.key), %{^key => %{entities: store}} <- [state.siblings] do
+          {key, store}
+        end
+    ]
+  end
+
+  defp beside({sx, sz}),
+    do: for(dx <- -1..1, dz <- -1..1, {dx, dz} != {0, 0}, do: {sx + dx, sz + dz})
+
+  @doc "The entities of `near_stores/1`."
+  def near_entries(state),
+    do: Enum.flat_map(near_stores(state), fn {_, store} -> Map.to_list(store.entries) end)
+
+  @doc "Those of `near_stores/1` that `fleet/1` has."
+  def near_fleet(%{fleet: %MapSet{} = fleet} = state) do
+    if MapSet.size(fleet) == 0,
+      do: if(fleet?(state.entities.store), do: [{state.key, state.entities.store}], else: []),
+      else: for({_, store} = held <- near_stores(state), fleet?(store), do: held)
+  end
+
+  def near_fleet(state), do: for({_, store} = held <- near_stores(state), fleet?(store), do: held)
+
+  @doc "The group's other sections whose stores a plan holds."
+  def busy_siblings(%{busy: %MapSet{} = busy} = state),
+    do: if(MapSet.size(busy) == 0, do: [], else: Enum.sort(MapSet.delete(busy, state.key)))
+
+  def busy_siblings(state),
+    do: for({key, %{busy: true}} <- state.siblings, key != state.key, do: key)
+
+  @doc """
   The group's stores that may hold an entity in `chunks`, this one first: those
   of their sections and, for one that waits to be handed over, those beside.
   """

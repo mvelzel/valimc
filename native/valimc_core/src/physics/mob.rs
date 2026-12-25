@@ -121,6 +121,14 @@ pub struct Attributes {
     pub friction_modifier: f64,
     pub air_drag_modifier: f64,
     pub bounciness: f64,
+    pub movement_efficiency: f64,
+}
+
+impl Attributes {
+    /// `getBlockSpeedFactor` on a block of this `factor`.
+    pub fn speed_factor(&self, factor: f32) -> f32 {
+        factor + self.movement_efficiency as f32 * (1.0 - factor)
+    }
 }
 
 impl Default for Attributes {
@@ -134,6 +142,7 @@ impl Default for Attributes {
             friction_modifier: 1.0,
             air_drag_modifier: 1.0,
             bounciness: 0.0,
+            movement_efficiency: 0.0,
         }
     }
 }
@@ -1770,7 +1779,8 @@ fn mob_move(
         material.below.speed_factor
     } else {
         material.feet.speed_factor
-    } as f64;
+    };
+    let factor = m.attributes.speed_factor(factor) as f64;
     m.velocity = [
         m.velocity[0] * factor,
         m.velocity[1],

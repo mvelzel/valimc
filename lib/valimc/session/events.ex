@@ -15,7 +15,7 @@ defmodule Valimc.Session.Events do
 
   alias Valimc.Session.ChatWindow
   alias Valimc.Menus.Recipes
-  alias Valimc.Player.{Menus, Mining, RecipeBook}
+  alias Valimc.Player.{Menus, RecipeBook}
 
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, send_frames: 2]
@@ -76,20 +76,6 @@ defmodule Valimc.Session.Events do
   end
 
   def session(state, _), do: state
-
-  @doc """
-  Blocks changed near the player: its pose is sampled again, and mining and
-  an open block menu check their block.
-  """
-  def blocks_changed(%{phase: :play} = state) do
-    state
-    |> Map.put(:pose_generation, state.pose_generation + 1)
-    |> Mining.mining_changed()
-    |> Menus.check_table_menu()
-    |> Valimc.Player.Movement.sample_pose()
-  end
-
-  def blocks_changed(state), do: state
 
   def view(
         %{phase: :play} = state,

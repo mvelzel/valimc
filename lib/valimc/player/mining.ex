@@ -24,7 +24,7 @@ defmodule Valimc.Player.Mining do
 
     World.Chunk.valid_y?(y) and
       Valimc.Living.Interaction.within_block?(
-        p.game_mode.current,
+        Valimc.Living.Interaction.block_range(p),
         Valimc.Living.Interaction.eye(p),
         {x, y, z}
       )
@@ -111,8 +111,7 @@ defmodule Valimc.Player.Mining do
             block: block,
             started: state.simulation_clock.tick,
             stopped: false,
-            attempt: nil,
-            needs_check: false
+            attempt: nil
           }
 
           tick_mining(%{state | mining: mining})
@@ -161,32 +160,27 @@ defmodule Valimc.Player.Mining do
       Valimc.Blocks.MiningTools.can_destroy?(Inventory.held(state.inventory, :main), false)
   end
 
-  def mining_changed(%{mining: nil} = state), do: state
-  def mining_changed(state), do: %{state | mining: %{state.mining | needs_check: true}}
-
   def tick_mining(%{mining: nil} = state), do: state
 
   def tick_mining(state) do
     mining = state.mining
 
-    cond do
-      not mining_allowed?(state, mining.position) ->
-        state |> cancel_mining() |> correct_mining(mining.position)
+    if mining_allowed?(state, mining.position) do
+      case observe(state, mining.position) do
+        {:ok, owner, block} when owner == mining.owner and block == mining.block ->
+          if state.pose_checked == Movement.pose_signature(state),
+            do: progress(state, mining),
+            else: state
 
-      mining.needs_check ->
-        case observe(state, mining.position) do
-          {:ok, owner, block} when owner == mining.owner and block == mining.block ->
-            tick_mining(%{state | mining: %{mining | needs_check: false}})
+        {:ok, _, _} ->
+          state |> cancel_mining() |> correct_mining(mining.position)
 
-          _ ->
-            state |> cancel_mining() |> correct_mining(mining.position)
-        end
-
-      state.pose_checked != Movement.pose_signature(state) ->
-        state
-
-      true ->
-        progress(state, mining)
+        # Its section cannot say now.
+        _ ->
+          state
+      end
+    else
+      state |> cancel_mining() |> correct_mining(mining.position)
     end
   end
 
@@ -222,7 +216,8 @@ defmodule Valimc.Player.Mining do
         block,
         state.mining_water,
         state.player.motion.on_ground,
-        state.player.living.effects
+        state.player.living.effects,
+        state.player.living.attributes
       )
 
     {:ok, attempt, events} =

@@ -350,7 +350,7 @@ struct Live<'s> {
     stores: &'s [&'s ColumnStore],
     /// Chunks of those sections not generated yet: like a neighbour group's,
     /// not held.
-    absent: &'s HashSet<(i32, i32)>,
+    absent: &'s CellSet<(i32, i32)>,
     air: u16,
     overlay: CellMap<[i32; 3], u16>,
     order: Vec<[i32; 3]>,
@@ -637,7 +637,7 @@ impl World for Live<'_> {
 pub fn run(
     rules: &Rules,
     stores: &[&ColumnStore],
-    absent: &HashSet<(i32, i32)>,
+    absent: &CellSet<(i32, i32)>,
     input: &Input,
     random: &mut Random,
     budget: Option<u64>,
@@ -652,7 +652,7 @@ pub fn run(
 pub fn run_ticking(
     rules: &Rules,
     stores: &[&ColumnStore],
-    absent: &HashSet<(i32, i32)>,
+    absent: &CellSet<(i32, i32)>,
     input: &Input,
     random: &mut Random,
     budget: Option<u64>,
@@ -1063,7 +1063,7 @@ fn changes_hidden(world: &Live, sent: &CellSet<[i32; 3]>) -> Vec<[i32; 3]> {
 pub fn place(
     rules: &Rules,
     stores: &[&ColumnStore],
-    absent: &HashSet<(i32, i32)>,
+    absent: &CellSet<(i32, i32)>,
     item: u16,
     mut values: [u8; 13],
     target: [i32; 3],
@@ -1118,7 +1118,7 @@ mod tests {
     fn the_group_owns_its_generated_chunks_within_the_build_height() {
         let store = ColumnStore::new((8, -8), 8, Box::new([0; HEIGHT]), 1 << 20);
         let sibling = ColumnStore::new((16, -8), 8, Box::new([7; HEIGHT]), 1 << 20);
-        let absent = HashSet::from([(9, -8)]);
+        let absent = CellSet::from_iter([(9, -8)]);
         let stores = [&store, &sibling];
         let mut random = Random::legacy(1);
         let mut live = Live {

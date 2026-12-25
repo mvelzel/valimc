@@ -393,13 +393,13 @@ defmodule Valimc.World.Section.Hangings do
     end
   end
 
-  # The group's other hanging bodies in the cells `body` fills.
+  # The other hanging bodies in the cells `body` fills.
   defp near(_state, _id, %Body{type: @cushion}), do: []
 
   defp near(state, id, body) do
     cells = Hanging.cells(body)
 
-    for {_, store} <- group_stores(state),
+    for {_, store} <- near_stores(state),
         other <- store.spatial |> Spatial.hung(cells) |> Enum.uniq(),
         other != id,
         do: store.entries[other].body
@@ -407,7 +407,7 @@ defmodule Valimc.World.Section.Hangings do
 
   @doc "Those the `projectiles` (`[{id, entry}]`) may meet on this tick's path, as targets."
   def targets(state, projectiles) do
-    stores = for {_, store} <- group_stores(state), hung?(store), do: store
+    stores = for {_, store} <- near_stores(state), hung?(store), do: store
 
     chunks =
       if stores == [],

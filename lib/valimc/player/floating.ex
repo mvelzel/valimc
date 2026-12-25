@@ -52,7 +52,7 @@ defmodule Valimc.Player.Floating do
     vehicle = Map.get(player, :vehicle)
     awake = state.life_stage == :alive and not match?(%{sleeping: %{}}, player)
 
-    feet = if vehicle == nil and awake, do: later(state, feet, @ticks, "floating")
+    feet = if vehicle == nil and awake, do: later(state, feet, limit(player), "floating")
 
     ridden =
       if drives?(player), do: later(state, ridden, limit(vehicle.type), "floating a vehicle")
@@ -65,12 +65,21 @@ defmodule Valimc.Player.Floating do
   defp drives?(%{entity_id: id, vehicle: %{passengers: [id | _]}}), do: true
   defp drives?(_player), do: false
 
+  # `getMaximumFlyingTicks`: one that falls slower may hang longer.
+  defp limit(%{living: _} = player) do
+    gravity = Valimc.Player.Kinetics.attributes(player).gravity
+
+    if gravity < Valimc.Data.Float32.round(1.0e-5),
+      do: :infinity,
+      else: ceil(@ticks * max(0.08 / gravity, 1.0))
+  end
+
   defp limit(type), do: if(Boat.boat?(type), do: @boat_ticks, else: @ticks)
 
   defp later(_state, nil, _limit, _how), do: nil
 
   defp later(state, ticks, limit, how) do
-    if ticks == limit do
+    if ticks >= limit do
       Logger.warning("#{state.player.name} was kicked for #{how} too long!")
       reject(state, Valimc.Text.message("multiplayer.disconnect.flying"))
     end
