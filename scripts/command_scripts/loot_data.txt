@@ -1,0 +1,325 @@
+# Loot data (VMC-053r4a): tables, modifiers and slot sources of the pack `loot_data` and
+# written in the command. A table with a sequence draws alike on both servers.
+kill @e
+scoreboard objectives add loot dummy
+scoreboard players set bones loot 6
+data merge storage l:in {a:{k:1},list:[1,2,3],n:7,f:2.5f}
+setblock 2 90 2 chest
+# Every function: the stacks and, by the second draw, where it leaves the random.
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_count_add",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:3,add:true}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/limit",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_count",count:40},{type:"limit_count",limit:{max:7}}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/limit_min",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"limit_count",limit:{min:{type:"uniform",min:4,max:9}}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_item",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_name",name:"kept"},{type:"set_item",item:"diamond"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_damage",pools:[{rolls:3,entries:[{type:"item",name:"iron_sword",modifier:{type:"set_damage",damage:{type:"uniform",min:0.2,max:0.9}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_damage_add",pools:[{rolls:3,entries:[{type:"item",name:"iron_sword",modifier:[{type:"set_damage",damage:0.5},{type:"set_damage",damage:0.25,add:true}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/enchant_with_levels",pools:[{rolls:3,entries:[{type:"item",name:"diamond_chestplate",modifier:{type:"enchant_with_levels",levels:{type:"uniform",min:20,max:39}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/enchant_with_levels_options",pools:[{rolls:3,entries:[{type:"item",name:"book",modifier:{type:"enchant_with_levels",levels:30,options:"#minecraft:on_random_loot"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/enchant_with_levels_own",pools:[{rolls:3,entries:[{type:"item",name:"diamond_sword",modifier:{type:"enchant_with_levels",levels:30,options:["sharpness","knockback","looting"]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/enchant_randomly",pools:[{rolls:3,entries:[{type:"item",name:"book",modifier:{type:"enchant_randomly"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/enchant_randomly_item",pools:[{rolls:3,entries:[{type:"item",name:"iron_axe",modifier:{type:"enchant_randomly",options:"#minecraft:in_enchanting_table"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/enchant_randomly_any",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"enchant_randomly",only_compatible:false,options:["power","mending"]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_enchantments",pools:[{rolls:3,entries:[{type:"item",name:"iron_sword",modifier:[{type:"set_enchantments",enchantments:{sharpness:3,looting:{type:"uniform",min:1,max:3}}},{type:"set_enchantments",enchantments:{sharpness:1,looting:-5},add:true}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_enchantments_book",pools:[{rolls:3,entries:[{type:"item",name:"book",modifier:{type:"set_enchantments",enchantments:{mending:1}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/apply_bonus",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"apply_bonus",enchantment:"fortune",formula:"ore_drops"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/furnace_smelt",pools:[{rolls:3,entries:[{type:"item",name:"beef",modifier:[{type:"set_count",count:3},{type:"furnace_smelt"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/furnace_smelt_one",pools:[{rolls:3,entries:[{type:"item",name:"raw_iron",modifier:[{type:"set_count",count:3},{type:"furnace_smelt",use_input_count:false}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/furnace_smelt_none",pools:[{rolls:3,entries:[{type:"item",name:"stick",modifier:{type:"furnace_smelt"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_custom_data",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_custom_data",tag:{a:1,b:{c:2}}},{type:"set_custom_data",tag:"{b:{d:3s}}"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_components",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_components",components:{"minecraft:max_stack_size":16,"minecraft:rarity":"epic","!minecraft:lore":{}}},{type:"set_count",count:64}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_attributes",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_attributes",modifiers:[{attribute:"max_health",id:"l:more",amount:{type:"uniform",min:1,max:5},operation:"add_value",slot:["head","chest"]}]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_attributes_keep",pools:[{rolls:3,entries:[{type:"item",name:"iron_sword",modifier:{type:"set_attributes",replace:false,modifiers:[{attribute:"luck",id:"l:luck",amount:2,operation:"add_multiplied_base",slot:"mainhand"}]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_name",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_name",name:{text:"Own",italic:false}},{type:"set_name",name:"Item",target:"item_name"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_lore",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_lore",lore:["a","b","c"],mode:"replace_all"},{type:"set_lore",lore:["x"],mode:"insert",offset:1},{type:"set_lore",lore:["y","z"],mode:"replace_section",offset:2,size:1},{type:"set_lore",lore:["last"],mode:"append"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_stew_effect",pools:[{rolls:3,entries:[{type:"item",name:"suspicious_stew",modifier:{type:"set_stew_effect",effects:[{type:"night_vision",duration:{type:"uniform",min:7,max:10}},{type:"blindness",duration:5},{type:"saturation",duration:4}]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_contents",pools:[{rolls:3,entries:[{type:"item",name:"shulker_box",modifier:{type:"set_contents",component:"container",entries:[{type:"item",name:"stone",modifier:"l:five"},{type:"tag",items:"#minecraft:swords",expand:true},{type:"item",name:"apple"}]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_contents_bundle",pools:[{rolls:3,entries:[{type:"item",name:"bundle",modifier:{type:"set_contents",component:"bundle_contents",entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:60}},{type:"item",name:"dirt",modifier:{type:"set_count",count:60}},{type:"item",name:"stone"}]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/modify_contents",pools:[{rolls:3,entries:[{type:"item",name:"shulker_box",modifier:[{type:"set_contents",component:"container",entries:[{type:"item",name:"stone"},{type:"item",name:"dirt"}]},{type:"modify_contents",component:"container",modifier:"l:five"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_loot_table",pools:[{rolls:3,entries:[{type:"item",name:"chest",modifier:{type:"set_loot_table",loot_table_id:"l:parts",seed:12}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_loot_table_none",pools:[{rolls:3,entries:[{type:"item",name:"barrel",modifier:{type:"set_loot_table",loot_table_id:"chests/simple_dungeon"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/copy_custom_data",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"copy_custom_data",source:{type:"storage",source:"l:in"},ops:[{source:"a",target:"x",op:"replace"},{source:"list[]",target:"all",op:"append"},{source:"a",target:"y.z",op:"merge"}]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_banner_pattern",pools:[{rolls:3,entries:[{type:"item",name:"white_banner",modifier:[{type:"set_banner_pattern",patterns:[{pattern:"cross",color:"red"}],append:false},{type:"set_banner_pattern",patterns:[{pattern:"creeper",color:"blue"}],append:true}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_potion",pools:[{rolls:3,entries:[{type:"item",name:"potion",modifier:{type:"set_potion",id:"swiftness"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_random_potion",pools:[{rolls:3,entries:[{type:"item",name:"splash_potion",modifier:{type:"set_random_potion"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_random_potion_options",pools:[{rolls:3,entries:[{type:"item",name:"tipped_arrow",modifier:{type:"set_random_potion",options:["healing","harming","poison"]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_random_dyes",pools:[{rolls:3,entries:[{type:"item",name:"leather_boots",modifier:{type:"set_random_dyes",number_of_dyes:{type:"uniform",min:1,max:4}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_random_dyes_not",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_random_dyes",number_of_dyes:2}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_instrument",pools:[{rolls:3,entries:[{type:"item",name:"goat_horn",modifier:{type:"set_instrument",options:"#minecraft:goat_horns"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_fireworks",pools:[{rolls:3,entries:[{type:"item",name:"firework_rocket",modifier:{type:"set_fireworks",flight_duration:3,explosions:{values:[{shape:"star",colors:[I;255],has_trail:true}],mode:"append"}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_firework_explosion",pools:[{rolls:3,entries:[{type:"item",name:"firework_star",modifier:[{type:"set_firework_explosion",shape:"burst",colors:[I;1,2],trail:true},{type:"set_firework_explosion",twinkle:true}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_book_cover",pools:[{rolls:3,entries:[{type:"item",name:"written_book",modifier:[{type:"set_book_cover",title:"T",author:"A",generation:2},{type:"set_book_cover",title:"U"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_written_book_pages",pools:[{rolls:3,entries:[{type:"item",name:"written_book",modifier:[{type:"set_written_book_pages",pages:["one",{text:"two",color:"red"}],mode:"replace_all"},{type:"set_written_book_pages",pages:["zero"],mode:"insert",offset:0}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_writable_book_pages",pools:[{rolls:3,entries:[{type:"item",name:"writable_book",modifier:[{type:"set_writable_book_pages",pages:["one","two"],mode:"replace_all"},{type:"set_writable_book_pages",pages:["three"],mode:"append"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/toggle_tooltips",pools:[{rolls:3,entries:[{type:"item",name:"iron_sword",modifier:{type:"toggle_tooltips",toggles:{"minecraft:attribute_modifiers":false,"minecraft:damage":true}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_ominous_bottle_amplifier",pools:[{rolls:3,entries:[{type:"item",name:"ominous_bottle",modifier:{type:"set_ominous_bottle_amplifier",amplifier:{type:"uniform",min:0,max:9}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/set_custom_model_data",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_custom_model_data",floats:{values:[1.5,{type:"uniform",min:0,max:1}],mode:"append"},flags:{values:[true,false],mode:"append"},strings:{values:["s"],mode:"append"},colors:{values:[255,[1,0.5,0]],mode:"append"}}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/filtered",pools:[{rolls:3,entries:[{type:"item",name:"iron_sword",modifier:{type:"filtered",item_filter:{items:"#minecraft:swords"},on_pass:"l:named",on_fail:{type:"set_count",count:9}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/filtered_not",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"filtered",item_filter:{items:"#minecraft:swords"},on_pass:"l:named",on_fail:{type:"set_count",count:9}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/discard",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"discard",condition:"l:coin"},{type:"set_count",count:2}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/explosion_decay",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:[{type:"set_count",count:20},{type:"explosion_decay"}]}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/condition",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:8,condition:{type:"any_of",terms:["l:coin",{type:"random_chance",chance:0.1}]}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/tagged",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:"l:tagged"}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/exploration_none",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"exploration_map",destination:"#minecraft:on_treasure_maps"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/fill_player_head",pools:[{rolls:3,entries:[{type:"item",name:"player_head",modifier:{type:"fill_player_head",entity:"this"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/copy_name",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"copy_name",source:"block_entity"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/copy_components_none",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"copy_components",source:"tool"}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/copy_state_none",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"copy_state",block:"furnace",properties:["lit"]}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:f/enchanted_count_increase",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"enchanted_count_increase",enchantment:"looting",count:{type:"uniform",min:0,max:1}}}]}]}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+# Tables, entries and pools.
+loot replace block 2 90 2 container.0 20 loot l:parts
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot l:parts
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot l:nested
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot l:nested
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot l:unseeded
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/0",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"alternatives",children:[{type:"item",name:"stone",condition:"l:coin"},{type:"item",name:"dirt"}]}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/1",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"sequence",children:[{type:"item",name:"stone"},{type:"item",name:"dirt",condition:"l:coin"},{type:"item",name:"apple"}]}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/2",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"group",children:[{type:"item",name:"stone",weight:3},{type:"empty"},{type:"item",name:"dirt"}],condition:"l:coin"}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/3",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"tag",items:"#minecraft:logs"}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/4",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"tag",items:["stone","dirt"],expand:true}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/5",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"loot_table",value:{pools:[{rolls:2,entries:[{type:"tag",items:"#minecraft:swords",expand:true}]}],modifier:"l:named"}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/6",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"dynamic",name:"sherds"}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/7",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"slots",slot_source:{type:"slot_range",source:"this",slots:"weapon.*"}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:e/8",pools:[{rolls:3,bonus_rolls:1,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:200}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 20 loot {random_sequence:"l:pool",modifier:"l:named",pools:[{rolls:{type:"binomial",n:5,p:0.6},entries:[{type:"item",name:"stone"}],condition:{type:"inverted",term:{type:"random_chance",chance:0}}},{rolls:2,entries:[{type:"item",name:"dirt"}],condition:{type:"killed_by_player"}}]}
+data get block 2 90 2 Items
+# Numbers.
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/0",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:"l:sum"}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/1",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:"l:seven"}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/2",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"max",inputs:[2,5,3]}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/3",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"min",inputs:"#l:numbers"}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/4",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"avg",inputs:[2,5]}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/5",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"sub",left:9,right:4}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/6",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"mul",inputs:[2,3]}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/7",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"floor_div",left:-7,right:2}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/8",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"floor_mod",left:-7,right:3}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/9",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"floor_div",left:7,right:0}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/10",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"abs",input:-4}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/11",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"negate",input:-4}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/12",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"pow",base:2,exponent:4}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/13",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"score",target:{type:"fixed",name:"bones"},score:"loot"}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/14",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"score",target:{type:"fixed",name:"nobody"},score:"loot",fallback:11}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/15",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"storage",storage:"l:in",path:"n"}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/16",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"storage",storage:"l:in",path:"nope",fallback:12}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/17",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"conditional",condition:"l:coin",on_true:3,on_false:13}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/18",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"number_dispatcher",cases:[{condition:"l:coin",value:4},{condition:"l:coin",value:5}],default:6}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/19",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"weighted_list",distribution:[{data:3,weight:1},{data:8,weight:3},{data:{type:"uniform",min:20,max:30},weight:2}]}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/20",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"storage",storage:"l:in",path:"f"}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/21",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:"minecraft:compostable/nowhere"}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/22",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:"l:nowhere"}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/23",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"nonsense"}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/24",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"ceil",input:2.1}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/25",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"floor",input:5.9}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/26",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"round",input:4.5}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/27",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"truncate",input:-3.7}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/28",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"sqrt",input:30.25}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/29",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"cos",input:0.0}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/30",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"sin",input:1.6}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/31",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"abs",input:-6.0}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/32",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"negate",input:-7.0}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/33",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"length",inputs:[3.0,4.0]}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/34",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"add",inputs:[1.25,2.5,0.5]}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/35",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"div",left:9.0,right:2.0}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/36",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"mod",left:9.5,right:4.0}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/37",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"pow",base:2.0,exponent:3.5}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/38",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"from_int",input:9}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/39",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"enchantment_level",amount:3}}}}]}]}
+data get block 2 90 2 Items
+loot replace block 2 90 2 container.0 3 loot {random_sequence:"l:n/40",pools:[{rolls:3,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:{type:"from_float",input:{type:"avg",inputs:[2,4]}}}}]}]}
+data get block 2 90 2 Items
+# What is not right, and what is not there.
+loot insert 2 90 2 loot l:nowhere
+loot insert 2 90 2 loot nowhere
+loot insert 2 90 2 loot {pools:[{rolls:1}]}
+loot insert 2 90 2 loot {pools:1}
+loot insert 2 90 2 loot {
+loot insert 2 90 2 loot []
+loot insert 2 90 2 loot "l:parts"
+loot insert 2 90 2 loot {}
+loot insert 2 90 2 loot
+loot insert 2 90 2 loot equipment/trial_chamber
+loot insert 2 90 2 loot equipment/trial_chamber_melee
+loot insert 2 90 2 loot equipment/trial_chamber_ranged
+loot insert 2 90 2 fish {random_sequence:"l:fish",pools:[{rolls:2,entries:[{type:"item",name:"cod",condition:{type:"match_tool",predicate:{items:"fishing_rod"}}},{type:"item",name:"stick"}]}]} 2 90 2 fishing_rod
+data get block 2 90 2 Items
+setblock 4 90 4 furnace[lit=true]{CustomName:"Stove"}
+data remove block 2 90 2 Items
+# Killed: a pack's table over what it knows of the entity.
+summon pig 4.5 91 4.5 {UUID:[I;5,4,0,1],NoAI:1b,DeathLootTable:"l:pig"}
+loot insert 2 90 2 kill @e[type=pig,limit=1]
+scoreboard players set bones loot 2
+loot insert 2 90 2 kill @e[type=pig,limit=1]
+data get block 2 90 2 Items
+kill @e[type=pig]
+@step 2
+execute as @e[type=item] run data get entity @s Item
+setblock 2 90 2 air
+setblock 4 90 4 air
+kill @e

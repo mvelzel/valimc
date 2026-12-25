@@ -17,6 +17,8 @@ defmodule Valimc.Player.CommandOps do
     GameModes,
     ItemUse,
     RecipeBook,
+    Spyglass,
+    Statistics,
     Teleports,
     Vitals
   }
@@ -42,6 +44,22 @@ defmodule Valimc.Player.CommandOps do
 
   def apply(state, {:advancements?, expected}),
     do: {Advancements.matches?(state, expected), state}
+
+  # What a predicate asks of a player (`PlayerPredicate`, VMC-053r4b): the counts of
+  # statistics by key, and whether recipes are known and advancements as expected.
+  def apply(state, {:player_facts, statistics, %{recipes: recipes, advancements: asked}}) do
+    known = RecipeBook.known(state)
+
+    as_asked =
+      Enum.all?(recipes, fn {name, expected} -> MapSet.member?(known, name) == expected end) and
+        Advancements.matches?(state, asked)
+
+    counts = Statistics.counts(state)
+    {{for({type, id} <- statistics, do: get_in(counts, [type, id]) || 0), as_asked}, state}
+  end
+
+  # The uuid of the entity the player looks at, or nil.
+  def apply(state, :looking_at), do: {Spyglass.looking_at(state.player), state}
 
   # `/recipe` (VMC-008a): how many of the recipes' displays came or went.
   def apply(state, {:recipes, :give, names}), do: RecipeBook.give(state, names)

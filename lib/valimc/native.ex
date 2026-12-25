@@ -737,6 +737,9 @@ defmodule Valimc.Native do
   def loot_table_enchant(_registry, _item, _seed, _slot, _cost),
     do: :erlang.nif_error(:nif_not_loaded)
 
+  def loot_enchant_options(_registry, _source, _item, _enchantable, _cost, _options),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def loot_fill(_registry, _table, _seed, _luck, _origin, _size, _biome, _structure, _next_map),
     do: :erlang.nif_error(:nif_not_loaded)
 

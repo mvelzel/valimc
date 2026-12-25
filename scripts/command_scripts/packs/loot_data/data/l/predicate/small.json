@@ -1,0 +1,7 @@
+{
+  "type": "int_value_check",
+  "value": "l:sum",
+  "test": {
+    "max": 10
+  }
+}

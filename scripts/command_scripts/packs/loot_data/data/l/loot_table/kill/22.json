@@ -1,0 +1,23 @@
+{
+  "random_sequence": "l:c/38",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": {
+            "type": "set_count",
+            "count": {
+              "type": "score",
+              "target": "attacker",
+              "score": "asked",
+              "fallback": 3
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -4,17 +4,21 @@ defmodule Valimc.Commands.Loot do
   a mined block drops, given to players, spawned, spread over a container or put
   into slots.
 
-  The items are drawn from the table's random sequence of the world, which has the
-  table's name (`Valimc.World.RandomSequences`), as vanilla draws them. ValiMC
-  runs the tables its loot facts hold; a table written as data is not supported.
+  The items are drawn from the table's random sequence of the world, which mostly has
+  the table's name (`Valimc.World.RandomSequences`), as vanilla draws them. Rust runs the
+  tables that `Valimc.Blocks.Loot` holds, `Valimc.Commands.LootData` all others and those
+  written in the command (VMC-053r4a).
   """
   alias Valimc.Blocks.{BlockData, DecoratedPot, MiningLoot}
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Blocks.Loot, as: Tables
-  alias Valimc.Commands.{EntityData, Feedback, Remote, Slots, Source, Targets}
-  alias Valimc.Data.{Blocks, EntityTypes, Grid, NBT}
+  alias Valimc.Commands.{EntityData, Feedback, LootData, Remote, Slots, SlotWork, Source}
+  alias Valimc.Commands.LootData.Context
+  alias Valimc.Commands.LootData.Tables, as: DataTables
+  alias Valimc.Commands.Targets
+  alias Valimc.Data.{Blocks, EntityTypes, Grid, JavaRandom, NBT}
   alias Valimc.Entity.ItemMotionState
-  alias Valimc.Protocol.{DamageTypes, ItemTypes}
+  alias Valimc.Protocol.{DamageTypes, ItemStack, ItemTypes}
   alias Valimc.Text
   alias Valimc.Text.Error
   alias Valimc.World.{BoxEdit, RandomSequences, Region}
@@ -22,16 +26,14 @@ defmodule Valimc.Commands.Loot do
 
   @mainhand 98
   @offhand 99
-  # Tables whose parts the engine does not run (`LootOracle.UNSUPPORTED`).
-  @unsupported ~w(minecraft:equipment/trial_chamber minecraft:equipment/trial_chamber_melee
-                  minecraft:equipment/trial_chamber_ranged)
   @air 0
 
-  @doc "`ResourceOrIdArgument.lootTable`: the id of a table."
+  @doc "`ResourceOrIdArgument.lootTable`: the id of a table, or one written here."
   def parse(reader) do
-    Slots.named(reader, "minecraft:loot_table", "Loot tables", fn id ->
-      if id in @unsupported or Tables.known?(id), do: id
-    end)
+    case LootData.parse(reader, :table, &Tables.known?/1) do
+      {{:ref, :table, id}, reader} -> {id, reader}
+      written -> written
+    end
   end
 
   @doc "`/loot give|insert|spawn|replace … fish|loot|kill|mine …`."
@@ -59,17 +61,31 @@ defmodule Valimc.Commands.Loot do
   # ## What drops
 
   defp drops("loot", [], %{"loot_table" => table}, source) do
-    # The table's origin is the source's place, not a block's middle.
     {x, y, z} = source.position
-    at = {x - 0.5, y - 0.5, z - 0.5}
-    {searched(table, source, at, []), table}
+
+    if here?(table) do
+      {evaluated(table, SlotWork.context(source)), table}
+    else
+      # The table's origin is the source's place, not a block's middle.
+      at = {x - 0.5, y - 0.5, z - 0.5}
+
+      {searched(source, source.position, &Tables.items(table, &1, at, structures: &2), table),
+       table}
+    end
   end
 
   # A catch reads its tool and its place: a block's drops without a block.
   defp drops("fish", hand, %{"loot_table" => table, "pos" => at} = arguments, source) do
     position = Source.block_loaded!(source, at)
-    break = %{state: @air, tool: tool(hand, arguments, source)}
-    {draw(table, &Tables.block_drops(table, &1, position, break)), table}
+    tool = tool(hand, arguments, source)
+
+    if here?(table) do
+      {evaluated(table, %{SlotWork.context(source) | origin: middle(position)}, %{tool: tool}),
+       table}
+    else
+      break = %{state: @air, tool: tool}
+      {draw(table, &Tables.block_drops(table, &1, position, break)), table}
+    end
   end
 
   defp drops("kill", [], %{"target" => selector}, source) do
@@ -81,12 +97,16 @@ defmodule Valimc.Commands.Loot do
       own_table(fields) || EntityTypes.fetch(type).loot_table ||
         Error.fail!("commands.drop.no_loot_table.entity", [Source.display_name(target)])
 
-    death = death(target, type, fields, source)
-    {draw(table, &Tables.entity_drops(table, &1, source.position, death)), table}
+    if here?(table) do
+      {evaluated(table, SlotWork.context(source), killed(target, source)), table}
+    else
+      death = death(target, type, fields, source)
+      {draw(table, &Tables.entity_drops(table, &1, source.position, death)), table}
+    end
   end
 
   defp drops("mine", hand, %{"pos" => at} = arguments, source) do
-    {x, y, z} = position = Source.block_loaded!(source, at)
+    position = Source.block_loaded!(source, at)
     tool = tool(hand, arguments, source)
     state = block(source, position)
 
@@ -99,6 +119,18 @@ defmodule Valimc.Commands.Loot do
         _ -> nil
       end
 
+    if here?(table) do
+      broken = %{tool: tool, block_state: state, dynamic: dynamic(state, tag)}
+      kind = Types.type_id(state)
+      block_entity = if tag, do: {Types.type_name(kind), tag}
+      broken = Map.put(broken, :block_entity, block_entity)
+      {evaluated(table, %{SlotWork.context(source) | origin: middle(position)}, broken), table}
+    else
+      {broken(table, state, tag, tool, position, source), table}
+    end
+  end
+
+  defp broken(table, state, tag, tool, {x, y, z} = position, source) do
     options = [
       tool: tool,
       entity: Source.entity(source) != nil,
@@ -108,42 +140,100 @@ defmodule Valimc.Commands.Loot do
     ]
 
     stacks = draw(table, &MiningLoot.drops(state, position, [{:seed, &1} | options]))
-    {Enum.map(stacks, &copied(&1, state, table, tag)), table}
+    Enum.map(stacks, &copied(&1, state, table, tag))
   end
+
+  # What a block adds to its table (`BlockBehaviour.getDrops`): a pot's sherds, a
+  # shulker box's items.
+  defp dynamic(_state, nil), do: %{}
+
+  defp dynamic(state, tag) do
+    sherds = for name <- sherds(tag) || [], do: ItemStack.new(name, 1)
+    context = %{block_entity: {Types.type_name(Types.type_id(state)), tag}}
+    held = for {_, stack} <- Context.held(context, "block_entity", Enum.to_list(0..26)), do: stack
+    %{"minecraft:sherds" => sherds, "minecraft:contents" => Enum.reject(held, &is_nil/1)}
+  end
+
+  defp middle({x, y, z}), do: {x + 0.5, y + 0.5, z + 0.5}
+
+  # Killed by magic, by the source if it is an entity (`dropKillLoot`).
+  defp killed(target, source) do
+    killer = Source.entity(source)
+    by = if killer, do: %{"attacker" => killer, "direct_attacker" => killer}, else: %{}
+    by = if killer && not body?(killer), do: Map.put(by, "attacking_player", killer), else: by
+    tags = DamageTypes.tags(:magic)
+
+    %{
+      entities: Map.put(by, "this", target),
+      source: %{type: "minecraft:magic", tags: tags, direct: nil, source: nil, is_direct: true}
+    }
+  end
+
+  # Whether a table is run by `Valimc.Commands.LootData`.
+  defp here?(table), do: not is_binary(table) or Tables.elsewhere?(table)
+
+  defp evaluated(table, context, more \\ %{}) do
+    context = Map.merge(context, more)
+    {term, sequence} = evaluator(table)
+
+    draw = fn random, structures ->
+      context = Map.put(context, :structures, structures)
+      LootData.evaluate(random, fn -> DataTables.items(term, context) end)
+    end
+
+    searched(context, context.origin, draw, table, sequence)
+  end
+
+  defp evaluator(table) when is_binary(table), do: {{:ref, :table, table}, Tables.sequence(table)}
+  defp evaluator(table), do: {table, table.sequence}
 
   # An explorer map's structure is searched for here, in the command, and the
   # table drawn again from the same place in its sequence (VMC-051d4).
-  defp searched(table, source, at, structures) do
-    case drawn(table, &Tables.items(table, &1, at, structures: structures)) do
+  defp searched(place, origin, draw, table),
+    do: searched(place, origin, draw, table, Tables.sequence(table))
+
+  defp searched(place, origin, draw, table, sequence, structures \\ []) do
+    case drawn(sequence, &draw.(&1, structures)) do
       {:ok, stacks} ->
-        Explorer.chart(stacks, source.dimension)
+        Explorer.chart(stacks, place.dimension)
 
       {:locate, tag, radius, skip} ->
         found =
-          case Explorer.find(source.dimension, tag, source.position, radius, skip) do
+          case Explorer.find(place.dimension, tag, origin, radius, skip) do
             {:ok, found} -> found
             _ -> nil
           end
 
-        searched(table, source, at, [{tag, found} | structures])
+        searched(place, origin, draw, table, sequence, [{tag, found} | structures])
 
-      _ ->
-        unsupported(table)
+      error ->
+        unsupported(table, error)
     end
   end
 
   defp draw(table, draw) do
-    case drawn(table, draw) do
+    case drawn(Tables.sequence(table), draw) do
       {:ok, stacks} -> stacks
-      _ -> unsupported(table)
+      error -> unsupported(table, error)
     end
   end
 
-  defp unsupported(table), do: Error.refuse!("The loot table #{table} is not supported yet")
+  defp unsupported(table, {:error, reason}) when is_binary(reason) do
+    name = if is_binary(table), do: "The loot table #{table}", else: "This loot table"
+    Error.refuse!("#{name} cannot be used: #{reason}")
+  end
 
-  defp drawn(table, draw) do
+  defp unsupported(table, _error),
+    do: Error.refuse!("The loot table #{table} is not supported yet")
+
+  # From the level's random without a sequence.
+  defp drawn(nil, draw) do
+    with {:ok, stacks, _random} <- draw.({:legacy, JavaRandom.create()}), do: {:ok, stacks}
+  end
+
+  defp drawn(sequence, draw) do
     result =
-      RandomSequences.with(table, fn state ->
+      RandomSequences.with(sequence, fn state ->
         case draw.(state) do
           {:ok, stacks, state} -> {{:ok, stacks}, state}
           error -> {error, :unchanged}

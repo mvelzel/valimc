@@ -1,0 +1,530 @@
+# /item modify, modifiers and slot sources (VMC-053r4a)
+kill @e
+data merge storage l:in {a:{k:1},list:[1,2,3],n:7,f:2.5f}
+setblock 2 90 2 chest
+summon armor_stand 4.5 91 4.5 {UUID:[I;5,4,0,2],Tags:["stand"],NoGravity:1b,equipment:{mainhand:{id:"stone",count:2},offhand:{id:"dirt",count:1}}}
+summon armor_stand 6.5 91 4.5 {UUID:[I;5,4,0,3],Tags:["stand","second"],NoGravity:1b,equipment:{mainhand:{id:"apple",count:2}}}
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item modify block 2 90 2 container.* l:five
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* l:named
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* l:tagged
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* l:lost
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* l:nowhere
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* nowhere
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* {type:"set_count",count:2}
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* [{type:"set_count",count:2},"l:lored"]
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* {type:"set_count",count:300}
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* {type:"set_count"}
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* {type:"nonsense"}
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* []
+data get block 2 90 2 Items
+item modify block 2 90 2 container.* {type:"discard"}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item modify block 2 90 2 container.* {type:"set_name",entity:"this",name:{selector:"@s"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item modify block 2 90 2 container.9 l:five
+item modify block 2 90 2 container.99 l:five
+item modify block 2 90 2 weapon l:five
+item modify block 2 91 2 container.0 l:five
+item modify block 2 90 2 nonsense l:five
+item modify block 2 90 2 container.0
+item modify block 2 90 2
+item modify entity @e[tag=second] weapon.mainhand l:five
+item modify entity @e[tag=stand] weapon.* l:five
+data get entity @e[tag=second,limit=1] equipment
+item modify entity @e[tag=stand] armor.* l:five
+item modify entity @e[tag=nobody] weapon l:five
+item modify entity @e[tag=stand] weapon.* {type:"set_item",item:"diamond"}
+item modify entity @e[tag=stand] armor.head l:five
+execute as @e[tag=second] run item modify block 2 90 2 container.0 {type:"set_name",entity:"this",name:{selector:"@s"}}
+data get block 2 90 2 Items
+# Slot sources.
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 l:first
+execute if items block 2 90 2 l:first stone
+item modify block 2 90 2 l:first l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 l:first with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 l:first with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 l:first with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:first
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:first l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 l:stones
+execute if items block 2 90 2 l:stones stone
+item modify block 2 90 2 l:stones l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 l:stones with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 l:stones with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 l:stones with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:stones
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:stones l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 {type:"empty"}
+execute if items block 2 90 2 {type:"empty"} stone
+item modify block 2 90 2 {type:"empty"} l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 {type:"empty"} with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 {type:"empty"} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 {type:"empty"} with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"empty"}
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"empty"} l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"}
+execute if items block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"} stone
+item modify block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"} l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"} with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"} with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"}
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:"l:first"} l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}]
+execute if items block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}] stone
+item modify block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}] l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}] with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}] with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}] with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}]
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 [{type:"slot_range",slots:"container.7"},{type:"slot_range",slots:"container.1"},{type:"slot_range",slots:"container.1"}] l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 {type:"group",terms:["l:first","l:stones"]}
+execute if items block 2 90 2 {type:"group",terms:["l:first","l:stones"]} stone
+item modify block 2 90 2 {type:"group",terms:["l:first","l:stones"]} l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 {type:"group",terms:["l:first","l:stones"]} with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 {type:"group",terms:["l:first","l:stones"]} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 {type:"group",terms:["l:first","l:stones"]} with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"group",terms:["l:first","l:stones"]}
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"group",terms:["l:first","l:stones"]} l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]}
+execute if items block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]} stone
+item modify block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]} l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]} with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]} with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]}
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"limit_slots",limit:3,slot_source:["l:stones",{type:"limit_slots",limit:1,slot_source:{type:"slot_range",slots:"container.*"}}]} l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 {type:"slot_range",slots:"weapon"}
+execute if items block 2 90 2 {type:"slot_range",slots:"weapon"} stone
+item modify block 2 90 2 {type:"slot_range",slots:"weapon"} l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 {type:"slot_range",slots:"weapon"} with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 {type:"slot_range",slots:"weapon"} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 {type:"slot_range",slots:"weapon"} with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"slot_range",slots:"weapon"}
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"slot_range",slots:"weapon"} l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 l:mine
+execute if items block 2 90 2 l:mine stone
+item modify block 2 90 2 l:mine l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 l:mine with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 l:mine with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 l:mine with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:mine
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:mine l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 l:nowhere
+execute if items block 2 90 2 l:nowhere stone
+item modify block 2 90 2 l:nowhere l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 l:nowhere with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 l:nowhere with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 l:nowhere with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:nowhere
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 l:nowhere l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 {type:"slot_range"}
+execute if items block 2 90 2 {type:"slot_range"} stone
+item modify block 2 90 2 {type:"slot_range"} l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 {type:"slot_range"} with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 {type:"slot_range"} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 {type:"slot_range"} with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"slot_range"}
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"slot_range"} l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute if slots block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"}
+execute if items block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"} stone
+item modify block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"} l:five
+data get block 2 90 2 Items
+item replace block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"} with apple 2
+data get block 2 90 2 Items
+item fill block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+item override block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"} with carrot 2
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"}
+data get block 2 90 2 Items
+item replace block 2 90 2 container.10 from block 2 90 2 {type:"limit_slots",limit:0,slot_source:"l:first"} l:named
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone 3
+item replace block 2 90 2 container.1 with dirt 4
+item replace block 2 90 2 container.4 with stone 5
+item replace block 2 90 2 container.5 with iron_sword
+execute as @e[tag=second] run item modify block 2 90 2 l:two l:five
+data get block 2 90 2 Items
+data get entity @e[tag=second,limit=1] equipment
+execute as @e[tag=second] run item replace block 2 90 2 l:two with bone 3
+data get block 2 90 2 Items
+data get entity @e[tag=second,limit=1] equipment
+execute as @e[tag=second] run item replace block 2 90 2 container.12 from block 2 90 2 l:mine l:five
+data get block 2 90 2 Items
+# What is inside of items.
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+execute if slots block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+item modify block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+item replace block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}} with apple 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+item fill block 2 90 2 {type:"limit_slots",limit:5,slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+item override block 2 90 2 {type:"limit_slots",limit:4,slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} with carrot 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+item modify block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+item replace block 2 90 2 container.3 from block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with shulker_box[container=[{slot:0,item:{id:"stone",count:2}},{slot:3,item:{id:"dirt",count:3}}]]
+item override block 2 90 2 {type:"limit_slots",limit:2,slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} with stone 64
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+execute if slots block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+item modify block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+item replace block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}} with apple 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+item fill block 2 90 2 {type:"limit_slots",limit:5,slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+item override block 2 90 2 {type:"limit_slots",limit:4,slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} with carrot 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+item modify block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+item replace block 2 90 2 container.3 from block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:2},{id:"dirt",count:3}]]
+item override block 2 90 2 {type:"limit_slots",limit:2,slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} with stone 64
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+execute if slots block 2 90 2 {type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+item modify block 2 90 2 {type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+item replace block 2 90 2 {type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}} with apple 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+item fill block 2 90 2 {type:"limit_slots",limit:5,slot_source:{type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}}} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+item override block 2 90 2 {type:"limit_slots",limit:4,slot_source:{type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}}} with carrot 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+item modify block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:{type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+item replace block 2 90 2 container.3 from block 2 90 2 {type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with crossbow[charged_projectiles=[{id:"arrow",count:1}]]
+item override block 2 90 2 {type:"limit_slots",limit:2,slot_source:{type:"contents",component:"charged_projectiles",slot_source:{type:"slot_range",slots:"container.0"}}} with stone 64
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+execute if slots block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+item modify block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+item replace block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}} with apple 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+item fill block 2 90 2 {type:"limit_slots",limit:5,slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+item override block 2 90 2 {type:"limit_slots",limit:4,slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} with carrot 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+item modify block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+item replace block 2 90 2 container.3 from block 2 90 2 {type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with stone
+item override block 2 90 2 {type:"limit_slots",limit:2,slot_source:{type:"contents",component:"container",slot_source:{type:"slot_range",slots:"container.0"}}} with stone 64
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+execute if slots block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+item modify block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+item replace block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}} with apple 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+item fill block 2 90 2 {type:"limit_slots",limit:5,slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} with bread 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+item override block 2 90 2 {type:"limit_slots",limit:4,slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} with carrot 2
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+item modify block 2 90 2 {type:"filtered",item_filter:{items:"dirt"},slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} l:five
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+item replace block 2 90 2 container.3 from block 2 90 2 {type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+item replace block 2 90 2 container.0 with bundle
+item override block 2 90 2 {type:"limit_slots",limit:2,slot_source:{type:"contents",component:"bundle_contents",slot_source:{type:"slot_range",slots:"container.0"}}} with stone 64
+data get block 2 90 2 Items
+setblock 2 90 2 air
+kill @e

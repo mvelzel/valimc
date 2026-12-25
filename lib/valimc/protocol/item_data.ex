@@ -394,18 +394,8 @@ defmodule Valimc.Protocol.ItemData do
 
   # `hidden_effect` nests the weaker effect a stronger one suppresses.
   defp rungs(fields) do
-    amplifier =
-      case fields["amplifier"] do
-        nil -> 0
-        {:byte, amp} -> Bitwise.band(amp, 255)
-      end
-
-    duration =
-      case fields["duration"] do
-        nil -> 0
-        {:int, ticks} -> ticks
-      end
-
+    amplifier = Bitwise.band(whole(fields["amplifier"]), 255)
+    duration = whole(fields["duration"])
     particles = flag(fields["show_particles"], true)
 
     head =
@@ -417,6 +407,9 @@ defmodule Valimc.Protocol.ItemData do
       {:compound, hidden} -> [head | rungs(hidden)]
     end
   end
+
+  defp whole(nil), do: 0
+  defp whole({type, value}) when type in [:byte, :short, :int, :long], do: value
 
   defp flag(nil, default), do: default
   defp flag({:byte, value}, _) when value in [0, 1], do: value == 1
@@ -431,7 +424,7 @@ defmodule Valimc.Protocol.ItemData do
   """
   def display_name(%ItemStack{} = stack) do
     custom = effective(stack, "minecraft:custom_name", nil, &Codec.take/1)
-    name = custom || item_name(stack)
+    name = custom || title(stack) || item_name(stack)
     {:compound, data} = tag(stack)
     hover = if stack.count == 1, do: Map.delete(data, "count"), else: data
     rarity = effective(stack, "minecraft:rarity", 0, &Wire.take_varint/1)
@@ -448,6 +441,23 @@ defmodule Valimc.Protocol.ItemData do
        "hover_event" => {:compound, Map.put(hover, "action", {:string, "show_item"})}
      }}
   end
+
+  # `ItemStack.getCustomName`: a written book without one goes by its title.
+  defp title(stack) do
+    with {:compound, %{"title" => title}} <- written(stack),
+         {:string, raw} <- raw(title),
+         true <- String.trim(raw) != "",
+         do: {:string, raw},
+         else: (_ -> nil)
+  end
+
+  defp written(stack) do
+    name = "minecraft:written_book_content"
+    if value = ItemStack.component(stack, name), do: component_tag(name, value)
+  end
+
+  defp raw({:compound, %{"raw" => raw}}), do: raw
+  defp raw(raw), do: raw
 
   @potions ~w(minecraft:potion minecraft:splash_potion minecraft:lingering_potion
               minecraft:tipped_arrow)

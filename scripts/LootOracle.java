@@ -407,6 +407,19 @@ public class LootOracle {
         .forEach(h -> predicates.add(h.key().identifier().toString(),
             net.minecraft.world.level.storage.loot.predicates.LootItemCondition.DIRECT_CODEC.encodeStart(ops, h.value()).getOrThrow()));
     registries.add("predicates", predicates);
+    // The named number providers (`minecraft:compostable/...`), which a pack's data may name (VMC-053r4a).
+    var ints = new JsonObject();
+    lookup.lookupOrThrow(Registries.CONTEXT_INT_PROVIDER).listElements()
+        .sorted(Comparator.comparing(h -> h.key().identifier().toString()))
+        .forEach(h -> ints.add(h.key().identifier().toString(), WorldgenFactsOracle.widenFloats(
+            net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders.DIRECT_CODEC.encodeStart(ops, h.value()).getOrThrow())));
+    registries.add("int_providers", ints);
+    var floats = new JsonObject();
+    lookup.lookupOrThrow(Registries.CONTEXT_FLOAT_PROVIDER).listElements()
+        .sorted(Comparator.comparing(h -> h.key().identifier().toString()))
+        .forEach(h -> floats.add(h.key().identifier().toString(), WorldgenFactsOracle.widenFloats(
+            net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviders.DIRECT_CODEC.encodeStart(ops, h.value()).getOrThrow())));
+    registries.add("float_providers", floats);
     Files.writeString(Path.of(args[2]), new GsonBuilder().create().toJson(registries) + "\n");
     var blocks = new JsonObject();
     blocks.add("tables", blockTables);

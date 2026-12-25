@@ -816,26 +816,27 @@
 "perf": {"none": "vanilla's profilers; ValiMC has /spark"},
 "jfr": {"none": "vanilla's profilers; ValiMC has /spark"},
 "locate": {"partial": "poi", "in": "VMC-053"},
-"item": {"partial": "modify and modifiers", "in": "VMC-053"},
 "data": {"partial": "computed values", "in": "VMC-053"},
-"loot": {"partial": "tables written as data", "in": "VMC-053"},
 "attribute": {"partial": "a player's size", "in": "VMC-053"},
 "dialog": {"partial": "dialogs show, their buttons do nothing", "in": "VMC-054"}
 }},
 "command_argument_type": {"all": {"tested": "commands"}, "entries": {
-"loot_modifier": {"missing": "/item modify", "in": "VMC-053"},
 "resource_selector": {"missing": "/test", "in": "VMC-053"}
 }},
 "consume_effect_type": {"all": {"tested": "item_use"}},
-"context_float_provider_type": {"all": {"none": "counted by what uses it"}},
-"context_int_provider_type": {"all": {"none": "counted by what uses it"}},
+"context_float_provider_type": {"all": {"tested": "command_scripts"}, "entries": {
+"environment_attribute": {"missing": "environment attributes", "in": "VMC-053"}
+}},
+"context_int_provider_type": {"all": {"tested": "command_scripts"}, "entries": {
+"environment_attribute": {"missing": "environment attributes", "in": "VMC-053"}
+}},
 "context_key_set": {"all": {"none": "counted by what uses it"}},
 "creative_mode_tab": {"all": {"none": "the client's"}},
 "custom_stat": {"all": {"tested": "statistics"}, "entries": {
 "fish_caught": {"tested": "fishing"},
 "interact_with_stonecutter": {"tested": "stonecutter"}
 }},
-"data_component_predicate_type": {"all": {"none": "counted by what uses it"}},
+"data_component_predicate_type": {"all": {"tested": "command_scripts"}},
 "data_component_type": {"all": {"tested": "item_components"}, "entries": {
 "lodestone_tracker": {"tested": "test/hand_use_connection_test.exs"},
 "debug_stick_state": {"missing": "an operator's stick", "in": "VMC-054"},
@@ -886,7 +887,9 @@
 "enchantment_value_effect_type": {"all": {"tested": "enchantment_effects"}, "entries": {
 "exponential": {"none": "no vanilla enchantment has it"}
 }},
-"entity_sub_predicate_type": {"all": {"none": "counted by what uses it"}},
+"entity_sub_predicate_type": {"all": {"tested": "command_scripts"}, "entries": {
+"type_specific/lightning": {"missing": "a bolt is not kept after it struck", "in": "VMC-053"}
+}},
 "entity_type": {"all": {"tested": "entity_facts"}, "entries": {
 "fishing_bobber": {"tested": "fishing"},
 "cushion": {"tested": "cushions"},
@@ -934,30 +937,32 @@
 "input_control_type": {"all": {"missing": "dialogs on the screen: buttons do nothing", "in": "VMC-054"}},
 "int_provider_type": {"all": {"none": "counted by what uses it"}},
 "item": {"all": {"tested": "item_metadata"}},
-"loot_condition_type": {"all": {"tested": "loot"}},
-"loot_function_type": {"all": {"tested": "loot"}, "entries": {
-"copy_custom_data": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"copy_name": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"fill_player_head": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"modify_contents": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_attributes": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_banner_pattern": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_book_cover": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_components": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_contents": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_custom_data": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_custom_model_data": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_firework_explosion": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_fireworks": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_loot_table": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_lore": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_writable_book_pages": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"set_written_book_pages": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"},
-"toggle_tooltips": {"missing": "no table of vanilla uses it; tables and modifiers of packs", "in": "VMC-053"}
+"loot_condition_type": {"all": {"tested": "command_scripts"}, "entries": {
+"environment_attribute_check": {"missing": "environment attributes", "in": "VMC-053"}
 }},
-"loot_nbt_provider_type": {"all": {"none": "counted by what uses it"}},
-"loot_pool_entry_type": {"all": {"none": "counted by what uses it"}},
-"loot_score_provider_type": {"all": {"none": "counted by what uses it"}},
+"loot_function_type": {"all": {"tested": "loot"}, "entries": {
+"copy_custom_data": {"tested": "command_scripts"},
+"copy_name": {"tested": "command_scripts"},
+"fill_player_head": {"tested": "command_scripts"},
+"modify_contents": {"tested": "command_scripts"},
+"set_attributes": {"tested": "command_scripts"},
+"set_banner_pattern": {"tested": "command_scripts"},
+"set_book_cover": {"tested": "command_scripts"},
+"set_components": {"tested": "command_scripts"},
+"set_contents": {"tested": "command_scripts"},
+"set_custom_data": {"tested": "command_scripts"},
+"set_custom_model_data": {"tested": "command_scripts"},
+"set_firework_explosion": {"tested": "command_scripts"},
+"set_fireworks": {"tested": "command_scripts"},
+"set_loot_table": {"tested": "command_scripts"},
+"set_lore": {"tested": "command_scripts"},
+"set_writable_book_pages": {"tested": "command_scripts"},
+"set_written_book_pages": {"tested": "command_scripts"},
+"toggle_tooltips": {"tested": "command_scripts"}
+}},
+"loot_nbt_provider_type": {"all": {"tested": "command_scripts"}},
+"loot_pool_entry_type": {"all": {"tested": "command_scripts"}},
+"loot_score_provider_type": {"all": {"tested": "command_scripts"}},
 "map_decoration_type": {"all": {"tested": "maps"}},
 "memory_module_type": {"all": {"none": "counted by what uses it"}},
 "menu": {"all": {"tested": "test/named_container_region_test.exs"}, "entries": {
@@ -1065,7 +1070,7 @@
 "rule_test": {"all": {"none": "counted by what uses it"}},
 "sensor_type": {"all": {"tested": "mob_list"}},
 "slot_display": {"all": {"none": "counted by what uses it"}},
-"slot_source_type": {"all": {"none": "counted by what uses it"}},
+"slot_source_type": {"all": {"tested": "command_scripts"}},
 "sound_event": {"all": {"none": "the client's"}},
 "spawn_condition_type": {"all": {"none": "counted by what uses it"}},
 "stat_type": {"all": {"none": "counted by what uses it"}},

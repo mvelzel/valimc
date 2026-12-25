@@ -285,6 +285,7 @@ defmodule Valimc.World.Section.Slots do
     slots =
       case operation do
         {:place, first, stacks} -> Enum.take(first..(first + 15), length(stacks))
+        {:exchange, changes} -> Enum.map(changes, &elem(&1, 0))
         _ -> elem(operation, 1)
       end
 

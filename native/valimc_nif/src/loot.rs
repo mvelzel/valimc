@@ -736,3 +736,23 @@ fn loot_table_enchant(
 ) -> NifResult<(Atom, Vec<(String, i32)>)> {
     reply(registry.loot.table_enchant(&item, seed, slot, cost))
 }
+
+/// The enchantments `item`, which says how `enchantable` it is, gets at `cost`
+/// out of `options` (all without), drawn from `source`, whose state after comes
+/// with them (VMC-053r4a, `EnchantmentHelper.selectEnchantment`).
+#[rustler::nif]
+fn loot_enchant_options(
+    registry: ResourceArc<LootRegistry>,
+    source: LootSource,
+    item: String,
+    enchantable: i32,
+    cost: i32,
+    options: Option<Vec<String>>,
+) -> NifResult<(Atom, (Vec<(String, i32)>, Option<LootState>))> {
+    let mut random = source.random();
+    let chosen =
+        registry
+            .loot
+            .enchant_options(&mut random, &item, enchantable, cost, options.as_deref());
+    reply(chosen.map(|list| (list, source.after(&random))))
+}

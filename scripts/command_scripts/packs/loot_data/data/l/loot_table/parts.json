@@ -1,0 +1,21 @@
+{
+  "random_sequence": "l:parts",
+  "pools": [
+    {
+      "rolls": "l:three",
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": "l:named",
+          "condition": "l:coin"
+        },
+        {
+          "type": "item",
+          "name": "dirt",
+          "weight": 2
+        }
+      ]
+    }
+  ]
+}

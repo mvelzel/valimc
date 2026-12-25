@@ -1,0 +1,10 @@
+{
+  "values": [
+    "l:five",
+    {
+      "id": "l:nowhere",
+      "required": false
+    },
+    "l:lored"
+  ]
+}

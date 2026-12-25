@@ -18,7 +18,7 @@ defmodule Valimc.Commands.Datapacks do
   use GenServer
   require Logger
   alias Valimc.Blocks.Loot
-  alias Valimc.Commands.{Functions, GameLoop, Predicates, Source}
+  alias Valimc.Commands.{Functions, GameLoop, LootData, Source}
   alias Valimc.Commands.Functions.Reader
   alias Valimc.Data.Facts
   alias Valimc.Menus.Recipes
@@ -141,9 +141,8 @@ defmodule Valimc.Commands.Datapacks do
 
     # A loot table smelts as the recipes say.
     refused("recipe", recipes(chosen))
-    refused("loot table", chosen |> DataPack.highest("loot_table", ".json") |> Loot.publish())
-    # Functions hold the predicates they name.
-    :ok = Predicates.publish(DataPack.highest(chosen, "predicate", ".json"))
+    # Functions hold what these name.
+    loot(chosen)
     functions = functions(chosen)
     :ok = Functions.publish(functions, tags(chosen, functions))
     advancements(chosen)
@@ -171,6 +170,29 @@ defmodule Valimc.Commands.Datapacks do
   defp refused(kind, files) do
     for {id, reason} <- files, do: Logger.warning("The #{kind} #{id} cannot be used: #{reason}")
     :ok
+  end
+
+  # What loot tables name comes first, and then the tables, which Rust or
+  # `Valimc.Commands.LootData` runs.
+  defp loot(packs) do
+    given =
+      Map.new(LootData.directories(), fn {kind, directory} ->
+        {kind,
+         {DataPack.highest(packs, directory, ".json"),
+          DataPack.stacks(packs, "tags/" <> directory, ".json")}}
+      end)
+
+    refused = LootData.publish(given)
+    elsewhere = {LootData.given(), &LootData.tables/1, &LootData.Play.run/2}
+    tables = Loot.publish(elem(given.table, 0), elsewhere)
+
+    for {kind, id, reason} <- refused, kind != :table do
+      Logger.warning("The #{LootData.name(kind)} #{id} cannot be used: #{reason}")
+    end
+
+    # Which of the two reasons says more is the one of what reads them all.
+    reasons = for {:table, id, reason} <- refused, into: %{}, do: {id, reason}
+    refused("loot table", for({id, reason} <- tables, do: {id, Map.get(reasons, id, reason)}))
   end
 
   defp advancements(packs) do

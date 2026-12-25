@@ -26,7 +26,7 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
     minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
     minecraft:swizzle minecraft:heightmap minecraft:swing_animation minecraft:item_slot
-    minecraft:loot_table minecraft:loot_predicate minecraft:function
+    minecraft:loot_table minecraft:loot_modifier minecraft:loot_predicate minecraft:function
     minecraft:hex_color)
 
   @configured_features Valimc.Worldgen.Facts.features()
@@ -272,6 +272,9 @@ defmodule Valimc.Commands.Parser.Arguments do
 
   def parse("minecraft:loot_table", _props, reader, _source),
     do: Valimc.Commands.Loot.parse(reader)
+
+  def parse("minecraft:loot_modifier", _props, reader, _source),
+    do: Valimc.Commands.LootData.parse(reader, :modifier)
 
   def parse("minecraft:loot_predicate", _props, reader, _source),
     do: Valimc.Commands.Predicates.parse(reader)

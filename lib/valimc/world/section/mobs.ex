@@ -1544,9 +1544,7 @@ defmodule Valimc.World.Section.Mobs do
            "minecraft:gameplay/chicken_lay",
            seed,
            {0.0, 0.0, 0.0},
-           %{
-             properties: properties
-           }
+           %{type: "minecraft:chicken", properties: properties}
          ) do
       {:ok, stacks} -> stacks
       _ -> []

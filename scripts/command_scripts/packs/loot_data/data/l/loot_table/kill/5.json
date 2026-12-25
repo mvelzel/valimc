@@ -1,0 +1,29 @@
+{
+  "random_sequence": "l:c/21",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": {
+            "type": "set_count",
+            "count": 2
+          }
+        }
+      ],
+      "condition": {
+        "type": "damage_source_properties",
+        "predicate": {
+          "tags": [
+            {
+              "id": "#minecraft:is_fire",
+              "expected": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

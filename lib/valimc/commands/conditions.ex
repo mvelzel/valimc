@@ -9,7 +9,9 @@ defmodule Valimc.Commands.Conditions do
   true above none; two boxes that are alike are `{:alike, n}`, true whatever
   their count. `check/2` is the condition ending a command, with its message.
   """
-  alias Valimc.Commands.{DataAccess, Feedback, Predicates, ScoreHolders, Slots, Source, Targets}
+  alias Valimc.Commands.{DataAccess, Feedback, Predicates, ScoreHolders, Slots, SlotWork}
+  alias Valimc.Commands.{Source, Targets}
+  alias Valimc.Commands.LootData.Stacks
   alias Valimc.Commands.Parser.ItemPredicate
   alias Valimc.Commands.Scoreboard, as: ScoreCommands
   alias Valimc.Data.{Blocks, Grid}
@@ -179,8 +181,15 @@ defmodule Valimc.Commands.Conditions do
     value != nil and other != nil and compare(compare, value, other)
   end
 
-  defp held(kind, %{"source" => target, "slots" => {_, slots}}, source),
+  defp held(kind, %{"source" => target, "slots" => {_, slots}}, source) when is_list(slots),
     do: kind |> Slots.at(target, source) |> Slots.read(slots)
+
+  # The slots a slot source names (VMC-053r4a).
+  defp held(kind, %{"source" => target, "slots" => {_, slots}}, source) do
+    access = Slots.at(kind, target, source)
+    {items, _random} = SlotWork.evaluate(fn -> SlotWork.items(slots, access, source) end)
+    Enum.map(items, &Stacks.present/1)
+  end
 
   @doc "The dimension `id` names, or `argument.dimension.invalid`."
   def dimension!(id) do

@@ -1,0 +1,644 @@
+# Predicates and modifiers that ask of items, entities, places and blocks (VMC-053r4b).
+kill @e
+weather clear 1000000
+time set 6000
+scoreboard objectives add asked dummy
+team add asked
+gamerule mob_drops false
+setblock 2 90 2 chest
+setblock 4 90 4 furnace[lit=true,facing=east]{CustomName:"Stove",Items:[{Slot:0b,id:"stone",count:3}]}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{items:"stone"}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{items:"stone"},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{items:["dirt","apple"]}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{items:["dirt","apple"]},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{items:"#minecraft:stone_tool_materials"}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{items:"#minecraft:stone_tool_materials"},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{count:5}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{count:5},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{count:{min:6}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{count:{min:6}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{items:"stone",count:{max:5}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{items:"stone",count:{max:5}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone 5
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{items:"#minecraft:nowhere"}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{items:"#minecraft:nowhere"},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{damage:{damage:50}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{damage:{damage:50}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{damage:{durability:{min:200}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{damage:{durability:{min:200}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{damage:{durability:{max:199}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{damage:{durability:{max:199}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{components:{damage:50}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{components:{damage:50}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{components:{damage:51}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{components:{damage:51}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{max_damage:{}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{max_damage:{}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{lore:{}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{lore:{}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[damage=50]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{food:{}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{food:{}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{damage:{}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{damage:{}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{damage:{damage:0}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{damage:{damage:0}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[enchantments={sharpness:3,looting:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{enchantments:"sharpness",levels:3}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{enchantments:"sharpness",levels:3}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[enchantments={sharpness:3,looting:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{enchantments:"sharpness",levels:{min:4}}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{enchantments:"sharpness",levels:{min:4}}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[enchantments={sharpness:3,looting:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{levels:{max:1}}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{levels:{max:1}}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[enchantments={sharpness:3,looting:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[enchantments={sharpness:3,looting:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{enchantments:["mending","looting"]}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{enchantments:["mending","looting"]}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[enchantments={sharpness:3,looting:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{enchantments:"mending"}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{enchantments:"mending"}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[enchantments={sharpness:3,looting:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{enchantments:"sharpness"},{enchantments:"mending"}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{enchantments:"sharpness"},{enchantments:"mending"}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[{}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[{}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{enchantments:[]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{enchantments:[]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{stored_enchantments:[]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{stored_enchantments:[]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with enchanted_book[stored_enchantments={mending:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{stored_enchantments:[{enchantments:"mending"}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{stored_enchantments:[{enchantments:"mending"}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with enchanted_book[stored_enchantments={mending:1}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{stored_enchantments:[{enchantments:"#minecraft:curse"}]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{stored_enchantments:[{enchantments:"#minecraft:curse"}]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with potion[potion_contents={potion:"swiftness",custom_effects:[{id:"glowing",amplifier:2,duration:40}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{potion_contents:{potions:"swiftness"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{potion_contents:{potions:"swiftness"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with potion[potion_contents={potion:"swiftness",custom_effects:[{id:"glowing",amplifier:2,duration:40}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{potion_contents:{potions:["strong_swiftness","healing"]}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{potion_contents:{potions:["strong_swiftness","healing"]}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with potion[potion_contents={potion:"swiftness",custom_effects:[{id:"glowing",amplifier:2,duration:40}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{potion_contents:{effects:{contains:[{"minecraft:glowing":{amplifier:2}}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{potion_contents:{effects:{contains:[{"minecraft:glowing":{amplifier:2}}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with potion[potion_contents={potion:"swiftness",custom_effects:[{id:"glowing",amplifier:2,duration:40}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{potion_contents:{effects:{contains:[{"minecraft:speed":{duration:{min:3601}}}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{potion_contents:{effects:{contains:[{"minecraft:speed":{duration:{min:3601}}}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with potion[potion_contents={potion:"swiftness",custom_effects:[{id:"glowing",amplifier:2,duration:40}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{potion_contents:{effects:{size:2}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{potion_contents:{effects:{size:2}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with potion[potion_contents={potion:"swiftness",custom_effects:[{id:"glowing",amplifier:2,duration:40}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{potion_contents:{effects:{count:[{test:{"minecraft:speed":{}},count:1}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{potion_contents:{effects:{count:[{test:{"minecraft:speed":{}},count:1}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone[custom_data={a:1,b:{c:[1,2]}}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{custom_data:{a:1}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{custom_data:{a:1}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone[custom_data={a:1,b:{c:[1,2]}}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{custom_data:{a:2}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{custom_data:{a:2}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone[custom_data={a:1,b:{c:[1,2]}}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{custom_data:"{b:{c:[2]}}"}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{custom_data:"{b:{c:[2]}}"}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone[custom_data={a:1,b:{c:[1,2]}}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{components:{custom_data:{a:1}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{components:{custom_data:{a:1}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with stone[custom_data={a:1,b:{c:[1,2]}}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{components:{custom_data:{b:{c:[1,2]},a:1}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{components:{custom_data:{b:{c:[1,2]},a:1}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with chest[container=[{slot:0,item:{id:"stone",count:3}},{slot:4,item:{id:"dirt"}},{slot:5,item:{id:"stone"}}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{container:{items:{size:3}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{container:{items:{size:3}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with chest[container=[{slot:0,item:{id:"stone",count:3}},{slot:4,item:{id:"dirt"}},{slot:5,item:{id:"stone"}}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{container:{items:{size:2}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{container:{items:{size:2}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with chest[container=[{slot:0,item:{id:"stone",count:3}},{slot:4,item:{id:"dirt"}},{slot:5,item:{id:"stone"}}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{container:{items:{contains:[{items:"dirt"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{container:{items:{contains:[{items:"dirt"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with chest[container=[{slot:0,item:{id:"stone",count:3}},{slot:4,item:{id:"dirt"}},{slot:5,item:{id:"stone"}}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{container:{items:{contains:[{items:"apple"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{container:{items:{contains:[{items:"apple"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with chest[container=[{slot:0,item:{id:"stone",count:3}},{slot:4,item:{id:"dirt"}},{slot:5,item:{id:"stone"}}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{container:{items:{count:[{test:{items:"stone"},count:2}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{container:{items:{count:[{test:{items:"stone"},count:2}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with chest[container=[{slot:0,item:{id:"stone",count:3}},{slot:4,item:{id:"dirt"}},{slot:5,item:{id:"stone"}}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{container:{items:{count:[{test:{items:"stone",count:{min:2}},count:{min:2}}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{container:{items:{count:[{test:{items:"stone",count:{min:2}},count:{min:2}}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:3}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{bundle_contents:{items:{contains:[{items:"stone",count:3}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{bundle_contents:{items:{contains:[{items:"stone",count:3}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with bundle[bundle_contents=[{id:"stone",count:3}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{bundle_contents:{items:{size:0}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{bundle_contents:{items:{size:0}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_star[firework_explosion={shape:"star",colors:[I;1],has_trail:true}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{firework_explosion:{shape:"star"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{firework_explosion:{shape:"star"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_star[firework_explosion={shape:"star",colors:[I;1],has_trail:true}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{firework_explosion:{shape:"burst"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{firework_explosion:{shape:"burst"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_star[firework_explosion={shape:"star",colors:[I;1],has_trail:true}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{firework_explosion:{has_trail:true,has_twinkle:false}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{firework_explosion:{has_trail:true,has_twinkle:false}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_star[firework_explosion={shape:"star",colors:[I;1],has_trail:true}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{firework_explosion:{has_twinkle:true}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{firework_explosion:{has_twinkle:true}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_rocket[fireworks={flight_duration:2,explosions:[{shape:"star"},{shape:"creeper"}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{fireworks:{flight_duration:2}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{fireworks:{flight_duration:2}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_rocket[fireworks={flight_duration:2,explosions:[{shape:"star"},{shape:"creeper"}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{fireworks:{flight_duration:{max:1}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{fireworks:{flight_duration:{max:1}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_rocket[fireworks={flight_duration:2,explosions:[{shape:"star"},{shape:"creeper"}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{fireworks:{explosions:{contains:[{shape:"creeper"}],size:2}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{fireworks:{explosions:{contains:[{shape:"creeper"}],size:2}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with firework_rocket[fireworks={flight_duration:2,explosions:[{shape:"star"},{shape:"creeper"}]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{fireworks:{explosions:{contains:[{shape:"burst"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{fireworks:{explosions:{contains:[{shape:"burst"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with writable_book[writable_book_content={pages:["one","two"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{writable_book_content:{pages:{contains:["two"]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{writable_book_content:{pages:{contains:["two"]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with writable_book[writable_book_content={pages:["one","two"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{writable_book_content:{pages:{contains:["three"]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{writable_book_content:{pages:{contains:["three"]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with writable_book[writable_book_content={pages:["one","two"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{writable_book_content:{pages:{size:2}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{writable_book_content:{pages:{size:2}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with written_book[written_book_content={author:"A",title:"T",generation:1,pages:["one"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{written_book_content:{author:"A"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{written_book_content:{author:"A"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with written_book[written_book_content={author:"A",title:"T",generation:1,pages:["one"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{written_book_content:{title:"U"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{written_book_content:{title:"U"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with written_book[written_book_content={author:"A",title:"T",generation:1,pages:["one"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{written_book_content:{generation:{min:1}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{written_book_content:{generation:{min:1}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with written_book[written_book_content={author:"A",title:"T",generation:1,pages:["one"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{written_book_content:{resolved:false}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{written_book_content:{resolved:false}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with written_book[written_book_content={author:"A",title:"T",generation:1,pages:["one"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{written_book_content:{resolved:true}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{written_book_content:{resolved:true}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with written_book[written_book_content={author:"A",title:"T",generation:1,pages:["one"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{written_book_content:{pages:{contains:["one"]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{written_book_content:{pages:{contains:["one"]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with written_book[written_book_content={author:"A",title:"T",generation:1,pages:["one"]}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{written_book_content:{pages:{contains:[{text:"one",color:"red"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{written_book_content:{pages:{contains:[{text:"one",color:"red"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[attribute_modifiers=[{type:"luck",id:"l:a",amount:2,operation:"add_value",slot:"mainhand"}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{attribute:"luck"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{attribute:"luck"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[attribute_modifiers=[{type:"luck",id:"l:a",amount:2,operation:"add_value",slot:"mainhand"}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{attribute:"armor"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{attribute:"armor"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[attribute_modifiers=[{type:"luck",id:"l:a",amount:2,operation:"add_value",slot:"mainhand"}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{id:"l:a",amount:{min:1.5},operation:"add_value",slot:"mainhand"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{id:"l:a",amount:{min:1.5},operation:"add_value",slot:"mainhand"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[attribute_modifiers=[{type:"luck",id:"l:a",amount:2,operation:"add_value",slot:"mainhand"}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{slot:"offhand"}]}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{attribute_modifiers:{modifiers:{contains:[{slot:"offhand"}]}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_sword[attribute_modifiers=[{type:"luck",id:"l:a",amount:2,operation:"add_value",slot:"mainhand"}]]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{attribute_modifiers:{modifiers:{size:1}}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{attribute_modifiers:{modifiers:{size:1}}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_chestplate[trim={material:"gold",pattern:"coast"}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{trim:{material:"gold"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{trim:{material:"gold"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_chestplate[trim={material:"gold",pattern:"coast"}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{trim:{material:"iron",pattern:"coast"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{trim:{material:"iron",pattern:"coast"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with iron_chestplate[trim={material:"gold",pattern:"coast"}]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{trim:{pattern:["dune","coast"]}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{trim:{pattern:["dune","coast"]}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with music_disc_cat
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{jukebox_playable:{song:"cat"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{jukebox_playable:{song:"cat"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with music_disc_cat
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{jukebox_playable:{song:"mall"}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{jukebox_playable:{song:"mall"}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with music_disc_cat
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{jukebox_playable:{}}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{jukebox_playable:{}}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with villager_spawn_egg[villager/variant="desert"]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{"villager/variant":"desert"}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{"villager/variant":"desert"}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+item replace block 2 90 2 container.0 with villager_spawn_egg[villager/variant="desert"]
+execute if items block 2 90 2 {type:"filtered",slot_source:{type:"slot_range",slots:"container.0"},item_filter:{predicates:{"villager/variant":["snow","taiga"]}}} *
+item modify block 2 90 2 container.0 {type:"filtered",item_filter:{predicates:{"villager/variant":["snow","taiga"]}},on_pass:{type:"set_name",name:"yes"},on_fail:{type:"set_name",name:"no"}}
+data remove block 2 90 2 Items
+# Of an entity.
+summon pig 4.5 91 8.5 {UUID:[I;5,4,1,1],Tags:["e","pig"],NoAI:1b,NoGravity:1b,Age:-1000,active_effects:[{id:"speed",amplifier:1,duration:100000,show_particles:0b}],CustomName:"Pip"}
+summon sheep 6.5 91 8.5 {UUID:[I;5,4,1,2],Tags:["e","sheep"],NoAI:1b,NoGravity:1b,Sheared:1b,Color:3b}
+summon slime 9.5 91 8.5 {UUID:[I;5,4,1,3],Tags:["e","slime"],NoAI:1b,NoGravity:1b,Size:3}
+summon zombie 11.5 91 8.5 {UUID:[I;5,4,1,4],Tags:["e","zombie"],NoAI:1b,NoGravity:1b,equipment:{head:{id:"iron_helmet",components:{damage:5}},mainhand:{id:"stone",count:4}},Fire:0s}
+summon pillager 13.5 91 8.5 {UUID:[I;5,4,1,5],Tags:["e","pillager"],NoAI:1b,NoGravity:1b,PatrolLeader:1b,equipment:{mainhand:{id:"crossbow"}}}
+summon minecart 15.5 91 8.5 {UUID:[I;5,4,1,6],Tags:["e","cart"],NoGravity:1b,Passengers:[{id:"chicken",UUID:[I;5,4,1,7],Tags:["e","chicken"],NoAI:1b,Age:0}]}
+summon chest_minecart 17.5 91 8.5 {UUID:[I;5,4,1,8],Tags:["e","chest"],NoGravity:1b,Items:[{Slot:2b,id:"diamond",count:2}]}
+team join asked @e[tag=pig]
+scoreboard players set @e[tag=pig] asked 4
+scoreboard players set @e[tag=sheep] asked 9
+setblock 4 90 8 gold_block
+setblock 11 91 8 water
+@step 3
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{entity_type:"#minecraft:raiders"}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"minecraft:entity_type":["pig","minecart"]}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{team:"asked"}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{team:"other"}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{effects:{speed:{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{effects:{speed:{amplifier:1,visible:false}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{effects:{speed:{amplifier:{min:2}}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{effects:{speed:{duration:{max:10}}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{effects:{slowness:{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{head:{items:"iron_helmet"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{head:{items:"iron_helmet",predicates:{damage:{damage:{max:4}}}}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{mainhand:{count:{min:1}}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{feet:{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{slots:{"weapon.mainhand":{items:"stone"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{slots:{"container.*":{items:"diamond"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{slots:{"container.0":{items:"diamond"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{slots:{"armor.*":{items:"iron_helmet"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_on_fire:false}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_on_fire:true}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_baby:true}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_in_water:true}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_flying:false}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{flags:{is_fall_flying:false,is_sneaking:false,is_sprinting:false,is_swimming:false}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{movement:{speed:0}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{movement:{speed:{min:0.1}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{movement:{fall_distance:{max:1},x:0,y:0,z:0,horizontal_speed:0,vertical_speed:0}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{stepping_on:{block:{blocks:"gold_block"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{location:{block:{blocks:"water"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{movement_affected_by:{block:{blocks:"gold_block"}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{distance:{x:{max:3},horizontal:{max:8}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{distance:{y:1}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{distance:{z:{min:0.4,max:0.6}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{vehicle:{entity_type:"minecart"}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{passenger:{entity_type:"chicken"}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{passenger:{}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{vehicle:{}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{targeted_entity:{}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/sheep":{sheared:true}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/sheep":{sheared:false}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/sheep":{}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/cube_mob":{size:4}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/cube_mob":{size:{max:3}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/raider":{is_captain:true}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/raider":{is_captain:false}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/raider":{has_raid:true}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/fishing_hook":{}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/player":{}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/player":{level:{min:3}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{components:{"sheep/color":"light_blue"}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{components:{custom_name:"Pip"}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{predicates:{custom_data:{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{predicates:{custom_name:{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{predicates:{"sheep/color":{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{nbt:{Sheared:1b}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{nbt:"{Size:3}"}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{nope:1}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/nope":{}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{entity_type:"nobody"}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{equipment:{tail:{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{slots:{nope:{}}}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{periodic_tick:1}}
+execute as @e[tag=e] if predicate {type:"entity_properties",entity:"this",predicate:{periodic_tick:0}}
+execute as @e[tag=e] if predicate {type:"entity_scores",entity:"this",scores:{asked:4}}
+execute as @e[tag=e] if predicate {type:"entity_scores",entity:"this",scores:{asked:{min:5}}}
+execute as @e[tag=e] if predicate {type:"entity_scores",entity:"this",scores:{asked:{max:{type:"constant",value:8}}}}
+execute as @e[tag=e] if predicate {type:"entity_scores",entity:"this",scores:{nope:1}}
+execute as @e[tag=e] if predicate {type:"entity_scores",entity:"this",scores:{}}
+# Of a place, the time and the weather.
+setblock 4 90 4 air
+setblock 4 90 4 furnace[lit=true,facing=east]{CustomName:"Stove",Items:[{Slot:0b,id:"stone",count:3}]}
+execute if predicate {type:"location_check",predicate:{light:{light:15}}}
+execute if predicate {type:"location_check",predicate:{light:{light:{max:14}}}}
+execute if predicate {type:"location_check",predicate:{light:{}}}
+execute if predicate {type:"location_check",predicate:{can_see_sky:true}}
+execute if predicate {type:"location_check",predicate:{can_see_sky:false}}
+execute if predicate {type:"location_check",predicate:{smokey:true}}
+execute if predicate {type:"location_check",predicate:{smokey:false}}
+execute if predicate {type:"location_check",predicate:{structures:"stronghold"}}
+execute if predicate {type:"location_check",predicate:{structures:"#minecraft:nowhere"}}
+execute if predicate {type:"location_check",predicate:{dimension:"overworld"}}
+execute if predicate {type:"location_check",predicate:{dimension:"l:none"}}
+execute if predicate {type:"location_check",predicate:{biomes:["plains","desert"]}}
+execute if predicate {type:"location_check",predicate:{block:{state:{}}}}
+execute if predicate {type:"location_check",predicate:{fluid:{state:{level:"8"}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{blocks:"furnace",state:{lit:"true"}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{state:{lit:"false"}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{state:{facing:{min:"north",max:"south"}}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{nbt:{CustomName:"Stove"}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{nbt:"{CustomName:\"Other\"}"}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{components:{custom_name:"Stove"}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{predicates:{container:{items:{contains:[{items:"stone"}]}}}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{block:{predicates:{container:{items:{size:0}}}}}}
+execute if predicate {type:"location_check",offsetX:-4,offsetY:-10,offsetZ:-4,predicate:{light:{light:{min:1}}}}
+execute if predicate {type:"location_check",offsetX:3,offsetY:-9,offsetZ:0,predicate:{fluid:{fluids:"water",state:{falling:"false"}}}}
+execute if predicate {type:"location_check",offsetX:3,offsetY:-9,offsetZ:0,predicate:{fluid:{fluids:"lava"}}}
+execute if predicate {type:"location_check",offsetX:3,offsetY:-9,offsetZ:0,predicate:{block:{state:{level:{min:"0",max:"3"}}}}}
+execute if predicate {type:"weather_check",raining:false}
+execute if predicate {type:"weather_check",raining:true}
+execute if predicate {type:"weather_check",thundering:false,raining:false}
+execute if predicate {type:"weather_check"}
+execute if predicate {type:"time_check",clock:"overworld",value:{min:0}}
+execute if predicate {type:"time_check",clock:"overworld",value:{min:5900,max:6200},period:24000}
+execute if predicate {type:"time_check",clock:"overworld",value:{max:10},period:24000}
+execute if predicate {type:"time_check",clock:"nope",value:1}
+execute if predicate {type:"int_value_check",value:4,test:4}
+execute if predicate {type:"int_value_check",value:{type:"add",inputs:[1,2]},test:{min:{type:"constant",value:4}}}
+execute if predicate {type:"float_value_check",value:{type:"div",left:1.0,right:4.0},test:{min:0.2,max:0.3}}
+execute if predicate {type:"float_value_check",value:0.5,test:0.25}
+execute if predicate {type:"any_of",terms:[]}
+execute if predicate {type:"all_of",terms:[]}
+execute if predicate []
+execute if predicate [{type:"weather_check",raining:false},{type:"any_of",terms:[]}]
+execute if predicate {type:"all_of",terms:["l:small",{type:"inverted",term:{type:"any_of",terms:[]}}]}
+execute if predicate "l:small"
+execute if predicate l:small
+execute if predicate {type:"survives_explosion"}
+execute if predicate {type:"killed_by_player"}
+execute if predicate {type:"match_tool",predicate:{}}
+execute if predicate {type:"match_tool"}
+execute if predicate {type:"damage_source_properties",predicate:{}}
+execute if predicate {type:"damage_source_properties"}
+execute if predicate {type:"match_block",blocks:"stone"}
+execute if predicate {type:"enchantment_active_check",active:true}
+execute if predicate {type:"enchantment_active_check",active:false}
+execute if predicate {type:"table_bonus",enchantment:"fortune",chances:[1.0,0.0]}
+execute if predicate {type:"table_bonus",enchantment:"fortune",chances:[]}
+execute if predicate {type:"random_chance",chance:1}
+execute if predicate {type:"random_chance",chance:0}
+execute if predicate {type:"random_chance"}
+execute if predicate {type:"random_chance_with_enchanted_bonus",enchantment:"looting",unenchanted_chance:1.0,enchanted_chance:{type:"linear",base:0.0,per_level_above_first:0.0}}
+execute if predicate {type:"nope"}
+# Of what a block, a tool or a killer gives.
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/1",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"match_tool",predicate:{items:"stick"}}}]} 4 90 4 stick
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/2",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"match_tool",predicate:{items:"stick"}}}]} 4 90 4 iron_sword[enchantments={looting:2}]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/3",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"match_tool",predicate:{items:"#minecraft:swords",predicates:{enchantments:[{enchantments:"looting"}]}}}}]} 4 90 4 stick
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/4",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"match_tool",predicate:{items:"#minecraft:swords",predicates:{enchantments:[{enchantments:"looting"}]}}}}]} 4 90 4 iron_sword[enchantments={looting:2}]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/5",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"table_bonus",enchantment:"looting",chances:[0.1,0.3,0.9]}}]} 4 90 4 stick
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/6",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"table_bonus",enchantment:"looting",chances:[0.1,0.3,0.9]}}]} 4 90 4 iron_sword[enchantments={looting:2}]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/7",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"random_chance_with_enchanted_bonus",enchantment:"looting",unenchanted_chance:0.0,enchanted_chance:{type:"linear",base:0.5,per_level_above_first:0.1}}}]} 4 90 4 stick
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/8",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"set_count",count:2}}],condition:{type:"random_chance_with_enchanted_bonus",enchantment:"looting",unenchanted_chance:0.0,enchanted_chance:{type:"linear",base:0.5,per_level_above_first:0.1}}}]} 4 90 4 iron_sword[enchantments={looting:2}]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/9",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"copy_components",source:"tool",include:["custom_name","damage"]}}]}]} 4 90 4 iron_sword[enchantments={looting:3},custom_name="Named",damage=4]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/10",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"copy_components",source:"tool",exclude:["custom_name"]}}]}]} 4 90 4 iron_sword[enchantments={looting:3},custom_name="Named",damage=4]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/11",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"copy_components",source:"tool"}}]}]} 4 90 4 iron_sword[enchantments={looting:3},custom_name="Named",damage=4]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/12",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"apply_bonus",enchantment:"looting",formula:"ore_drops"}}]}]} 4 90 4 iron_sword[enchantments={looting:3},custom_name="Named",damage=4]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/13",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"apply_bonus",enchantment:"looting",formula:"binomial_with_bonus_count",parameters:{extra:3,probability:0.5}}}]}]} 4 90 4 iron_sword[enchantments={looting:3},custom_name="Named",damage=4]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/14",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"apply_bonus",enchantment:"looting",formula:"uniform_bonus_count",parameters:{bonusMultiplier:2}}}]}]} 4 90 4 iron_sword[enchantments={looting:3},custom_name="Named",damage=4]
+data get block 2 90 2 Items
+data remove block 2 90 2 Items
+loot insert 2 90 2 fish {random_sequence:"l:c/15",pools:[{rolls:2,entries:[{type:"item",name:"stone",modifier:{type:"modify_contents",component:"container",modifier:{type:"set_count",count:2}}}]}]} 4 90 4 iron_sword[enchantments={looting:3},custom_name="Named",damage=4]
+data get block 2 90 2 Items
+setblock 8 90 10 diamond_ore
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 10 iron_pickaxe
+setblock 8 90 11 gravel
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 11 iron_pickaxe
+setblock 8 90 12 furnace[lit=true]{CustomName:"Stove"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 12 iron_pickaxe
+data get block 2 90 2 Items
+setblock 8 90 13 oak_leaves
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 13 iron_pickaxe
+setblock 8 90 10 diamond_ore
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 10 diamond_pickaxe[enchantments={fortune:3}]
+setblock 8 90 11 gravel
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 11 diamond_pickaxe[enchantments={fortune:3}]
+setblock 8 90 12 furnace[lit=true]{CustomName:"Stove"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 12 diamond_pickaxe[enchantments={fortune:3}]
+data get block 2 90 2 Items
+setblock 8 90 13 oak_leaves
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 13 diamond_pickaxe[enchantments={fortune:3}]
+setblock 8 90 10 diamond_ore
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 10 diamond_pickaxe[enchantments={silk_touch:1}]
+data get block 2 90 2 Items
+setblock 8 90 11 gravel
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 11 diamond_pickaxe[enchantments={silk_touch:1}]
+data get block 2 90 2 Items
+setblock 8 90 12 furnace[lit=true]{CustomName:"Stove"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 12 diamond_pickaxe[enchantments={silk_touch:1}]
+data get block 2 90 2 Items
+setblock 8 90 13 oak_leaves
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 13 diamond_pickaxe[enchantments={silk_touch:1}]
+setblock 8 90 10 diamond_ore
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 10 air
+setblock 8 90 11 gravel
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 11 air
+setblock 8 90 12 furnace[lit=true]{CustomName:"Stove"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 12 air
+data get block 2 90 2 Items
+setblock 8 90 13 oak_leaves
+data remove block 2 90 2 Items
+loot insert 2 90 2 mine 8 90 13 air
+# Killed: this, and what a command does not know.
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/0"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/1"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/2"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/3"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/4"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/5"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/6"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/7"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/8"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/9"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/10"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/11"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/12"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/13"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/14"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/15"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/16"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/17"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/18"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/19"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/20"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/21"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/22"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/23"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/24"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/25"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/26"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/27"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/28"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/29"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=sheep,limit=1] {DeathLootTable:"l:kill/30"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=sheep,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=pig,limit=1] {DeathLootTable:"l:kill/31"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=pig,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=zombie,limit=1] {DeathLootTable:"l:kill/32"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=zombie,limit=1]
+data get block 2 90 2 Items
+data merge entity @e[tag=zombie,limit=1] {DeathLootTable:"l:kill/33"}
+data remove block 2 90 2 Items
+loot insert 2 90 2 kill @e[tag=zombie,limit=1]
+data get block 2 90 2 Items
+setblock 2 90 2 air
+setblock 4 90 4 air
+setblock 4 90 8 air
+setblock 11 91 8 air
+setblock 8 90 10 air
+setblock 8 90 11 air
+setblock 8 90 12 air
+setblock 8 90 13 air
+kill @e
+gamerule mob_drops true
+team remove asked
+scoreboard objectives remove asked

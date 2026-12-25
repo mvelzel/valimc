@@ -962,6 +962,13 @@ defmodule Valimc.World.Region do
   def loot_properties({pid, epoch}, uuid),
     do: call(pid, {:loot_properties, epoch, uuid}, budget(pid, 1000))
 
+  @doc """
+  What only the owner of block `cell` knows of it (VMC-053r4b, `LocationPredicate`): `{:ok,
+  %{brightness, structures, raids}}`, the names of the structures of which a piece is
+  there, among those a region keeps, and the raids centred in its section.
+  """
+  def place({pid, epoch}, cell), do: call(pid, {:place, epoch, cell}, budget(pid, 1000))
+
   @doc "Shows `event` (`Valimc.Entity.Body.event_packet/3`) of the mob `uuid`."
   def entity_event({pid, epoch}, uuid, event),
     do: call(pid, {:entity_event, epoch, uuid, event}, budget(pid, 1000))

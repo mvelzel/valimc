@@ -64,7 +64,7 @@ defmodule Valimc.Commands do
       "gamerule" => {C.World, :gamerule},
       "give" => {C.Players, :give},
       "help" => {C.Chat, :help},
-      "item" => {C.Items, :item, except: C.Items.except()},
+      "item" => {C.Items, :item},
       "kick" => {C.Admin, :kick},
       "kill" => {C.Players, :kill},
       "list" => {C.Chat, :list},

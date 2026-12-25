@@ -1,0 +1,7 @@
+{
+  "type": "set_lore",
+  "lore": [
+    "from a tag"
+  ],
+  "mode": "append"
+}
