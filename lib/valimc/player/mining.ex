@@ -172,8 +172,12 @@ defmodule Valimc.Player.Mining do
             do: progress(state, mining),
             else: state
 
-        _ ->
+        {:ok, _, _} ->
           state |> cancel_mining() |> correct_mining(mining.position)
+
+        # Its section cannot say now.
+        _ ->
+          state
       end
     else
       state |> cancel_mining() |> correct_mining(mining.position)

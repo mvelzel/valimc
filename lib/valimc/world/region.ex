@@ -1071,7 +1071,9 @@ defmodule Valimc.World.Region do
   # A group hosting players allocates tens of megabytes a tick while its
   # live state stays small: a large young heap makes its collections rare,
   # and each copies only what is live (VMC-081b). Groups without players keep
-  # the VM's default, so idle groups reserve nothing.
+  # the VM's default, so idle groups reserve nothing. The binaries it holds
+  # count against a limit of their own, which the published views of thousands
+  # of chunks pass at once, and then every collection is a full one (VMC-057b).
   defp heap(%{players: players, large_heap: large} = state) do
     wanted = players != %{} and Valimc.config(:region_min_heap_words) != nil
 
@@ -1081,6 +1083,8 @@ defmodule Valimc.World.Region do
       {:min_heap_size, default} = :erlang.system_info(:min_heap_size)
       words = if wanted, do: Valimc.config(:region_min_heap_words), else: default
       Process.flag(:min_heap_size, words)
+      {:min_bin_vheap_size, default} = :erlang.system_info(:min_bin_vheap_size)
+      Process.flag(:min_bin_vheap_size, if(wanted, do: words, else: default))
       %{state | large_heap: wanted}
     end
   end
