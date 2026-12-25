@@ -12,9 +12,10 @@ defmodule Valimc.Blocks.Brewing do
   shown on the block (`shown`, nil before the first tick).
   """
   use Valimc.Data.Facts, "crafting/brewing.json"
+  use Valimc.Data.Tags
   alias Valimc.Menus.Recipes
   alias Valimc.Menus.Recipes.Assembly
-  alias Valimc.Protocol.{Data, ItemStack, ItemTypes, PotionContents}
+  alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents}
 
   # A placed stand's totals start at 0; a saved one without them reads 400
   # and 20 (`loadAdditional`).
@@ -29,7 +30,8 @@ defmodule Valimc.Blocks.Brewing do
 
   @type t :: %__MODULE__{}
 
-  @bottles MapSet.new(Data.tags()["minecraft:item"]["minecraft:brewing_potion_inputs"])
+  tagged(bottles(tags), do: MapSet.new(ids(tags, "item", "brewing_potion_inputs")))
+
   @fuels Map.new(@facts["fuels"], fn row ->
            {ItemTypes.id(row["item"]), {row["uses"], row["speed"] * 1.0}}
          end)
@@ -65,7 +67,7 @@ defmodule Valimc.Blocks.Brewing do
 
   @doc "Whether `stack` may stand in a bottle slot (`PotionIngredient.isPotionInput`)."
   def potion_input?(%ItemStack{item_id: id}),
-    do: MapSet.member?(@bottles, id) or Recipes.input?("brewing_input", id)
+    do: MapSet.member?(bottles(), id) or Recipes.input?("brewing_input", id)
 
   def potion_input?(_), do: false
 

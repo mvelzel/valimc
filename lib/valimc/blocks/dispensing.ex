@@ -37,6 +37,7 @@ defmodule Valimc.Blocks.Dispensing do
   A dropper always drops (`DropperBlock`), into a container in front first.
   """
   use Valimc.Data.Facts, "physics/dispensers.json"
+  use Valimc.Data.Tags
   alias Valimc.Blocks.{FallingBlock, HandUse, Placement, Rails, RespawnAnchor}
   alias Valimc.Data.{BlockFacts, Blocks, BucketFacts}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
@@ -99,7 +100,7 @@ defmodule Valimc.Blocks.Dispensing do
       {item, {:let_out, if(row["content"] == "minecraft:water", do: 2)}}
     end
 
-  @behaviours (for {name, entry} <- @facts["items"], into: %{} do
+  @behaviours (for {name, entry} <- @facts["items"], entry["class"] != sulfur, into: %{} do
                  behaviour =
                    case entry do
                      %{"kind" => "equipment", "dispensable" => dispensable} ->
@@ -108,9 +109,6 @@ defmodule Valimc.Blocks.Dispensing do
                      %{"kind" => "projectile", "entity" => entity} = p
                      when is_map_key(projectiles, entity) ->
                        projectile.(p)
-
-                     %{"kind" => "registered", "class" => ^sulfur} ->
-                       :swallow
 
                      %{"kind" => "registered", "class" => ^boat} ->
                        {:boat, "minecraft:" <> name}
@@ -131,6 +129,17 @@ defmodule Valimc.Blocks.Dispensing do
                  {ItemTypes.id(name), behaviour}
                end)
 
+  # What a sulfur cube swallows, unless the item does something of its own.
+  tagged(swallowed(tags),
+    do:
+      for(
+        {name, entry} <- Valimc.Data.TagFacts.read!("physics/dispensers.json", tags)["items"],
+        entry["class"] == @sulfur,
+        into: MapSet.new(),
+        do: ItemTypes.id(name)
+      )
+  )
+
   unless Enum.all?(Map.keys(@registered), &(@behaviours[ItemTypes.id(&1)] == @registered[&1])) and
            match?({:projectile, %{entity: "minecraft:arrow"}}, @behaviours[ItemTypes.id("arrow")]),
          do: raise("Wrong dispenser facts")
@@ -139,7 +148,9 @@ defmodule Valimc.Blocks.Dispensing do
   @faces [{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}]
 
   @doc "A dispenser's behaviour for `stack` (`getDispenseMethod`)."
-  def behaviour(%ItemStack{item_id: item}), do: Map.get(@behaviours, item, :drop)
+  def behaviour(%ItemStack{item_id: item}) do
+    if MapSet.member?(swallowed(), item), do: :swallow, else: Map.get(@behaviours, item, :drop)
+  end
 
   @doc "Whether `stack` is a spawn egg (every `SpawnEggItem` registers its behaviour)."
   def spawn_egg?(%ItemStack{} = stack), do: behaviour(stack) == :spawn_egg
@@ -155,11 +166,7 @@ defmodule Valimc.Blocks.Dispensing do
           end)
   @snow Blocks.default_state("powder_snow")
   @mud Blocks.default_state("mud")
-  @muddies for block <-
-                 Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:convertible_to_mud"),
-               state <- Blocks.states(Blocks.name(block)),
-               into: MapSet.new(),
-               do: state
+  tagged(muddies(tags), do: MapSet.new(block_states(tags, "convertible_to_mud")))
   @up 1
 
   @doc """
@@ -224,7 +231,7 @@ defmodule Valimc.Blocks.Dispensing do
   end
 
   def change(:mud, stack, _step, front, _below) do
-    if HandUse.water_bottle?(stack) and front in @muddies,
+    if HandUse.water_bottle?(stack) and MapSet.member?(muddies(), front),
       do: %{
         block: @mud,
         sound: {"minecraft:item.bottle.empty", 1.0, 1.0},

@@ -1604,10 +1604,13 @@ defmodule Valimc.World.RegionData do
 
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          {:ok, {_, id, _}} <- Store.find(store, uuid),
-         %{body: %Body{data: %{acceleration: _} = data} = body} <- store.entries[id],
+         %{body: %Body{data: data} = body} <- store.entries[id],
+         true <- Projectile.projectile?(body.type),
          # `WindCharge.deflect`: not in its first five ticks.
          false <- body.type == "minecraft:wind_charge" and data.age < 5 do
-      body = %{body | velocity: look, data: %{data | owner: owner, acceleration: 0.1}}
+      data = %{data | owner: owner}
+      data = if data[:acceleration], do: %{data | acceleration: 0.1}, else: data
+      body = %{body | velocity: look, data: data}
       store = Store.change_body(store, id, Projectile.impulse(body))
       {:reply, :ok, put_entities(state, store)}
     else

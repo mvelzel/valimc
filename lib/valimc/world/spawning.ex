@@ -53,14 +53,19 @@ defmodule Valimc.World.Spawning do
   def install! do
     if not :persistent_term.get({__MODULE__, :installed}, false) do
       Valimc.Data.BlockFacts.install!()
-      biomes = Data.registries()["minecraft:worldgen/biome"]
-      ids = Map.new(biomes, &{&1, Data.registry_id("minecraft:worldgen/biome", &1)})
-      tags = Data.tags()["minecraft:worldgen/biome"]
-      facts = Map.put(SpawnFacts.native(ids, tags), "structures", overrides())
-      {:ok, _} = Native.spawn_facts_install(facts)
+      install!(Valimc.Data.Tags.complete(Valimc.Data.Tags.current()))
       :persistent_term.put({__MODULE__, :installed}, true)
     end
 
+    :ok
+  end
+
+  @doc "Installs the facts of other `tags`, in force from `Valimc.World.TagSwap.commit/2` on."
+  def install!(tags) do
+    biomes = Data.registries()["minecraft:worldgen/biome"]
+    ids = Map.new(biomes, &{&1, Data.registry_id("minecraft:worldgen/biome", &1)})
+    native = SpawnFacts.native(ids, tags)
+    {:ok, _} = Native.spawn_facts_install(Map.put(native, "structures", overrides()))
     :ok
   end
 

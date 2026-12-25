@@ -17,6 +17,7 @@ defmodule Valimc.Menus.Menu do
   and collects reach the engine there; `Valimc.Player.Merchant` takes it). The 2×2 grid and a table's grid share
   the result address 0: `Inventory.crafting_result/1` reads the open one.
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.{Brewing, Cooking, CookingBlocks, CookingRecipes}
   alias Valimc.Data.HostileFacts
   alias Valimc.Menus.Inventory
@@ -36,7 +37,7 @@ defmodule Valimc.Menus.Menu do
 
   @bucket Data.item("bucket")
   @lapis Data.item("lapis_lazuli")
-  @beacon_payments MapSet.new(Data.tags()["minecraft:item"]["minecraft:beacon_payment_items"])
+  tagged(beacon_payments(tags), do: MapSet.new(ids(tags, "item", "beacon_payment_items")))
   @equipment %{"head" => 5, "chest" => 6, "legs" => 7, "feet" => 8, "offhand" => 45}
 
   def inventory, do: %__MODULE__{}
@@ -355,7 +356,7 @@ defmodule Valimc.Menus.Menu do
     do: stack.item_id == @lapis
 
   def may_place?(%__MODULE__{kind: :beacon}, {:payment, _}, stack),
-    do: MapSet.member?(@beacon_payments, stack.item_id)
+    do: MapSet.member?(beacon_payments(), stack.item_id)
 
   # `CrafterSlot.mayPlace`: a disabled slot takes nothing.
   def may_place?(%__MODULE__{kind: :crafter, disabled: disabled}, {:container, slot}, _stack),

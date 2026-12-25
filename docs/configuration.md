@@ -71,15 +71,14 @@ A new vanilla world records its generation settings in `world.json` as vanilla
 writes `world_gen_settings.dat`, and exports write that file.
 
 Data packs go in the world's `datapacks` folder, as folders or zips with a
-`pack.mcmeta`. Their functions and function tags load at the start and with
-`/reload`; `/datapack` chooses and orders the packs, and `datapacks.json` in the
+`pack.mcmeta`. Their functions, predicates, loot tables, advancements, recipes
+and tags of every registry load at the start and with `/reload`, while people play; `/datapack` chooses and orders the packs, and `datapacks.json` in the
 world keeps the choice. A pack that changes worldgen needs its facts
 extracted first: run `mix valimc.worldgen_packs WORLD` (needs the research
 toolchain) with the server stopped, after every change of such a pack. A world
 whose worldgen packs have no facts, or add or remove biomes, is refused with the
-reason. Predicates, loot tables, item modifiers, slot sources, number providers,
-advancements and recipes load with the functions; a file that cannot be used is left
-out alone, and the log says why. What else a pack holds is ignored.
+reason. A file that cannot be read is named in the log and passed over. What else
+a pack holds (enchantments and other registries) is ignored.
 
 Operators get their `ops.json` level (4, `operator_level`, for `/op`) and the
 commands of that level; other players get level 0. The world directory holds

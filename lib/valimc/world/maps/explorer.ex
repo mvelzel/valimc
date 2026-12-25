@@ -12,6 +12,7 @@ defmodule Valimc.World.Maps.Explorer do
   later.
   """
   use GenServer
+  use Valimc.Data.Tags
   import Bitwise
   alias Valimc.Blocks.Loot
   alias Valimc.Data.NBT
@@ -22,8 +23,14 @@ defmodule Valimc.World.Maps.Explorer do
 
   @id "minecraft:map_id"
   @marks "minecraft:map_decorations"
-  @water Data.tags()["minecraft:worldgen/biome"]["minecraft:water_on_map_outlines"]
-         |> Enum.map(&Data.registry_name("minecraft:worldgen/biome", &1))
+  tagged(water(tags),
+    do:
+      Enum.map(
+        ids(tags, "worldgen/biome", "water_on_map_outlines"),
+        &Data.registry_name("minecraft:worldgen/biome", &1)
+      )
+  )
+
   # The id of a map a table made is this less its scale, until it is charted.
   @uncharted 2_147_483_647
   # Outlines that may wait; a map without one is drawn as it is explored.
@@ -99,7 +106,7 @@ defmodule Valimc.World.Maps.Explorer do
 
   @doc "The outline the generator `state` gives, on a dirty scheduler."
   def render(state, biome_source, centre, scale, y),
-    do: Valimc.Native.worldgen_map_outline(state, biome_source, centre, scale, y, @water)
+    do: Valimc.Native.worldgen_map_outline(state, biome_source, centre, scale, y, water())
 
   ## The owner
 

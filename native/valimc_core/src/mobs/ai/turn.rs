@@ -932,6 +932,17 @@ impl<'t, 'w> Turn<'t, 'w> {
         self.in_water() || self.in_lava()
     }
 
+    /// How deep it is in what a mob floats in (`getFluidHeight` of
+    /// `#entity_floatable`).
+    pub fn floating(&self) -> f64 {
+        let motion = &self.mob.body.mob.motion;
+        self.level
+            .facts
+            .tags
+            .floatable
+            .depth(motion.water, motion.lava)
+    }
+
     /// The drowning test: its eyes in water outside a bubble column.
     pub fn submerged(&self) -> bool {
         let eye = self.mob.body.mob.motion.eye;

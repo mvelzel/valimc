@@ -6,7 +6,8 @@ defmodule Valimc.Blocks.Frogspawn do
   water under it, it only breaks.
   """
   use Valimc.Blocks.Behaviour
-  alias Valimc.Data.{BlockFacts, Float32}
+  use Valimc.Data.Tags
+  alias Valimc.Data.{BlockFacts, Blocks, Float32}
 
   # Half a tadpole's width, and the middle of the last place it fits.
   @near Float32.round(0.2)
@@ -19,7 +20,7 @@ defmodule Valimc.Blocks.Frogspawn do
       {:set, position, BlockFacts.fluid_remains(state)}
     ]
 
-    if still_water?(read.({x, y - 1, z})) do
+    if holds?(read.({x, y - 1, z})) do
       gone ++
         [{:sound, position, "minecraft:block.frogspawn.hatch", 1.0, 1.0}] ++
         for _ <- 1..(2 + random.(4)), do: tadpole(position, random)
@@ -28,11 +29,17 @@ defmodule Valimc.Blocks.Frogspawn do
     end
   end
 
-  # `mayPlaceOn`: a water source (`#supports_frogspawn`).
-  defp still_water?(nil), do: false
+  # `mayPlaceOn`: `#supports_frogspawn`, of fluids (still water) and of blocks.
+  tagged(holding(tags),
+    do: {ids(tags, "fluid", "supports_frogspawn"), ids(tags, "block", "supports_frogspawn")}
+  )
 
-  defp still_water?(block),
-    do: match?(%{kind: :water, source: true}, BlockFacts.fluid(block))
+  defp holds?(nil), do: false
+
+  defp holds?(block) do
+    {fluids, blocks} = holding()
+    Valimc.Blocks.Fluids.of(block) in fluids or Blocks.block_id(block) in blocks
+  end
 
   defp tadpole({x, y, z}, random) do
     [east, south] = for _ <- 1..2, do: min(max(:rand.uniform_real(), @near), @far)

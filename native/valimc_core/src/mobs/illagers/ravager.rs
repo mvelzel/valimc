@@ -67,8 +67,6 @@ pub struct Ravager {
     iron_golem: u16,
     /// `AbstractIllager`s (`#illager`): the roar does not hurt them.
     illagers: Vec<u16>,
-    /// `LeavesBlock`s (`#leaves`), by block id.
-    leaves: Vec<u16>,
 }
 
 impl Ravager {
@@ -88,7 +86,6 @@ impl Ravager {
             ravager: entity(facts, RAVAGER)?,
             iron_golem: entity(facts, "minecraft:iron_golem")?,
             illagers: tag("minecraft:entity_type", "minecraft:illager"),
-            leaves: tag("minecraft:block", "minecraft:leaves"),
         })
     }
 
@@ -183,7 +180,7 @@ impl Ravager {
                         .facts
                         .blocks
                         .block_id(state)
-                        .is_some_and(|id| self.leaves.contains(&id));
+                        .is_some_and(|id| t.level.facts.blocks.leaves(id));
                     if leaves {
                         t.effect(Effect::DestroyBlock {
                             cell: [x, y, z],

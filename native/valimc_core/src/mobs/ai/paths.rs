@@ -106,6 +106,8 @@ pub fn request_within(
             height: t.height as f32,
             on_ground: t.on_ground(),
             in_water: t.in_water(),
+            floating: t.floating() > 0.0,
+            floatable: level.facts.tags.floatable,
             step: f(t.attribute("minecraft:step_height")) as f32,
             max_fall: max_fall(t),
             fall_distance: t.mob.body.mob.motion.fall_distance,

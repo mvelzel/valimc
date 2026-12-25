@@ -22,11 +22,11 @@ defmodule Valimc.Blocks.Breaking do
   tall plant, attached blocks) is the block rules' (VMC-077m): the commit
   starts their updates, and the blocks they destroy drop their tool-less loot.
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.MiningLoot
   alias Valimc.Data.Blocks
   alias Valimc.Protocol.{Data, ItemStack}
 
-  @tags Data.tags()
   @double_plants ~w(DoublePlantBlock TallFlowerBlock SmallDripleafBlock TallSeagrassBlock PitcherCropBlock)
   @doors ~w(DoorBlock WeatheringCopperDoorBlock)
   @ice ~w(IceBlock FrostedIceBlock)
@@ -34,13 +34,16 @@ defmodule Valimc.Blocks.Breaking do
   @turtle_egg Blocks.id("turtle_egg")
   @water Blocks.default_state("water")
   @liquids MapSet.new([Blocks.id("water"), Blocks.id("lava")])
-  @melts_above MapSet.new(@tags["minecraft:block"]["minecraft:ice_melts_when_destroyed_above"])
-  @breaks_pots MapSet.new(@tags["minecraft:item"]["minecraft:breaks_decorated_pots"])
-  @keeps_pots @tags["minecraft:enchantment"]["minecraft:prevents_decorated_pot_shattering"]
-  @keeps_ice @tags["minecraft:enchantment"]["minecraft:prevents_ice_melting"]
+  tagged(melts_above(tags),
+    do: MapSet.new(ids(tags, "block", "ice_melts_when_destroyed_above"))
+  )
+
+  tagged(breaks_pots(tags), do: MapSet.new(ids(tags, "item", "breaks_decorated_pots")))
+  tagged(keeps_pots(tags), do: ids(tags, "enchantment", "prevents_decorated_pot_shattering"))
+  tagged(keeps_ice(tags), do: ids(tags, "enchantment", "prevents_ice_melting"))
   @infested ~w(InfestedBlock InfestedRotatedPillarBlock)
-  @keeps_infested @tags["minecraft:enchantment"]["minecraft:prevents_infested_spawns"]
-  @keeps_bees @tags["minecraft:enchantment"]["minecraft:prevents_bee_spawns_when_mining"]
+  tagged(keeps_infested(tags), do: ids(tags, "enchantment", "prevents_infested_spawns"))
+  tagged(keeps_bees(tags), do: ids(tags, "enchantment", "prevents_bee_spawns_when_mining"))
   @enchantments Data.registries()["minecraft:enchantment"]
 
   @doc """
@@ -92,7 +95,7 @@ defmodule Valimc.Blocks.Breaking do
     # An infested block's harvest lets out a silverfish (`spawnAfterBreak`)
     # unless the tool's enchantments prevent it.
     infestation =
-      harvest and class in @infested and not tagged_enchantment?(tool, @keeps_infested)
+      harvest and class in @infested and not tagged_enchantment?(tool, keeps_infested())
 
     plan
     |> Map.update!(:experience, &(&1 + heart_experience(state, class)))
@@ -156,9 +159,9 @@ defmodule Valimc.Blocks.Breaking do
     below = around[:below]
 
     cond do
-      class in @ice and not tagged_enchantment?(tool, @keeps_ice) and
+      class in @ice and not tagged_enchantment?(tool, keeps_ice()) and
         not Map.get(around, :evaporates, false) and below != nil and
-          (MapSet.member?(@melts_above, Blocks.block_id(below)) or
+          (MapSet.member?(melts_above(), Blocks.block_id(below)) or
              MapSet.member?(@liquids, Blocks.block_id(below))) ->
         @water
 
@@ -173,13 +176,13 @@ defmodule Valimc.Blocks.Breaking do
   # `DecoratedPotBlock.playerWillDestroy`.
   defp cracks?(state, %ItemStack{item_id: item} = tool),
     do:
-      Blocks.block_id(state) == @pot and MapSet.member?(@breaks_pots, item) and
-        not tagged_enchantment?(tool, @keeps_pots)
+      Blocks.block_id(state) == @pot and MapSet.member?(breaks_pots(), item) and
+        not tagged_enchantment?(tool, keeps_pots())
 
   defp cracks?(_state, nil), do: false
 
   @doc "Whether a hive broken with `tool` keeps its bees in (`BeehiveBlock.playerDestroy`)."
-  def keeps_bees?(tool), do: tool != nil and tagged_enchantment?(tool, @keeps_bees)
+  def keeps_bees?(tool), do: tool != nil and tagged_enchantment?(tool, keeps_bees())
 
   defp tagged_enchantment?(tool, tag) do
     Enum.any?(tag, fn id -> MiningLoot.enchanted?(tool, Enum.at(@enchantments, id)) end)

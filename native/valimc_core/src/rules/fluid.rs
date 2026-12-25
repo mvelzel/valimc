@@ -13,6 +13,7 @@
 //! physics fact table (`canPassThroughWall`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::at;
 use super::bubble::Bubbles;
@@ -189,14 +190,14 @@ pub struct FluidFacts {
     /// `BlockTags.BLOCKS_LAVA_FIRE_SPREAD`.
     stops_lava_fire: BlockSet,
     pub bubbles: Bubbles,
-    physics: Option<&'static Physics>,
+    physics: Option<Arc<Physics>>,
 }
 
 impl FluidFacts {
     pub fn parse(
         json: &Json,
         table: &BlockTable,
-        physics: Option<&'static Physics>,
+        physics: Option<Arc<Physics>>,
     ) -> Result<FluidFacts, String> {
         let liquid = hex(json, "liquid")?;
         if liquid.len() != table.block_of.len() {
@@ -305,7 +306,11 @@ impl FluidFacts {
 
     /// The collision shape `canPassThroughWall` reads: the empty context's.
     fn shape(&self, state: u16, pos: [i32; 3]) -> Option<(&VoxelShape, [f64; 3])> {
-        let picked = self.physics?.shapes.shape(state, pos, &Context::default());
+        let picked = self
+            .physics
+            .as_ref()?
+            .shapes
+            .shape(state, pos, &Context::default());
         Some((picked.shape, picked.offset))
     }
 }

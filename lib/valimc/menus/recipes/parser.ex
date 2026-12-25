@@ -437,8 +437,7 @@ defmodule Valimc.Menus.Recipes.Parser do
   defp potions(%{}), do: :any
   defp potions(_), do: refuse("bad potion contents")
 
-  # An ingredient's data form: an item, a list of them or a tag. A client knows
-  # vanilla's tags only, and gets the items of another.
+  # An ingredient's data form: an item, a list of them or a tag.
   defp taken("#" <> tag, tags) do
     tag = identifier(tag, "tag")
 
@@ -447,9 +446,7 @@ defmodule Valimc.Menus.Recipes.Parser do
         refuse("no item tag #{tag}")
 
       ids ->
-        if same?(ids, Data.tags()["minecraft:item"][tag]),
-          do: ingredient_of(ids, [0, Wire.string(tag)]),
-          else: listed(ids)
+        ingredient_of(ids, [0, Wire.string(tag)])
     end
   end
 
@@ -457,9 +454,6 @@ defmodule Valimc.Menus.Recipes.Parser do
   defp taken([_ | _] = names, _tags), do: names |> Enum.map(&item/1) |> listed()
 
   defp taken(_given, _tags), do: refuse("an ingredient is an item, a list of items or a tag")
-
-  defp same?(ids, ids), do: true
-  defp same?(ids, known), do: known != nil and Enum.sort(ids) == Enum.sort(known)
 
   defp listed(ids),
     do: ingredient_of(ids, [Wire.varint(length(ids) + 1), Enum.map(ids, &Wire.varint/1)])

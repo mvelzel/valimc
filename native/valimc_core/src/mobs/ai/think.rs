@@ -1244,12 +1244,15 @@ pub fn settle<'t, 'w>(
             kind.after_tick(&mut t);
         }
         std::mem::take(&mut t.effects)
-    } else if let Some(on) = moves.step.filter(|_| thinking) {
-        // One that dies still moves, and is heard doing it.
+    } else if thinking {
+        // One that dies still moves, is heard doing it and turns that way.
         let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
         t.ctx = Some(*ctx);
-        kind.step_sound(&mut t, on);
-        t.chime(on);
+        if let Some(on) = moves.step {
+            kind.step_sound(&mut t, on);
+            t.chime(on);
+        }
+        look::body(&mut t, from);
         std::mem::take(&mut t.effects)
     } else if (alive || kind.dying()) && kind.still() {
         // `still/4` keeps what its hooks did to its mind, data, living state

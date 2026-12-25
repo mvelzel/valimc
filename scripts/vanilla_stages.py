@@ -42,6 +42,8 @@ INPUTS = {
                     'priv/worldgen/block_state_providers.json', 'priv/worldgen/material_rules.json',
                     'priv/worldgen/noise_settings.json', 'priv/worldgen/processor_lists.json',
                     'priv/worldgen/structure_templates.json', 'scripts/shape_blocks.txt'],
+    'TagClassOracle': ['priv/physics/placement.json', 'priv/physics/support.json', 'priv/protocol/tags.json',
+                       'priv/worldgen/shapes.json', 'priv/worldgen/survival.json'],
     'VersionMetadata': ['research/server-*.jar'],
 }
 
@@ -58,7 +60,7 @@ ALIASES = {
 
 # Oracles that fill every core with their own thread pool. One runs at a time, with
 # `-XX:ActiveProcessorCount` set to the cores the run's other jobs leave free.
-THREADED = {'SupportOracle', 'ShapeOracle', 'PlacementOracle'}
+THREADED = {'SupportOracle', 'ShapeOracle', 'PlacementOracle', 'TagClassOracle'}
 
 # Wall seconds of the heaviest stages (October 2026, five jobs on ten cores), used to
 # order a run until `.local/oracle-cache/timings.json` has measured ones; others 15 s.
@@ -732,6 +734,33 @@ STAGES = [
     ('pack_recipes', [
         ('java', 'PackRecipesOracle', '@pack-recipes.json'),
         ('check', 'check_pack_recipes.exs', '@pack-recipes.json'),
+    ]),
+    # VMC-008b1: the tags random data packs make of every registry, and the packet with them.
+    ('pack_tags', [
+        ('regen', 'TagFilesOracle', '@tag-files.json', '@server-tags.json'),
+        ('same', '@tag-files.json', 'priv/registry/tag_files.json'),
+        ('same', '@server-tags.json', 'priv/registry/server_tags.json'),
+        ('java', 'PackTagsOracle', '@pack-tags.json'),
+        ('check', 'check_pack_tags.exs', '@pack-tags.json'),
+    ]),
+    # VMC-008b2: the tags that definitions name, for the facts made of them.
+    ('tag_sources', [
+        ('regen', 'TagSourcesOracle', '@tag-sources.json'),
+        ('same', '@tag-sources.json', 'priv/registry/tag_sources.json'),
+    ]),
+    # VMC-008b4: the tags vanilla's server code names, which ours names too or accounts for.
+    ('tag_uses', [
+        ('java', 'TagUsesOracle', '@tag-uses.json'),
+        ('check', 'check_tag_uses.exs', '@tag-uses.json'),
+    ]),
+    # VMC-008b3: which states stand in for others where a tag decides in the tables of support,
+    # shape updates and placement; and those tables under a pack's tags.
+    ('tag_classes', [
+        ('java', 'TagClassOracle', '@tag-classes.json'),
+        ('same', '@tag-classes.json', 'priv/physics/tag_classes.json'),
+        ('java', 'TagPack', 'make', '@world/datapacks/tags', '7'),
+        ('java', 'TagPack', 'run', '@world/datapacks/tags', 'TagClassOracle', '@tag-cases.json', 'cases'),
+        ('check', 'with_tag_pack.exs', '@world', 'check_tag_classes.exs', '@tag-cases.json'),
     ]),
     # VMC-034p: a stonecutter's menu, and the recipes a client holds for its work blocks.
     ('stonecutter', [
@@ -1799,9 +1828,8 @@ STAGES = [
     ]),
     # VMC-033i: every recipe as vanilla writes it, the book's packets and clicks in it.
     ('recipes', [
-        ('regen', 'RecipesOracle', '@recipes.json', '@item-tags.json'),
+        ('regen', 'RecipesOracle', '@recipes.json'),
         ('same', '@recipes.json', 'priv/crafting/vanilla_recipes.json'),
-        ('same', '@item-tags.json', 'priv/crafting/item_tags.json'),
     ]),
     # VMC-033j: what every crafting recipe makes of random grids, and clicks on it.
     ('crafting', [
@@ -1838,3 +1866,64 @@ STAGES = [
         ('check', 'check_player_experience.exs', '@player-experience.json'),
     ]),
 ]
+
+# VMC-008b1: stages that hold as well where a data pack changed nearly every tag. `TagPack`
+# runs the oracle on a jar with the pack's tags for vanilla's, `with_tag_pack.exs` the check
+# in a server that loaded the pack: stage `tagged_NAME`.
+TAGGED = ('beacons', 'loom', 'springs', 'hand_use', 'lectern', 'shelves', 'explosion', 'combat',
+          'fishing', 'boats', 'hoppers', 'enchantment_effects', 'cooking_fuel', 'locks',
+          'enchanting_table', 'anvil', 'player_steps', 'sleep', 'loot', 'trades', 'hangings',
+          'projectiles', 'rails', 'minecarts', 'wild', 'storms', 'fluids', 'vehicles', 'hives',
+          'mob_ai', 'frost', 'falling_block')
+TAGGED_CHECK = 'with_tag_pack.exs'
+
+
+def tagged(steps):
+    pack = '@world/datapacks/tags'
+    yield 'java', 'TagPack', 'make', pack, '7'
+    for kind, target, *args in steps:
+        if kind == 'java':
+            yield kind, 'TagPack', 'run', pack, target, *args
+        elif kind == 'check':
+            yield kind, TAGGED_CHECK, '@world', target, *args
+
+
+STAGES += [(f'tagged_{name}', list(tagged(steps))) for name, steps in STAGES if name in TAGGED]
+
+
+# VMC-008b2: the generated facts vanilla makes out of its tags (`Valimc.Data.TagFacts.files/0`),
+# written by their own oracles on a server whose tags are a pack's: stage `tag_facts_NAME`.
+TAG_FACTS = {
+    'animal_facts': ('protocol/instruments.json', 'registry/animal_facts.json'),
+    'ai_facts': ('registry/ai_facts.json',),
+    'block_facts': ('registry/block_facts.json',),
+    'dispensers': ('physics/dispensers.json',),
+    'growth': ('physics/block_transformers.json', 'physics/growth.json'),
+    'hostile_facts': ('registry/hostile_facts.json',),
+    'loot': ('loot/registries.json',),
+    'sleep': ('physics/sleep.json',),
+    'spawn_facts': ('registry/spawn_facts.json',),
+    'trades': ('loot/trades.json',),
+    'village_facts': ('registry/village_facts.json',),
+}
+
+
+def tag_facts(name, steps):
+    pack = '@world/datapacks/tags'
+    outs = {target.removeprefix('priv/'): out for kind, out, target, *_ in steps if kind == 'same'}
+    outs = {file: outs[file] for file in TAG_FACTS[name]}
+    yield 'java', 'TagPack', 'make', pack, '7'
+    for kind, target, *args in steps:
+        if kind == 'regen' and any(out in args for out in outs.values()):
+            yield 'java', 'TagPack', 'run', pack, target, *args
+    yield 'check', 'check_tag_facts.exs', '@world', *(arg for pair in outs.items() for arg in pair)
+
+
+STAGES += [(f'tag_facts_{name}', list(tag_facts(name, steps))) for name, steps in STAGES
+           if name in TAG_FACTS]
+STAGES += [('tag_facts_mining_tools', [
+    ('java', 'TagPack', 'make', '@world/datapacks/tags', '7'),
+    ('java', 'TagPack', 'run', '@world/datapacks/tags', 'MiningToolOracle', '@mining-tools.json',
+     '@mining-tool-cases.json'),
+    ('check', 'check_tag_facts.exs', '@world', 'physics/mining_tools.json', '@mining-tools.json'),
+])]

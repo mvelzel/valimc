@@ -9,6 +9,7 @@ defmodule Valimc.Data.SleepFacts do
   `invalid_spawn_inside`, and the top of its non-climbable collision shape.
   """
   use Valimc.Data.Facts, "physics/sleep.json"
+  use Valimc.Data.Tags
   import Bitwise
 
   @rule fn r ->
@@ -44,13 +45,19 @@ defmodule Valimc.Data.SleepFacts do
 
   @rest MapSet.new(@facts["rest_preventing"])
   @angry MapSet.new(@facts["rest_preventing_when_angry"])
-  @flags Base.decode16!(@facts["flags"], case: :lower)
-  @floor_states Base.decode16!(@facts["floor_states"], case: :lower)
-  @floors List.to_tuple(@facts["floors"])
 
-  unless byte_size(@flags) == Valimc.Data.Blocks.state_count() and
-           byte_size(@floor_states) == Valimc.Data.Blocks.state_count(),
-         do: raise("Sleep facts do not cover every block state")
+  tagged standing(tags) do
+    facts = Valimc.Data.TagFacts.read!("physics/sleep.json", tags)
+
+    [flags, floors] =
+      for part <- ~w(flags floor_states), do: Base.decode16!(facts[part], case: :lower)
+
+    unless byte_size(flags) == Valimc.Data.Blocks.state_count() and
+             byte_size(floors) == Valimc.Data.Blocks.state_count(),
+           do: raise("Sleep facts do not cover every block state")
+
+    {flags, floors, List.to_tuple(facts["floors"])}
+  end
 
   @doc "The rules of `dimension` (an atom such as `:overworld`)."
   def dimension(dimension), do: Map.fetch!(@dimensions, Atom.to_string(dimension))
@@ -68,21 +75,29 @@ defmodule Valimc.Data.SleepFacts do
   def rest_preventing_when_angry?(type), do: MapSet.member?(@angry, type)
 
   @doc "Whether `state` suffocates (`isSuffocating`): a player is not free there."
-  def suffocating?(state), do: (:binary.at(@flags, state) &&& 1) != 0
+  def suffocating?(state), do: (flags(state) &&& 1) != 0
 
   @doc "Whether `state` is dangerous to stand in for a player (`isBlockDangerous`)."
-  def dangerous?(state), do: (:binary.at(@flags, state) &&& 2) != 0
+  def dangerous?(state), do: (flags(state) &&& 2) != 0
 
   @doc "Whether a player may not respawn inside `state` (`invalid_spawn_inside`)."
-  def invalid_inside?(state), do: (:binary.at(@flags, state) &&& 4) != 0
+  def invalid_inside?(state), do: (flags(state) &&& 4) != 0
+
+  defp flags(state), do: :binary.at(elem(standing(), 0), state)
 
   @doc "The top of `state`'s non-climbable collision shape, nil when it has none."
-  def floor(state), do: elem(@floors, :binary.at(@floor_states, state))
+  def floor(state) do
+    {_, states, floors} = standing()
+    elem(floors, :binary.at(states, state))
+  end
 
   @doc """
-  What standing up from a bed reads, for the native mobs (VMC-081d):
+  What standing up from a bed reads under `tags`, for the native mobs (VMC-081d):
   `{flags, floor_states, floors, beds}` (the per-state binaries, the
   floors, the bed blocks' names).
   """
-  def native, do: {@flags, @floor_states, Tuple.to_list(@floors), Map.keys(@beds)}
+  def native(tags) do
+    {flags, states, floors} = __tagged__(:standing, tags)
+    {flags, states, Tuple.to_list(floors), Map.keys(@beds)}
+  end
 end

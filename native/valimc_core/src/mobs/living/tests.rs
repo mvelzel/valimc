@@ -561,10 +561,10 @@ fn air_falls_knockback_difficulty_and_explosions() {
     assert_eq!(fall::calculate(10.0, 0.2, 3.0, 1.0), 1);
     assert_eq!(fall::calculate(2.0, 1.0, 3.0, 1.0), -1);
 
-    let v = melee::knockback([0.2, -0.0784, 0.0], true, 0.4, [1.0, 0.0], 0.0);
+    let v = melee::knockback([0.2, -0.0784, 0.0], true, 0.4, [1.0, 0.0], 0.0, || 0.5);
     assert_eq!(v, [0.1 - 0.4, 0.4f64.min(-0.0392 + 0.4), 0.0]);
     assert_eq!(
-        melee::knockback([0.2, 0.0, 0.0], true, 0.4, [1.0, 0.0], 1.0),
+        melee::knockback([0.2, 0.0, 0.0], true, 0.4, [1.0, 0.0], 1.0, || 0.5),
         [0.2, 0.0, 0.0]
     );
     let [x, z] = melee::facing(90.0);

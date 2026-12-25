@@ -3,7 +3,6 @@ defmodule Valimc.Protocol.Data do
   alias Valimc.Data.Blocks
   use Valimc.Data.Facts, file: "protocol/packets.json", as: :packets
   use Valimc.Data.Facts, file: "protocol/registries.json", as: :registries
-  use Valimc.Data.Facts, file: "protocol/tags.json", as: :tags
 
   # Packet ids and names compile to function clauses (binary/integer pattern
   # dispatch). A runtime lookup through the nested JSON maps cost ~5 µs per packet.
@@ -32,13 +31,23 @@ defmodule Valimc.Protocol.Data do
   def names(state, direction),
     do: for({^state, ^direction, name, _} <- @packet_entries, do: name)
 
-  def load! do
-    alias Valimc.Protocol.Wire
-    tags = Enum.sort(@tags)
+  @doc "Makes the `update_tags` payload of the tags in force (`publish_tags/1` for others)."
+  def load!, do: publish_tags(update_tags(Valimc.Data.Tags.current()))
 
-    payload = [
+  @doc """
+  The payload of `update_tags` for `tags`: every registry a client is told of
+  that has any (`TagNetworkSerialization`).
+  """
+  def update_tags(tags) do
+    alias Valimc.Protocol.Wire
+
+    tags =
+      for {_, entries} = tagged when entries != %{} <- Valimc.Data.Tags.networked(tags),
+          do: tagged
+
+    IO.iodata_to_binary([
       Wire.varint(length(tags)),
-      Enum.map(tags, fn {registry, entries} ->
+      Enum.map(Enum.sort(tags), fn {registry, entries} ->
         [
           Wire.string(registry),
           Wire.varint(map_size(entries)),
@@ -47,15 +56,14 @@ defmodule Valimc.Protocol.Data do
           end)
         ]
       end)
-    ]
-
-    :persistent_term.put({__MODULE__, :tags}, IO.iodata_to_binary(payload))
+    ])
   end
 
+  def publish_tags(payload), do: :persistent_term.put({__MODULE__, :tags}, payload)
   def tags_payload, do: :persistent_term.get({__MODULE__, :tags})
 
-  @doc "Tag entries by registry and tag name, as registry ids (`tags.json`)."
-  def tags, do: @tags
+  @doc "The tags in force: entries by registry and tag name, as registry ids (`Valimc.Data.Tags`)."
+  defdelegate tags, to: Valimc.Data.Tags, as: :current
 
   def registries, do: @registries
 

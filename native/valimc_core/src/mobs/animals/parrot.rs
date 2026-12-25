@@ -134,8 +134,7 @@ impl Parrot {
                             .block([x, y - 1, z])
                             .and_then(|s| facts.blocks.block_id(s))
                             .is_some_and(|id| {
-                                facts.block_tag(id, "minecraft:leaves")
-                                    || facts.block_tag(id, "minecraft:logs")
+                                facts.blocks.leaves(id) || facts.block_tag(id, "minecraft:logs")
                             });
                     if sits {
                         return Some([x as f64 + 0.5, y as f64, z as f64 + 0.5]);

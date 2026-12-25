@@ -7,7 +7,8 @@ defmodule Valimc.Menus.MapItems do
   The maps themselves belong to the world, above this context: it installs
   the module that answers for them (`install!/1`).
   """
-  alias Valimc.Protocol.{Data, ItemStack}
+  use Valimc.Data.Tags
+  alias Valimc.Protocol.ItemStack
 
   @doc "What the map `id` is (`dimension`, `x`, `z`, `scale`, `locked`), or nil."
   @callback header(id :: integer) :: map | nil
@@ -18,18 +19,17 @@ defmodule Valimc.Menus.MapItems do
 
   @id "minecraft:map_id"
   @pending "minecraft:map_post_processing"
-  @tags Data.tags()["minecraft:item"]
-  @clonable MapSet.new(@tags["minecraft:clonable_maps"])
-  @extendable MapSet.new(@tags["minecraft:extendable_maps"])
+  tagged(clonable(tags), do: MapSet.new(ids(tags, "item", "clonable_maps")))
+  tagged(extendable(tags), do: MapSet.new(ids(tags, "item", "extendable_maps")))
 
   def install!(module), do: :persistent_term.put(__MODULE__, module)
 
   @doc "Whether copies of the stack can be made."
-  def clonable?(%ItemStack{item_id: id}), do: MapSet.member?(@clonable, id)
+  def clonable?(%ItemStack{item_id: id}), do: MapSet.member?(clonable(), id)
   def clonable?(_), do: false
 
   @doc "Whether the stack is of an item whose map can be made larger."
-  def extendable?(%ItemStack{item_id: id}), do: MapSet.member?(@extendable, id)
+  def extendable?(%ItemStack{item_id: id}), do: MapSet.member?(extendable(), id)
   def extendable?(_), do: false
 
   @doc "The id of the stack's map, or nil."

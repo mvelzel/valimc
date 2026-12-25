@@ -8,15 +8,16 @@ defmodule Valimc.Commands.LootData do
   (`Valimc.Blocks.Loot`). What that does not know runs here, over what Elixir holds:
   components, text, scores, storages, entities. Both draw the same random numbers.
 
-  `publish/1` reads the packs' files into terms, in which another element is named,
+  `prepare/1` reads the packs' files into terms, in which another element is named,
   `{:ref, kind, id}`, or a tag of them, `{:tagged, kind, id}`; `fetch!/2` finds it when
   it is used. What names something that is not there, or itself, is left out with what
-  names it.
+  names it. A tag of anything else (`#minecraft:logs`) is read as what is in it, vanilla's
+  own elements being read anew where packs change the tags.
   """
   alias Valimc.Blocks.Loot
   alias Valimc.Commands.LootData.{Conditions, Context, Draws, Fields, Modifiers, Numbers}
   alias Valimc.Commands.LootData.{Registries, SlotSources, Tables}
-  alias Valimc.Data.Facts
+  alias Valimc.Data.{Facts, Tags}
   alias Valimc.Native
   alias Valimc.Player.PlayerList
   alias Valimc.Storage.PackTags
@@ -24,7 +25,7 @@ defmodule Valimc.Commands.LootData do
   alias Valimc.World.CommandStorage
 
   @key __MODULE__
-  @none %{elements: %{}, tags: %{}}
+  @none %{elements: %{}, tags: %{}, vanilla: nil}
 
   # A pack's directory of each kind, which is its registry too.
   @directories %{
@@ -49,10 +50,11 @@ defmodule Valimc.Commands.LootData do
 
   @doc """
   Reads the packs' files, `%{kind => {files, tags}}` with `%{id => JSON}` and
-  `%{tag => [JSON]}`, and uses them instead of those before; gives what cannot be used,
-  `[{kind, id, reason}]`, a table among them only if nothing else can run it.
+  `%{tag => [{pack, JSON}]}`, under `Tags.current/0`: `{data, refused}`, what `use_data/1`
+  puts in the place of what was before, and what cannot be used, `[{kind, id, reason}]`,
+  a table among them only if nothing else can run it.
   """
-  def publish(given) do
+  def prepare(given) do
     read =
       for {kind, {files, _}} <- given, {id, bytes} <- files, into: %{} do
         {{kind, id}, parsed(kind, bytes)}
@@ -61,24 +63,39 @@ defmodule Valimc.Commands.LootData do
     tags =
       for {kind, {_, stacks}} <- given,
           known = &(is_map_key(read, {kind, &1}) or vanilla(kind, &1) != nil),
-          {id, members} <- PackTags.build(stacks, &if(known.(&1), do: &1)),
+          {id, members} <-
+            PackTags.build(stacks, "tags/" <> @directories[kind], &if(known.(&1), do: &1)),
           into: %{},
           do: {{kind, id}, members}
 
     elements = linked(read, tags)
-    next = %{elements: elements, tags: tags}
-    # Every process is looked through when a term changes, so only then.
-    if next != published(), do: :persistent_term.put(@key, next)
-    for {{kind, id}, {:error, reason}} <- Enum.sort(elements), do: {kind, id, reason}
+    # What vanilla's own say of a tag is what is in it now.
+    own = if Tags.current() != Tags.vanilla(), do: read_vanilla()
+    refused = for {{kind, id}, {:error, reason}} <- Enum.sort(elements), do: {kind, id, reason}
+    {%{elements: elements, tags: tags, vanilla: own}, refused}
   end
 
-  @doc "What `publish/1` published."
+  @doc "Puts what `prepare/1` gave in use."
+  def use_data(data) do
+    # Every process is looked through when a term changes, so only then.
+    if data != published(), do: :persistent_term.put(@key, data)
+    :ok
+  end
+
+  @doc "`prepare/1`, put in use at once: what is refused."
+  def publish(given) do
+    {data, refused} = prepare(given)
+    :ok = use_data(data)
+    refused
+  end
+
+  @doc "What `use_data/1` put in use."
   def published, do: :persistent_term.get(@key, @none)
 
-  @doc "`published/0`, or nil for nothing at all."
-  def given do
-    published = published()
-    if published != @none, do: published
+  @doc "What the packs hold of all this, or nil for nothing at all."
+  def given(data \\ published()) do
+    given = %{data | vanilla: nil}
+    if given != @none, do: given
   end
 
   defp parsed(kind, bytes) do
@@ -200,8 +217,8 @@ defmodule Valimc.Commands.LootData do
   that can be read, with all, vanilla's too, that name one of these or something of
   vanilla's that a pack has changed.
   """
-  def tables(refused) do
-    %{elements: elements, tags: tags} = published()
+  def tables(refused, data \\ published()) do
+    %{elements: elements, tags: tags} = data
 
     own =
       for {id, _} <- refused, match?({:ok, _}, elements[{:table, id}]), into: MapSet.new() do
@@ -219,7 +236,10 @@ defmodule Valimc.Commands.LootData do
       MapSet.new()
     else
       all =
-        Map.merge(all_vanilla(), for({key, {:ok, term}} <- elements, into: %{}, do: {key, term}))
+        Map.merge(
+          all_vanilla(data),
+          for({key, {:ok, term}} <- elements, into: %{}, do: {key, term})
+        )
 
       names = Map.new(all, fn {key, term} -> {key, references(term, tags)} end)
       for {:table, id} <- reached(names, changed), into: MapSet.new(), do: id
@@ -232,10 +252,10 @@ defmodule Valimc.Commands.LootData do
     if MapSet.size(more) == MapSet.size(found), do: found, else: reached(names, more)
   end
 
-  defp all_vanilla,
+  defp all_vanilla(data),
     do:
       for(
-        {kind, elements} <- vanilla(),
+        {kind, elements} <- vanilla(data),
         {id, term} <- elements,
         into: %{},
         do: {{kind, id}, term}
@@ -275,28 +295,34 @@ defmodule Valimc.Commands.LootData do
 
   defp vanilla(kind, id), do: vanilla()[kind][id]
 
-  # Vanilla's own, read once when something asks for one by its name.
-  defp vanilla do
+  # Vanilla's own under the tags of packs, or as vanilla has them, which are read once
+  # when something asks for one by its name.
+  defp vanilla(data \\ published())
+  defp vanilla(%{vanilla: read}) when read != nil, do: read
+
+  defp vanilla(_data) do
     case :persistent_term.get({@key, :vanilla}, nil) do
       nil ->
-        elements = Map.put(Registries.elements(), :table, Facts.read!("loot/tables.json"))
-
-        read =
-          for {kind, files} <- elements, into: %{} do
-            terms =
-              for {id, json} <- files,
-                  {:ok, term} <- [read(kind, Fields.tag(json))],
-                  into: %{},
-                  do: {id, term}
-
-            {kind, terms}
-          end
-
+        read = Tags.reading(Tags.vanilla(), &read_vanilla/0)
         :persistent_term.put({@key, :vanilla}, read)
         read
 
       read ->
         read
+    end
+  end
+
+  defp read_vanilla do
+    elements = Map.put(Registries.elements(), :table, Facts.read!("loot/tables.json"))
+
+    for {kind, files} <- elements, into: %{} do
+      terms =
+        for {id, json} <- files,
+            {:ok, term} <- [read(kind, Fields.tag(json))],
+            into: %{},
+            do: {id, term}
+
+      {kind, terms}
     end
   end
 

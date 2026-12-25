@@ -4,6 +4,7 @@ defmodule Valimc.World.NearSpawner do
   (VMC-045c) and a creaking heart's creaking (VMC-043m4), on a block with a
   full top in a random column around it, where nothing is in its way.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{BlockFacts, Box, EntityTypes, Grid}
   alias Valimc.Entity.{Boat, Body, Spatial, Store}
   alias Valimc.Physics.{BorderSnapshot, CollisionContext, Kernel}
@@ -29,10 +30,7 @@ defmodule Valimc.World.NearSpawner do
       leaves: false
     }
   }
-  @leaves for id <- Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:leaves"],
-              state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(id)),
-              into: MapSet.new(),
-              do: state
+  tagged(leaves(tags), do: MapSet.new(block_states(tags, "leaves")))
 
   # What is not alive and yet blocks building (`Entity.blocksBuilding`).
   @solid ~w(minecraft:end_crystal minecraft:tnt minecraft:falling_block)
@@ -75,7 +73,7 @@ defmodule Valimc.World.NearSpawner do
       Enum.find_value((y + up - 1)..(y - up - 1)//-1, fn below ->
         with {:ok, floor} <- View.fetch(view, {x, below, z}),
              true <- BlockFacts.flag?(floor, :collision_up),
-             true <- leaves or not MapSet.member?(@leaves, floor),
+             true <- leaves or not MapSet.member?(leaves(), floor),
              {:ok, above} <- View.fetch(view, {x, below + 1, z}),
              true <- empty?(BlockFacts.collision(above)) do
           {x, below + 1, z}

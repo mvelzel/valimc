@@ -12,20 +12,13 @@ defmodule Valimc.World.Vibrations do
   vibration is `%{event:, at:, distance:, source:}` with the `source` of
   `Valimc.World.GameEvents`.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{Float32, GameEvents}
   alias Valimc.Physics.Clip
   alias Valimc.Protocol.{Particles, Wire}
 
-  @blocks Valimc.Protocol.Data.tags()["minecraft:block"]
-  states = fn tag ->
-    for id <- @blocks[tag],
-        state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(id)),
-        into: MapSet.new(),
-        do: state
-  end
-
-  @occludes states.("minecraft:occludes_vibration_signals")
-  @dampens states.("minecraft:dampens_vibrations")
+  tagged(occludes(tags), do: MapSet.new(block_states(tags, "occludes_vibration_signals")))
+  tagged(dampens(tags), do: MapSet.new(block_states(tags, "dampens_vibrations")))
   # `Vec3.relative(direction, 1.0E-5F)` in `Direction` order.
   @nudge Float32.round(1.0e-5)
   @nudges [
@@ -85,7 +78,7 @@ defmodule Valimc.World.Vibrations do
       source != nil and source.spectator -> nil
       source != nil and source.careful and GameEvents.in?(heard.event, :sneaking) -> :avoided
       source != nil and source.dampens -> nil
-      block != nil and MapSet.member?(@dampens, block) -> nil
+      block != nil and MapSet.member?(dampens(), block) -> nil
       true -> :ok
     end
   end
@@ -123,7 +116,7 @@ defmodule Valimc.World.Vibrations do
   def occluded?({fx, fy, fz}, {tx, ty, tz}, read) do
     from = {floor(fx) + 0.5, floor(fy) + 0.5, floor(fz) + 0.5}
     to = {floor(tx) + 0.5, floor(ty) + 0.5, floor(tz) + 0.5}
-    stops? = fn cell -> MapSet.member?(@occludes, read.(cell)) end
+    stops? = fn cell -> MapSet.member?(occludes(), read.(cell)) end
 
     Enum.all?(@nudges, fn {nx, ny, nz} ->
       {x, y, z} = from

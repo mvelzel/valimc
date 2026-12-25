@@ -1021,11 +1021,11 @@ pub struct SleepFacts {
     beds: std::collections::HashSet<u16>,
 }
 
-static SLEEP: std::sync::OnceLock<SleepFacts> = std::sync::OnceLock::new();
+static SLEEP: crate::installed::Cell<SleepFacts> = crate::installed::Cell::new();
 
 /// Installs the sleep facts once per VM (`NativeMobs.install!/0`): the
 /// per-state flag and floor-index binaries, the floors and the bed blocks'
-/// names. A second install keeps the first.
+/// names. Later ones wait for `facts_commit`.
 #[rustler::nif]
 fn mob_sleep_install(
     flags: rustler::Binary,
@@ -1038,14 +1038,12 @@ fn mob_sleep_install(
         .iter()
         .filter_map(|name| facts.blocks.id(name))
         .collect();
-    Ok(SLEEP
-        .set(SleepFacts {
-            flags: flags.as_slice().to_vec(),
-            floor_states: floor_states.as_slice().to_vec(),
-            floors,
-            beds,
-        })
-        .is_ok())
+    Ok(SLEEP.install(SleepFacts {
+        flags: flags.as_slice().to_vec(),
+        floor_states: floor_states.as_slice().to_vec(),
+        floors,
+        beds,
+    }))
 }
 
 impl SleepFacts {

@@ -45,6 +45,16 @@ defmodule Valimc.Blocks.Fluids do
   @doc "A fluid id's name."
   def name(id), do: Map.fetch!(@fluids, id)
 
+  @doc "The id of the fluid a state holds, 0 for none (`FluidState.getType`)."
+  def of(state) do
+    case Valimc.Data.BlockFacts.fluid(state) do
+      %{kind: :empty} -> 0
+      %{kind: kind, source: true} -> @ids[kind]
+      %{kind: :water} -> @ids.flowing_water
+      %{kind: :lava} -> @ids.flowing_lava
+    end
+  end
+
   @doc "A fluid's id by its registry name (`minecraft:water`)."
   def id("minecraft:" <> name), do: Map.fetch!(@ids, String.to_existing_atom(name))
 end

@@ -270,7 +270,7 @@ impl Rules {
     pub fn parse(
         json: &Json,
         states: &StateFacts,
-        physics: Option<&'static crate::physics::facts::Facts>,
+        physics: Option<Arc<crate::physics::facts::Facts>>,
     ) -> Result<Rules, String> {
         let table = Arc::new(BlockTable::parse(
             json.field("block_registry")?,

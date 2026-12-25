@@ -13,7 +13,7 @@ use super::piston::MOVED;
 use super::power::Kind;
 use super::updater::{Destroyed, Engine, Update, World, ALL, UPDATE_LIMIT};
 use crate::physics::cart::{Rails, Track};
-use crate::worldgen::blocks::{BlockTable, REDSTONE_CONDUCTOR, SIGNAL_SOURCE};
+use crate::worldgen::blocks::{BlockSet, BlockTable, REDSTONE_CONDUCTOR, SIGNAL_SOURCE};
 
 const DOWN: usize = 0;
 const UP: usize = 1;
@@ -124,8 +124,10 @@ impl Shape {
     }
 }
 
-/// Every state's rail, for the minecarts that run on them (VMC-046b2).
+/// Every state's rail, for the minecarts that run on them (VMC-046b2): the
+/// rail blocks, as far as they are in `#rails`.
 pub struct Tracks {
+    tagged: BlockSet,
     rails: Vec<Option<(Shape, Track)>>,
     table: std::sync::Arc<BlockTable>,
 }
@@ -133,6 +135,7 @@ pub struct Tracks {
 impl Tracks {
     pub fn new(table: &std::sync::Arc<BlockTable>) -> Result<Tracks, String> {
         let mut rails = Vec::new();
+        let tagged = table.tag("minecraft:rails")?.clone();
         for (name, kind) in [
             ("minecraft:rail", 0),
             ("minecraft:detector_rail", 0),
@@ -149,10 +152,13 @@ impl Tracks {
                 if rails.len() <= state as usize {
                     rails.resize(state as usize + 1, None);
                 }
-                rails[state as usize] = Shape::of(table, state).map(|shape| (shape, track));
+                rails[state as usize] = Shape::of(table, state)
+                    .filter(|_| table.in_tag(state, &tagged))
+                    .map(|shape| (shape, track));
             }
         }
         Ok(Tracks {
+            tagged,
             rails,
             table: table.clone(),
         })
@@ -162,6 +168,10 @@ impl Tracks {
 impl Rails for Tracks {
     fn rail(&self, state: u16) -> Option<(Shape, Track)> {
         self.rails.get(state as usize).copied().flatten()
+    }
+
+    fn tagged(&self, state: u16) -> bool {
+        self.table.in_tag(state, &self.tagged)
     }
 
     fn conducts(&self, state: u16) -> bool {
@@ -199,9 +209,17 @@ impl<W: World> Engine<'_, W> {
         is_rail(kind).then_some(kind)
     }
 
-    /// `BaseRailBlock.isRail`.
+    /// Whether the block is one of vanilla's rails.
     pub(super) fn is_rail(&self, state: u16) -> bool {
         self.rail_kind(state).is_some()
+    }
+
+    /// `BaseRailBlock.isRail`: one that is in `#rails` as well.
+    fn is_tagged_rail(&self, state: u16) -> bool {
+        self.is_rail(state)
+            && self
+                .power_facts()
+                .is_some_and(|facts| self.rules.table.in_tag(state, &facts.rails))
     }
 
     pub(super) fn is_detector(&self, state: u16) -> bool {
@@ -210,7 +228,7 @@ impl<W: World> Engine<'_, W> {
 
     fn rail_at(&mut self, pos: [i32; 3]) -> bool {
         let state = self.world.get(pos);
-        self.is_rail(state)
+        self.is_tagged_rail(state)
     }
 
     fn rail_shape(&self, state: u16) -> Shape {
@@ -235,7 +253,7 @@ impl<W: World> Engine<'_, W> {
     fn rail_near(&mut self, pos: [i32; 3]) -> Option<Rail> {
         for p in [pos, at(pos, UP), at(pos, DOWN)] {
             let state = self.world.get(p);
-            if self.is_rail(state) {
+            if self.is_tagged_rail(state) {
                 return Some(self.rail(p, state));
             }
         }

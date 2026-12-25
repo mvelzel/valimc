@@ -28,7 +28,7 @@ defmodule Valimc.Player.Advancements.Predicate do
   alias Valimc.Blocks.Beehive
   alias Valimc.Data.{Blocks, EntityTypes, Float32}
   alias Valimc.Living.DamageSource
-  alias Valimc.Protocol.{Data, Enchantments, ItemData, ItemStack, ItemTypes}
+  alias Valimc.Protocol.{Data, Enchantments, ItemData, ItemStack, ItemTypes, Registries}
 
   @type test :: tuple | {:all, [tuple]}
 
@@ -338,7 +338,7 @@ defmodule Valimc.Player.Advancements.Predicate do
 
   defp blocks(value) do
     case value do
-      "#" <> tag -> MapSet.new(Data.tags()["minecraft:block"][named(tag)] || raise(tag))
+      "#" <> tag -> tagged("minecraft:block", tag)
       value -> value |> List.wrap() |> MapSet.new(&(Blocks.id(plain(&1)) || raise(&1)))
     end
   end
@@ -346,8 +346,22 @@ defmodule Valimc.Player.Advancements.Predicate do
   defp properties(nil), do: []
   defp properties(%{} = state), do: Enum.sort(state)
 
-  defp ids(registry, "#" <> tag), do: MapSet.new(Data.tags()[registry][named(tag)] || raise(tag))
+  defp ids(registry, "#" <> tag), do: tagged(registry, tag)
   defp ids(registry, names), do: names |> List.wrap() |> MapSet.new(&id(registry, &1))
+
+  # Asked when it counts: a pack may change the tag (VMC-008b1).
+  defp tagged(registry, tag) do
+    tag = named(tag)
+    if Registries.tag(registry, tag) == nil, do: raise(tag)
+    {:tag, registry, tag}
+  end
+
+  @doc "The ids a test of items or biomes takes, with `tags`."
+  def members({:tag, registry, tag}, tags), do: get_in(tags, [registry, tag]) || []
+  def members(ids, _tags), do: ids
+
+  defp among?({:tag, registry, tag}, id), do: id in Registries.members(registry, tag)
+  defp among?(ids, id), do: MapSet.member?(ids, id)
 
   defp id("minecraft:item", name), do: ItemTypes.id(name)
   defp id("minecraft:entity_type", name), do: EntityTypes.id(name)
@@ -477,11 +491,11 @@ defmodule Valimc.Player.Advancements.Predicate do
   defp state?(_blocks, _properties, nil), do: false
 
   defp state?(blocks, properties, state) do
-    MapSet.member?(blocks, Blocks.block_id(state)) and
+    among?(blocks, Blocks.block_id(state)) and
       (properties == [] or properties -- Blocks.properties(state) == [])
   end
 
-  defp item?({:item_in, ids}, stack), do: MapSet.member?(ids, stack.item_id)
+  defp item?({:item_in, ids}, stack), do: among?(ids, stack.item_id)
   defp item?({:all, tests}, stack), do: Enum.all?(tests, &item?(&1, stack))
   defp item?({:has, name}, stack), do: ItemStack.has_component?(stack, name)
 
@@ -499,7 +513,7 @@ defmodule Valimc.Player.Advancements.Predicate do
   end
 
   defp entity?({:type, ids}, entity, _world),
-    do: MapSet.member?(ids, EntityTypes.id(entity.type))
+    do: among?(ids, EntityTypes.id(entity.type))
 
   defp entity?({:distance, _} = test, entity, world) do
     {x0, y0, z0} = world.origin
@@ -553,7 +567,7 @@ defmodule Valimc.Player.Advancements.Predicate do
   defp location?({:biome, ids}, position, _dimension, world) do
     case world.biome.(cell(position)) do
       nil -> false
-      id -> MapSet.member?(ids, id)
+      id -> among?(ids, id)
     end
   end
 

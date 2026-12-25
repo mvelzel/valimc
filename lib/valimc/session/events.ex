@@ -63,6 +63,12 @@ defmodule Valimc.Session.Events do
   def session(%{phase: :play} = state, {:limited_crafting, _packet}),
     do: RecipeBook.limit(state)
 
+  # The packs changed the tags, which come before the recipes (VMC-008b1).
+  def session(%{phase: :play} = state, {:tags_reloaded}) do
+    send_packets(state, [Packets.update_tags()])
+    state
+  end
+
   # The packs were read again: what a client holds of the recipes (VMC-008a).
   def session(%{phase: :play} = state, {:recipes_reloaded}) do
     send_packets(state, [Recipes.packet() | RecipeBook.packets(state)])

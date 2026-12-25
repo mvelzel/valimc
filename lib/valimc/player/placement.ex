@@ -12,6 +12,7 @@ defmodule Valimc.Player.Placement do
   portals light them in a task (`Valimc.World.Portal.Items`), since a portal's
   frame may span sections.
   """
+  use Valimc.Data.Tags
   alias Valimc.Admin.Protection
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Cushion, Hanging}
@@ -38,11 +39,7 @@ defmodule Valimc.Player.Placement do
   @end_crystal Valimc.Protocol.Data.item("end_crystal")
   @armor_stand Valimc.Protocol.Data.item("armor_stand")
   @mud Valimc.Data.Blocks.default_state("mud")
-  @muddies for block <-
-                 Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:convertible_to_mud"),
-               state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(block)),
-               into: MapSet.new(),
-               do: state
+  tagged(muddies(tags), do: MapSet.new(block_states(tags, "convertible_to_mud")))
 
   @shears Valimc.Protocol.Data.item("shears")
   @cropped "minecraft:block.growing_plant.crop"
@@ -414,7 +411,7 @@ defmodule Valimc.Player.Placement do
 
     state =
       with %{} <- command.body,
-           true <- block != nil and MapSet.member?(@muddies, block),
+           true <- block != nil and MapSet.member?(muddies(), block),
            {:ok, owner} <- owner(request.position),
            {:ok, result} when result > 0 <-
              Region.bucket(owner, {:edit, request.position, block, @mud, nil, [:updates]}) do
@@ -1055,16 +1052,14 @@ defmodule Valimc.Player.Placement do
     end
   end
 
-  @guarded MapSet.new(
-             Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:guarded_by_piglins"]
-           )
+  tagged(guarded(tags), do: MapSet.new(ids(tags, "block", "guarded_by_piglins")))
 
   @doc """
   Breaking what piglins guard angers those around, whoever breaks it
   (`Block.playerWillDestroy`).
   """
   def anger_guards(owner, block, player) do
-    if MapSet.member?(@guarded, Valimc.Data.Blocks.block_id(block)),
+    if MapSet.member?(guarded(), Valimc.Data.Blocks.block_id(block)),
       do: Region.mob_event(owner, {:anger, {:player, player}, false})
   end
 

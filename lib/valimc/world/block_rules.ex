@@ -24,7 +24,7 @@ defmodule Valimc.World.BlockRules do
   """
   import Bitwise
   alias Valimc.{Native, Worldgen}
-  alias Valimc.Data.BlockFacts
+  alias Valimc.Data.{BlockFacts, TagFacts, Tags}
   alias Valimc.World.Dimension
 
   # What the rules build (`golem::Golem`): golems with their data, a wither
@@ -43,8 +43,8 @@ defmodule Valimc.World.BlockRules do
           case :persistent_term.get({__MODULE__, :native}, nil) do
             nil ->
               BlockFacts.install!()
-              {:ok, rules} = Native.rules_new(facts())
-              :persistent_term.put({__MODULE__, :native}, rules)
+              rules = build(Tags.complete(Tags.current()))
+              publish(rules)
               rules
 
             rules ->
@@ -57,6 +57,14 @@ defmodule Valimc.World.BlockRules do
     end
   end
 
+  @doc "The native rules for other `tags`; `publish/1` puts them in use."
+  def build(tags) do
+    {:ok, rules} = Native.rules_new(facts(tags))
+    rules
+  end
+
+  def publish(rules), do: :persistent_term.put({__MODULE__, :native}, rules)
+
   # A block's `getLightDampening` (VMC-037q): the low bits of its state's
   # byte in the block facts' light column.
   defp dampening(block) do
@@ -67,18 +75,18 @@ defmodule Valimc.World.BlockRules do
     :binary.at(light, Valimc.Data.Blocks.default_state(block)) &&& 15
   end
 
-  defp facts do
+  defp facts(tags) do
     %{
       "block_registry" => Valimc.Data.Blocks.native_facts(),
-      "block_facts" => Worldgen.block_facts(Valimc.Protocol.Data.tags()),
-      "support" => Worldgen.fact("survival"),
-      "shapes" => Worldgen.fact("shapes"),
-      "live_support" => Valimc.Data.Facts.read!("physics/support.json"),
+      "block_facts" => Worldgen.block_facts(tags),
+      "support" => TagFacts.read!("worldgen/survival.json", tags),
+      "shapes" => TagFacts.read!("worldgen/shapes.json", tags),
+      "live_support" => TagFacts.read!("physics/support.json", tags),
       "fluids" => Valimc.Blocks.Fluids.native_facts(),
-      "placement" => Valimc.Data.Facts.read!("physics/placement.json"),
+      "placement" => TagFacts.read!("physics/placement.json", tags),
       "redstone" => Valimc.Data.Facts.read!("physics/redstone.json"),
-      "growth" => Valimc.Data.Facts.read!("physics/growth.json"),
-      "transformers" => Valimc.Data.Facts.read!("physics/block_transformers.json"),
+      "growth" => TagFacts.read!("physics/growth.json", tags),
+      "transformers" => TagFacts.read!("physics/block_transformers.json", tags),
       "frosted_ice_dampening" => dampening("frosted_ice"),
       "ice_dampening" => dampening("ice"),
       "copper" => Valimc.Data.Facts.read!("physics/copper.json"),

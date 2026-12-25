@@ -7,14 +7,13 @@ defmodule Valimc.Menus.Enchanting do
   (`Native.loot_table_offers/4`, `loot_table_enchant/5`), from the player's
   enchantment seed, so the offers a seed shows are the ones it gives.
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.Loot
   alias Valimc.Native
-  alias Valimc.Protocol.{Data, Enchantments, ItemStack, ItemTypes}
+  alias Valimc.Protocol.{Enchantments, ItemStack, ItemTypes}
 
-  @providers MapSet.new(Data.tags()["minecraft:block"]["minecraft:enchantment_power_provider"])
-  @transmitters MapSet.new(
-                  Data.tags()["minecraft:block"]["minecraft:enchantment_power_transmitter"]
-                )
+  tagged(providers(tags), do: MapSet.new(ids(tags, "block", "enchantment_power_provider")))
+  tagged(transmitters(tags), do: MapSet.new(ids(tags, "block", "enchantment_power_transmitter")))
 
   # `EnchantingTableBlock.BOOKSHELF_OFFSETS`: the 5 × 5 ring two blocks out,
   # at the table's height and one above.
@@ -33,8 +32,8 @@ defmodule Valimc.Menus.Enchanting do
   """
   def bookcases({x, y, z}, block) do
     Enum.count(@offsets, fn {dx, dy, dz} ->
-      MapSet.member?(@providers, block.({x + dx, y + dy, z + dz})) and
-        MapSet.member?(@transmitters, block.({x + div(dx, 2), y + dy, z + div(dz, 2)}))
+      MapSet.member?(providers(), block.({x + dx, y + dy, z + dz})) and
+        MapSet.member?(transmitters(), block.({x + div(dx, 2), y + dy, z + div(dz, 2)}))
     end)
   end
 

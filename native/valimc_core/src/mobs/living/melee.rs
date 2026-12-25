@@ -2,7 +2,7 @@
 //! direction of an attacker's extra knockback (`causeExtraKnockback`).
 
 use super::super::mth;
-use super::{emin, f, math_random};
+use super::{emin, f};
 
 /// `(float) (Math.PI / 180.0)`.
 const DEG: f64 = 0.01745329238474369;
@@ -14,13 +14,14 @@ pub const DEFAULT_KNOCKBACK: f64 = 0.4000000059604645;
 
 /// `LivingEntity.knockback(power, xd, zd)` on a body moving at `velocity`:
 /// its new velocity (the same when its resistance cancels it). A direction
-/// too small to normalize is drawn from `Math.random()`.
+/// too small to normalize is drawn from its own random (`draw`).
 pub fn knockback(
     velocity: [f64; 3],
     on_ground: bool,
     power: f64,
     direction: [f64; 2],
     resistance: f64,
+    mut draw: impl FnMut() -> f64,
 ) -> [f64; 3] {
     let power = power * (1.0 - resistance);
     if power <= 0.0 {
@@ -28,8 +29,8 @@ pub fn knockback(
     }
     let [mut xd, mut zd] = direction;
     while xd * xd + zd * zd < EPSILON {
-        xd = (math_random() - math_random()) * 0.01;
-        zd = (math_random() - math_random()) * 0.01;
+        xd = (draw() - draw()) * 0.01;
+        zd = (draw() - draw()) * 0.01;
     }
     let length = (xd * xd + zd * zd).sqrt();
     let (nx, nz) = if length < EPSILON {

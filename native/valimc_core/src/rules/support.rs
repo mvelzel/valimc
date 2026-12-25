@@ -13,7 +13,9 @@
 use crate::worldgen::json::Json;
 
 /// A partition of all states into classes, from runs `[first state, class,
-/// …]` (shared with the shape update facts).
+/// …]` (shared with the shape update facts), or from an object with the `runs`
+/// and how many `classes` there are, where a data pack's tags leave the last
+/// without a state.
 pub(crate) struct Partition {
     /// Run starts and their classes.
     starts: Vec<u16>,
@@ -22,15 +24,18 @@ pub(crate) struct Partition {
 }
 
 impl Partition {
-    pub(crate) fn parse(runs: &Json) -> Result<Partition, String> {
-        let runs = runs.as_array()?;
+    pub(crate) fn parse(partition: &Json) -> Result<Partition, String> {
+        let runs = partition.get("runs").unwrap_or(partition).as_array()?;
         let mut starts = Vec::with_capacity(runs.len() / 2);
         let mut classes = Vec::with_capacity(runs.len() / 2);
         for pair in runs.chunks(2) {
             starts.push(pair[0].as_i32()? as u16);
             classes.push(pair[1].as_i32()? as u8);
         }
-        let radix = classes.iter().copied().max().unwrap_or(0) as usize + 1;
+        let radix = match partition.get("classes") {
+            Some(classes) => classes.as_i32()? as usize,
+            None => classes.iter().copied().max().unwrap_or(0) as usize + 1,
+        };
         Ok(Partition {
             starts,
             classes,

@@ -4,6 +4,7 @@ defmodule Valimc.World.Section.Mobs do
   (`Entity.NativeMobs`) applies here to the store, the blocks and the group:
   spawns, conversions, edits, trades, deaths, and players' uses on them.
   """
+  use Valimc.Data.Tags
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Blocks.BlockData, as: StatueData
@@ -52,9 +53,11 @@ defmodule Valimc.World.Section.Mobs do
   @grass_block Valimc.Data.Blocks.default_state("grass_block")
   @dirt Valimc.Data.Blocks.default_state("dirt")
   @carrots Valimc.Data.Blocks.id("carrots")
-  @mob_doors MapSet.new(
-               Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:mob_interactable_doors"]
-             )
+  @doors Map.take(Valimc.Data.Blocks.classes(), ~w(DoorBlock WeatheringCopperDoorBlock))
+         |> Enum.flat_map(&elem(&1, 1))
+  tagged(mob_doors(tags),
+    do: MapSet.new(for id <- ids(tags, "block", "mob_interactable_doors"), id in @doors, do: id)
+  )
 
   # Mobs travel in the entity phase (VMC-015i): the section's simulated mobs
   # take their turns in their section over what it keeps resident (VMC-081d),
@@ -1980,7 +1983,7 @@ defmodule Valimc.World.Section.Mobs do
     uses =
       for {cell, open} <- Enum.uniq(doors),
           block = local_or_sibling_block(state, cell),
-          block != nil and MapSet.member?(@mob_doors, Valimc.Data.Blocks.block_id(block)) and
+          block != nil and MapSet.member?(mob_doors(), Valimc.Data.Blocks.block_id(block)) and
             List.keyfind(Valimc.Data.Blocks.properties(block), "open", 0) !=
               {"open", to_string(open)},
           do: {:use, cell, 2, true}

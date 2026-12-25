@@ -11,6 +11,7 @@ defmodule Valimc.World.TraderSpawner do
   Up to two trader llamas come with it, each at one of ten random spots
   within 4 blocks of it, on its leads (VMC-046c4).
   """
+  use Valimc.Data.Tags
   alias Valimc.World.{Pois, TraderTimer}
   alias Valimc.Data.{BlockFacts, EntityTypes, Float32, Grid, JavaRandom}
   alias Valimc.Entity.{Body, Store}
@@ -18,10 +19,9 @@ defmodule Valimc.World.TraderSpawner do
   @trader "minecraft:wandering_trader"
   @llama "minecraft:trader_llama"
   @meeting "minecraft:meeting"
-  @without Valimc.Protocol.Data.tags()["minecraft:worldgen/biome"][
-             "minecraft:without_wandering_trader_spawns"
-           ]
-           |> MapSet.new()
+  tagged(without(tags),
+    do: MapSet.new(ids(tags, "worldgen/biome", "without_wandering_trader_spawns"))
+  )
 
   @doc """
   One tick of the spawner for `group` with the level `random`: `{state,
@@ -140,7 +140,7 @@ defmodule Valimc.World.TraderSpawner do
   defp biome_without?(group, pos) do
     case Valimc.World.View.biome(Valimc.World.View.new(group.dimension), pos) do
       {:ok, id} ->
-        MapSet.member?(@without, id)
+        MapSet.member?(without(), id)
 
       :error ->
         true

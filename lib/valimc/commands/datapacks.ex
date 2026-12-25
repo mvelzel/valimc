@@ -13,20 +13,21 @@ defmodule Valimc.Commands.Datapacks do
   Of vanilla's own packs `vanilla` is always chosen; the feature packs
   (`minecart_improvements` and the like) need a world made for them, which
   ValiMC does not make. What a pack changes in the world's generation is not
-  chosen here (`Valimc.Worldgen.Datapacks`).
+  chosen here (`Valimc.Worldgen.Datapacks`), though the tags of biomes, features
+  and structures that the running game asks for are the packs'.
   """
   use GenServer
   require Logger
-  alias Valimc.Blocks.Loot
+  alias Valimc.Blocks.{CookingRecipes, Loot}
   alias Valimc.Commands.{Functions, GameLoop, LootData, Source}
   alias Valimc.Commands.Functions.Reader
-  alias Valimc.Data.Facts
+  alias Valimc.Data.Tags
   alias Valimc.Menus.Recipes
   alias Valimc.Player.Advancements.Packs, as: Advancements
   alias Valimc.Player.PlayerList
-  alias Valimc.Protocol.ItemTypes
   alias Valimc.Storage.{DataPack, PackTags}
   alias Valimc.Text
+  alias Valimc.World.TagSwap
 
   @reward_ms 60_000
   @features ~w(minecart_improvements redstone_experiments trade_rebalance)
@@ -72,7 +73,7 @@ defmodule Valimc.Commands.Datapacks do
   def init(opts) do
     base = Keyword.get(opts, :dir, Valimc.config(:world_path))
     {enabled, disabled} = choice(base)
-    state = look(%{base: base, available: %{}, selected: enabled, disabled: disabled})
+    state = look(%{base: base, available: %{}, selected: enabled, disabled: disabled, tags: %{}})
 
     state =
       if "vanilla" in state.selected,
@@ -111,6 +112,12 @@ defmodule Valimc.Commands.Datapacks do
     {:reply, :ok, load(%{state | selected: state.selected ++ found(state)})}
   end
 
+  @impl true
+  def handle_info(:retire_facts, state) do
+    if TagSwap.retire() > 0, do: TagSwap.retire_later(self())
+    {:noreply, state}
+  end
+
   defp view(state), do: {state.available, state.selected}
 
   defp look(state) do
@@ -139,16 +146,57 @@ defmodule Valimc.Commands.Datapacks do
     state = %{state | selected: selected, disabled: disabled}
     write_choice(state)
 
+    # What a pack names is asked of the tags that come with it.
+    tags = PackTags.load(chosen, state.tags)
+    Tags.reading(tags, fn -> publish(chosen, tags) end)
+    GameLoop.reloaded()
+    %{state | tags: tags}
+  end
+
+  # Everything is read beside the running game. The tags, the rules made of them,
+  # the recipes and the loot then change in one step between two ticks of every
+  # group (`Valimc.World.TagSwap`), and players are told in vanilla's order
+  # (`PlayerList.reloadResources`).
+  defp publish(chosen, tags) do
+    {recipes, bad} = recipes(chosen)
+    refused("recipe", bad)
     # A loot table smelts as the recipes say.
-    refused("recipe", recipes(chosen))
+    {use_loot, bad} = loot(chosen, tags, CookingRecipes.smelting(recipes))
+    refused("loot table", bad)
+    changed = TagSwap.prepare(tags)
+
+    TagSwap.commit(changed, fn ->
+      :ok = Recipes.use_table(recipes)
+      :ok = use_loot.()
+    end)
+
     # Functions hold what these name.
-    loot(chosen)
-    functions = functions(chosen)
+    functions = functions(chosen, tags)
     :ok = Functions.publish(functions, tags(chosen, functions))
     advancements(chosen)
+
+    if changed do
+      kept(tags)
+      TagSwap.retire_later(self())
+      PlayerList.broadcast({:tags_reloaded})
+    end
+
     PlayerList.broadcast({:recipes_reloaded})
-    GameLoop.reloaded()
-    state
+  end
+
+  # The simulation knows water and lava, not their tags.
+  defp kept(tags) do
+    vanilla = Tags.sets(Tags.vanilla(), "fluid", & &1)
+    now = Tags.sets(tags, "fluid", & &1)
+
+    for tag <- ["minecraft:water", "minecraft:lava"], now[tag] != vanilla[tag] do
+      Logger.warning(
+        "Data packs change the fluid tag ##{tag}: commands, predicates and clients follow, " <>
+          "what flows, burns and drowns stays vanilla's"
+      )
+    end
+
+    :ok
   end
 
   # Only once there is something to say: most worlds have no packs.
@@ -173,18 +221,19 @@ defmodule Valimc.Commands.Datapacks do
   end
 
   # What loot tables name comes first, and then the tables, which Rust or
-  # `Valimc.Commands.LootData` runs.
-  defp loot(packs) do
+  # `Valimc.Commands.LootData` runs: `{commit, refused}`.
+  defp loot(packs, tags, smelting) do
     given =
       Map.new(LootData.directories(), fn {kind, directory} ->
         {kind,
          {DataPack.highest(packs, directory, ".json"),
-          DataPack.stacks(packs, "tags/" <> directory, ".json")}}
+          DataPack.sourced(packs, "tags/" <> directory, ".json")}}
       end)
 
-    refused = LootData.publish(given)
-    elsewhere = {LootData.given(), &LootData.tables/1, &LootData.Play.run/2}
-    tables = Loot.publish(elem(given.table, 0), elsewhere)
+    {data, refused} = LootData.prepare(given)
+    elsewhere = {LootData.given(data), &LootData.tables(&1, data), &LootData.Play.run/2}
+    {files, _} = given.table
+    {use_tables, tables} = Loot.prepare(files, elsewhere, tags, smelting)
 
     for {kind, id, reason} <- refused, kind != :table do
       Logger.warning("The #{LootData.name(kind)} #{id} cannot be used: #{reason}")
@@ -192,7 +241,13 @@ defmodule Valimc.Commands.Datapacks do
 
     # Which of the two reasons says more is the one of what reads them all.
     reasons = for {:table, id, reason} <- refused, into: %{}, do: {id, reason}
-    refused("loot table", for({id, reason} <- tables, do: {id, Map.get(reasons, id, reason)}))
+
+    commit = fn ->
+      :ok = LootData.use_data(data)
+      use_tables.()
+    end
+
+    {commit, for({id, reason} <- tables, do: {id, Map.get(reasons, id, reason)})}
   end
 
   defp advancements(packs) do
@@ -223,12 +278,15 @@ defmodule Valimc.Commands.Datapacks do
     :ok
   end
 
-  defp functions(packs) do
+  defp functions(packs, tags) do
     level = Functions.level()
 
     packs
     |> DataPack.highest("function", ".mcfunction")
-    |> Task.async_stream(fn {id, bytes} -> {id, Reader.read(id, bytes, level)} end,
+    |> Task.async_stream(
+      fn {id, bytes} ->
+        {id, Tags.reading(tags, fn -> Reader.read(id, bytes, level) end)}
+      end,
       ordered: false,
       timeout: :infinity
     )
@@ -245,32 +303,21 @@ defmodule Valimc.Commands.Datapacks do
   @doc false
   def tags(packs, functions) do
     packs
-    |> DataPack.stacks("tags/function", ".json")
-    |> PackTags.build(&if is_map_key(functions, &1), do: &1)
+    |> DataPack.sourced("tags/function", ".json")
+    |> PackTags.build("tags/function", &if(is_map_key(functions, &1), do: &1))
   end
 
   @doc """
-  Uses the recipes of `packs`, vanilla's among them, with the ingredients the
-  packs' item tags make; what cannot be used comes back as `[{name, reason}]`.
+  The recipes of `packs`, vanilla's among them, under the tags in force:
+  `{table, refused}` (`Recipes.build/2`), or vanilla's own table.
   """
   def recipes(packs) do
     vanilla = Map.new(Recipes.names(), &{&1, :vanilla})
     files = DataPack.highest(packs, "recipe", ".json", vanilla)
+    tags = Tags.current()
 
-    plain =
-      Map.new(
-        Facts.read!("crafting/item_tags.json")["tags"],
-        &{elem(&1, 0), %{"values" => elem(&1, 1)}}
-      )
-
-    tags = DataPack.stacks(packs, "tags/item", ".json", plain)
-
-    if files == vanilla and tags == Map.new(plain, fn {tag, file} -> {tag, [file]} end) do
-      Recipes.reset()
-      []
-    else
-      find = &if ItemTypes.known?(&1), do: ItemTypes.id(&1)
-      Recipes.publish(files, PackTags.build(tags, find))
-    end
+    if files == vanilla and tags == Tags.vanilla(),
+      do: {Recipes.vanilla(), []},
+      else: Recipes.build(files, tags["minecraft:item"])
   end
 end

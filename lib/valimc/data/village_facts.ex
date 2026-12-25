@@ -6,15 +6,23 @@ defmodule Valimc.Data.VillageFacts do
   villagers read the whole file (`Valimc.Entity.MobFacts`).
   """
   use Valimc.Data.Facts, "registry/village_facts.json"
+  use Valimc.Data.Tags
 
   @pois Map.new(@facts["poi_types"], fn {name, t} ->
-          {name, %{states: t["states"], max_tickets: t["max_tickets"], tags: t["tags"]}}
+          {name, %{states: t["states"], max_tickets: t["max_tickets"]}}
         end)
   @professions MapSet.new(@facts["professions"], & &1["name"])
   @types MapSet.new(@facts["villager_types"], & &1["name"])
 
-  @doc "The POI types by name: `%{states, max_tickets, tags}`."
+  tagged(village(tags),
+    do: MapSet.new(Valimc.Data.TagFacts.names(tags, "point_of_interest_type", "village"))
+  )
+
+  @doc "The POI types by name: `%{states, max_tickets}`."
   def pois, do: @pois
+
+  @doc "The POI types tagged `minecraft:village` (`PoiTypeTags.VILLAGE`)."
+  def village_pois, do: village()
 
   @doc "Whether `name` is a villager type."
   def type?(name), do: MapSet.member?(@types, name)

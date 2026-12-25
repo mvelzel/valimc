@@ -884,7 +884,11 @@ impl Goal for LocateHive {
 
     fn start(&mut self, t: &mut Turn) {
         own(t).new_hive = WAIT;
-        let homes = ["minecraft:beehive", "minecraft:bee_nest"];
+        let types = t.level.facts.village.poi_types.iter();
+        let homes: Vec<&str> = types
+            .filter(|(_, poi)| poi.tags.iter().any(|tag| tag == "minecraft:bee_home"))
+            .map(|(name, _)| name.as_str())
+            .collect();
         let mut near = pois::closest_first(t.level, &homes, t.block(), 20, Occupancy::Any);
         near.retain(|(_, at)| space(t.level, *at));
         let given_up = &mut own(t).given_up;

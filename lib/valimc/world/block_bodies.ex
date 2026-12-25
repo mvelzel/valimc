@@ -20,6 +20,7 @@ defmodule Valimc.World.BlockBodies do
   stays where it is; its fuse and time go on. The blocks they pass act on both
   (cobwebs, bubble columns, honey, VMC-097k).
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.FallingBlock
   alias Valimc.Data.{BlockFacts, Blocks, Grid}
   alias Valimc.Entity.Body
@@ -35,6 +36,8 @@ defmodule Valimc.World.BlockBodies do
     "chipped_anvil" => "damaged_anvil",
     "damaged_anvil" => nil
   }
+
+  tagged(wearing(tags), do: ids(tags, "block", "anvil"))
 
   @doc "Whether bodies of `type` tick here."
   def ticks?(type), do: type in @types
@@ -192,7 +195,8 @@ defmodule Valimc.World.BlockBodies do
 
   # `causeFallDamage` of a block that hurts, `fell` where it lands: the living entities in its box
   # take its damage (an anvil's 2) per block fallen past the first, at most
-  # 40, and an anvil wears with a chance of 5% plus 5% per block.
+  # 40, and one of `#anvil` wears with a chance of 5% plus 5% per block
+  # (gone after its last stage, which any other block is at).
   defp fall_damage(data, fell, _position) when fell == nil or data.hurts == false,
     do: {[], data}
 
@@ -209,6 +213,7 @@ defmodule Valimc.World.BlockBodies do
     per_block = if data.hurts == true, do: 2, else: data.hurts
     damage = min(blocks * per_block, 40) * 1.0
     anvil = anvil?(data.block_state)
+    block = Blocks.block_id(data.block_state)
 
     if blocks < 0 or damage <= 0.0 do
       {[], data}
@@ -216,8 +221,8 @@ defmodule Valimc.World.BlockBodies do
       box = {x - 0.49, y, z - 0.49, x + 0.49, y + 0.98, z + 0.49}
 
       data =
-        if anvil and :rand.uniform() < 0.05 + blocks * 0.05 do
-          case Map.fetch!(@anvils, Blocks.name(Blocks.block_id(data.block_state))) do
+        if block in wearing() and :rand.uniform() < 0.05 + blocks * 0.05 do
+          case @anvils[Blocks.name(block)] do
             nil -> %{data | cancel_drop: true}
             next -> %{data | block_state: Blocks.state(next, facing(data.block_state))}
           end

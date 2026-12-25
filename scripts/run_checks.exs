@@ -5,10 +5,7 @@
 # the processes it left (its group leader's) are killed, so no script reuses what
 # another built. An entry with "app" starts the application first (one per BEAM).
 #
-# A script is compiled into a module, not evaluated: Elixir interprets evaluated code,
-# and the checks that build scenes and compare ticks ran 40 to 150 times slower so
-# (VMC-087). Its directives, the modules it defines and the files it requires are
-# evaluated first, as its other code names them when it compiles.
+# A script is compiled into a module, not evaluated (`compiled_check.exs`).
 #
 # With VALIMC_CHECK_COVERAGE=1 each result also names the functions the script ran
 # (VMC-076h): BEAM call counts over every ValiMC module, NIF stubs included, reset
@@ -19,6 +16,7 @@
 #
 # Usage: mix run --no-start scripts/run_checks.exs MANIFEST.json RESULTS.jsonl, where the
 # manifest is a list of {"script", "args", "log", "app"?}; one result line per script finished.
+Code.require_file("compiled_check.exs", __DIR__)
 [manifest, results] = System.argv()
 entries = manifest |> File.read!() |> JSON.decode!()
 {:ok, out} = File.open(results, [:write, :utf8])
@@ -64,54 +62,6 @@ native = fn ->
   end
 end
 
-# A script is one large function: inferring its type takes minutes and tells nothing.
-Code.put_compiler_option(:infer_signatures, false)
-
-compile = fn script ->
-  source = Path.expand(script)
-
-  forms =
-    case source |> File.read!() |> Code.string_to_quoted!(file: source) do
-      {:__block__, _, forms} -> forms
-      form -> [form]
-    end
-
-  loads? = fn
-    {form, _, _} when form in [:alias, :import, :require, :defmodule] -> true
-    {{:., _, [{:__aliases__, _, [:Code]}, :require_file]}, _, _} -> true
-    _ -> false
-  end
-
-  Code.eval_quoted({:__block__, [], Enum.filter(forms, loads?)}, [], file: source)
-
-  body =
-    Enum.reject(forms, fn form ->
-      loads?.(form) and elem(form, 0) not in [:alias, :import, :require]
-    end)
-
-  name = Module.concat(CompiledCheck, Path.basename(script, ".exs"))
-  main = quote(do: def(main, do: unquote({:__block__, [], body})))
-
-  # Its warnings (an unused variable) are no result; an error is.
-  {made, diagnostics} =
-    Code.with_diagnostics(fn ->
-      try do
-        Module.create(name, main, file: source, line: 1)
-      rescue
-        error in CompileError -> error
-      end
-    end)
-
-  case made do
-    {:module, ^name, _, _} ->
-      name
-
-    error ->
-      for %{severity: :error} = d <- diagnostics, do: Code.print_diagnostic(d)
-      raise error
-  end
-end
-
 for %{"script" => script, "args" => args, "log" => log} = entry <- entries do
   started = System.monotonic_time(:millisecond)
   env = Application.get_all_env(:valimc)
@@ -135,7 +85,7 @@ for %{"script" => script, "args" => args, "log" => log} = entry <- entries do
       System.argv(args)
 
       try do
-        compile.(script).main()
+        CompiledCheck.compile(script).main()
       rescue
         error ->
           IO.write(Exception.format(:error, error, __STACKTRACE__))

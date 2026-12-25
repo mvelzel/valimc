@@ -239,6 +239,13 @@ defmodule Valimc.Storage.DataPack do
   lowest first. `vanilla` are the files of vanilla's own pack, `%{id => file}`.
   """
   def stacks(packs, directory, extension, vanilla \\ %{}) do
+    for {id, stack} <- sourced(packs, directory, extension, vanilla),
+        into: %{},
+        do: {id, Enum.map(stack, &elem(&1, 1))}
+  end
+
+  @doc "`stacks/4` with the pack each file is from: `%{id => [{pack, file}]}`."
+  def sourced(packs, directory, extension, vanilla \\ %{}) do
     Enum.reduce(packs, %{}, fn pack, stacks ->
       stacks =
         if pack.filter == [],
@@ -249,7 +256,7 @@ defmodule Valimc.Storage.DataPack do
       pack
       |> files(directory, extension, vanilla)
       |> Enum.reduce(stacks, fn {id, bytes}, stacks ->
-        Map.update(stacks, id, [bytes], &(&1 ++ [bytes]))
+        Map.update(stacks, id, [{pack.id, bytes}], &(&1 ++ [{pack.id, bytes}]))
       end)
     end)
   end

@@ -92,6 +92,7 @@ pub struct Wild {
     /// Mushrooms stand on it in any light.
     mushroom_ground: BlockSet,
     chorus_ground: BlockSet,
+    fire: BlockSet,
     pub(super) mud: u16,
     pub(super) clay: u16,
     pub(super) dripstone_block: u16,
@@ -216,6 +217,7 @@ impl Wild {
                 .tag("minecraft:overrides_mushroom_light_requirement")?
                 .clone(),
             chorus_ground: table.tag("minecraft:supports_chorus_flower")?.clone(),
+            fire: table.tag("minecraft:fire")?.clone(),
             mud: table.block("mud")?,
             clay: table.default_state("clay")?,
             dripstone_block: table.block("dripstone_block")?,
@@ -611,7 +613,7 @@ impl<W: World> Engine<'_, W> {
         table.is_air(state)
             || table.flag(state, LIQUID_BLOCK)
             || table.flag(state, REPLACEABLE)
-            || table.names[table.block_of(state) as usize].ends_with("fire")
+            || table.in_tag(state, &self.rules.wild.fire)
     }
 
     /// `CopperBulbBlock.checkAndFlip`: each rising edge switches it.

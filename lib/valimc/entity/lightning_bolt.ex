@@ -104,7 +104,7 @@ defmodule Valimc.Entity.LightningBolt do
   @doc """
   Whether fire may spread around a bolt at `position`
   (`ServerLevel.canSpreadFireAround`): one of `players` within `radius`
-  blocks, or no limit (-1).
+  blocks of its cell's corner, or no limit (-1).
   """
   def spreads?(_position, -1, _players), do: true
 
@@ -112,7 +112,7 @@ defmodule Valimc.Entity.LightningBolt do
     {x, y, z} = cell(position)
 
     Enum.any?(players, fn {px, py, pz} ->
-      {dx, dy, dz} = {px - x - 0.5, py - y - 0.5, pz - z - 0.5}
+      {dx, dy, dz} = {px - x, py - y, pz - z}
       dx * dx + dy * dy + dz * dz < radius * radius
     end)
   end

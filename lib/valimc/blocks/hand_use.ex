@@ -11,26 +11,26 @@ defmodule Valimc.Blocks.HandUse do
   (`Valimc.World.Section.Hands`) and the player's session its hand
   (`Valimc.Player.Hand`).
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.{BlockData, Composter, Placement, RedstoneOre}
   alias Valimc.Data.{BlockFacts, Blocks}
-  alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents, Registries}
+  alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents}
 
   @air Blocks.default_state("air")
   @cake Blocks.states("cake")
   @bites 0..6 |> Map.new(&{Blocks.state("cake", %{"bites" => "#{&1}"}), &1})
   @slices Map.new(@bites, fn {state, bites} -> {bites, state} end)
 
-  @candles for id <- Registries.tag("minecraft:item", "minecraft:candles"),
-               into: %{},
-               do:
-                 {id,
-                  Blocks.default_state(
-                    String.replace_prefix(ItemTypes.item(id)["name"], "minecraft:", "") <> "_cake"
-                  )}
-  @candle_cakes for {_, state} <- @candles,
+  # The cake each candle makes (`CandleCakeBlock.byCandle`).
+  @cakes for block <- Blocks.classes()["CandleBlock"],
+             name = Blocks.name(block),
+             into: %{},
+             do: {ItemTypes.id(name), Blocks.default_state(name <> "_cake")}
+  @candle_cakes for {_, state} <- @cakes,
                     state <- Blocks.states(Blocks.name(Blocks.block_id(state))),
                     into: MapSet.new(),
                     do: state
+  tagged(candles(tags), do: Map.take(@cakes, ids(tags, "item", "candles")))
   @lighters Enum.map(~w(flint_and_steel fire_charge), &ItemTypes.id/1)
 
   @pot Blocks.default_state("flower_pot")
@@ -62,17 +62,19 @@ defmodule Valimc.Blocks.HandUse do
   @bottle ItemTypes.id("glass_bottle")
   @potion ItemTypes.id("potion")
   @water Valimc.Data.PotionTypes.id("water")
-  @washable MapSet.new(Registries.tag("minecraft:item", "minecraft:cauldron_can_remove_dye"))
+  tagged(washable(tags), do: MapSet.new(ids(tags, "item", "cauldron_can_remove_dye")))
   @dye "minecraft:dyed_color"
   @patterns "minecraft:banner_patterns"
   @shulker_box ItemTypes.id("shulker_box")
-  @dyed_boxes for id <- Registries.tag("minecraft:item", "minecraft:shulker_boxes"),
+  @dyed_boxes for block <- Blocks.classes()["ShulkerBoxBlock"],
+                  id = ItemTypes.id(Blocks.name(block)),
                   id != @shulker_box,
                   into: MapSet.new(),
                   do: id
 
   @poses ~w(standing sitting running star)
-  @statues for id <- Registries.tag("minecraft:block", "minecraft:copper_golem_statues"),
+  @statues for class <- ~w(CopperGolemStatueBlock WeatheringCopperGolemStatueBlock),
+               id <- Blocks.classes()[class],
                state <- Blocks.states(Blocks.name(id)),
                props = Map.new(Blocks.properties(state)),
                into: %{},
@@ -92,7 +94,7 @@ defmodule Valimc.Blocks.HandUse do
                      do: state
   @bare_statues Blocks.states("copper_golem_statue")
   @composters Composter.states()
-  @axes Registries.tag("minecraft:item", "minecraft:axes")
+  tagged(axes(tags), do: ids(tags, "item", "axes"))
   @honeycomb ItemTypes.id("honeycomb")
 
   @usable [
@@ -141,10 +143,10 @@ defmodule Valimc.Blocks.HandUse do
     waxed = MapSet.member?(@waxed_statues, state)
 
     cond do
-      item in @axes and state in @bare_statues ->
+      item in axes() and state in @bare_statues ->
         change(BlockFacts.fluid_remains(state), hand: :wear, golem: true)
 
-      item in @axes or (item == @honeycomb and not waxed) ->
+      item in axes() or (item == @honeycomb and not waxed) ->
         :pass
 
       true ->
@@ -155,7 +157,7 @@ defmodule Valimc.Blocks.HandUse do
   end
 
   defp use_item(state, held, _) when is_map_key(@bites, state) do
-    case held && @candles[held.item_id] do
+    case held && candles()[held.item_id] do
       to when to != nil and :erlang.map_get(state, @bites) == 0 ->
         change(to, hand: :one, stats: [used(held)], sound: "minecraft:block.cake.add_candle")
 
@@ -266,7 +268,7 @@ defmodule Valimc.Blocks.HandUse do
 
   defp cauldron({:water, level}, held, _) do
     cond do
-      MapSet.member?(@washable, held.item_id) and is_map_key(held.components, @dye) ->
+      MapSet.member?(washable(), held.item_id) and is_map_key(held.components, @dye) ->
         washed = %{held | components: Map.delete(held.components, @dye)}
         change(lower(level), hand: {:become, washed}, stats: [:clean_armor])
 

@@ -13,6 +13,7 @@ defmodule Valimc.World.CatSpawner do
   players counts down on its own, so players standing in several groups get
   a try in each.
   """
+  use Valimc.Data.Tags
   alias Valimc.World.Pois
   alias Valimc.Data.{EntityTypes, Grid, JavaRandom}
   alias Valimc.Entity.{Body, Store}
@@ -20,11 +21,7 @@ defmodule Valimc.World.CatSpawner do
   @interval 1200
   @cat "minecraft:cat"
   @home "minecraft:home"
-  @huts MapSet.new(
-          Valimc.Data.Facts.read!("loot/registries.json")["tags"]["minecraft:worldgen/structure"][
-            "minecraft:cats_spawn_in"
-          ]
-        )
+  tagged(huts(tags), do: MapSet.new(ids(tags, "worldgen/structure", "cats_spawn_in")))
 
   @doc """
   One tick of the spawner for `group` (`Valimc.World.Spawning.plan/1`'s)
@@ -77,7 +74,7 @@ defmodule Valimc.World.CatSpawner do
               do: [cat(pos, false)],
               else: []
 
-          Pois.in_structure?(world, pos, @huts) ->
+          Pois.in_structure?(world, pos, huts()) ->
             if cats(group, pos, 16, 8) == 0, do: [cat(pos, true)], else: []
 
           true ->

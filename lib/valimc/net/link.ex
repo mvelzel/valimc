@@ -93,7 +93,8 @@ defmodule Valimc.Net.Link do
     :container_closed,
     :loot_ready,
     :limited_crafting,
-    :recipes_reloaded
+    :recipes_reloaded,
+    :tags_reloaded
   ]
 
   @doc """

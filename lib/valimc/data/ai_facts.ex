@@ -7,6 +7,7 @@ defmodule Valimc.Data.AiFacts do
   Native mobs read the whole file (`Valimc.Entity.MobFacts`).
   """
   use Valimc.Data.Facts, "registry/ai_facts.json"
+  use Valimc.Data.Tags
 
   double = fn hex ->
     <<v::float-64>> = Base.decode16!(hex, case: :lower)
@@ -29,9 +30,9 @@ defmodule Valimc.Data.AiFacts do
          end)
          |> List.to_tuple()
   @steps @facts["step_sounds"]["types"]
-         |> Enum.map(fn [volume, pitch, _wood, step, _fall, liquid, crystal, _place] ->
+         |> Enum.map(fn [volume, pitch, _wood, step, _fall, liquid, _crystal, _place] ->
            [<<volume::float-32>>, <<pitch::float-32>>] = [<<volume::32>>, <<pitch::32>>]
-           if not liquid, do: %{sound: step, volume: volume, pitch: pitch, crystal: crystal}
+           if not liquid, do: %{sound: step, volume: volume, pitch: pitch}
          end)
          |> List.to_tuple()
   @places @facts["step_sounds"]["types"]
@@ -41,13 +42,18 @@ defmodule Valimc.Data.AiFacts do
           end)
           |> List.to_tuple()
   @blocks List.to_tuple(@facts["step_sounds"]["blocks"])
+  tagged(crystal(tags), do: MapSet.new(ids(tags, "block", "crystal_sound_blocks")))
 
   @doc """
   What a step on block `state` sounds like (`SoundType`'s step sound):
   `%{sound, volume, pitch, crystal}`, the sound event's id and whether the
   block chimes (`crystal_sound_blocks`), nil on a liquid.
   """
-  def step_sound(state), do: elem(@steps, elem(@blocks, Valimc.Data.Blocks.block_id(state)))
+  def step_sound(state) do
+    block = Valimc.Data.Blocks.block_id(state)
+    sound = elem(@steps, elem(@blocks, block))
+    sound && Map.put(sound, :crystal, MapSet.member?(crystal(), block))
+  end
 
   @doc """
   What a landing on block `state` sounds like (`SoundType`'s fall sound):

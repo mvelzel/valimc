@@ -5,7 +5,8 @@ defmodule Valimc.Player.Steps do
   move whether it is heard and on what (`valimc_core::physics::stride`); the
   player's own client plays its own. Nothing is made of it with nobody in range.
   """
-  alias Valimc.Data.{AiFacts, Blocks, Float32}
+  use Valimc.Data.Tags
+  alias Valimc.Data.{AiFacts, Float32}
   alias Valimc.Player.{Dust, PlayerList}
 
   @reach 16.0
@@ -14,17 +15,9 @@ defmodule Valimc.Player.Steps do
   # A chime is no sooner than this many ticks after the last.
   @between 20
 
-  tagged = fn tag ->
-    MapSet.new(
-      for id <- Valimc.Protocol.Data.tags()["minecraft:block"][tag],
-          state <- Blocks.states(Blocks.name(id)),
-          do: state
-    )
-  end
-
   # What sounds instead of the block under it, and what sounds with it.
-  @inside tagged.("minecraft:inside_step_sound_blocks")
-  @combined tagged.("minecraft:combination_step_sound_blocks")
+  tagged(inside(tags), do: MapSet.new(block_states(tags, "inside_step_sound_blocks")))
+  tagged(combined(tags), do: MapSet.new(block_states(tags, "combination_step_sound_blocks")))
 
   @doc """
   The sounds of a packet's `:move` or of the server's `:tick`: what the kernel
@@ -74,8 +67,8 @@ defmodule Valimc.Player.Steps do
 
   def sounds({block, over}, nil) do
     cond do
-      MapSet.member?(@combined, over) -> plain(over) ++ muffled(block)
-      MapSet.member?(@inside, over) -> plain(over)
+      MapSet.member?(combined(), over) -> plain(over) ++ muffled(block)
+      MapSet.member?(inside(), over) -> plain(over)
       true -> plain(block)
     end
   end

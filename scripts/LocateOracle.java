@@ -38,8 +38,8 @@ import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement
  * over empty chunk storage and fresh proto chunks for the chunks it loads (`StructureOracle`).
  *
  * `cases OUT.json`: rows of seed, position, target (`minecraft:x` or `#minecraft:tag`) and the
- * result `[x, y, z, structure]` or null. `facts`: the structure identifiers and each structure
- * tag's members in holder set order, for `priv/commands/facts.json`.
+ * result `[x, y, z, structure]` or null. `facts`: the structure
+ * identifiers, for `priv/commands/facts.json`.
  */
 public class LocateOracle {
   static final int RADIUS = 100;
@@ -73,15 +73,6 @@ public class LocateOracle {
     var ids = new JsonArray();
     registry.listElementIds().map(k -> k.identifier().toString()).sorted().forEach(ids::add);
     out.add("structures", ids);
-    var tags = new TreeMap<String, JsonArray>();
-    registry.listTags().forEach(tag -> {
-      var members = new JsonArray();
-      tag.forEach(h -> members.add(h.unwrapKey().orElseThrow().identifier().toString()));
-      tags.put(tag.key().location().toString(), members);
-    });
-    var tagJson = new JsonObject();
-    tags.forEach(tagJson::add);
-    out.add("structure_tags", tagJson);
     return out;
   }
 

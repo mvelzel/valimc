@@ -2,6 +2,7 @@ defmodule Valimc.World.Section.Leashes do
   @moduledoc """
   Leash knots and mobs, and the mobs tied to them, across a group's sections.
   """
+  use Valimc.Data.Tags
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
   alias Valimc.Data.{Box, Grid}
@@ -13,7 +14,7 @@ defmodule Valimc.World.Section.Leashes do
   # Fence knots (VMC-043c3, `LeashFenceKnotEntity`): `pos => network id`;
   # a knot's entity stands at its block's corner, as vanilla spawns it.
   @knot "minecraft:leash_knot"
-  @fences MapSet.new(Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:fences"])
+  tagged(fences(tags), do: MapSet.new(ids(tags, "block", "fences")))
   @lead_item Valimc.Protocol.ItemTypes.id("minecraft:lead")
 
   def knots(state) do
@@ -30,7 +31,7 @@ defmodule Valimc.World.Section.Leashes do
   def fence?(state, pos) do
     case Blocks.get(state.blocks, pos) do
       nil -> false
-      block -> MapSet.member?(@fences, Valimc.Data.Blocks.block_id(block))
+      block -> MapSet.member?(fences(), Valimc.Data.Blocks.block_id(block))
     end
   end
 

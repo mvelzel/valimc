@@ -498,6 +498,9 @@ pub fn dismount_location(
         yaw: rider.body.yaw as f32,
     };
     let size = (width, height);
+    if exits::in_portal(&world, at) {
+        return exits::stranded(&world, at[1], &off).ok();
+    }
     let place = match vty.facts.dismount.as_deref() {
         Some("around") => exits::animal_exit(&world, size, at, yaw, &off),
         Some("beside") => {

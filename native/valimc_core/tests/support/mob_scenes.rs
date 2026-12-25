@@ -59,7 +59,7 @@ pub const WALL: u16 = 39;
 pub const SAND: u16 = 40;
 const STATES: usize = 41;
 
-const FENCE_FLAG: u64 = 1 << 47;
+const FENCE_FLAG: u64 = 1 << 54;
 const ALL_STURDY: u64 = 0b11_1111 << 5;
 
 fn b(min: [f64; 3], max: [f64; 3]) -> VoxelShape {
@@ -260,7 +260,13 @@ pub fn facts() -> Facts {
         boundaries,
     )
     .unwrap();
-    let climb_states = (0..STATES as u16).map(|s| u8::from(s == LADDER)).collect();
+    let climb_states = (0..STATES as u16)
+        .map(|s| match s {
+            LADDER => 1,
+            COBWEB => 2,
+            _ => 0,
+        })
+        .collect();
     let climbs = vec![
         Climb {
             ladder_facing: -1,
@@ -269,7 +275,14 @@ pub fn facts() -> Facts {
         },
         Climb {
             climbable: true,
+            breaks_fall: true,
             ladder_facing: 2,
+            trapdoor_facing: -1,
+            ..Climb::default()
+        },
+        Climb {
+            breaks_fall: true,
+            ladder_facing: -1,
             trapdoor_facing: -1,
             ..Climb::default()
         },

@@ -6,6 +6,7 @@ defmodule Valimc.World.Section.Machines do
   entries, drops and block changes commit through `Section.Rules`.
   """
   import Bitwise, only: [<<<: 2]
+  use Valimc.Data.Tags
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Blocks.{Beehive, BlockData, Dispensing, HandUse, Redstone}
@@ -581,7 +582,7 @@ defmodule Valimc.World.Section.Machines do
 
     filled =
       cond do
-        Beehive.full?(block) ->
+        full_hive?(block) ->
           with {:ok, state} <- empty_hive(state, target),
                do: {state, ItemStack.new("honey_bottle")}
 
@@ -868,7 +869,7 @@ defmodule Valimc.World.Section.Machines do
   defp shear_front(state, front) do
     block = Rules.hopper_block(state, front) || 0
 
-    with true <- Beehive.full?(block),
+    with true <- full_hive?(block),
          {:ok, stacks} <-
            Valimc.Blocks.Loot.block_drops(
              "minecraft:harvest/beehive",
@@ -886,6 +887,12 @@ defmodule Valimc.World.Section.Machines do
       _ -> Leashes.shear_off(state, front)
     end
   end
+
+  # A dispenser asks `#beehives`, a hand only the block.
+  tagged(hives(tags), do: ids(tags, "block", "beehives"))
+
+  defp full_hive?(block),
+    do: Beehive.full?(block) and Valimc.Data.Blocks.block_id(block) in hives()
 
   # `releaseBeesAndResetHoneyLevel` with no player: the bees come out as they
   # would by themselves.

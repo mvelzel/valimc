@@ -37,6 +37,7 @@ use super::section::{MobSection, Slot};
 use super::sensing::{Kind as RefKind, Ref, Uuid as RefUuid};
 use super::term::Value;
 use super::vitals::{self, Moved, Sky};
+use crate::physics::facts::FluidSet;
 use crate::physics::fluid;
 use crate::physics::mob::{self as kernel, Attributes, CubeJump, Pusher, Ticked, Ticker, Travel};
 use crate::physics::player::contacts::Contact;
@@ -120,7 +121,6 @@ pub struct Kind {
     pub slow_down: f64,
     pub unpricked: bool,
     pub wades: bool,
-    pub buoyant: bool,
     pub pushable_ridden: bool,
     pub unstuck: bool,
     pub liquid_jump: Option<f64>,
@@ -143,7 +143,6 @@ impl Default for Kind {
             slow_down: 0.8,
             unpricked: false,
             wades: false,
-            buoyant: false,
             pushable_ridden: true,
             unstuck: false,
             liquid_jump: None,
@@ -318,7 +317,6 @@ impl MotionHooks for Families<'_> {
             slow_down: m.slow_down,
             unpricked: m.unpricked,
             wades: m.wades,
-            buoyant: m.buoyant,
             pushable_ridden: m.pushable_ridden,
             unstuck: m.unstuck,
             liquid_jump: m.liquid_jump,
@@ -736,7 +734,11 @@ pub fn kernel_input(
             None if mind.is_some_and(|s| s.navigation.can_float) => 0.04_f32 as f64,
             None => 0.3,
         },
-        buoyant: kind.buoyant && m.riding.is_vehicle(),
+        // `floatInLiquidWhileRidden`.
+        buoyant: match rules.facts.entity_tag(ty.id, "can_float_while_ridden") {
+            true if m.riding.is_vehicle() => rules.facts.tags.floatable,
+            _ => FluidSet::default(),
+        },
         unstuck: kind.unstuck,
         move_dist: motion.move_dist as f32,
         next_step: motion.next_step as f32,
@@ -1925,6 +1927,7 @@ impl Tick {
         }
         let mut doused = Vec::new();
         let flakes = snowflakes(rules.facts, &t, ai.level.random());
+        let before = mob.body.velocity;
         let (vital, shared) = vitals::apply(rules, mob, &moved, &mut doused);
         out.fell = t
             .landing
@@ -1932,6 +1935,10 @@ impl Tick {
         // The sun on undead mobs and rain on burning ones (VMC-043b).
         let sunned = vitals::daylight(rules, mob, position, ai.level);
         let melted = vitals::melt(rules, mob, ai.level);
+        // What hurt it may have pushed it (`#no_knockback`).
+        if mob.body.velocity != before {
+            ticker.current[i].velocity = mob.body.velocity;
+        }
         // A family's own tick after the move (a zombie drowning).
         let own = match tw.kinds.kind(ty.id) {
             Some(kind) => kind.after_move(mob, &t),
