@@ -48,8 +48,9 @@ world keeps the choice. A pack that changes worldgen needs its facts
 extracted first: run `mix valimc.worldgen_packs WORLD` (needs the research
 toolchain) with the server stopped, after every change of such a pack. A world
 whose worldgen packs have no facts, or add or remove biomes, is refused with the
-reason. What else a pack holds (recipes, tags of blocks and items, predicates,
-loot tables, advancements) is ignored.
+reason. Predicates, loot tables, item modifiers, slot sources, number providers,
+advancements and recipes load with the functions; a file that cannot be used is left
+out alone, and the log says why. What else a pack holds is ignored.
 
 Operators get their `ops.json` level (4, `operator_level`, for `/op`) and the
 commands of that level; other players get level 0. The world directory holds

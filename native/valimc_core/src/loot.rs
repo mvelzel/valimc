@@ -1176,11 +1176,11 @@ impl Loot {
                     "direct_attacker" => EntityTarget::DirectAttacker,
                     other => return Err(format!("entity target {other} is not implemented")),
                 };
-                let predicate = match json.get("predicate") {
-                    Some(p) => self.entity_predicate(p)?,
-                    None => EntityPredicate::default(),
-                };
-                Condition::Entity(target, predicate)
+                match json.get("predicate") {
+                    Some(p) => Condition::Entity(target, self.entity_predicate(p)?),
+                    // Nothing asked holds of nobody too.
+                    None => Condition::AllOf(Vec::new()),
+                }
             }
             "minecraft:damage_source_properties" => {
                 let mut tags = Vec::new();
@@ -2327,6 +2327,36 @@ impl Loot {
         Ok(list)
     }
 
+    /// The enchantments `item` gets at `cost` out of `options`, by name, or
+    /// all of them: `selectEnchantment` for a stack that says itself how
+    /// `enchantable` it is (VMC-053r4a).
+    pub fn enchant_options(
+        &self,
+        random: &mut Random,
+        item: &str,
+        enchantable: i32,
+        cost: i32,
+        options: Option<&[String]>,
+    ) -> Result<Vec<(String, i32)>, String> {
+        let source = match options {
+            None => (0..self.enchantments.len()).collect(),
+            Some(names) => names
+                .iter()
+                .map(|name| {
+                    self.enchantment_index
+                        .get(name)
+                        .copied()
+                        .ok_or_else(|| format!("unknown enchantment {name}"))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        };
+        Ok(self
+            .select_among(random, item, enchantable, cost, &source)
+            .into_iter()
+            .map(|(e, level)| (self.enchantments[e].id.clone(), level))
+            .collect())
+    }
+
     /// `EnchantmentHelper.selectEnchantment`.
     fn select_enchantments(
         &self,
@@ -2335,23 +2365,39 @@ impl Loot {
         cost: i32,
         source: &[usize],
     ) -> Vec<(usize, i32)> {
+        self.select_among(
+            r,
+            &stack.item,
+            self.info(&stack.item).enchantable,
+            cost,
+            source,
+        )
+    }
+
+    fn select_among(
+        &self,
+        r: &mut Random,
+        item: &str,
+        enchantable: i32,
+        cost: i32,
+        source: &[usize],
+    ) -> Vec<(usize, i32)> {
         let mut results = Vec::new();
-        let enchantable = self.info(&stack.item).enchantable;
         if enchantable <= 0 {
             return results;
         }
         let mut cost = cost
-            + 1
-            + r.next_int_bounded(enchantable / 4 + 1)
-            + r.next_int_bounded(enchantable / 4 + 1);
+            .wrapping_add(1)
+            .wrapping_add(r.next_int_bounded(enchantable / 4 + 1))
+            .wrapping_add(r.next_int_bounded(enchantable / 4 + 1));
         let span = (r.next_float() + r.next_float() - 1.0f32) * 0.15f32;
         cost = round_f(cost as f32 + cost as f32 * span).max(1);
-        let book = stack.is("minecraft:book");
+        let book = item == "minecraft:book";
         let mut available: Vec<(usize, i32)> = Vec::new();
         for &e in source {
             let def = &self.enchantments[e];
-            let primary = def.supported.contains(&stack.item)
-                && def.primary.as_ref().is_none_or(|p| p.contains(&stack.item));
+            let primary = def.supported.contains(item)
+                && def.primary.as_ref().is_none_or(|p| p.contains(item));
             if !primary && !book {
                 continue;
             }

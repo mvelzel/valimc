@@ -1,0 +1,11 @@
+{
+  "type": "filtered",
+  "item_filter": {
+    "items": "stone"
+  },
+  "slot_source": {
+    "type": "slot_range",
+    "source": "container",
+    "slots": "container.*"
+  }
+}

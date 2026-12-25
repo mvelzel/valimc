@@ -1,0 +1,10 @@
+{
+  "type": "group",
+  "terms": [
+    "l:mine",
+    {
+      "type": "slot_range",
+      "slots": "container.0"
+    }
+  ]
+}

@@ -29,6 +29,13 @@ defmodule Valimc.Menus.Recipes.Assembly do
     "has_twinkle" => false
   }
 
+  @doc "`DyedItemColor.applyDyes`: one of `stack` in the colour the `dyes`, by name, mix with its own."
+  def dyed(%ItemStack{} = stack, dyes) do
+    colours = for dye <- dyes, do: @dyes |> Map.fetch!(dye) |> elem(0)
+    now = ItemStack.component(stack, @dyed)
+    set(%{stack | count: 1}, @dyed, mixed(if(now, do: [now | colours], else: colours)))
+  end
+
   @doc "The stack `recipe` makes of `input` (`Rules.input/1`), or nil for none."
   def assemble(%{kind: kind} = recipe, _input) when kind in [:shaped, :shapeless],
     do: recipe.result

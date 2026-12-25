@@ -99,9 +99,12 @@ defmodule Valimc.Protocol.ItemStack do
   end
 
   @doc "The stack without patch entries equal to its item's defaults, as vanilla's patch keeps them."
-  def normalize(%__MODULE__{} = stack) do
-    {_, added, removed} = identity_key(stack)
+  def normalize(%__MODULE__{} = stack), do: patched(stack, identity_key(stack))
 
+  @doc "`normalize/1` of a stack still being made, whose components need not fit together yet."
+  def normalize_unfinished(%__MODULE__{} = stack), do: patched(stack, effective_key(stack))
+
+  defp patched(stack, {_, added, removed}) do
     %{
       stack
       | components: Map.take(stack.components, Enum.map(added, &elem(&1, 0))),

@@ -18,6 +18,15 @@ defmodule Same do
 
   def message?(ours, theirs), do: message?(ours, theirs, nil)
 
+  # What a codec says of text that is not right is its own.
+  defp message?(
+         {:compound,
+          %{"translate" => {:string, "argument.resource_or_id.failed_to_parse"} = key}},
+         {:compound, %{"translate" => key}},
+         _
+       ),
+       do: true
+
   # A translation's arguments are compared one by one; anything else by its
   # normal form.
   defp message?({:compound, a}, {:compound, b}, _) when is_map_key(a, "translate") do

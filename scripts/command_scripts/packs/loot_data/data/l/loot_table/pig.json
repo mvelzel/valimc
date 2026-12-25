@@ -1,0 +1,38 @@
+{
+  "random_sequence": "l:pig",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "bone",
+          "modifier": [
+            {
+              "type": "set_name",
+              "name": "fallen"
+            },
+            {
+              "type": "set_count",
+              "count": {
+                "type": "score",
+                "target": {
+                  "type": "fixed",
+                  "name": "bones"
+                },
+                "score": "loot"
+              }
+            }
+          ]
+        }
+      ],
+      "condition": {
+        "type": "entity_properties",
+        "entity": "this",
+        "predicate": {
+          "minecraft:entity_type": "pig"
+        }
+      }
+    }
+  ]
+}

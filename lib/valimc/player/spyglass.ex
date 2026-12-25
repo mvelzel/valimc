@@ -46,13 +46,26 @@ defmodule Valimc.Player.Spyglass do
     ItemUse.stop_item_use(state)
   end
 
-  # The nearest living entity on the player's look, with no block before it.
-  defp seen(player) do
+  @doc "The uuid of the entity the player looks at (`PlayerPredicate`), or nil."
+  def looking_at(player),
+    do: with({_at, view} <- looked_at(player, fn _ -> true end), do: view.uuid)
+
+  # The nearest entity on the player's look that `wanted` takes, with no block before it.
+  defp looked_at(player, wanted) do
     {eye, to} = Look.ray(player, @reach)
 
-    with {at, view} <- Look.entity(player, eye, to, &EntityTypes.living?(&1[:type] || "")),
+    with {at, view} <- Look.entity(player, eye, to, wanted),
          world = View.new(player.dimension),
          %{miss: true} <- Clip.clip(eye, at, :none, &View.block(world, &1), :collider) do
+      {at, view}
+    else
+      _ -> nil
+    end
+  end
+
+  # The nearest living one, as the advancements' predicates take it.
+  defp seen(player) do
+    with {_at, view} <- looked_at(player, &EntityTypes.living?(&1[:type] || "")) do
       %{
         type: view.type,
         position: view.at,
@@ -61,8 +74,6 @@ defmodule Valimc.Player.Spyglass do
         equipment: %{},
         components: %{}
       }
-    else
-      _ -> nil
     end
   end
 end

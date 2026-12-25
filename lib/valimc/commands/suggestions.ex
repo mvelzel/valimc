@@ -110,6 +110,16 @@ defmodule Valimc.Commands.Suggestions do
   defp child(%{parser: "minecraft:loot_table"}, remaining, _context),
     do: resources(Valimc.Blocks.Loot.names(), String.downcase(remaining))
 
+  # The packs' item modifiers and slot sources (VMC-053r4a).
+  defp child(%{parser: "minecraft:loot_modifier"}, remaining, _context),
+    do: resources(Valimc.Commands.LootData.ids(:modifier), String.downcase(remaining))
+
+  defp child(%{parser: "minecraft:slot_source"}, remaining, _context) do
+    contents = String.downcase(remaining)
+    ranges = Enum.filter(Valimc.Menus.SlotRanges.names(:all), &matches_sub_str?(contents, &1))
+    ranges ++ resources(Valimc.Commands.LootData.ids(:slot_source), contents)
+  end
+
   # The packs' predicates (VMC-053r3).
   defp child(%{parser: "minecraft:loot_predicate"}, remaining, _context),
     do: resources(Valimc.Commands.Predicates.ids(), String.downcase(remaining))

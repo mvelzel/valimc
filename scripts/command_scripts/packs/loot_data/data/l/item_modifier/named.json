@@ -1,0 +1,13 @@
+{
+  "type": "sequence",
+  "functions": [
+    {
+      "type": "set_name",
+      "name": {
+        "text": "Pack",
+        "color": "red"
+      }
+    },
+    "l:five"
+  ]
+}

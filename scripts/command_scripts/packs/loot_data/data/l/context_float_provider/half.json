@@ -1,0 +1,10 @@
+{
+  "type": "mul",
+  "inputs": [
+    3.5,
+    {
+      "type": "sqrt",
+      "input": 4.0
+    }
+  ]
+}
