@@ -1,0 +1,50 @@
+# VMC-060b2: what loot asks of the environment attributes: by dimension, biome, time and
+# weather. Stage `environment_attributes` compares the values themselves.
+weather clear
+time set 6000
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bees_stay_in_hive",value:false}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"minecraft:gameplay/villager_activity",value:"work"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/moon_phase",value:"full_moon"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/eyeblossom_open",value:false}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/eyeblossom_open",value:"default"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/ambient_light_color",value:"#0a0a0a"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/ambient_light_color",value:657930}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bed_rule",value:{can_sleep:"when_dark",can_set_spawn:"always",destroy_on_use:false,error_message:{translate:"block.minecraft.bed.no_sleep"}}}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bed_rule",value:{can_sleep:"never",can_set_spawn:"never"}}
+compute default float {type:"environment_attribute",attribute:"gameplay/sky_light_level"}
+compute default float {type:"environment_attribute",attribute:"visual/sun_angle"}
+compute default float {type:"environment_attribute",attribute:"gameplay/surface_slime_spawn_chance"}
+time set 13000
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bees_stay_in_hive",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/creaking_active",value:true}
+compute default float {type:"environment_attribute",attribute:"gameplay/sky_light_level"}
+compute default float {type:"environment_attribute",attribute:"visual/sun_angle"}
+compute default float {type:"environment_attribute",attribute:"visual/star_brightness"}
+time set 78000
+compute default float {type:"environment_attribute",attribute:"gameplay/surface_slime_spawn_chance"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/moon_phase",value:"waning_crescent"}
+weather thunder
+compute default float {type:"environment_attribute",attribute:"gameplay/sky_light_level"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bees_stay_in_hive",value:true}
+@step 40
+compute default float {type:"environment_attribute",attribute:"gameplay/sky_light_level"}
+compute default float {type:"environment_attribute",attribute:"visual/sky_light_factor"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bees_stay_in_hive",value:true}
+execute in the_nether run compute default float {type:"environment_attribute",attribute:"gameplay/sky_light_level"}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute in the_end if predicate {type:"environment_attribute_check",attribute:"visual/sky_light_color",value:"#ac60cd"}
+weather clear
+@step 101
+fillbiome 0 88 0 15 96 15 desert
+execute positioned 4 90 4 if predicate {type:"environment_attribute_check",attribute:"gameplay/increased_fire_burnout",value:true}
+execute positioned 4 90 4 if predicate {type:"environment_attribute_check",attribute:"gameplay/snow_golem_melts",value:true}
+execute positioned 4 200 4 if predicate {type:"environment_attribute_check",attribute:"gameplay/snow_golem_melts",value:true}
+fillbiome 0 88 0 15 96 15 plains
+# What no value is, no attribute and no number.
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/nothing",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/sky_light_level",value:16.0}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/sky_light_level"}
+compute default float {type:"environment_attribute",attribute:"visual/moon_phase"}
+compute default integer {type:"environment_attribute",attribute:"gameplay/sky_light_level"}
+time set 6000

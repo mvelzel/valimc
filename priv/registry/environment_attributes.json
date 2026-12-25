@@ -1,0 +1,1910 @@
+{
+  "attributes": {
+    "minecraft:audio/ambient_sounds": {
+      "type": "ambient_sounds",
+      "default": {},
+      "positional": true
+    },
+    "minecraft:audio/background_music": {
+      "type": "background_music",
+      "default": {},
+      "positional": true
+    },
+    "minecraft:audio/firefly_bush_sounds": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:audio/music_volume": {
+      "type": "float",
+      "default": 1.0,
+      "positional": true,
+      "range": [
+        0.0,
+        1.0
+      ]
+    },
+    "minecraft:gameplay/baby_villager_activity": {
+      "type": "activity",
+      "default": "minecraft:idle",
+      "positional": true
+    },
+    "minecraft:gameplay/bed_rule": {
+      "type": "bed_rule",
+      "default": {
+        "can_sleep": "when_dark",
+        "can_set_spawn": "always",
+        "error_message": {
+          "translate": "block.minecraft.bed.no_sleep"
+        }
+      },
+      "positional": true
+    },
+    "minecraft:gameplay/bees_stay_in_hive": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:gameplay/can_pillager_patrol_spawn": {
+      "type": "boolean",
+      "default": true,
+      "positional": true
+    },
+    "minecraft:gameplay/can_start_raid": {
+      "type": "boolean",
+      "default": true,
+      "positional": true
+    },
+    "minecraft:gameplay/cat_waking_up_gift_chance": {
+      "type": "float",
+      "default": 0.0,
+      "positional": true,
+      "range": [
+        0.0,
+        1.0
+      ]
+    },
+    "minecraft:gameplay/creaking_active": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:gameplay/creature_world_gen_spawn_probability": {
+      "type": "float",
+      "default": 0.1,
+      "positional": true,
+      "range": [
+        0.0,
+        0.9999999
+      ]
+    },
+    "minecraft:gameplay/eyeblossom_open": {
+      "type": "tri_state",
+      "default": "default",
+      "positional": true
+    },
+    "minecraft:gameplay/fast_lava": {
+      "type": "boolean",
+      "default": false,
+      "positional": false
+    },
+    "minecraft:gameplay/increased_fire_burnout": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:gameplay/monsters_burn": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:gameplay/nether_portal_spawns_piglin": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:gameplay/piglins_zombify": {
+      "type": "boolean",
+      "default": true,
+      "positional": true
+    },
+    "minecraft:gameplay/respawn_anchor_works": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:gameplay/sky_light_level": {
+      "type": "float",
+      "default": 15.0,
+      "positional": false,
+      "range": [
+        0.0,
+        15.0
+      ]
+    },
+    "minecraft:gameplay/snow_golem_melts": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:gameplay/straw_bed_rule": {
+      "type": "bed_rule",
+      "default": {
+        "can_sleep": "when_dark",
+        "can_set_spawn": "never",
+        "destroy_on_leave": true,
+        "error_message": {
+          "translate": "block.minecraft.bed.no_sleep"
+        }
+      },
+      "positional": true
+    },
+    "minecraft:gameplay/surface_slime_spawn_chance": {
+      "type": "float",
+      "default": 0.0,
+      "positional": true,
+      "range": [
+        0.0,
+        1.0
+      ]
+    },
+    "minecraft:gameplay/turtle_egg_hatch_chance": {
+      "type": "float",
+      "default": 0.002,
+      "positional": true,
+      "range": [
+        0.0,
+        1.0
+      ]
+    },
+    "minecraft:gameplay/villager_activity": {
+      "type": "activity",
+      "default": "minecraft:idle",
+      "positional": true
+    },
+    "minecraft:gameplay/water_evaporates": {
+      "type": "boolean",
+      "default": false,
+      "positional": true
+    },
+    "minecraft:visual/ambient_light_color": {
+      "type": "rgb_color",
+      "default": "#000000",
+      "positional": true
+    },
+    "minecraft:visual/ambient_particles": {
+      "type": "ambient_particles",
+      "default": [],
+      "positional": true
+    },
+    "minecraft:visual/block_light_tint": {
+      "type": "rgb_color",
+      "default": "#ffd88c",
+      "positional": true
+    },
+    "minecraft:visual/cloud_color": {
+      "type": "argb_color",
+      "default": "#00000000",
+      "positional": true
+    },
+    "minecraft:visual/cloud_fog_end_distance": {
+      "type": "float",
+      "default": 2048.0,
+      "positional": true,
+      "range": [
+        0.0,
+        null
+      ]
+    },
+    "minecraft:visual/cloud_height": {
+      "type": "float",
+      "default": 192.33,
+      "positional": true,
+      "range": [
+        null,
+        null
+      ]
+    },
+    "minecraft:visual/default_dripstone_particle": {
+      "type": "particle",
+      "default": {
+        "type": "minecraft:dripping_dripstone_water"
+      },
+      "positional": true
+    },
+    "minecraft:visual/fog_color": {
+      "type": "rgb_color",
+      "default": "#000000",
+      "positional": true
+    },
+    "minecraft:visual/fog_end_distance": {
+      "type": "float",
+      "default": 1024.0,
+      "positional": true,
+      "range": [
+        0.0,
+        null
+      ]
+    },
+    "minecraft:visual/fog_start_distance": {
+      "type": "float",
+      "default": 0.0,
+      "positional": true,
+      "range": [
+        null,
+        null
+      ]
+    },
+    "minecraft:visual/moon_angle": {
+      "type": "angle_degrees",
+      "default": 0.0,
+      "positional": true,
+      "range": [
+        null,
+        null
+      ]
+    },
+    "minecraft:visual/moon_phase": {
+      "type": "moon_phase",
+      "default": "full_moon",
+      "positional": true
+    },
+    "minecraft:visual/night_vision_color": {
+      "type": "rgb_color",
+      "default": "#999999",
+      "positional": true
+    },
+    "minecraft:visual/sky_color": {
+      "type": "rgb_color",
+      "default": "#000000",
+      "positional": true
+    },
+    "minecraft:visual/sky_fog_end_distance": {
+      "type": "float",
+      "default": 512.0,
+      "positional": true,
+      "range": [
+        0.0,
+        null
+      ]
+    },
+    "minecraft:visual/sky_light_color": {
+      "type": "rgb_color",
+      "default": "#ffffff",
+      "positional": true
+    },
+    "minecraft:visual/sky_light_factor": {
+      "type": "float",
+      "default": 1.0,
+      "positional": true,
+      "range": [
+        0.0,
+        1.0
+      ]
+    },
+    "minecraft:visual/star_angle": {
+      "type": "angle_degrees",
+      "default": 0.0,
+      "positional": true,
+      "range": [
+        null,
+        null
+      ]
+    },
+    "minecraft:visual/star_brightness": {
+      "type": "float",
+      "default": 0.0,
+      "positional": true,
+      "range": [
+        0.0,
+        1.0
+      ]
+    },
+    "minecraft:visual/sun_angle": {
+      "type": "angle_degrees",
+      "default": 0.0,
+      "positional": true,
+      "range": [
+        null,
+        null
+      ]
+    },
+    "minecraft:visual/sunrise_sunset_color": {
+      "type": "argb_color",
+      "default": "#00000000",
+      "positional": true
+    },
+    "minecraft:visual/water_fog_color": {
+      "type": "rgb_color",
+      "default": "#050533",
+      "positional": true
+    },
+    "minecraft:visual/water_fog_end_distance": {
+      "type": "float",
+      "default": 96.0,
+      "positional": true,
+      "range": [
+        0.0,
+        null
+      ]
+    },
+    "minecraft:visual/water_fog_start_distance": {
+      "type": "float",
+      "default": -8.0,
+      "positional": true,
+      "range": [
+        null,
+        null
+      ]
+    }
+  },
+  "dimensions": {
+    "minecraft:overworld": {
+      "attributes": {
+        "minecraft:audio/ambient_sounds": {
+          "mood": {
+            "sound": "minecraft:ambient.cave",
+            "tick_delay": 6000,
+            "block_search_extent": 8,
+            "offset": 2.0
+          }
+        },
+        "minecraft:audio/background_music": {
+          "default": {
+            "sound": "minecraft:music.game",
+            "min_delay": 12000,
+            "max_delay": 24000
+          },
+          "creative": {
+            "sound": "minecraft:music.creative",
+            "min_delay": 12000,
+            "max_delay": 24000
+          }
+        },
+        "minecraft:gameplay/bed_rule": {
+          "can_sleep": "when_dark",
+          "can_set_spawn": "always",
+          "error_message": {
+            "translate": "block.minecraft.bed.no_sleep"
+          }
+        },
+        "minecraft:gameplay/nether_portal_spawns_piglin": true,
+        "minecraft:gameplay/respawn_anchor_works": false,
+        "minecraft:gameplay/straw_bed_rule": {
+          "can_sleep": "when_dark",
+          "can_set_spawn": "never",
+          "destroy_on_leave": true,
+          "error_message": {
+            "translate": "block.minecraft.bed.no_sleep"
+          }
+        },
+        "minecraft:visual/ambient_light_color": "#0a0a0a",
+        "minecraft:visual/cloud_color": "#ccffffff",
+        "minecraft:visual/cloud_height": 192.33,
+        "minecraft:visual/fog_color": "#c0d8ff",
+        "minecraft:visual/sky_color": "#78a7ff"
+      },
+      "timelines": [
+        "minecraft:villager_schedule",
+        "minecraft:day",
+        "minecraft:moon",
+        "minecraft:early_game"
+      ],
+      "weather": true
+    },
+    "minecraft:the_end": {
+      "attributes": {
+        "minecraft:audio/ambient_sounds": {
+          "mood": {
+            "sound": "minecraft:ambient.cave",
+            "tick_delay": 6000,
+            "block_search_extent": 8,
+            "offset": 2.0
+          }
+        },
+        "minecraft:audio/background_music": {
+          "default": {
+            "sound": "minecraft:music.end",
+            "min_delay": 6000,
+            "max_delay": 24000,
+            "replace_current_music": true
+          }
+        },
+        "minecraft:gameplay/bed_rule": {
+          "can_sleep": "never",
+          "can_set_spawn": "never",
+          "destroy_on_use": true
+        },
+        "minecraft:gameplay/respawn_anchor_works": false,
+        "minecraft:gameplay/straw_bed_rule": {
+          "can_sleep": "never",
+          "can_set_spawn": "never",
+          "destroy_on_use": true
+        },
+        "minecraft:visual/ambient_light_color": "#3f473f",
+        "minecraft:visual/fog_color": "#181318",
+        "minecraft:visual/sky_color": "#000000",
+        "minecraft:visual/sky_light_color": "#ac60cd",
+        "minecraft:visual/sky_light_factor": 0.0
+      },
+      "timelines": [
+        "minecraft:villager_schedule"
+      ],
+      "weather": false
+    },
+    "minecraft:the_nether": {
+      "attributes": {
+        "minecraft:gameplay/bed_rule": {
+          "can_sleep": "never",
+          "can_set_spawn": "never",
+          "destroy_on_use": true
+        },
+        "minecraft:gameplay/can_start_raid": false,
+        "minecraft:gameplay/fast_lava": true,
+        "minecraft:gameplay/piglins_zombify": false,
+        "minecraft:gameplay/respawn_anchor_works": true,
+        "minecraft:gameplay/sky_light_level": 4.0,
+        "minecraft:gameplay/snow_golem_melts": true,
+        "minecraft:gameplay/straw_bed_rule": {
+          "can_sleep": "never",
+          "can_set_spawn": "never",
+          "destroy_on_use": true
+        },
+        "minecraft:gameplay/water_evaporates": true,
+        "minecraft:visual/ambient_light_color": "#302821",
+        "minecraft:visual/default_dripstone_particle": {
+          "type": "minecraft:dripping_dripstone_lava"
+        },
+        "minecraft:visual/fog_end_distance": 96.0,
+        "minecraft:visual/fog_start_distance": 10.0,
+        "minecraft:visual/sky_light_color": "#7a7aff",
+        "minecraft:visual/sky_light_factor": 0.0
+      },
+      "timelines": [
+        "minecraft:villager_schedule"
+      ],
+      "weather": false
+    }
+  },
+  "biomes": {
+    "minecraft:badlands": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.badlands",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/creature_world_gen_spawn_probability": 0.03,
+      "minecraft:gameplay/snow_golem_melts": true,
+      "minecraft:visual/sky_color": "#6eb1ff"
+    },
+    "minecraft:bamboo_jungle": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.bamboo_jungle",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/sky_color": "#77a8ff"
+    },
+    "minecraft:basalt_deltas": {
+      "minecraft:audio/ambient_sounds": {
+        "loop": "minecraft:ambient.basalt_deltas.loop",
+        "mood": {
+          "sound": "minecraft:ambient.basalt_deltas.mood",
+          "tick_delay": 6000,
+          "block_search_extent": 8,
+          "offset": 2.0
+        },
+        "additions": {
+          "sound": "minecraft:ambient.basalt_deltas.additions",
+          "tick_chance": 0.0111
+        }
+      },
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.nether.basalt_deltas",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/ambient_particles": {
+        "argument": [
+          {
+            "particle": {
+              "type": "minecraft:white_ash"
+            },
+            "probability": 0.118093334
+          }
+        ],
+        "modifier": "append"
+      },
+      "minecraft:visual/fog_color": "#685f70"
+    },
+    "minecraft:beach": {
+      "minecraft:visual/sky_color": "#78a7ff"
+    },
+    "minecraft:birch_forest": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7aa5ff"
+    },
+    "minecraft:cherry_grove": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.cherry_grove",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff",
+      "minecraft:visual/water_fog_color": "#5db7ef"
+    },
+    "minecraft:cold_ocean": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:crimson_forest": {
+      "minecraft:audio/ambient_sounds": {
+        "loop": "minecraft:ambient.crimson_forest.loop",
+        "mood": {
+          "sound": "minecraft:ambient.crimson_forest.mood",
+          "tick_delay": 6000,
+          "block_search_extent": 8,
+          "offset": 2.0
+        },
+        "additions": {
+          "sound": "minecraft:ambient.crimson_forest.additions",
+          "tick_chance": 0.0111
+        }
+      },
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.nether.crimson_forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/ambient_particles": {
+        "argument": [
+          {
+            "particle": {
+              "type": "minecraft:crimson_spore"
+            },
+            "probability": 0.025
+          }
+        ],
+        "modifier": "append"
+      },
+      "minecraft:visual/fog_color": "#330303"
+    },
+    "minecraft:dappled_forest": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/fog_color": "#ccd8e2",
+      "minecraft:visual/sky_color": "#7ca3ff",
+      "minecraft:visual/water_fog_color": "#375154"
+    },
+    "minecraft:dark_forest": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#79a6ff"
+    },
+    "minecraft:deep_cold_ocean": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:deep_dark": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.deep_dark",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#78a7ff"
+    },
+    "minecraft:deep_frozen_ocean": {
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:deep_lukewarm_ocean": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff",
+      "minecraft:visual/water_fog_color": "#041633"
+    },
+    "minecraft:deep_ocean": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:desert": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.desert",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/snow_golem_melts": true,
+      "minecraft:visual/sky_color": "#6eb1ff"
+    },
+    "minecraft:dripstone_caves": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.dripstone_caves",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#78a7ff"
+    },
+    "minecraft:end_barrens": {},
+    "minecraft:end_highlands": {},
+    "minecraft:end_midlands": {},
+    "minecraft:eroded_badlands": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.badlands",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/creature_world_gen_spawn_probability": 0.03,
+      "minecraft:gameplay/snow_golem_melts": true,
+      "minecraft:visual/sky_color": "#6eb1ff"
+    },
+    "minecraft:flower_forest": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.flower_forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#79a6ff"
+    },
+    "minecraft:forest": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#79a6ff"
+    },
+    "minecraft:frozen_ocean": {
+      "minecraft:visual/sky_color": "#7fa1ff"
+    },
+    "minecraft:frozen_peaks": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.frozen_peaks",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/sky_color": "#859dff"
+    },
+    "minecraft:frozen_river": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7fa1ff"
+    },
+    "minecraft:grove": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.grove",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#81a0ff"
+    },
+    "minecraft:ice_spikes": {
+      "minecraft:gameplay/creature_world_gen_spawn_probability": 0.07,
+      "minecraft:visual/sky_color": "#7fa1ff"
+    },
+    "minecraft:jagged_peaks": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.jagged_peaks",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/sky_color": "#859dff"
+    },
+    "minecraft:jungle": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.jungle",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/sky_color": "#77a8ff"
+    },
+    "minecraft:lukewarm_ocean": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff",
+      "minecraft:visual/water_fog_color": "#041633"
+    },
+    "minecraft:lush_caves": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.lush_caves",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:mangrove_swamp": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.swamp",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/fog_color": "#c0d8ff",
+      "minecraft:visual/sky_color": "#78a7ff",
+      "minecraft:visual/water_fog_color": "#4d7a60",
+      "minecraft:visual/water_fog_end_distance": {
+        "argument": 0.85,
+        "modifier": "multiply"
+      }
+    },
+    "minecraft:meadow": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.meadow",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:mushroom_fields": {
+      "minecraft:gameplay/can_pillager_patrol_spawn": false,
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/sky_color": "#77a8ff"
+    },
+    "minecraft:nether_wastes": {
+      "minecraft:audio/ambient_sounds": {
+        "loop": "minecraft:ambient.nether_wastes.loop",
+        "mood": {
+          "sound": "minecraft:ambient.nether_wastes.mood",
+          "tick_delay": 6000,
+          "block_search_extent": 8,
+          "offset": 2.0
+        },
+        "additions": {
+          "sound": "minecraft:ambient.nether_wastes.additions",
+          "tick_chance": 0.0111
+        }
+      },
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.nether.nether_wastes",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/fog_color": "#330808"
+    },
+    "minecraft:ocean": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:old_growth_birch_forest": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7aa5ff"
+    },
+    "minecraft:old_growth_pine_taiga": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.old_growth_taiga",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ca3ff"
+    },
+    "minecraft:old_growth_spruce_taiga": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.old_growth_taiga",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7da3ff"
+    },
+    "minecraft:pale_garden": {
+      "minecraft:audio/background_music": {},
+      "minecraft:audio/music_volume": 0.0,
+      "minecraft:visual/fog_color": "#817770",
+      "minecraft:visual/sky_color": "#b9b9b9",
+      "minecraft:visual/water_fog_color": "#556980"
+    },
+    "minecraft:plains": {
+      "minecraft:visual/sky_color": "#78a7ff"
+    },
+    "minecraft:river": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:savanna": {
+      "minecraft:gameplay/snow_golem_melts": true,
+      "minecraft:visual/sky_color": "#6eb1ff"
+    },
+    "minecraft:savanna_plateau": {
+      "minecraft:gameplay/snow_golem_melts": true,
+      "minecraft:visual/sky_color": "#6eb1ff"
+    },
+    "minecraft:small_end_islands": {},
+    "minecraft:snowy_beach": {
+      "minecraft:visual/sky_color": "#7fa1ff"
+    },
+    "minecraft:snowy_plains": {
+      "minecraft:gameplay/creature_world_gen_spawn_probability": 0.07,
+      "minecraft:visual/sky_color": "#7fa1ff"
+    },
+    "minecraft:snowy_slopes": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.snowy_slopes",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/sky_color": "#829fff"
+    },
+    "minecraft:snowy_taiga": {
+      "minecraft:visual/sky_color": "#839eff"
+    },
+    "minecraft:soul_sand_valley": {
+      "minecraft:audio/ambient_sounds": {
+        "loop": "minecraft:ambient.soul_sand_valley.loop",
+        "mood": {
+          "sound": "minecraft:ambient.soul_sand_valley.mood",
+          "tick_delay": 6000,
+          "block_search_extent": 8,
+          "offset": 2.0
+        },
+        "additions": {
+          "sound": "minecraft:ambient.soul_sand_valley.additions",
+          "tick_chance": 0.0111
+        }
+      },
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.nether.soul_sand_valley",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/ambient_particles": {
+        "argument": [
+          {
+            "particle": {
+              "type": "minecraft:ash"
+            },
+            "probability": 0.00625
+          }
+        ],
+        "modifier": "append"
+      },
+      "minecraft:visual/fog_color": "#1b4745"
+    },
+    "minecraft:sparse_jungle": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.sparse_jungle",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#77a8ff"
+    },
+    "minecraft:stony_peaks": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.stony_peaks",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#76a8ff"
+    },
+    "minecraft:stony_shore": {
+      "minecraft:visual/sky_color": "#7da2ff"
+    },
+    "minecraft:sulfur_caves": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.sulfur_caves",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/fog_color": "#8cb831",
+      "minecraft:visual/sky_color": "#78a7ff",
+      "minecraft:visual/water_fog_color": "#17543c"
+    },
+    "minecraft:sunflower_plains": {
+      "minecraft:visual/sky_color": "#78a7ff"
+    },
+    "minecraft:swamp": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.swamp",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/increased_fire_burnout": true,
+      "minecraft:visual/sky_color": "#78a7ff",
+      "minecraft:visual/water_fog_color": "#232317",
+      "minecraft:visual/water_fog_end_distance": {
+        "argument": 0.85,
+        "modifier": "multiply"
+      }
+    },
+    "minecraft:taiga": {
+      "minecraft:visual/sky_color": "#7da3ff"
+    },
+    "minecraft:the_end": {},
+    "minecraft:the_void": {
+      "minecraft:visual/sky_color": "#7ba4ff"
+    },
+    "minecraft:warm_ocean": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.game",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "creative": {
+          "sound": "minecraft:music.creative",
+          "min_delay": 12000,
+          "max_delay": 24000
+        },
+        "underwater": {
+          "sound": "minecraft:music.under_water",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/sky_color": "#7ba4ff",
+      "minecraft:visual/water_fog_color": "#041f33"
+    },
+    "minecraft:warped_forest": {
+      "minecraft:audio/ambient_sounds": {
+        "loop": "minecraft:ambient.warped_forest.loop",
+        "mood": {
+          "sound": "minecraft:ambient.warped_forest.mood",
+          "tick_delay": 6000,
+          "block_search_extent": 8,
+          "offset": 2.0
+        },
+        "additions": {
+          "sound": "minecraft:ambient.warped_forest.additions",
+          "tick_chance": 0.0111
+        }
+      },
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.nether.warped_forest",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:visual/ambient_particles": {
+        "argument": [
+          {
+            "particle": {
+              "type": "minecraft:warped_spore"
+            },
+            "probability": 0.01428
+          }
+        ],
+        "modifier": "append"
+      },
+      "minecraft:visual/fog_color": "#1a051a"
+    },
+    "minecraft:windswept_forest": {
+      "minecraft:visual/sky_color": "#7da2ff"
+    },
+    "minecraft:windswept_gravelly_hills": {
+      "minecraft:visual/sky_color": "#7da2ff"
+    },
+    "minecraft:windswept_hills": {
+      "minecraft:visual/sky_color": "#7da2ff"
+    },
+    "minecraft:windswept_savanna": {
+      "minecraft:gameplay/snow_golem_melts": true,
+      "minecraft:visual/sky_color": "#6eb1ff"
+    },
+    "minecraft:wooded_badlands": {
+      "minecraft:audio/background_music": {
+        "default": {
+          "sound": "minecraft:music.overworld.badlands",
+          "min_delay": 12000,
+          "max_delay": 24000
+        }
+      },
+      "minecraft:gameplay/creature_world_gen_spawn_probability": 0.04,
+      "minecraft:gameplay/snow_golem_melts": true,
+      "minecraft:visual/sky_color": "#6eb1ff"
+    }
+  },
+  "timelines": {
+    "minecraft:day": {
+      "clock": "minecraft:overworld",
+      "period_ticks": 24000,
+      "tracks": {
+        "minecraft:audio/firefly_bush_sounds": {
+          "keyframes": [
+            {
+              "ticks": 12600,
+              "value": true
+            },
+            {
+              "ticks": 23401,
+              "value": false
+            }
+          ],
+          "modifier": "or"
+        },
+        "minecraft:gameplay/bees_stay_in_hive": {
+          "keyframes": [
+            {
+              "ticks": 12542,
+              "value": true
+            },
+            {
+              "ticks": 23460,
+              "value": false
+            }
+          ],
+          "modifier": "or"
+        },
+        "minecraft:gameplay/cat_waking_up_gift_chance": {
+          "keyframes": [
+            {
+              "ticks": 362,
+              "value": 0.0
+            },
+            {
+              "ticks": 23667,
+              "value": 0.7
+            }
+          ],
+          "ease": "constant",
+          "modifier": "maximum"
+        },
+        "minecraft:gameplay/creaking_active": {
+          "keyframes": [
+            {
+              "ticks": 12600,
+              "value": true
+            },
+            {
+              "ticks": 23401,
+              "value": false
+            }
+          ],
+          "modifier": "or"
+        },
+        "minecraft:gameplay/eyeblossom_open": {
+          "keyframes": [
+            {
+              "ticks": 12600,
+              "value": true
+            },
+            {
+              "ticks": 23401,
+              "value": false
+            }
+          ]
+        },
+        "minecraft:gameplay/monsters_burn": {
+          "keyframes": [
+            {
+              "ticks": 12542,
+              "value": false
+            },
+            {
+              "ticks": 23460,
+              "value": true
+            }
+          ],
+          "modifier": "or"
+        },
+        "minecraft:gameplay/sky_light_level": {
+          "keyframes": [
+            {
+              "ticks": 133,
+              "value": 1.0
+            },
+            {
+              "ticks": 11867,
+              "value": 1.0
+            },
+            {
+              "ticks": 13670,
+              "value": 0.26666668
+            },
+            {
+              "ticks": 22330,
+              "value": 0.26666668
+            }
+          ],
+          "modifier": "multiply"
+        },
+        "minecraft:gameplay/turtle_egg_hatch_chance": {
+          "keyframes": [
+            {
+              "ticks": 21062,
+              "value": 1.0
+            },
+            {
+              "ticks": 21905,
+              "value": 0.002
+            }
+          ],
+          "ease": "constant",
+          "modifier": "maximum"
+        },
+        "minecraft:visual/cloud_color": {
+          "keyframes": [
+            {
+              "ticks": 133,
+              "value": "#ffffffff"
+            },
+            {
+              "ticks": 11867,
+              "value": "#ffffffff"
+            },
+            {
+              "ticks": 13670,
+              "value": "#ff191926"
+            },
+            {
+              "ticks": 22330,
+              "value": "#ff191926"
+            }
+          ],
+          "modifier": "multiply"
+        },
+        "minecraft:visual/fog_color": {
+          "keyframes": [
+            {
+              "ticks": 133,
+              "value": "#ffffff"
+            },
+            {
+              "ticks": 11867,
+              "value": "#ffffff"
+            },
+            {
+              "ticks": 13670,
+              "value": "#0f0f16"
+            },
+            {
+              "ticks": 22330,
+              "value": "#0f0f16"
+            }
+          ],
+          "modifier": "multiply"
+        },
+        "minecraft:visual/moon_angle": {
+          "keyframes": [
+            {
+              "ticks": 6000,
+              "value": 540.0
+            },
+            {
+              "ticks": 6000,
+              "value": 180.0
+            }
+          ],
+          "ease": {
+            "cubic_bezier": [
+              0.362,
+              0.241,
+              0.638,
+              0.759
+            ]
+          }
+        },
+        "minecraft:visual/sky_color": {
+          "keyframes": [
+            {
+              "ticks": 133,
+              "value": "#ffffff"
+            },
+            {
+              "ticks": 11867,
+              "value": "#ffffff"
+            },
+            {
+              "ticks": 13670,
+              "value": "#000000"
+            },
+            {
+              "ticks": 22330,
+              "value": "#000000"
+            }
+          ],
+          "modifier": "multiply"
+        },
+        "minecraft:visual/sky_light_color": {
+          "keyframes": [
+            {
+              "ticks": 730,
+              "value": "#ffffff"
+            },
+            {
+              "ticks": 11270,
+              "value": "#ffffff"
+            },
+            {
+              "ticks": 13140,
+              "value": "#7a7aff"
+            },
+            {
+              "ticks": 22860,
+              "value": "#7a7aff"
+            }
+          ],
+          "modifier": "multiply"
+        },
+        "minecraft:visual/sky_light_factor": {
+          "keyframes": [
+            {
+              "ticks": 730,
+              "value": 1.0
+            },
+            {
+              "ticks": 11270,
+              "value": 1.0
+            },
+            {
+              "ticks": 13140,
+              "value": 0.24
+            },
+            {
+              "ticks": 22860,
+              "value": 0.24
+            }
+          ],
+          "modifier": "multiply"
+        },
+        "minecraft:visual/star_angle": {
+          "keyframes": [
+            {
+              "ticks": 6000,
+              "value": 360.0
+            },
+            {
+              "ticks": 6000,
+              "value": 0.0
+            }
+          ],
+          "ease": {
+            "cubic_bezier": [
+              0.362,
+              0.241,
+              0.638,
+              0.759
+            ]
+          }
+        },
+        "minecraft:visual/star_brightness": {
+          "keyframes": [
+            {
+              "ticks": 92,
+              "value": 0.037
+            },
+            {
+              "ticks": 627,
+              "value": 0.0
+            },
+            {
+              "ticks": 11373,
+              "value": 0.0
+            },
+            {
+              "ticks": 11732,
+              "value": 0.016
+            },
+            {
+              "ticks": 11959,
+              "value": 0.044
+            },
+            {
+              "ticks": 12399,
+              "value": 0.143
+            },
+            {
+              "ticks": 12729,
+              "value": 0.258
+            },
+            {
+              "ticks": 13228,
+              "value": 0.5
+            },
+            {
+              "ticks": 22772,
+              "value": 0.5
+            },
+            {
+              "ticks": 23032,
+              "value": 0.364
+            },
+            {
+              "ticks": 23356,
+              "value": 0.225
+            },
+            {
+              "ticks": 23758,
+              "value": 0.101
+            }
+          ],
+          "modifier": "maximum"
+        },
+        "minecraft:visual/sun_angle": {
+          "keyframes": [
+            {
+              "ticks": 6000,
+              "value": 360.0
+            },
+            {
+              "ticks": 6000,
+              "value": 0.0
+            }
+          ],
+          "ease": {
+            "cubic_bezier": [
+              0.362,
+              0.241,
+              0.638,
+              0.759
+            ]
+          }
+        },
+        "minecraft:visual/sunrise_sunset_color": {
+          "keyframes": [
+            {
+              "ticks": 71,
+              "value": "#5fefa333"
+            },
+            {
+              "ticks": 310,
+              "value": "#29f5ba33"
+            },
+            {
+              "ticks": 565,
+              "value": "#06fbd433"
+            },
+            {
+              "ticks": 730,
+              "value": "#00ffe533"
+            },
+            {
+              "ticks": 11270,
+              "value": "#00ffe533"
+            },
+            {
+              "ticks": 11397,
+              "value": "#04fcd833"
+            },
+            {
+              "ticks": 11522,
+              "value": "#0ff9cb33"
+            },
+            {
+              "ticks": 11690,
+              "value": "#29f5ba33"
+            },
+            {
+              "ticks": 11929,
+              "value": "#5fefa333"
+            },
+            {
+              "ticks": 12243,
+              "value": "#b1e78733"
+            },
+            {
+              "ticks": 12358,
+              "value": "#cce47e33"
+            },
+            {
+              "ticks": 12512,
+              "value": "#e9e07233"
+            },
+            {
+              "ticks": 12613,
+              "value": "#f6dd6b33"
+            },
+            {
+              "ticks": 12732,
+              "value": "#feda6333"
+            },
+            {
+              "ticks": 12841,
+              "value": "#fed75c33"
+            },
+            {
+              "ticks": 13035,
+              "value": "#ecd25133"
+            },
+            {
+              "ticks": 13252,
+              "value": "#c1cc4733"
+            },
+            {
+              "ticks": 13775,
+              "value": "#36be3733"
+            },
+            {
+              "ticks": 13888,
+              "value": "#1fbb3533"
+            },
+            {
+              "ticks": 14039,
+              "value": "#09b73333"
+            },
+            {
+              "ticks": 14192,
+              "value": "#00b33333"
+            },
+            {
+              "ticks": 21807,
+              "value": "#00b23333"
+            },
+            {
+              "ticks": 21961,
+              "value": "#09b73333"
+            },
+            {
+              "ticks": 22112,
+              "value": "#1fbb3533"
+            },
+            {
+              "ticks": 22225,
+              "value": "#36be3733"
+            },
+            {
+              "ticks": 22748,
+              "value": "#c1cc4733"
+            },
+            {
+              "ticks": 22965,
+              "value": "#ecd25133"
+            },
+            {
+              "ticks": 23159,
+              "value": "#fed75c33"
+            },
+            {
+              "ticks": 23272,
+              "value": "#feda6333"
+            },
+            {
+              "ticks": 23488,
+              "value": "#e9e07233"
+            },
+            {
+              "ticks": 23642,
+              "value": "#cce47e33"
+            },
+            {
+              "ticks": 23757,
+              "value": "#b1e78733"
+            }
+          ]
+        }
+      }
+    },
+    "minecraft:early_game": {
+      "clock": "minecraft:overworld",
+      "tracks": {
+        "minecraft:gameplay/can_pillager_patrol_spawn": {
+          "keyframes": [
+            {
+              "ticks": 0,
+              "value": false
+            },
+            {
+              "ticks": 120000,
+              "value": true
+            }
+          ],
+          "modifier": "and"
+        }
+      }
+    },
+    "minecraft:moon": {
+      "clock": "minecraft:overworld",
+      "period_ticks": 192000,
+      "tracks": {
+        "minecraft:gameplay/surface_slime_spawn_chance": {
+          "keyframes": [
+            {
+              "ticks": 0,
+              "value": 0.5
+            },
+            {
+              "ticks": 24000,
+              "value": 0.375
+            },
+            {
+              "ticks": 48000,
+              "value": 0.25
+            },
+            {
+              "ticks": 72000,
+              "value": 0.125
+            },
+            {
+              "ticks": 96000,
+              "value": 0.0
+            },
+            {
+              "ticks": 120000,
+              "value": 0.125
+            },
+            {
+              "ticks": 144000,
+              "value": 0.25
+            },
+            {
+              "ticks": 168000,
+              "value": 0.375
+            }
+          ],
+          "ease": "constant",
+          "modifier": "maximum"
+        },
+        "minecraft:visual/moon_phase": {
+          "keyframes": [
+            {
+              "ticks": 0,
+              "value": "full_moon"
+            },
+            {
+              "ticks": 24000,
+              "value": "waning_gibbous"
+            },
+            {
+              "ticks": 48000,
+              "value": "third_quarter"
+            },
+            {
+              "ticks": 72000,
+              "value": "waning_crescent"
+            },
+            {
+              "ticks": 96000,
+              "value": "new_moon"
+            },
+            {
+              "ticks": 120000,
+              "value": "waxing_crescent"
+            },
+            {
+              "ticks": 144000,
+              "value": "first_quarter"
+            },
+            {
+              "ticks": 168000,
+              "value": "waxing_gibbous"
+            }
+          ]
+        }
+      }
+    },
+    "minecraft:villager_schedule": {
+      "clock": "minecraft:overworld",
+      "period_ticks": 24000,
+      "tracks": {
+        "minecraft:gameplay/baby_villager_activity": {
+          "keyframes": [
+            {
+              "ticks": 10,
+              "value": "minecraft:idle"
+            },
+            {
+              "ticks": 3000,
+              "value": "minecraft:play"
+            },
+            {
+              "ticks": 6000,
+              "value": "minecraft:idle"
+            },
+            {
+              "ticks": 10000,
+              "value": "minecraft:play"
+            },
+            {
+              "ticks": 12000,
+              "value": "minecraft:rest"
+            }
+          ]
+        },
+        "minecraft:gameplay/villager_activity": {
+          "keyframes": [
+            {
+              "ticks": 10,
+              "value": "minecraft:idle"
+            },
+            {
+              "ticks": 2000,
+              "value": "minecraft:work"
+            },
+            {
+              "ticks": 9000,
+              "value": "minecraft:meet"
+            },
+            {
+              "ticks": 11000,
+              "value": "minecraft:idle"
+            },
+            {
+              "ticks": 12000,
+              "value": "minecraft:rest"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "rain": {
+    "minecraft:gameplay/bees_stay_in_hive": true,
+    "minecraft:gameplay/sky_light_level": {
+      "argument": {
+        "value": 4.0,
+        "alpha": 0.3125
+      },
+      "modifier": "alpha_blend"
+    },
+    "minecraft:visual/cloud_color": {
+      "argument": {
+        "brightness": 0.24,
+        "factor": 0.5
+      },
+      "modifier": "blend_to_gray"
+    },
+    "minecraft:visual/fog_color": {
+      "argument": "#7f7f99",
+      "modifier": "multiply"
+    },
+    "minecraft:visual/sky_color": {
+      "argument": {
+        "brightness": 0.6,
+        "factor": 0.75
+      },
+      "modifier": "blend_to_gray"
+    },
+    "minecraft:visual/sky_light_color": {
+      "argument": "#4f7a7aff",
+      "modifier": "alpha_blend"
+    },
+    "minecraft:visual/sky_light_factor": {
+      "argument": {
+        "value": 0.24,
+        "alpha": 0.3125
+      },
+      "modifier": "alpha_blend"
+    },
+    "minecraft:visual/star_brightness": 0.0,
+    "minecraft:visual/sunrise_sunset_color": {
+      "argument": "#ff7f7f99",
+      "modifier": "multiply"
+    }
+  },
+  "thunder": {
+    "minecraft:gameplay/bees_stay_in_hive": true,
+    "minecraft:gameplay/sky_light_level": {
+      "argument": {
+        "value": 4.0,
+        "alpha": 0.52734375
+      },
+      "modifier": "alpha_blend"
+    },
+    "minecraft:visual/cloud_color": {
+      "argument": {
+        "brightness": 0.095,
+        "factor": 0.94
+      },
+      "modifier": "blend_to_gray"
+    },
+    "minecraft:visual/fog_color": {
+      "argument": "#3f3f4c",
+      "modifier": "multiply"
+    },
+    "minecraft:visual/sky_color": {
+      "argument": {
+        "brightness": 0.24,
+        "factor": 0.94
+      },
+      "modifier": "blend_to_gray"
+    },
+    "minecraft:visual/sky_light_color": {
+      "argument": "#867a7aff",
+      "modifier": "alpha_blend"
+    },
+    "minecraft:visual/sky_light_factor": {
+      "argument": {
+        "value": 0.24,
+        "alpha": 0.52734375
+      },
+      "modifier": "alpha_blend"
+    },
+    "minecraft:visual/star_brightness": 0.0,
+    "minecraft:visual/sunrise_sunset_color": {
+      "argument": "#ff3f3f4c",
+      "modifier": "multiply"
+    }
+  }
+}

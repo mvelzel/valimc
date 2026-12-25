@@ -10,7 +10,7 @@ defmodule Valimc.Commands.LootData.Numbers do
   import Bitwise
   import Valimc.Commands.LootData.Fields
   alias Valimc.Commands.LootData
-  alias Valimc.Commands.LootData.{Conditions, Context, Draws, Floats}
+  alias Valimc.Commands.LootData.{Conditions, Context, Draws, Environment, Floats}
   alias Valimc.Data.{Mth, NBT}
   alias Valimc.Text.NbtPath
   alias Valimc.World.{CommandStorage, Scoreboard}
@@ -134,8 +134,9 @@ defmodule Valimc.Commands.LootData.Numbers do
      optional!(fields, "fallback", zero, read)}
   end
 
-  defp shared("environment_attribute", _fields, _read, _zero),
-    do: refuse!("environment attributes are not supported")
+  # No attribute of vanilla is an int.
+  defp shared("environment_attribute", fields, _read, zero),
+    do: {:environment, required!(fields, "attribute", &Environment.number!(&1, zero))}
 
   defp shared(kind, fields, read, _zero) when kind in @pairs, do: pair(kind, fields, read)
   defp shared(kind, _fields, _read, _zero), do: refuse!("there is no number #{kind}")
@@ -370,6 +371,7 @@ defmodule Valimc.Commands.LootData.Numbers do
   # `getFloatUnsafe`
   defp ask_float!(number, _context) when is_float(number) or is_atom(number), do: number
   defp ask_float!({:ref, _, id}, context), do: LootData.fetch!(:float, id) |> ask_float!(context)
+  defp ask_float!({:environment, name}, context), do: Environment.value(name, context)
   defp ask_float!({:from_int, input}, context), do: Floats.round(ask_int!(input, context) * 1.0)
 
   defp ask_float!({:enchantment_level, value}, context),

@@ -1735,6 +1735,13 @@ STAGES = [
         ('regen', 'VillageOracle', 'facts', '@village-facts.json'),
         ('same', '@village-facts.json', 'priv/registry/village_facts.json'),
     ]),
+    # VMC-060b2: the environment attributes, and their values by dimension, biome, time and weather.
+    ('environment_attributes', [
+        ('regen', 'EnvironmentAttributeOracle', 'facts', '@environment-attributes.json'),
+        ('same', '@environment-attributes.json', 'priv/registry/environment_attributes.json'),
+        ('java', 'EnvironmentAttributeOracle', 'cases', '@environment-cases.json'),
+        ('check', 'check_environment_attributes.exs', '@environment-cases.json'),
+    ]),
     # VMC-043n2: what a composter takes, and the chance each item adds a layer.
     ('composter_facts', [
         ('regen', 'ComposterOracle', 'facts', '@composter-facts.json'),
