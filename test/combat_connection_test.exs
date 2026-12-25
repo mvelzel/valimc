@@ -172,6 +172,38 @@ defmodule Valimc.CombatConnectionTest do
     Valimc.TestWait.until(fn -> Scoreboard.team_of(member) == nil end)
   end
 
+  test "only a creative player hurts what is Invulnerable (VMC-060b1)", ctx do
+    save(ctx, -90.0, %Inventory{slots: %{36 => ItemStack.new("diamond_sword")}})
+    {client, pid} = TestPlayer.login(ctx)
+    uuid = <<6::128>>
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {:ok, body} = Body.new("minecraft:zombie")
+    body = %{put_in(body.mob.no_ai, true) | preserved: "{Invulnerable:1b}"}
+    at = {ctx.pose.x + 2.0, 64.0, ctx.pose.z}
+    :ok = Region.drop_items(owner, [Store.body_record(body, uuid, at)])
+    {_, client} = Client.await(client, :play, "add_entity")
+    {id, _} = body(owner, uuid)
+
+    strike = fn ->
+      TestPlayer.ticks(pid, 14)
+      Client.send_packet(client, :play, "attack", Wire.varint(id))
+      Client.send_packet(client, :play, "punch", <<>>)
+      Valimc.TestWait.until(fn -> TestPlayer.state(pid).attack.ticker == 0 end)
+      TestPlayer.ticks(pid, 1)
+    end
+
+    strike.()
+    assert health(owner, uuid) == 20.0
+
+    Valimc.TestConn.replace(
+      pid,
+      &put_in(&1.player.game_mode, Valimc.Player.GameMode.new(:creative))
+    )
+
+    strike.()
+    assert health(owner, uuid) < 20.0
+  end
+
   test "zero attack speed from high Mining Fatigue remains a weak attack without closing the connection",
        ctx do
     save(ctx, -90.0, %Inventory{slots: %{36 => ItemStack.new("diamond_sword")}})
@@ -795,15 +827,8 @@ defmodule Valimc.CombatConnectionTest do
     owner = summon(ctx, uuid, 3.0)
     {_, client} = Client.await(client, :play, "add_entity")
     TestPlayer.ticks(pid, 5)
+    raise_spear(client, pid)
 
-    Client.send_packet(
-      client,
-      :play,
-      "use_item",
-      IO.iodata_to_binary([Wire.varint(0), Wire.varint(1), <<-90.0::float-32, 0::float-32>>])
-    )
-
-    Valimc.TestWait.until(fn -> match?(%{kind: :spear}, TestPlayer.state(pid).active_use) end)
     # Past the spear's delay, standing still: the zombie is met but not
     # stabbed, and met again 10 ticks (the contact cooldown) later.
     Enum.reduce_while(1..30, nil, fn _, _ ->
@@ -816,10 +841,7 @@ defmodule Valimc.CombatConnectionTest do
 
     # Moving 0.4 a tick east, 8 a second toward the zombie: the damage
     # condition (4.6) and the knockback's (5.1) hold, for 1 + floor(8 × 0.95).
-    Valimc.TestConn.replace(pid, fn s ->
-      motion = %{s.player.motion | known_movement: {0.4, 0.0, 0.0}, received: true}
-      %{s | player: %{s.player | motion: motion}}
-    end)
+    moving(pid, 0.4)
 
     # The stab lands within the tick.
     before = health(owner, uuid)
@@ -829,5 +851,63 @@ defmodule Valimc.CombatConnectionTest do
     # The client plays the charge's hit sound on its event.
     {_, _client} = Client.await(client, :play, "entity_event")
     assert map_size(TestPlayer.state(pid).attack.stabbed) == 1
+  end
+
+  test "a charge fast enough throws a rider off (VMC-060b1)",
+       ctx do
+    save(ctx, -90.0, %Inventory{slots: %{36 => ItemStack.new("iron_spear")}})
+    {client, pid} = TestPlayer.login(ctx)
+    {pig, rider} = {<<19::128>>, <<20::128>>}
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    {:ok, mount} = Body.new("minecraft:pig")
+    {:ok, zombie} = Body.new("minecraft:zombie")
+    mount = put_in(mount.mob.no_ai, true)
+    zombie = %{zombie | mob: %{zombie.mob | vehicle: pig, no_ai: true}}
+    at = {ctx.pose.x + 3.0, 64.0, ctx.pose.z}
+
+    records =
+      for {body, uuid} <- [{mount, pig}, {zombie, rider}], do: Store.body_record(body, uuid, at)
+
+    :ok = Region.drop_items(owner, records)
+
+    vehicle = fn ->
+      with {:ok, {_, id, _}} <- Store.find(store(owner), rider),
+           do: elem(Body.riding(store(owner).entries[id].body), 1)
+    end
+
+    Valimc.TestWait.until(fn -> is_integer(vehicle.()) end)
+    {_, client} = Client.await(client, :play, "add_entity")
+    TestPlayer.ticks(pid, 5)
+    raise_spear(client, pid)
+
+    # Once the spear's delay is over; 18 blocks a second, more than the 8 it takes.
+    Enum.find(1..40, fn _ ->
+      moving(pid, 0.9)
+      TestPlayer.ticks(pid, 1)
+      vehicle.() == nil
+    end)
+
+    assert vehicle.() == nil
+
+    assert health(owner, rider) < 20.0
+  end
+
+  defp raise_spear(client, pid) do
+    Client.send_packet(
+      client,
+      :play,
+      "use_item",
+      IO.iodata_to_binary([Wire.varint(0), Wire.varint(1), <<-90.0::float-32, 0::float-32>>])
+    )
+
+    Valimc.TestWait.until(fn -> match?(%{kind: :spear}, TestPlayer.state(pid).active_use) end)
+  end
+
+  # What its last packet moved the player by, east.
+  defp moving(pid, x) do
+    Valimc.TestConn.replace(pid, fn s ->
+      motion = %{s.player.motion | known_movement: {x, 0.0, 0.0}, received: true}
+      %{s | player: %{s.player | motion: motion}}
+    end)
   end
 end

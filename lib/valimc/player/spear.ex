@@ -22,7 +22,8 @@ defmodule Valimc.Player.Spear do
   with a `stab`) or to the stabbed player's session, whose answer goes on
   here (`landed/3`, VMC-037r). Bodies in another group are not hit (as with
   melee). A mob's speed is its published velocity, not vanilla's
-  position change a tick; nothing rides, so nothing is dismounted.
+  position change a tick. A rider the jab or charge dismounts gets off what it
+  rides (VMC-060b1), and nobody stabs what rides with them.
   """
   alias Valimc.Admin.Protection
   alias Valimc.Data.{EntityTypes, Float32, Grid}
@@ -66,7 +67,11 @@ defmodule Valimc.Player.Spear do
           |> targets(mainhand)
           |> Enum.reduce({state, false}, fn {view, owner}, {state, hit} ->
             {state, affected} =
-              stab(state, :main, view, owner, damage, strength, false, true, piercing.knockback)
+              stab(state, :main, view, owner, damage, strength, false, %{
+                damage: true,
+                knockback: piercing.knockback,
+                dismount: piercing.dismounts
+              })
 
             {state, hit or affected}
           end)
@@ -138,18 +143,7 @@ defmodule Valimc.Player.Spear do
               if holds.damage or holds.knockback or holds.dismount do
                 damage = Rules.charge_damage(base, kinetic, relative)
 
-                {state, hit} =
-                  stab(
-                    state,
-                    use.hand,
-                    view,
-                    owner,
-                    damage,
-                    1.0,
-                    true,
-                    holds.damage,
-                    holds.knockback
-                  )
+                {state, hit} = stab(state, use.hand, view, owner, damage, 1.0, true, holds)
 
                 {state, affected or hit}
               else
@@ -245,8 +239,10 @@ defmodule Valimc.Player.Spear do
 
   # `Player.stabAttack` on one body with the item in `hand`: `{state,
   # affected}`. `base` is the damage before the enchantments; `using`
-  # whether it is a charge's (no strength scaling).
-  defp stab(state, hand, view, owner, base, strength, using, dealt, knocks) do
+  # whether it is a charge's (no strength scaling), `holds` what it does
+  # (`%{damage, knockback, dismount}`).
+  defp stab(state, hand, view, owner, base, strength, using, holds) do
+    %{damage: dealt, knockback: knocks} = holds
     weapon = Inventory.held(state.inventory, hand)
     player = state.player
     levels = Attack.enchantments(weapon)
@@ -284,20 +280,22 @@ defmodule Valimc.Player.Spear do
     if view.kind == :player do
       # Its session answers (`landed/3`), so the jab's or charge's sound is
       # the answer's too.
+      request = if holds.dismount, do: Map.put(request, :dismounts, true), else: request
       {Attack.hurt(state, blow, request), false}
     else
-      case Region.hurt_entity(owner, view.uuid, request) do
-        {:ok, %{hurt: hurt} = outcome} when hurt or knocks ->
-          {stabbed(state, blow, outcome), true}
-
-        _ ->
-          {state, false}
+      with {:ok, outcome} <- Region.hurt_entity(owner, view.uuid, request),
+           thrown = holds.dismount and Region.ride(owner, view.uuid, :get_off) == :ok,
+           true <- outcome.hurt or knocks or thrown do
+        {stabbed(state, blow, outcome), true}
+      else
+        _ -> {state, false}
       end
     end
   end
 
   @doc "What a stab on another player did (`Valimc.Player.Attack.landed/3`)."
-  def landed(state, %{knocks: knocks} = blow, %{hurt: hurt} = outcome) when hurt or knocks do
+  def landed(state, %{knocks: knocks} = blow, %{hurt: hurt, thrown: thrown} = outcome)
+      when hurt or knocks or thrown do
     state = stabbed(state, blow, outcome)
 
     if blow.using,
@@ -370,7 +368,11 @@ defmodule Valimc.Player.Spear do
       []
     else
       views = Map.new(nearby(player), fn {id, view} -> {id, Attack.as_body(view)} end)
-      bodies = for {id, view} <- views, pierced?(view, player), do: {id, Attack.box(view)}
+
+      bodies =
+        for {id, view} <- views,
+            pierced?(view, player) and not together?(id, player),
+            do: {id, Attack.box(view)}
 
       clip = fn a, b ->
         case Clip.clip(a, b, :none, read.(a, b), :collider) do
@@ -403,6 +405,12 @@ defmodule Valimc.Player.Spear do
         Valimc.World.Scoreboard.Allies.harmable?(player.uuid, view.uuid)
 
   defp pierced?(_view, _player), do: false
+
+  # `isPassengerOfSameVehicle`.
+  defp together?(id, %{vehicle: %{id: vehicle, passengers: riders}}),
+    do: id == vehicle or id in riders
+
+  defp together?(_id, _player), do: false
 
   defp nearby(%{x: x, z: z, dimension: dimension}) do
     {cx, cz} = Grid.chunk_key(x, z)

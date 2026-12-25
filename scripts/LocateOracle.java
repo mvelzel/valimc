@@ -202,7 +202,56 @@ public class LocateOracle {
         }
       }
     }
-    Files.writeString(out, new Gson().toJson(rows));
-    System.out.println("PASS: vanilla located " + found + " of " + rows.size() + " structure targets");
+    var all = new JsonObject();
+    all.add("structures", rows);
+    all.add("biomes", biomes(registries, factory, gen));
+    Files.writeString(out, new Gson().toJson(all));
+    System.out.println("PASS: vanilla located " + found + " of " + rows.size() + " structure targets and "
+        + all.getAsJsonArray("biomes").size() + " biome targets");
+  }
+
+  /** `/locate biome` (VMC-060b1): every biome and biome tag in every dimension, with the command's distances. */
+  static JsonArray biomes(RegistryAccess registries, net.minecraft.world.level.chunk.PalettedContainerFactory factory,
+      Random gen) throws Exception {
+    var biomes = registries.lookupOrThrow(Registries.BIOME);
+    var targets = new ArrayList<String>();
+    biomes.listElementIds().map(k -> k.identifier().toString()).sorted().forEach(targets::add);
+    biomes.listTagIds().map(t -> "#" + t.location()).sorted().forEach(targets::add);
+    var rows = new JsonArray();
+    for (var source : List.of("minecraft:overworld", "minecraft:nether", "minecraft:the_end")) {
+      long seed = gen.nextLong();
+      var world = StructureOracle.World.create(seed, source, registries, factory);
+      var heights = world.heights();
+      var reader = (LevelReader) Proxy.newProxyInstance(LocateOracle.class.getClassLoader(), new Class<?>[] {LevelReader.class},
+          (proxy, method, args) -> switch (method.getName()) {
+            case "getMinY" -> heights.getMinY();
+            case "getMaxY" -> heights.getMaxY();
+            default -> throw new UnsupportedOperationException("LevelReader." + method.getName());
+          });
+      for (var pos : List.of(new BlockPos(3, 64, -5), new BlockPos(gen.nextInt(60001) - 30000, -500, gen.nextInt(60001) - 30000),
+          new BlockPos(gen.nextInt(60001) - 30000, gen.nextInt(400) - 80, gen.nextInt(60001) - 30000))) {
+        for (var target : targets) {
+          var wanted = new HashSet<Holder<net.minecraft.world.level.biome.Biome>>();
+          var id = net.minecraft.resources.Identifier.parse(target.replace("#", ""));
+          if (target.startsWith("#")) biomes.getOrThrow(net.minecraft.tags.TagKey.create(Registries.BIOME, id)).forEach(wanted::add);
+          else wanted.add(biomes.getOrThrow(net.minecraft.resources.ResourceKey.create(Registries.BIOME, id)));
+          var hit = world.generator().getBiomeSource().findClosestBiome3d(pos, 6400, 32, 64, wanted::contains,
+              world.state().randomState(), reader);
+          var row = new JsonObject();
+          row.addProperty("seed", Long.toString(seed));
+          row.addProperty("source", source);
+          row.add("pos", StructureOracle.intArray(new int[] {pos.getX(), pos.getY(), pos.getZ()}));
+          row.addProperty("target", target);
+          row.add("found", JsonNull.INSTANCE);
+          if (hit != null) {
+            var at = StructureOracle.intArray(new int[] {hit.getFirst().getX(), hit.getFirst().getY(), hit.getFirst().getZ()});
+            at.add(hit.getSecond().unwrapKey().orElseThrow().identifier().toString());
+            row.add("found", at);
+          }
+          rows.add(row);
+        }
+      }
+    }
+    return rows;
   }
 }

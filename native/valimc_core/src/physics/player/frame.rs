@@ -9,6 +9,7 @@ use super::rules;
 use super::{Fault, Mode, Motion, Player, World};
 use crate::physics::aabb::Aabb;
 use crate::physics::facts::WATER;
+use crate::physics::loose::breaks_fall;
 use crate::physics::source::AirWhereUnreadable;
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -188,6 +189,14 @@ pub fn validate(
         fall,
     )?;
     let actual = w.displacement(&body, step.requested, &ctx, spectator)?;
+    // What it passes may end its fall before the move adds to it (VMC-060b1).
+    let mut softened;
+    let mut p = p;
+    if fall != 0.0 && !spectator && breaks_fall(w.source, w.facts, position, actual)? {
+        softened = p.clone();
+        softened.motion.fall_distance = 0.0;
+        p = &softened;
+    }
     let moved = p.physical_position(actual, step.requested);
     let moved_body = body.moved(sub(moved, position));
     // The native translation order, including cancellation at remote coordinates.

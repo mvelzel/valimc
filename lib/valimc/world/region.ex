@@ -933,6 +933,10 @@ defmodule Valimc.World.Region do
   def entity_data({pid, epoch}, uuids),
     do: call(pid, {:entity_data, epoch, uuids}, budget(pid, 1000))
 
+  @doc "What bolt `uuid` did so far: `{:ok, {blocks it set on fire, whom it struck}}` or `:gone`."
+  def lightning({pid, epoch}, uuid),
+    do: call(pid, {:lightning, epoch, uuid}, budget(pid, 1000))
+
   @doc """
   Loads the compound `fields` over entity `uuid` (`Entity.load`), one that
   read back as `old` when it was changed: what the entity itself changed since

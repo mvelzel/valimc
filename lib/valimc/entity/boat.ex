@@ -8,7 +8,7 @@ defmodule Valimc.Entity.Boat do
   and the loot table that fills them.
   """
   alias Valimc.Data.{EntityTypes, Float32}
-  alias Valimc.Entity.Vehicle
+  alias Valimc.Entity.{Tags, Vehicle}
   alias Valimc.Protocol.ItemTypes
 
   @types for name <- EntityTypes.names(),
@@ -142,8 +142,9 @@ defmodule Valimc.Entity.Boat do
   """
   def tick(%{data: data} = body, boat, outcome, rain) do
     data = data |> Vehicle.wear() |> Map.merge(Map.take(boat, @kept))
+    spared = Tags.invulnerable?(body.preserved)
 
-    case Vehicle.burn(data, outcome.lava, outcome.touched, rain) do
+    case Vehicle.burn(data, outcome.lava, outcome.touched, rain, spared) do
       {_, true, sounds} ->
         {:broken, sounds}
 

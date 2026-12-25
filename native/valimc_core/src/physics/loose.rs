@@ -296,7 +296,7 @@ impl Mover<'_> {
 
 /// Whether a move of a block or more from `from` meets water or a block that
 /// breaks a fall (`#fall_damage_resetting`), as `Entity.move` looks for them.
-pub(super) fn breaks_fall(
+pub(in crate::physics) fn breaks_fall(
     source: &dyn BlockSource,
     facts: &Facts,
     from: [f64; 3],

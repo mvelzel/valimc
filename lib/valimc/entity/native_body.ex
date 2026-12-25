@@ -69,10 +69,14 @@ defmodule Valimc.Entity.NativeBody do
   physical peek).
   """
   def box(
-        %__MODULE__{type: "minecraft:shulker", data: %{attach_face: face, peek_amount: peek}},
+        %__MODULE__{
+          type: "minecraft:shulker",
+          data: %{attach_face: face, peek_amount: peek},
+          dimensions: {size, _, _}
+        },
         at
       ),
-      do: progress_box(Bitwise.bxor(face, 1), physical_peek(peek), at)
+      do: progress_box(size, Bitwise.bxor(face, 1), physical_peek(peek), at)
 
   def box(%__MODULE__{dimensions: {w, h, _}}, {x, y, z}),
     do: {x - w / 2, y, z - w / 2, x + w / 2, y + h, z + w / 2}
@@ -106,17 +110,18 @@ defmodule Valimc.Entity.NativeBody do
     Float32.round(0.5 - Float32.round(Valimc.Data.Mth.sin(angle) * 0.5))
   end
 
-  # `getProgressAabb(1, direction, progress, position)`.
-  defp progress_box(direction, progress, {x, y, z}) do
+  # `getProgressAabb(size, direction, progress, position)`: a shulker is a
+  # block wide, so its width is its scale.
+  defp progress_box(size, direction, progress, {x, y, z}) do
     {dx, dy, dz} = elem(@steps, direction)
 
     grow = fn low, high, d ->
-      if d > 0, do: {low, high + d * progress}, else: {low + d * progress, high}
+      if d > 0, do: {low, high + d * progress * size}, else: {low + d * progress * size, high}
     end
 
-    {x0, x1} = grow.(-0.5, 0.5, dx)
-    {y0, y1} = grow.(0.0, 1.0, dy)
-    {z0, z1} = grow.(-0.5, 0.5, dz)
+    {x0, x1} = grow.(-size * 0.5, size * 0.5, dx)
+    {y0, y1} = grow.(0.0, size, dy)
+    {z0, z1} = grow.(-size * 0.5, size * 0.5, dz)
     {x0 + x, y0 + y, z0 + z, x1 + x, y1 + y, z1 + z}
   end
 

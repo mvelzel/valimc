@@ -60,6 +60,7 @@ defmodule Valimc.World.Explosion do
     ItemMotionState,
     Projectile,
     Store,
+    Tags,
     Vehicle
   }
 
@@ -337,9 +338,13 @@ defmodule Valimc.World.Explosion do
         # truncated (VMC-034n4e); one it leaves at 0 or below is gone.
         motion = Map.get(entry, :motion) || %ItemMotionState{}
 
-        case ItemBurning.hurt(motion, damage) do
-          {_, true} -> :destroy
-          {motion, false} -> {:push, impulse, motion.health}
+        if spared?(entry[:preserved], explosion.attacker) do
+          {:push, impulse}
+        else
+          case ItemBurning.hurt(motion, damage) do
+            {_, true} -> :destroy
+            {motion, false} -> {:push, impulse, motion.health}
+          end
         end
 
       true ->
@@ -426,12 +431,17 @@ defmodule Valimc.World.Explosion do
   def change(entry, {:push, impulse}), do: motion(entry, impulse, nil)
   def change(entry, {:push, impulse, health}), do: motion(entry, impulse, health)
 
+  # `Invulnerable`, which no explosion passes: it only pushes.
+  defp spared?(kept, by), do: Tags.invulnerable?(kept) and by[:creative] != true
+
   defp vehicle(body, amount, impulse, by) do
-    case Vehicle.struck(body, amount, %{ignites: true, by: by}) do
+    case if(spared?(body.preserved, by), do: {body.data, false}, else: blown(body, amount, by)) do
       {_, true} -> {:break, Vehicle.drops(body)}
       {data, false} -> {:body, Body.push(%{body | data: data}, impulse), []}
     end
   end
+
+  defp blown(body, amount, by), do: Vehicle.struck(body, amount, %{ignites: true, by: by})
 
   defp native({:ok, {_, events, {position, row}}}), do: {:native, position, row, events}
   defp native(_), do: :keep

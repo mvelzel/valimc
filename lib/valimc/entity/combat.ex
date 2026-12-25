@@ -19,7 +19,7 @@ defmodule Valimc.Entity.Combat do
   a hurt mob's outcome holds those on the attacker (`Living.Enchant`
   actions) as `post_attack`.
   """
-  alias Valimc.Entity.{Body, Store, Vehicle}
+  alias Valimc.Entity.{Body, Store, Tags, Vehicle}
   alias Valimc.Living.DamageSource
 
   @doc """
@@ -99,6 +99,14 @@ defmodule Valimc.Entity.Combat do
   # `VehicleEntity.hurtServer`: a creative player removes it at once, and it
   # leaves no item unless the hit broke it.
   def resolve(%{body: %Body{data: %{hurt_dir: _}} = body}, hit) do
+    if Tags.spared?(body.preserved, hit.source, hit[:attacker]),
+      do: {:keep, %{hurt: false}},
+      else: struck(body, hit)
+  end
+
+  def resolve(%{}, _hit), do: {:keep, %{hurt: false}}
+
+  defp struck(body, hit) do
     creative = get_in(hit, [:attacker, :creative]) == true
     {data, gone} = Vehicle.struck(body, hit.amount, source(hit, creative))
 
@@ -116,8 +124,6 @@ defmodule Valimc.Entity.Combat do
 
     {change, %{hurt: true, previous: 0.0, health: 0.0}}
   end
-
-  def resolve(%{}, _hit), do: {:keep, %{hurt: false}}
 
   # A projectile lights TNT while it burns, whatever its damage's type
   # (`MinecartTNT.damageSourceIgnitesTnt`).

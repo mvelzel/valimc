@@ -319,10 +319,18 @@ pub trait Family: Sync {
         false
     }
 
-    /// Whether it is invulnerable to `source` for its own state
-    /// (`isInvulnerableTo`), so the hit does not even stir it.
-    fn untouchable(&self, _rules: &Rules, _body: &Body, _source: u16) -> bool {
-        false
+    /// `isPermanentlyInvulnerable` (`Invulnerable`).
+    fn invulnerable(&self, body: &Body) -> bool {
+        body.invulnerable()
+    }
+
+    /// Whether it is invulnerable to `hit` for its own state
+    /// (`isInvulnerableTo`), so the hit does not even stir it. A creative
+    /// player's hits and those nothing escapes reach it all the same.
+    fn untouchable(&self, rules: &Rules, body: &Body, hit: &Hit) -> bool {
+        self.invulnerable(body)
+            && !rules.living.is(hit.source, tag::BYPASSES_INVULNERABILITY)
+            && !hit.attacker.as_ref().is_some_and(|a| a.creative)
     }
 
     /// `taken/2`: its own take on a hit (a ghast's reflected fireball); None
@@ -1107,10 +1115,15 @@ pub fn hurt_body(
     }
     let taken = family.taken(&mob.body, hit);
     let hit = taken.as_ref().unwrap_or(hit);
-    if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source) {
+    let untouchable = family.untouchable(rules, &mob.body, hit);
+    if !untouchable && living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source) {
         family.struck(rules, &mut mob.body, hit);
     }
-    let mut replaced = family.before_hurt(&mob.body, hit);
+    let mut replaced = if untouchable {
+        None
+    } else {
+        family.before_hurt(&mob.body, hit)
+    };
     let uuid = mob.uuid;
     let position = mob.position;
     let body: &mut Body = match replaced.as_mut() {
@@ -1120,7 +1133,7 @@ pub fn hurt_body(
     let knocks = family.knockback(body);
     let health_before = body.mob.living.health.value;
 
-    let outcome = if family.ignores_with(rules, body, hit) {
+    let outcome = if untouchable || family.ignores_with(rules, body, hit) {
         None
     } else {
         let absorbs = family.absorbs(rules, body, hit.source);
@@ -1281,7 +1294,7 @@ fn stir(rules: &Rules, mob: &mut NativeMob, hit: &Hit) {
         return;
     };
     if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source)
-        && !rules.family(ty).untouchable(rules, &mob.body, hit.source)
+        && !rules.family(ty).untouchable(rules, &mob.body, hit)
     {
         if let Some(mind) = mob.body.mob.ai.as_mut() {
             rules.mind.stir(mind);

@@ -119,6 +119,8 @@ pub struct MindState {
     /// Its AI set its motion this tick (a long jump), which its body then
     /// takes whole: vanilla stops slow drifts before the AI runs.
     pub launched: bool,
+    /// Its width and height as its last tick left them; None before its first.
+    pub size: Option<[f64; 2]>,
     /// It lived past its base tick this tick: it finishes the step even if
     /// its AI kills it (a bee long after its sting).
     pub stepping: bool,
@@ -176,6 +178,7 @@ impl Default for MindState {
             jump: false,
             rise: false,
             launched: false,
+            size: None,
             stepping: false,
             discard_friction: false,
             pose: None,

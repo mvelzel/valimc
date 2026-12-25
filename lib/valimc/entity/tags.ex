@@ -5,6 +5,7 @@ defmodule Valimc.Entity.Tags do
   a compound by vanilla's names.
   """
   alias Valimc.Data.NBT
+  alias Valimc.Living.DamageSource
   alias Valimc.Text.{Reader, Snbt}
 
   @maximum 1024
@@ -24,6 +25,19 @@ defmodule Valimc.Entity.Tags do
     String.contains?(snbt, flag) and
       match?({_, n} when is_integer(n) and n != 0, fields(snbt)[flag])
   end
+
+  @doc "Whether the kept text `snbt` makes it `Invulnerable` (`isPermanentlyInvulnerable`)."
+  def invulnerable?(snbt), do: flag?(snbt, "Invulnerable")
+
+  @doc """
+  Whether that keeps a hit of `source` (`DamageSource`) by `attacker` (or nil)
+  from it (`isInvulnerableToBase`): not the void or `/kill`, nor a creative
+  player's.
+  """
+  def spared?(snbt, source, attacker),
+    do:
+      invulnerable?(snbt) and not DamageSource.is?(source, :bypasses_invulnerability) and
+        attacker[:creative] != true
 
   @doc "The name the kept text `snbt` gives (`CustomName`), nil for none."
   def name(snbt) do

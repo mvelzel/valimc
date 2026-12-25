@@ -9,7 +9,7 @@ defmodule Valimc.World.Section.Storms do
   import Valimc.World.Section
   alias Valimc.Native
   alias Valimc.Data.Box
-  alias Valimc.Entity.{Body, ItemBurning, ItemMotionState, LightningBolt, Store}
+  alias Valimc.Entity.{Body, ItemBurning, ItemMotionState, LightningBolt, Store, Tags}
   alias Valimc.Living.{DamageSource, LocalDifficulty}
   alias Valimc.Player.Advancements.Events
   alias Valimc.World.{Clock, Explosion, GameEvents, GameRules, Lightning, NearDifficulty}
@@ -181,7 +181,8 @@ defmodule Valimc.World.Section.Storms do
 
     near = for {id, _} <- around, do: id
     mobs = for {_, %{kind: :mob} = entry} <- around, do: entry
-    struck = for %{entity: %{uuid: uuid}} <- mobs, do: uuid
+    players = for p <- state.player_bodies, Box.intersects?(box, p.box), do: p.uuid
+    struck = for({_, %{entity: %{uuid: uuid}}} <- around, do: uuid) ++ players
 
     with %{body: %Body{data: %{cause: cause}}} when cause != nil <-
            state.entities.store.entries[bolt],
@@ -190,10 +191,7 @@ defmodule Valimc.World.Section.Storms do
     state = note(state, bolt, &%{&1 | struck: Enum.uniq(struck ++ &1.struck)})
     state = Enum.reduce(Enum.sort(near), state, &strike(&2, bolt, &1, hit))
 
-    for %{box: player, uuid: uuid} <- state.player_bodies,
-        Box.intersects?(box, player),
-        do: send(self(), {:player, uuid, {:hurt, hit}})
-
+    for uuid <- players, do: send(self(), {:player, uuid, {:hurt, hit}})
     state
   end
 
@@ -242,7 +240,10 @@ defmodule Valimc.World.Section.Storms do
        when kind in [:item, :orb] do
     motion = Map.get(entry, :motion) || %ItemMotionState{}
 
-    case ItemBurning.hurt(motion, @damage) do
+    case if(Tags.invulnerable?(entry[:preserved]),
+           do: {motion, false},
+           else: ItemBurning.hurt(motion, @damage)
+         ) do
       {_, true} ->
         state = change_group_entry(state, key, store, id, :remove)
         spill(state, entry)

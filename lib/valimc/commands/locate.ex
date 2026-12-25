@@ -2,9 +2,10 @@ defmodule Valimc.Commands.Locate do
   @moduledoc """
   `/locate structure` (VMC-053o): vanilla's `findNearestMapStructure`
   (`Valimc.Worldgen.Locate`), with `LocateCommand`'s messages. Structure ids and tags are generated facts.
+  `/locate biome` (VMC-060b1) asks the generator, whose biomes no chunk has to be made for.
   `/locate poi` (VMC-053r5) looks through the chunks there are, those on disk too.
   """
-  alias Valimc.Data.Grid
+  alias Valimc.Protocol.Data
   alias Valimc.World.Pois
   alias Valimc.Data.Float32
   require Logger
@@ -130,53 +131,36 @@ defmodule Valimc.Commands.Locate do
     wrapped
   end
 
-  # `/locate biome <biome>` in a flat world, whose only biome is plains.
-  defp biome(%{"biome" => biome}, source) do
-    unless Valimc.World.Spec.generation(Valimc.World.Spec.current(), source.dimension) == nil,
-      do:
-        Error.throw!(%Error{
-          message: Text.literal("Locating biomes in generated worlds is not supported yet")
-        })
+  # `/locate biome <biome>` (VMC-060b1): `BiomeSource.findClosestBiome3d`.
+  defp biome(%{"biome" => asked}, source) do
+    {printable, members} =
+      case asked do
+        {:resource, id} ->
+          {id, [id]}
 
-    {printable, found} =
-      case biome do
-        {:resource, id} -> {id, id == "minecraft:plains"}
-        {:tag, id, members} -> {"#" <> id, plains_id() in members}
+        {:tag, id, members} ->
+          {"#" <> id, Enum.map(members, &Data.registry_name("minecraft:worldgen/biome", &1))}
       end
 
-    unless found, do: Error.fail!("commands.locate.biome.not_found", [printable])
     {x, y, z} = source.position
-    min_y = Grid.min_y()
+    pos = {floor(x), floor(y), floor(z)}
+    started = System.monotonic_time(:millisecond)
 
-    {bx, by, bz} =
-      {floor(x), floor(y) |> max(min_y + 1) |> min(Grid.max_y() + 1), floor(z)}
+    found =
+      case Valimc.Worldgen.Locate.biome(source.dimension, members, pos) do
+        {:ok, found} -> found
+        {:error, reason} -> Error.refuse!("Locating biomes failed (#{inspect(reason)})")
+      end
 
-    name = if match?({:tag, _, _}, biome), do: "#{printable} (minecraft:plains)", else: printable
+    elapsed = System.monotonic_time(:millisecond) - started
 
-    coordinates =
-      Text.translatable("chat.square_brackets", [
-        Text.translatable("chat.coordinates", [bx, Integer.to_string(by), bz])
-      ])
-      |> Text.style([
-        {"color", "green"},
-        {"click_event", Text.suggest_command("/tp @s #{bx} #{by} #{bz}")},
-        {"hover_event",
-         {:compound,
-          %{
-            "action" => {:string, "show_text"},
-            "value" => Text.translatable("chat.coordinates.tooltip")
-          }}}
-      ])
+    case found do
+      nil ->
+        Error.fail!("commands.locate.biome.not_found", [printable])
 
-    Feedback.success(
-      source,
-      Text.translatable("commands.locate.biome.success", [name, coordinates, 0]),
-      false
-    )
-
-    0
+      {fx, fy, fz, id} ->
+        name = if match?({:tag, _, _}, asked), do: "#{printable} (#{id})", else: printable
+        show(source, pos, {fx, fy, fz}, "commands.locate.biome.success", true, name, elapsed)
+    end
   end
-
-  defp plains_id,
-    do: Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")
 end

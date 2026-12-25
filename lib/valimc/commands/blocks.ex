@@ -28,6 +28,7 @@ defmodule Valimc.Commands.Blocks do
     {dx, dy, dz} = sub(destination, min)
     {to_min, to_max} = {destination, add(max, {dx, dy, dz})}
     mode = Enum.find_value(arguments.literals, :normal, &mode/1)
+    strict = [strict: "strict" in arguments.literals]
 
     if mode == :normal and from.dimension == to.dimension and
          intersects?({min, max}, {to_min, to_max}),
@@ -99,22 +100,32 @@ defmodule Valimc.Commands.Blocks do
     count =
       if from.dimension == to.dimension do
         # One box edit over the source and destination.
-        World.edit!(from, [{min, max} | destinations], fn current ->
-          {_, data} = chosen = chosen.(current)
-          cleared = if mode == :move, do: clear.(chosen), else: %{}
-          place.(chosen, cleared, data, current)
-        end)
+        World.edit!(
+          from,
+          [{min, max} | destinations],
+          fn current ->
+            {_, data} = chosen = chosen.(current)
+            cleared = if mode == :move, do: clear.(chosen), else: %{}
+            place.(chosen, cleared, data, current)
+          end,
+          strict
+        )
       else
         # One in each dimension: the destination first, so nothing is lost.
         {:ok, current} = World.read!(from, {min, max})
         {_, data} = chosen = chosen.(current)
-        count = World.edit!(to, destinations, &place.(chosen, %{}, %{}, &1))
+        count = World.edit!(to, destinations, &place.(chosen, %{}, %{}, &1), strict)
 
         if mode == :move do
-          World.edit!(from, [{min, max}], fn current ->
-            {Map.reject(clear.(chosen), fn {position, state} -> current[position] == state end),
-             %{data: %{}, read: data}, fn _ -> count end}
-          end)
+          World.edit!(
+            from,
+            [{min, max}],
+            fn current ->
+              {Map.reject(clear.(chosen), fn {position, state} -> current[position] == state end),
+               %{data: %{}, read: data}, fn _ -> count end}
+            end,
+            strict
+          )
         end
 
         count

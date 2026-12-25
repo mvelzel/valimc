@@ -9,10 +9,9 @@
 
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::combat::{Family, Hit, Rules, SoundKind, SoundRef};
+use crate::mobs::combat::{Family, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered};
-use crate::mobs::living::facts::tag;
 use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::{Body, FamilyData, Slot};
 use crate::mobs::monsters::{fields, flag, int, value};
@@ -130,11 +129,8 @@ impl Family for Mannequin {
         }
     }
 
-    /// `isInvulnerableToBase` of one its data made invulnerable.
-    fn ignores_with(&self, rules: &Rules, body: &Body, hit: &Hit) -> bool {
+    fn invulnerable(&self, body: &Body) -> bool {
         flag(&body.data, "invulnerable")
-            && !rules.living.is(hit.source, tag::BYPASSES_INVULNERABILITY)
-            && !hit.attacker.as_ref().is_some_and(|a| a.creative)
     }
 
     /// `LivingEntity`'s.
@@ -168,11 +164,6 @@ impl Kind for Mannequin {
         if flag(&body.data, "hide_description") {
             body.data.set("description", NIL);
         }
-    }
-
-    /// `canBeSeenAsEnemy`: `isInvulnerable`.
-    fn hidden(&self, body: &Body) -> bool {
-        flag(&body.data, "invulnerable")
     }
 
     /// `canEquipWithDispenser`: `LivingEntity` has a use for every slot.

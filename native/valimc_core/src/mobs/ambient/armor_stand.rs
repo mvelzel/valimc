@@ -286,6 +286,10 @@ fn struck(rules: &Rules, mob: &mut NativeMob, hit: &Hit, events: &mut Vec<Event>
 impl Hooks for ArmorStand {}
 
 impl Family for ArmorStand {
+    fn invulnerable(&self, body: &Body) -> bool {
+        flag(&body.data, "invulnerable")
+    }
+
     fn data(&self, _type_id: u16) -> FamilyData {
         let mut data = fields(&[
             ("small", Value::bool(false)),
@@ -377,6 +381,10 @@ impl Family for ArmorStand {
 }
 
 impl Kind for ArmorStand {
+    fn makes_room(&self) -> bool {
+        false
+    }
+
     fn module(&self) -> &'static str {
         "ArmorStand"
     }
@@ -403,11 +411,6 @@ impl Kind for ArmorStand {
     /// `hasPhysics`.
     fn fixed(&self, body: &Body) -> bool {
         body.no_gravity || flag(&body.data, "marker")
-    }
-
-    /// `canBeSeenAsEnemy`: `isInvulnerable`.
-    fn hidden(&self, body: &Body) -> bool {
-        flag(&body.data, "invulnerable")
     }
 
     /// `canBeSeenByAnyone`: neither invisible nor a marker.

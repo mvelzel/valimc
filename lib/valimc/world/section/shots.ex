@@ -115,8 +115,9 @@ defmodule Valimc.World.Section.Shots do
     {projectiles, state} = Pearls.leave(state, projectiles)
     {projectiles, state} = travel(state, projectiles)
     targets = projectile_targets(state)
-    part_targets = projectile_targets(state, true) ++ Hangings.targets(state, projectiles)
+    part_targets = projectile_targets(state, :shots) ++ Hangings.targets(state, projectiles)
     living = living_targets(targets)
+    projectiles = Enum.map(projectiles, &owned(&1, targets))
     state = Enum.reduce(Enum.sort(clouds), state, &tick_cloud(&2, &1, living))
 
     steps =
@@ -144,8 +145,24 @@ defmodule Valimc.World.Section.Shots do
 
     if GameEvents.listening?(), do: loosed(steps)
 
-    {state, moves} =
-      Enum.reduce(steps, {state, []}, fn {id, entry, result}, {acc, moves} ->
+    ids = MapSet.new(steps, &elem(&1, 0))
+    again = &Projectiles.step([&1], part_targets, Clock.border_snapshot(), &2)
+
+    {state, moves, _turned} =
+      Enum.reduce(steps, {state, [], %{}}, fn {id, entry, result}, {acc, moves, turned} ->
+        # One an earlier projectile turned flies its own tick anew.
+        {id, entry, result} =
+          case turned do
+            %{^id => body} ->
+              hd(again.({id, %{entry | body: body}}, state.dimension == :the_nether))
+
+            _ ->
+              {id, entry, result}
+          end
+
+        {acc, moves, turned} =
+          turn(acc, entry, Projectiles.turns(entry, result, by_id), {moves, turned, ids})
+
         acc =
           Enum.reduce(
             Projectiles.passed(entry, result, context),
@@ -163,7 +180,8 @@ defmodule Valimc.World.Section.Shots do
               Projectiles.plan(entry, result, by_id, context)
           end
 
-        run_projectile(acc, id, entry, plan, moves)
+        {acc, moves} = run_projectile(acc, id, entry, plan, moves)
+        {acc, moves, turned}
       end)
 
     state = Pearls.follow(state, projectiles, moves)
@@ -180,6 +198,68 @@ defmodule Valimc.World.Section.Shots do
       )
 
     Plans.route_bodies(state, Enum.reverse(moves))
+  end
+
+  # Whom a uuid from a save or a command names, once they are near.
+  defp owned({id, %{body: %{data: %{owner: %{id: 0, uuid: uuid} = owner}} = body} = entry}, near) do
+    case Enum.find(near, &(&1.uuid == uuid)) do
+      nil ->
+        {id, entry}
+
+      %{id: known, ref: {kind, _}, type: type} ->
+        owner = Map.merge(owner, %{id: known, player: kind == :player, type: type})
+        {id, %{entry | body: %{body | data: %{body.data | owner: owner}}}}
+    end
+  end
+
+  defp owned(projectile, _near), do: projectile
+
+  # `Projectile.onRedirectProjectile`: what `entry` hit flies on along the look
+  # of whoever sent it, theirs from now on. One of this tick's steps already
+  # taken (`moves`) goes on so, one still to come is stepped as turned.
+  defp turn(state, _entry, nil, {moves, turned, _ids}), do: {state, moves, turned}
+
+  defp turn(
+         state,
+         %{body: %{data: %{owner: owner}}},
+         {%{ref: {:mob, id}}, how},
+         {moves, turned, ids}
+       ) do
+    velocity = if how == :look, do: look(state, owner), else: how
+
+    case {Enum.find(moves, &(&1.id == id)), group_entry(state, id)} do
+      {%{body: body} = move, _} ->
+        body = Projectile.turned(body, velocity, owner) || body
+        {state, [%{move | body: body} | List.delete(moves, move)], turned}
+
+      {nil, {key, store, %{body: %Body{} = body}}} ->
+        case Projectile.turned(turned[id] || body, velocity, owner) do
+          nil ->
+            {state, moves, turned}
+
+          body ->
+            if MapSet.member?(ids, id),
+              do: {state, moves, Map.put(turned, id, body)},
+              else: {change_group_entry(state, key, store, id, {:body, body, []}), moves, turned}
+        end
+
+      _ ->
+        {state, moves, turned}
+    end
+  end
+
+  # `getLookAngle` of whoever sent a projectile, or nil when they are gone.
+  defp look(_state, nil), do: nil
+
+  defp look(state, %{uuid: uuid}) do
+    with nil <- Enum.find(state.player_bodies, &(&1.uuid == uuid)),
+         id when id != nil <- group_id(state, uuid),
+         {_, _, %{body: %{yaw: yaw, pitch: pitch}}} <- group_entry(state, id) do
+      Valimc.Physics.Clip.view_vector(pitch, yaw)
+    else
+      %{pitch: pitch, yaw: yaw} -> Valimc.Physics.Clip.view_vector(pitch, yaw)
+      _ -> nil
+    end
   end
 
   # Those that wait at a portal (VMC-097h) stay out of the tick; the first
@@ -248,13 +328,15 @@ defmodule Valimc.World.Section.Shots do
   defp shot_by(_body), do: nil
 
   # What projectiles may hit: the owning group's living mobs, crystals,
-  # vehicles and players, `%{id, ref, uuid, type, position, box}`.
+  # vehicles and players, `%{id, ref, uuid, type, position, box}`. With
+  # `multipart`, a dragon is its parts; `:shots` adds the projectiles others hit.
   def projectile_targets(state, multipart \\ false) do
     mobs =
       for {sid, %{body: %{type: type} = body, entity: e}} <-
             group_entries(state),
           # A native mob's row (VMC-081d) is a living body's.
           match?(%Valimc.Entity.NativeBody{}, body) or
+            (multipart == :shots and Projectile.hittable?(type)) or
             (match?(%Body{}, body) and
                (body.mob != nil or type == "minecraft:end_crystal" or
                   Body.vehicle?(body))),
@@ -278,7 +360,7 @@ defmodule Valimc.World.Section.Shots do
             do: Map.put(target, :owner, vex_owner(body)),
             else: target
 
-        if multipart and type == "minecraft:ender_dragon" do
+        if multipart != false and type == "minecraft:ender_dragon" do
           body
           |> Valimc.Entity.Dragon.boxes()
           |> Enum.with_index()

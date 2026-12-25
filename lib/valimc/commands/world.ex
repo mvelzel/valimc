@@ -390,10 +390,13 @@ defmodule Valimc.Commands.World do
     if arguments.literals == ["destroy"], do: destroy!(source, [position])
 
     placed =
-      edit!(source, [{position, position}], fn current ->
-        if keep and not air?(current[position]), do: Error.fail!("commands.setblock.failed")
-        place(%{position => block}, current)
-      end)
+      edit!(
+        source,
+        [{position, position}],
+        fn current ->
+          if keep and not air?(current[position]), do: Error.fail!("commands.setblock.failed")
+          place(%{position => block}, current)
+        end, strict: arguments.literals == ["strict"])
 
     # Destroying a block for air places nothing.
     if placed == 0 and not (arguments.literals == ["destroy"] and air?(state)),
@@ -411,9 +414,13 @@ defmodule Valimc.Commands.World do
 
   A plan with block entity data is `{edits, %{data: %{position => tag}, read:
   %{position => tag}}, result}` (`Valimc.World.BoxEdit`'s part), whose result
-  is a function of the positions the data changed.
+  is a function of the positions the data changed. With `strict: true` in
+  `options` the edits start no updates.
   """
-  def edit!(source, boxes, plan, attempts \\ 3) do
+  def edit!(source, boxes, plan, options \\ []) do
+    attempts = Keyword.get(options, :attempts, 3)
+    strict = Keyword.get(options, :strict, false)
+
     current =
       Enum.reduce(boxes, %{}, fn box, current ->
         {:ok, states} = read!(source, box)
@@ -438,15 +445,23 @@ defmodule Valimc.Commands.World do
            expected: Map.take(current, Map.keys(edits)),
            data: Map.get(data, key, %{}),
            read: Map.get(read, key, %{}),
-           spill: :discard
+           spill: :discard,
+           strict: strict
          }}
       end
 
     case BoxEdit.load(source.dimension, parts) do
-      {:ok, loaded} -> result.(loaded)
-      {:error, :stale_revision} when attempts > 1 -> edit!(source, boxes, plan, attempts - 1)
-      {:error, :unloaded} -> Error.fail!("argument.pos.unloaded")
-      {:error, reason} -> unsupported!(reason)
+      {:ok, loaded} ->
+        result.(loaded)
+
+      {:error, :stale_revision} when attempts > 1 ->
+        edit!(source, boxes, plan, strict: strict, attempts: attempts - 1)
+
+      {:error, :unloaded} ->
+        Error.fail!("argument.pos.unloaded")
+
+      {:error, reason} ->
+        unsupported!(reason)
     end
   end
 
@@ -617,11 +632,14 @@ defmodule Valimc.Commands.World do
            end}
         end)
       else
-        edit!(source, [box], fn current ->
-          for(cell <- chosen.(current), input = target.(cell), do: {cell, input})
-          |> Map.new()
-          |> place(current)
-        end)
+        edit!(
+          source,
+          [box],
+          fn current ->
+            for(cell <- chosen.(current), input = target.(cell), do: {cell, input})
+            |> Map.new()
+            |> place(current)
+          end, strict: "strict" in arguments.literals)
       end
 
     if count == 0, do: Error.fail!("commands.fill.failed")

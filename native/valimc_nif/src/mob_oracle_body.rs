@@ -191,7 +191,7 @@ fn mob_oracle_body_opening(
     current: f64,
     at: Vec3,
 ) -> Option<(physics_nif::BoxT, Vec3)> {
-    valimc_core::mobs::monsters::shulker::opening(face, previous, current, physics_nif::v3(at))
+    valimc_core::mobs::monsters::shulker::opening(1.0, face, previous, current, physics_nif::v3(at))
         .map(|(a, d)| ((a[0], a[1], a[2], a[3], a[4], a[5]), physics_nif::t3(d)))
 }
 

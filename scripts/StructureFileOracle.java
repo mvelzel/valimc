@@ -19,12 +19,13 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  *
  * <p>`OUT`: every template of the pinned jar as it is there (upgraded where it is older than
  * ValiMC reads) and as vanilla saves it again after loading it; one made up whose blocks are in
- * another order; the states a template lists as full blocks; and structures of 1.21.11 as
+ * another order; the states a template lists as full blocks; and structures of 1.21.5 and 1.21.11 as
  * `DataFixTypes.STRUCTURE` upgrades them. Compounds are gzipped NBT in base64.
  */
 public class StructureFileOracle {
-  // `Storage.DataFix.oldest/0`.
-  static final int OLDEST = 4671;
+  // `Storage.DataFix.oldest/1` of a structure, and of a world.
+  static final int OLDEST = 4325;
+  static final int WORLD = 4671;
 
   public static void main(String[] args) throws Exception {
     SharedConstants.tryDetectVersion();
@@ -69,12 +70,21 @@ public class StructureFileOracle {
             + "['minecraft:brick','minecraft:angler_pottery_sherd']}}]}}],entities:[]}",
         "{palettes:[[{Name:'minecraft:stone'},{Name:'minecraft:oak_log',Properties:{axis:'x'}}],[{Name:'minecraft:dirt'},{Name:'minecraft:stone'}]],"
             + "blocks:[{pos:[0,0,0],state:0},{pos:[1,0,0],state:1}],entities:[{pos:[0.5d,0d,0.5d],blockPos:[0,0,0],nbt:{id:'minecraft:villager'}},"
-            + "{pos:[0.5d,0d,0.5d],blockPos:[0,0,0],nbt:{id:'minecraft:falling_block',BlockState:{Name:'minecraft:sand'}}}]}")) {
-      var tag = TagParser.parseCompoundFully(c);
+            + "{pos:[0.5d,0d,0.5d],blockPos:[0,0,0],nbt:{id:'minecraft:falling_block',BlockState:{Name:'minecraft:sand'}}}]}",
+        "{palette:[{Name:'minecraft:chain',Properties:{axis:'x'}},{Name:'minecraft:chest'},{Name:'minecraft:chain_command_block'}],blocks:["
+            + "{pos:[0,0,0],state:0},{pos:[1,1,0],state:2},{pos:[1,0,0],state:1,nbt:{id:'minecraft:chest',Items:[{Slot:0b,id:'minecraft:chain',count:3},"
+            + "{Slot:1b,id:'chain',count:3},{Slot:2b,id:'minecraft:apple',count:1,components:{'minecraft:consumable':{animation:'spear'},"
+            + "'minecraft:custom_data':{animation:'spear',id:'minecraft:chain'}}},"
+            + "{Slot:3b,id:'minecraft:bread',count:1,components:{'minecraft:consumable':{animation:'eat'}}}]}}],entities:["
+            + "{pos:[0.5d,0d,0.5d],blockPos:[0,0,0],nbt:{id:'minecraft:falling_block',BlockState:{Name:'minecraft:chain'}}},"
+            + "{pos:[0.5d,0d,0.5d],blockPos:[0,0,0],nbt:{id:'minecraft:item',Item:{id:'minecraft:chain',count:1}}}]}"))
+      for (int version : new int[] {OLDEST, WORLD}) {
+      // Vanilla writes every item with its namespace, which ValiMC leaves to its reader.
+      var tag = TagParser.parseCompoundFully(version == WORLD ? c.replace("id:'chain'", "id:'minecraft:chain'") : c);
       tag.put("size", TagParser.parseCompoundFully("{s:[2,2,1]}").get("s"));
-      tag.putInt("DataVersion", OLDEST);
+      tag.putInt("DataVersion", version);
       upgrades.add(row("upgrade " + upgrades.size(), tag, NbtUtils.addDataVersion(
-          DataFixTypes.STRUCTURE.update(DataFixers.getDataFixer(), tag.copy(), OLDEST, target), target)));
+          DataFixTypes.STRUCTURE.update(DataFixers.getDataFixer(), tag.copy(), version, target), target)));
     }
 
     var out = new JsonObject();

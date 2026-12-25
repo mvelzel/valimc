@@ -186,6 +186,9 @@ end
 
 [scripts] = System.argv()
 
+# Nobody ever joins: a server that paused for that would not step any more.
+Application.put_env(:valimc, :pause_when_empty_seconds, 0)
+
 %{"scripts" => scripts, "slots" => slots, "game_time" => game_time} =
   File.read!(scripts) |> JSON.decode!()
 

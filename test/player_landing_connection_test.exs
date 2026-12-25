@@ -301,6 +301,18 @@ defmodule Valimc.PlayerLandingConnectionTest do
     end
   end
 
+  test "a fall past a ladder between two reports starts over (VMC-060b1)", ctx do
+    seed(ctx, y: 72.0)
+    {client, pid} = login(ctx)
+    at = {floor(ctx.pose.x), 67, floor(ctx.pose.z)}
+    :ok = Valimc.TestBlocks.set(at, Valimc.Data.Blocks.default_state("ladder"))
+    fall(client, pid, 64.0)
+    Client.send_packet(client, :play, "chat_command", Wire.string("stats"))
+    {_, _} = Client.await_stats(client)
+    # The move past it and the last one: four blocks of the eight.
+    assert living(pid).health.value == 19.0
+  end
+
   test "a ground-only report is sampled once instead of silently erasing saved fall distance",
        ctx do
     seed(ctx, y: 64.0, distance: 4.0)

@@ -396,6 +396,10 @@ impl Family for Cube {
 }
 
 impl Kind for Cube {
+    fn makes_room(&self) -> bool {
+        false
+    }
+
     fn module(&self) -> &'static str {
         match self.kind {
             CubeKind::Slime => "Valimc.AI.Mobs.Slime",

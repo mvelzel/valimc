@@ -26,6 +26,18 @@ defmodule Valimc.Storage.DataFix do
   | 5014 | `RemoveBlockTransformerComponentFix` | `minecraft:block_transformer` is dropped |
   | 5016 | `UnfilledBuriedTreasureMapFix` | an empty map named as a buried treasure map takes the item's own name |
 
+  A structure file (VMC-060b1) is upgraded from data version #{4325} (1.21.5) on,
+  by two more fixes that reach what one holds:
+
+  | Schema | Vanilla fix | Change |
+  |---|---|---|
+  | 4541 | `LegacyBlockRenameFix`, `ItemRenameFix` | `minecraft:chain` is `minecraft:iron_chain`, as a block and as an item |
+  | 4649 | `TridentAnimationFix` | a `minecraft:consumable` with the animation `spear` has `trident` |
+
+  Of the schemas between, one changes nothing (4420, an area effect cloud's
+  particle) and two only fields that snapshots had. Before 1.21.5 the text of
+  signs and names is JSON, and before 1.20.5 items have no components.
+
   The other schemas in that range add types (entities, blocks, items) or fix
   client options and change no stored data. ValiMC applies each fix where its
   type occurs in a chunk: block states at the keys vanilla's schemas type as
@@ -48,11 +60,14 @@ defmodule Valimc.Storage.DataFix do
   alias Valimc.Storage.Schema
 
   @oldest 4671
+  @oldest_structure 4325
   # The folders are as 26.3 has them.
   @oldest_level 4899
 
   # {DataFixUtils.makeKey(version, subversion), fix}, in DataFixers' order.
   @fixes [
+    {45_410, :iron_chain},
+    {46_490, :trident_animation},
     {47_630, :villager_data_finalized},
     {47_690, :stonecutter_recipes},
     {48_850, :remove_bed_block_entity},
@@ -130,8 +145,9 @@ defmodule Valimc.Storage.DataFix do
   @intermediate ~w(minecraft:noise minecraft:surface)
   @sherd_sides ~w(back left right front)
 
-  @doc "The oldest data version ValiMC upgrades."
-  def oldest, do: @oldest
+  @doc "The oldest data version ValiMC upgrades a file of `kind` from."
+  def oldest(:structure), do: @oldest_structure
+  def oldest(_kind), do: @oldest
 
   @doc """
   A region (`:chunk`) or entities (`:entities`) chunk, a `:player` file or a
@@ -143,9 +159,10 @@ defmodule Valimc.Storage.DataFix do
   def upgrade(kind, root, dimension \\ "minecraft:overworld")
       when kind in [:chunk, :entities, :player, :structure] do
     current = Schema.data_version()
+    oldest = oldest(kind)
 
     case Schema.version(kind, root) do
-      version when is_integer(version) and version >= @oldest and version < current ->
+      version when is_integer(version) and version >= oldest and version < current ->
         {:compound, fields} =
           Enum.reduce(@fixes, root, fn {key, fix}, tag ->
             if key > version * 10, do: fix(fix, kind, tag, dimension), else: tag
@@ -160,7 +177,7 @@ defmodule Valimc.Storage.DataFix do
 
   @doc """
   Accept a file of `kind` whose fields ValiMC reads have not changed since
-  `oldest/0`, or for `level.dat` since the folders are where 26.3 has them:
+  `oldest/1`, or for `level.dat` since the folders are where 26.3 has them:
   `{:ok, version}`, or `Schema.check/2`'s error.
   """
   def readable(kind, root) do
@@ -363,6 +380,9 @@ defmodule Valimc.Storage.DataFix do
   defp at(fix, key, fields) when key in ["TileEntityData", "minecraft:block_entity_data"],
     do: block_entity(fix, fields)
 
+  defp at(:iron_chain, key, %{"Name" => {:string, name}} = fields) when key in @state_keys,
+    do: %{fields | "Name" => {:string, chain(name)}}
+
   defp at(:stonecutter_recipes, "recipeBook", fields) do
     Map.new(fields, fn
       {name, {:list, {:string, recipes}}} when name in ["recipes", "toBeDisplayed"] ->
@@ -384,6 +404,10 @@ defmodule Valimc.Storage.DataFix do
   # block state palette (the biome palette holds strings).
   defp element(fix, "block_entities", fields), do: block_entity(fix, fields)
   defp element(:block_state_field_names, "palette", fields), do: state(fields)
+
+  defp element(:iron_chain, "palette", %{"Name" => {:string, name}} = fields),
+    do: %{fields | "Name" => {:string, chain(name)}}
+
   defp element(_fix, _key, fields), do: fields
 
   defp state(fields), do: fields |> rename("Name", "id") |> rename("Properties", "properties")
@@ -431,12 +455,26 @@ defmodule Valimc.Storage.DataFix do
     end
   end
 
+  defp components(
+         :trident_animation,
+         %{
+           "minecraft:consumable" =>
+             {:compound, %{"animation" => {:string, "spear"}} = consumable}
+         } = fields
+       ) do
+    consumable = %{consumable | "animation" => {:string, "trident"}}
+    %{fields | "minecraft:consumable" => {:compound, consumable}}
+  end
+
   defp components(:map_color_removal, fields), do: Map.delete(fields, "minecraft:map_color")
 
   defp components(:remove_block_transformer, fields),
     do: Map.delete(fields, "minecraft:block_transformer")
 
   defp components(_fix, fields), do: fields
+
+  defp item(:iron_chain, %{"id" => {:string, id}} = fields),
+    do: %{fields | "id" => {:string, chain(id)}}
 
   # Vanilla's villagers and falling blocks are among what has an `id`.
   defp item(:villager_data_finalized, %{"id" => {:string, id}} = fields)
@@ -565,6 +603,9 @@ defmodule Valimc.Storage.DataFix do
        do: key
 
   defp translation_key(_), do: nil
+
+  defp chain(name),
+    do: if(namespaced(name) == "minecraft:chain", do: "minecraft:iron_chain", else: name)
 
   defp status_name(tag, default \\ "minecraft:empty")
   defp status_name({:string, name}, _default), do: namespaced(name)

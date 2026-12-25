@@ -1,0 +1,201 @@
+# The last small differences (VMC-060b1).
+gamerule mob_drops false
+kill @e
+fill 0 90 0 40 104 20 air strict
+# `Invulnerable` is obeyed by every entity that has it.
+summon cow 2.5 95 2.5 {Tags:[safe,cow],Invulnerable:1b,NoAI:1b}
+summon armor_stand 4.5 95 2.5 {Tags:[safe,stand],Invulnerable:1b,NoGravity:1b}
+summon oak_boat 6.5 95 2.5 {Tags:[safe,boat],Invulnerable:1b,NoGravity:1b}
+summon minecart 8.5 95 2.5 {Tags:[safe,cart],Invulnerable:1b,NoGravity:1b}
+summon item 10.5 95 2.5 {Tags:[safe,item],Invulnerable:1b,NoGravity:1b,Item:{id:"stone"},PickupDelay:32767}
+summon end_crystal 12.5 95 2.5 {Tags:[safe,crystal],Invulnerable:1b}
+summon experience_orb 14.5 95 2.5 {Tags:[safe,orb],Invulnerable:1b,NoGravity:1b}
+summon mannequin 16.5 95 2.5 {Tags:[safe,doll],Invulnerable:1b,NoGravity:1b}
+damage @e[tag=cow,limit=1] 3 generic
+damage @e[tag=stand,limit=1] 3 generic
+damage @e[tag=boat,limit=1] 90 generic
+damage @e[tag=cart,limit=1] 90 generic
+damage @e[tag=item,limit=1] 90 generic
+damage @e[tag=crystal,limit=1] 3 generic
+damage @e[tag=orb,limit=1] 90 generic
+damage @e[tag=doll,limit=1] 3 generic
+damage @e[tag=cow,limit=1] 3 player_attack
+data get entity @e[tag=cow,limit=1] Health
+fill 2 95 2 16 95 2 lava strict
+@step 25
+data get entity @e[tag=cow,limit=1] Health
+execute if entity @e[tag=safe]
+fill 2 95 2 16 95 2 air strict
+summon tnt 3.5 96 2.5 {fuel:0}
+summon tnt 9.5 96 2.5 {fuel:0}
+summon tnt 15.5 96 2.5 {fuel:0}
+@step 2
+data get entity @e[tag=cow,limit=1] Health
+execute if entity @e[tag=safe]
+damage @e[tag=cow,limit=1] 3 out_of_world
+data get entity @e[tag=cow,limit=1] Health
+data merge entity @e[tag=boat,limit=1] {Invulnerable:0b}
+damage @e[tag=boat,limit=1] 90 generic
+execute if entity @e[tag=boat]
+kill @e
+# A furnace placed lit stays so; one whose fuel runs out does not.
+setblock 5 90 5 furnace[lit=true]
+setblock 7 90 5 furnace[lit=true]{lit_time_remaining:3s,lit_total_time:200s}
+setblock 9 90 5 smoker[lit=true]
+@step 6
+execute if block 5 90 5 furnace[lit=true]
+execute if block 7 90 5 furnace[lit=true]
+execute if block 9 90 5 smoker[lit=true]
+fill 0 90 0 40 104 20 air strict
+# A shulker's box takes its scale, up to three.
+summon shulker 5.5 95 5.5 {Tags:[shell],NoAI:1b,attributes:[{id:"minecraft:scale",base:10d}]}
+@step 1
+execute if entity @e[tag=shell,x=5,y=97,z=5,dx=0,dy=0,dz=0]
+execute if entity @e[tag=shell,x=5,y=98,z=5,dx=0,dy=0,dz=0]
+execute if entity @e[tag=shell,x=6,y=95,z=6,dx=0,dy=0,dz=0]
+execute if entity @e[tag=shell,x=7,y=95,z=5,dx=0,dy=0,dz=0]
+data merge entity @e[tag=shell,limit=1] {Peek:100b}
+@step 21
+execute if entity @e[tag=shell,x=5,y=100,z=5,dx=0,dy=0,dz=0]
+execute if entity @e[tag=shell,x=5,y=101,z=5,dx=0,dy=0,dz=0]
+kill @e
+# What grows is moved out of what it grows into.
+fill 9 95 9 9 99 13 stone
+fill 9 95 9 13 99 9 stone
+fill 9 94 9 14 94 14 stone
+summon cow 10.5 95 10.5 {Tags:[big],NoAI:1b}
+@step 2
+attribute @e[tag=big,limit=1] scale base set 2
+@step 1
+data get entity @e[tag=big,limit=1] Pos
+attribute @e[tag=big,limit=1] scale base set 1
+@step 1
+attribute @e[tag=big,limit=1] scale base set 4
+@step 1
+data get entity @e[tag=big,limit=1] Pos
+kill @e
+summon cow 10.25 95 10.25 {Tags:[calf],NoAI:1b,Age:-1000}
+@step 2
+data merge entity @e[tag=calf,limit=1] {Age:0}
+@step 1
+data get entity @e[tag=calf,limit=1] Pos
+kill @e
+summon zombie 10.25 95 10.25 {Tags:[child],NoAI:1b,IsBaby:1b}
+@step 2
+data merge entity @e[tag=child,limit=1] {IsBaby:0b}
+@step 1
+data get entity @e[tag=child,limit=1] Pos
+kill @e
+fill 0 90 0 40 104 20 air strict
+# A fast fall past a ladder starts over.
+setblock 5 97 4 stone
+setblock 5 97 5 ladder[facing=south]
+summon armor_stand 5.5 99.5 5.5 {Tags:[diver],Motion:[0d,-4d,0d],fall_distance:20d}
+summon armor_stand 8.5 99.5 5.5 {Tags:[beside],Motion:[0d,-4d,0d],fall_distance:20d}
+@step 1
+data get entity @e[tag=diver,limit=1] fall_distance
+data get entity @e[tag=beside,limit=1] fall_distance
+kill @e
+fill 0 90 0 40 104 20 air strict
+# Strict edits tell nobody; a structure tells its neighbours.
+setblock 5 90 5 redstone_lamp
+setblock 6 90 5 redstone_block strict
+execute if block 5 90 5 redstone_lamp[lit=true]
+setblock 6 90 5 air strict
+setblock 6 90 5 redstone_block
+execute if block 5 90 5 redstone_lamp[lit=true]
+setblock 0 90 10 structure_block[mode=save]{mode:"SAVE",name:"block",posX:0,posY:1,posZ:0,sizeX:1,sizeY:1,sizeZ:1}
+setblock 0 91 10 redstone_block
+@press save 0 90 10
+setblock 10 90 5 redstone_lamp
+place template block 11 90 5
+execute if block 10 90 5 redstone_lamp[lit=true]
+setblock 14 90 5 redstone_lamp
+place template block 15 90 5 none none 1.0 0 strict
+execute if block 14 90 5 redstone_lamp[lit=true]
+setblock 5 90 8 oak_fence
+setblock 6 90 8 oak_fence
+execute if block 5 90 8 oak_fence[east=true]
+execute if block 6 90 8 oak_fence[west=true]
+setblock 7 90 8 oak_fence strict
+execute if block 6 90 8 oak_fence[east=true]
+execute if block 7 90 8 oak_fence[west=true]
+fill 18 90 5 18 90 6 redstone_block strict
+fill 19 90 5 19 90 6 redstone_lamp strict
+execute if block 19 90 5 redstone_lamp[lit=true]
+fill 18 90 5 18 90 6 gold_block
+fill 18 90 5 18 90 6 redstone_block
+execute if block 19 90 5 redstone_lamp[lit=true]
+setblock 26 90 5 redstone_lamp
+clone 18 90 5 18 90 5 25 90 5 strict
+execute if block 26 90 5 redstone_lamp[lit=true]
+fill 0 90 0 40 104 20 air strict
+# A projectile hits another: a fireball flies on as whoever sent the arrow looks.
+summon cow 12.5 95 12.5 {Tags:[archer],NoAI:1b,NoGravity:1b,UUID:[I;0,0,96,11],Rotation:[90f,0f]}
+summon fireball 5.5 95 5.5 {Tags:[ball],acceleration_power:0d}
+summon arrow 5.5 95.4 9.5 {Tags:[shot],NoGravity:1b,Motion:[0d,0d,-3d],Owner:[I;0,0,96,11]}
+@step 1
+data get entity @e[tag=ball,limit=1] Motion
+@step 1
+data get entity @e[tag=ball,limit=1] Motion
+data get entity @e[tag=ball,limit=1] Owner
+data get entity @e[tag=ball,limit=1] acceleration_power
+data get entity @e[tag=shot,limit=1] Motion
+kill @e[tag=ball]
+kill @e[tag=shot]
+# Nobody sent this one: the ball is turned without a new way.
+summon fireball 5.5 95 5.5 {Tags:[ball],acceleration_power:0d,Motion:[0d,0.125d,0d]}
+summon snowball 5.5 95.4 9.5 {Tags:[shot],NoGravity:1b,Motion:[0d,0d,-3d]}
+@step 2
+data get entity @e[tag=ball,limit=1] acceleration_power
+data get entity @e[tag=ball,limit=1] Pos
+execute if entity @e[tag=shot]
+kill @e[tag=ball]
+# A wind charge is not turned in its first five ticks; two pass each other.
+summon wind_charge 5.5 95 5.5 {Tags:[ball],acceleration_power:0d}
+summon arrow 5.5 95.1 9.5 {Tags:[shot],NoGravity:1b,Motion:[0d,0d,-3d],Owner:[I;0,0,96,11]}
+@step 2
+data get entity @e[tag=ball,limit=1] Motion
+kill @e[tag=shot]
+@step 5
+summon arrow 5.5 95.1 9.5 {Tags:[shot],NoGravity:1b,Motion:[0d,0d,-3d],Owner:[I;0,0,96,11]}
+@step 2
+data get entity @e[tag=ball,limit=1] Motion
+kill @e[tag=ball]
+kill @e[tag=shot]
+summon wind_charge 5.5 95 5.5 {Tags:[ball],acceleration_power:0d}
+summon wind_charge 5.5 95 9.5 {Tags:[ball],acceleration_power:0d,Motion:[0d,0d,-3d]}
+@step 3
+execute if entity @e[tag=ball]
+kill @e[tag=ball]
+# A shulker's bullet breaks; what has physics alone flies through it.
+summon shulker_bullet 5.5 95 5.5 {Tags:[ball]}
+summon small_fireball 5.5 95 9.5 {Tags:[shot],acceleration_power:0d,Motion:[0d,0d,-3d]}
+@step 2
+execute if entity @e[tag=ball]
+execute if entity @e[tag=shot]
+kill @e[tag=ball]
+kill @e[tag=shot]
+summon shulker_bullet 5.5 95 5.5 {Tags:[ball]}
+summon arrow 5.5 95.1 9.5 {Tags:[shot],NoGravity:1b,Motion:[0d,0d,-3d]}
+@step 2
+execute if entity @e[tag=ball]
+execute if entity @e[tag=shot]
+kill @e
+# A bolt is asked what it struck and how much it set on fire.
+summon cow 5.5 95 5.5 {Tags:[struck],NoAI:1b,NoGravity:1b,Invulnerable:1b}
+summon cow 25.5 95 5.5 {Tags:[far],NoAI:1b,NoGravity:1b}
+summon lightning_bolt 5.5 95 6.5
+execute if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{}}}
+execute as @e[type=lightning_bolt] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{}}}
+execute as @e[type=lightning_bolt] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{entity_struck:{entity_type:"cow"}}}}
+@step 1
+execute as @e[type=lightning_bolt] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{entity_struck:{entity_type:"cow"}}}}
+execute as @e[type=lightning_bolt] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{entity_struck:{entity_type:"cow",entity_tags:{any_of:["far"]}}}}}
+execute as @e[type=lightning_bolt] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{blocks_set_on_fire:0}}}
+execute as @e[type=lightning_bolt] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{blocks_set_on_fire:{min:1}}}}
+execute as @e[tag=far] if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/lightning":{}}}
+data get entity @e[tag=struck,limit=1] Health
+fill 0 90 0 40 104 20 air strict
+kill @e
+gamerule mob_drops true

@@ -30,9 +30,11 @@ use crate::mobs::ai::mind::LookAt;
 use crate::mobs::ai::shapes;
 use crate::mobs::ai::turn::{Kinds, Seen, Targeting, Turn};
 use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
+use crate::mobs::facts::registry::Attribute;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, Registered, Registration};
 use crate::mobs::level::{Level, AIR};
+use crate::mobs::living::attributes;
 use crate::mobs::model::{Body, FamilyData, Modifier, Number};
 use crate::mobs::sensing::{inflate, intersects, Entity};
 use crate::mobs::term::{Atom, Map, Value};
@@ -43,6 +45,8 @@ pub const SHULKER: &str = "minecraft:shulker";
 
 const ARMOR: &str = "minecraft:armor";
 const COVERED: &str = "minecraft:covered";
+const SCALE: &str = "minecraft:scale";
+const LARGEST: f64 = 3.0;
 
 /// A hurt's reaction on its next tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +82,7 @@ pub struct Shared {
     projectiles: Vec<i32>,
     /// The face frames (`Facts.shulker_look`).
     look: Vec<[f32; 6]>,
+    scale: Attribute,
 }
 
 /// The shulker family.
@@ -115,6 +120,7 @@ impl Shulker {
                 .map(<[i32]>::to_vec)
                 .unwrap_or_default(),
             look: facts.ai.shulker_look.clone(),
+            scale: facts.attributes.fetch(SCALE).ok_or("no scale")?.clone(),
         };
         Ok(Shulker {
             types: [SHULKER],
@@ -156,19 +162,20 @@ fn physical(amount: f64) -> f64 {
     f(0.5 - f(fmath::sin(angle) * 0.5))
 }
 
-/// `getProgressAabb(1, direction, progress, position)`.
-fn progress_box(direction: usize, progress: f64, [x, y, z]: [f64; 3]) -> Aabb {
+/// `getProgressAabb(size, direction, progress, position)`.
+fn progress_box(size: f64, direction: usize, progress: f64, [x, y, z]: [f64; 3]) -> Aabb {
     let [dx, dy, dz] = shapes::step(direction);
     let grow = |low: f64, high: f64, d: i32| {
         if d > 0 {
-            (low, high + d as f64 * progress)
+            (low, high + d as f64 * progress * size)
         } else {
-            (low + d as f64 * progress, high)
+            (low + d as f64 * progress * size, high)
         }
     };
-    let (x0, x1) = grow(-0.5, 0.5, dx);
-    let (y0, y1) = grow(0.0, 1.0, dy);
-    let (z0, z1) = grow(-0.5, 0.5, dz);
+    let half = size * 0.5;
+    let (x0, x1) = grow(-half, half, dx);
+    let (y0, y1) = grow(0.0, size, dy);
+    let (z0, z1) = grow(-half, half, dz);
     Aabb {
         min: [x0 + x, y0 + y, z0 + z],
         max: [x1 + x, y1 + y, z1 + z],
@@ -177,8 +184,9 @@ fn progress_box(direction: usize, progress: f64, [x, y, z]: [f64; 3]) -> Aabb {
 
 /// `makeBoundingBox` at `position`: the cube on its block, opened by its
 /// physical peek away from the face it holds.
-fn physical_box(data: &FamilyData, position: [f64; 3]) -> Aabb {
+fn physical_box(size: f64, data: &FamilyData, position: [f64; 3]) -> Aabb {
     progress_box(
+        size,
         shapes::opposite(face(data)),
         physical(peek_amount(data)),
         position,
@@ -196,9 +204,11 @@ fn deflate(b: Aabb) -> Aabb {
     }
 }
 
-/// `opening/4`: the swept lid slab and its float displacement while it
-/// opens from `previous` to `current`; None while unchanged or closing.
+/// The swept lid slab of a shulker of `size` and its float displacement
+/// while it opens from `previous` to `current`; None while unchanged or
+/// closing.
 pub fn opening(
+    size: f64,
     face: usize,
     previous: f64,
     current: f64,
@@ -206,15 +216,15 @@ pub fn opening(
 ) -> Option<([f64; 6], [f64; 3])> {
     let old = physical(previous);
     let now = physical(current);
-    let amount = f(now - old);
+    let amount = f(f(now - old) * size);
     if amount <= 0.0 {
         return None;
     }
     let direction = shapes::opposite(face);
     let [dx, dy, dz] = shapes::step(direction);
-    let b = progress_box(direction, now, [0.0; 3]);
+    let b = progress_box(size, direction, now, [0.0; 3]);
     // `AABB.contract(-direction * (1 + previous))`: only the added face.
-    let cut = 1.0 + old;
+    let cut = (1.0 + old) * size;
     let lo = |v: i32| v.max(0) as f64 * cut;
     let hi = |v: i32| v.min(0) as f64 * cut;
     let area = [
@@ -234,6 +244,20 @@ pub fn opening(
 }
 
 impl Shared {
+    /// `getScale`: a shulker grows to three times its size at most.
+    fn size(&self, body: &Body) -> f64 {
+        let Some(own) = body.mob.attributes.get(SCALE) else {
+            return 1.0;
+        };
+        let modifiers: Vec<_> = own
+            .modifiers
+            .iter()
+            .map(|m| (m.amount.as_f64(), m.operation as u8))
+            .collect();
+        let base = own.base.unwrap_or(self.scale.default);
+        emin(f(attributes::value(&self.scale, base, &modifiers)), LARGEST)
+    }
+
     /// `Entity.playSound` at the mob, its pitch drawn by the caller.
     fn play(&self, t: &mut Turn, sound: i32, volume: f64, pitch: f64) {
         let seed = t.next_seed();
@@ -272,7 +296,10 @@ impl Shared {
         let bottom = [x as f64 + 0.5, y as f64, z as f64 + 0.5];
         !self.blocked(t, cell)
             && shapes::face_full(t.level, shapes::relative(cell, face), opposite)
-            && self.free(t, deflate(progress_box(opposite, 1.0, bottom)))
+            && self.free(
+                t,
+                deflate(progress_box(self.size(&t.mob.body), opposite, 1.0, bottom)),
+            )
     }
 
     // `isPositionBlocked`: anything but air, unless a moving piston where
@@ -387,13 +414,14 @@ impl Shared {
     /// level's random).
     fn hit_by_bullet(&self, t: &mut Turn) {
         let old = t.pos();
-        let old_box = physical_box(t.data(), old);
+        let size = self.size(&t.mob.body);
+        let old_box = physical_box(size, t.data(), old);
         if closed(t.data()) || !self.teleport(t) {
             return;
         }
         let area = inflate(&old_box, 8.0, 8.0, 8.0);
         let others = self.others(t, &area).count() as f64;
-        let now = physical_box(t.data(), t.pos());
+        let now = physical_box(size, t.data(), t.pos());
         let me = if intersects(&now, &area) { 1.0 } else { 0.0 };
         let failure = f((others + me - 1.0) / 5.0);
         let roll = t.level.random.float() as f64;
@@ -422,7 +450,8 @@ impl Shared {
         };
         let face = face(t.data());
         t.mob.body.data.set("peek_amount", Value::Float(amount));
-        if let Some((area, delta)) = opening(face, current, amount, t.pos()) {
+        if let Some((area, delta)) = opening(self.size(&t.mob.body), face, current, amount, t.pos())
+        {
             t.effect(Effect::ShulkerPush(Value::tuple([
                 Value::Tuple(area.iter().map(|&v| Value::Float(v)).collect()),
                 Value::vec3(delta),
@@ -527,9 +556,9 @@ impl Hooks for Shulker {
 }
 
 impl Family for Shulker {
-    /// Its box opens with its lid (`physical_box`), which no scale reaches.
-    fn scale(&self, _body: &Body, _scale: f32) -> f32 {
-        1.0
+    /// `sanitizeScale`; its box takes it too (`physical_box`).
+    fn scale(&self, _body: &Body, scale: f32) -> f32 {
+        scale.min(LARGEST as f32)
     }
 
     fn data(&self, _type_id: u16) -> FamilyData {
@@ -566,7 +595,8 @@ impl Family for Shulker {
     }
 
     fn bounding_box(&self, body: &Body, position: [f64; 3]) -> Option<[f64; 6]> {
-        Some(six(physical_box(&body.data, position)))
+        let size = self.shared.size(body);
+        Some(six(physical_box(size, &body.data, position)))
     }
 
     /// A closed shulker takes nothing from arrows.
@@ -628,6 +658,16 @@ impl Family for Shulker {
 }
 
 impl Kind for Shulker {
+    /// `setPos`: it stands on a block, and closes when it comes to another.
+    fn moved(&self, t: &mut Turn, from: [f64; 3]) {
+        let [x, y, z] = t.pos();
+        let block = [x.floor() + 0.5, (y + 0.5).floor(), z.floor() + 0.5];
+        t.mob.position = block;
+        if from != block {
+            t.mob.body.data.set("peek", Value::Int(0));
+        }
+    }
+
     fn module(&self) -> &'static str {
         "Valimc.AI.Mobs.Shulker"
     }
@@ -718,7 +758,8 @@ impl Kind for Shulker {
 
     /// A living shulker is solid to other entities (`canBeCollidedWith`).
     fn collider(&self, body: &Body, position: [f64; 3]) -> Option<[f64; 6]> {
-        crate::mobs::living::mob::alive(&body.mob).then(|| six(physical_box(&body.data, position)))
+        crate::mobs::living::mob::alive(&body.mob)
+            .then(|| six(physical_box(self.shared.size(body), &body.data, position)))
     }
 
     /// A hurt's reaction comes now (`hurtServer`'s teleport).
@@ -832,7 +873,7 @@ impl Attack {
     fn shoot(&mut self, t: &mut Turn, target: &Seen) {
         let n = t.int(10) as i64;
         self.time = 20 + n * 20 / 2;
-        let b = physical_box(t.data(), t.pos());
+        let b = physical_box(self.s.size(&t.mob.body), t.data(), t.pos());
         let center = [0, 1, 2].map(|a| b.min[a] + 0.5 * (b.max[a] - b.min[a]));
         let r = target.reference;
         let kind = match r.kind {

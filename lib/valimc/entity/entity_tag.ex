@@ -835,8 +835,10 @@ defmodule Valimc.Entity.EntityTag do
     with {:ok, %ItemStack{} = stack} <- ItemData.stack(tag), do: {:ok, stack}, else: (_ -> :error)
   end
 
-  # An owner is known by more than its uuid: only what made the entity names it.
-  defp decode(:entity, _tag), do: :error
+  # An owner is known by more than its uuid, which its section finds
+  # (`Section.Shots`).
+  defp decode(:entity, tag),
+    do: with({:ok, uuid} <- decode(:uuid, tag), do: {:ok, %{uuid: uuid, id: 0, player: false}})
 
   # Who lit it, taken for a player: its compound does not say.
   defp decode(:lighter, tag) do

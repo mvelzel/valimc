@@ -718,7 +718,7 @@ impl Family for SulfurCube {
                 return Some(Some((events, thrown)));
             }
         }
-        if !hit.bypass_immunity && self.untouchable(rules, &mob.body, hit.source) {
+        if !hit.bypass_immunity && self.untouchable(rules, &mob.body, hit) {
             let lit = Outcome {
                 turned: true,
                 ..thrown
@@ -729,9 +729,9 @@ impl Family for SulfurCube {
     }
 
     /// One an explosion lit is invulnerable from then on
-    /// (`setInvulnerable`), as is one lit any other way (`primeTime`).
-    fn untouchable(&self, rules: &Rules, body: &Body, source: u16) -> bool {
-        flag(&body.data, "invulnerable") && !rules.living.is(source, tag::BYPASSES_INVULNERABILITY)
+    /// (`setPermanentlyInvulnerable`), as is one lit any other way (`primeTime`).
+    fn invulnerable(&self, body: &Body) -> bool {
+        flag(&body.data, "invulnerable")
     }
 
     fn knocked(
@@ -779,6 +779,10 @@ impl Family for SulfurCube {
 }
 
 impl Kind for SulfurCube {
+    fn makes_room(&self) -> bool {
+        false
+    }
+
     fn module(&self) -> &'static str {
         "Valimc.AI.Mobs.SulfurCube"
     }

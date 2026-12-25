@@ -12,6 +12,7 @@ use super::cells::CellMap;
 use super::collide::{self, Extra};
 use super::facts::FluidSet;
 use super::fluid::{self, Contact, Depths, Pushed};
+use super::loose::breaks_fall;
 use super::passage::{self, Drift};
 use super::player::contacts::{self, Body, Slowing, Touched, Toucher};
 use super::player::kinetics::Material;
@@ -1731,7 +1732,7 @@ fn mob_move(
     };
     let water = depths.water > 0.0;
     let mut fall = fall;
-    if water {
+    if water || (fall != 0.0 && breaks_fall(w.source, w.facts, start, actual)?) {
         fall = 0.0;
     }
     let dust = Dust::of(w, material.legacy, fall, m);

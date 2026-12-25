@@ -211,6 +211,16 @@ pub trait Kind: Hooks + Family {
         NavSpec::default()
     }
 
+    /// Whether it is moved out of what it grows into
+    /// (`Entity.refreshDimensions`): cubes and armour stands put themselves
+    /// back.
+    fn makes_room(&self) -> bool {
+        true
+    }
+
+    /// It was moved so from a position.
+    fn moved(&self, _t: &mut Turn, _from: [f64; 3]) {}
+
     /// `motion/0`.
     fn kernel_motion(&self) -> KindMotion {
         KindMotion::default()

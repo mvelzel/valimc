@@ -14,8 +14,8 @@ defmodule Valimc.World.CookingBatch do
   @doc "Whether an owned processor can change on its next logical tick."
   def awake?(%{kind: kind, cooking: %Cooking{} = cooking}, block) do
     with true <- kind != nil and CookingBlocks.kind(block) == kind,
-         {:ok, next, events} <- Cooking.step(cooking, block),
-         {:ok, replacement} <- CookingBlocks.lit(block, events.lit) do
+         {:ok, next, _} <- Cooking.step(cooking, block),
+         {:ok, replacement} <- lit(block, cooking, next) do
       next != cooking or replacement != block
     else
       _ -> false
@@ -40,6 +40,13 @@ defmodule Valimc.World.CookingBatch do
     do: Crafter.crafter?(block) and Crafter.ticks?(crafter)
 
   def awake?(_, _), do: false
+
+  # The block changes only as its fire starts or ends (`serverTick`): one put
+  # down lit without fuel stays lit (VMC-060b1).
+  defp lit(block, %{burn_left: before}, %{burn_left: now}) when before > 0 == now > 0,
+    do: {:ok, block}
+
+  defp lit(block, _before, %{burn_left: now}), do: CookingBlocks.lit(block, now > 0)
 
   @doc "Whether an entry ticks with the processors: a furnace's, a brewing stand's or a campfire's."
   def processor?(%{cooking: _}), do: true
@@ -178,7 +185,7 @@ defmodule Valimc.World.CookingBatch do
 
   defp advance(acc, key, position, block, entry) do
     with {:ok, cooking, events} <- Cooking.step(entry.cooking, block),
-         {:ok, replacement} <- CookingBlocks.lit(block, events.lit),
+         {:ok, replacement} <- lit(block, entry.cooking, cooking),
          recipes = uses(entry.recipes, events.completed),
          {:ok, containers} <- replace(acc.containers, position, entry, cooking, recipes),
          {:ok, items} <- ContainerSpills.add_remainder(acc.items, key, position, events.drops) do

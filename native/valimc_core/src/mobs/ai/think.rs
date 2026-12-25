@@ -27,6 +27,7 @@ use super::leash;
 use super::mind::MindState;
 use super::navigation::{self, Navigation};
 use super::random_pos;
+use super::resize;
 use super::selector::{self, Which};
 use super::turn::{Outside, Turn};
 use super::Extra;
@@ -244,6 +245,8 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         .family(ty)
         .bounding_box(body, mob.position)
         .map(|b| crate::physics::Aabb::new([b[0], b[1], b[2]], [b[3], b[4], b[5]]));
+    // `isInvulnerable`.
+    let invulnerable = body.mob.living.health.shield > 0 || ctx.rules.family(ty).invulnerable(body);
     Some(SensedMob {
         uuid: mob.uuid,
         id,
@@ -275,7 +278,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         },
         in_water: body.mob.motion.water > 0.0,
         riding: body.mob.riding.vehicle_id.is_some(),
-        invulnerable: body.mob.living.health.shield > 0 || kind.is_some_and(|k| k.hidden(body)),
+        invulnerable: invulnerable || kind.is_some_and(|k| k.hidden(body)),
         unseen: kind.is_some_and(|k| k.unseen(body)),
         killed_by: body.mob.hurt_by_player,
         panicking: running_panic(mob),
@@ -298,6 +301,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         movement: movement(body),
         driven: driven(body),
         extra: Extra {
+            invulnerable,
             data: (kind.is_some_and(|k| k.sensed_data()) || brain.is_some())
                 .then(|| body.data.clone()),
             own: own_sensed(ctx, kind, mob),
@@ -695,6 +699,9 @@ pub fn think<'t, 'w>(
         }
     }
     drive(kind, &mut t);
+    if alive {
+        resize::grown(kind, &mut t);
+    }
     let gone = t
         .effects
         .iter()
