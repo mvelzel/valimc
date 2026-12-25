@@ -85,8 +85,8 @@ defmodule Valimc.Data.TagFacts do
 
         flags
         |> put(exception, follows?((flags &&& exception) != 0, state, boxes, vanilla_boxes))
-        |> put(bit.("fence"), state in fences)
-        |> put(bit.("door"), state in doors)
+        |> put(bit.("in_fences"), state in fences)
+        |> put(bit.("in_doors"), state in doors)
         |> put(bit.("portal"), state in portals)
       end)
 

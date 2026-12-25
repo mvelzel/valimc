@@ -24,10 +24,10 @@ use super::stride::{self, Going, Trod};
 use super::sweep;
 use super::table::Context;
 
-/// `#fences` and `#doors` (flag bits 47 and 48): `MoveControl` does
+/// `#fences` and `#doors` (flag bits 54 and 55): `MoveControl` does
 /// not jump onto them.
-const FENCE: u64 = 1 << 47;
-const DOOR: u64 = 1 << 48;
+const FENCE: u64 = 1 << 54;
+const DOOR: u64 = 1 << 55;
 
 /// `MoveControl`'s operation.
 #[derive(Clone, Copy, Debug, PartialEq)]

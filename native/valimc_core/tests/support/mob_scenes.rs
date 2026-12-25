@@ -59,7 +59,7 @@ pub const WALL: u16 = 39;
 pub const SAND: u16 = 40;
 const STATES: usize = 41;
 
-const FENCE_FLAG: u64 = 1 << 47;
+const FENCE_FLAG: u64 = 1 << 54;
 const ALL_STURDY: u64 = 0b11_1111 << 5;
 
 fn b(min: [f64; 3], max: [f64; 3]) -> VoxelShape {

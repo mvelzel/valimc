@@ -61,11 +61,11 @@ import net.minecraft.world.phys.shapes.*;
  *   outline shape, a sturdy centre on the bottom face (`SupportType.CENTER`), a `FallingBlock`,
  *   `isRedstoneConductor`, `isSignalSource`, whether the bottom face of the collision shape
  *   covers a wall's post and north, east, south and west sides (`WallBlock.isCovered`),
- *   `isExceptionForConnection`, the classes of bars and panes, stairs, fence gates and walls,
- *   and `#fences` and `#doors`. Bit 49: fire can burn it (`FireBlock.canBurn`). Bit 50: a collision shape
+ *   `isExceptionForConnection`, the classes of bars and panes, stairs, fence gates, walls,
+ *   fences and doors. Bit 49: fire can burn it (`FireBlock.canBurn`). Bit 50: a collision shape
  *   larger than its cell (`hasLargeCollisionShape`). Bit 51: it renders no model
  *   (`RenderShape.INVISIBLE`: what an iron golem's sprint particles skip, VMC-044a2). Bit 52: it
- *   suffocates who has its head in it (`isSuffocating`, VMC-097i). Bit 53: `#portals`. Every predicate runs against a level that
+ *   suffocates who has its head in it (`isSuffocating`, VMC-097i). Bits 53 to 55: `#portals`, `#fences` and `#doors`. Every predicate runs against a level that
  *   fails on any read, so none depends on the neighbourhood; the states whose answers read the
  *   level (moving pistons, shulker boxes) are listed in `level_dependent` and have no sturdy
  *   face or full collision face.
@@ -112,7 +112,8 @@ public class BlockFactsOracle {
       "occludes_up","occludes_north","occludes_south","occludes_west","occludes_east","liquid_container",
       "simple_waterlogged","full_shape","center_support_down","falling","redstone_conductor","signal_source",
       "covers_wall_post","covers_wall_north","covers_wall_east","covers_wall_south","covers_wall_west",
-      "connection_exception","iron_bars","stairs","fence_gate","wall","fence","door","flammable","large_collision","invisible","suffocating","portal");
+      "connection_exception","iron_bars","stairs","fence_gate","wall","fence","door","flammable","large_collision","invisible","suffocating","portal",
+      "in_fences","in_doors");
   static final Gson GSON=new Gson();
 
   /** One value per state: an index into a palette of distinct JSON values, or a small integer. */
@@ -395,8 +396,8 @@ public class BlockFactsOracle {
       if(block instanceof StairBlock)flags|=1L<<44;
       if(block instanceof FenceGateBlock)flags|=1L<<45;
       if(block instanceof WallBlock)flags|=1L<<46;
-      if(state.is(BlockTags.FENCES))flags|=1L<<47;
-      if(state.is(BlockTags.DOORS))flags|=1L<<48;
+      if(block instanceof FenceBlock)flags|=1L<<47;
+      if(block instanceof DoorBlock)flags|=1L<<48;
       if((boolean)canBurn.invoke(Blocks.FIRE,state))flags|=1L<<49;
       if(state.hasLargeCollisionShape())flags|=1L<<50;
       if(state.getRenderShape()==net.minecraft.world.level.block.RenderShape.INVISIBLE)flags|=1L<<51;
@@ -404,9 +405,12 @@ public class BlockFactsOracle {
       try{if(state.isSuffocating(level,ORIGIN))flags|=1L<<52;}
       catch(IllegalStateException e){if(block instanceof net.minecraft.world.level.block.ShulkerBoxBlock)flags|=1L<<52;else throw e;}
       if(state.is(BlockTags.PORTALS))flags|=1L<<53;
+      // What moves asks the tags where the block engine asks the classes.
+      if(state.is(BlockTags.FENCES))flags|=1L<<54;
+      if(state.is(BlockTags.DOORS))flags|=1L<<55;
       column.set(id,new JsonPrimitive(flags));
     }
-    if(FLAG_BITS.size()!=54)throw new AssertionError("flag names");
+    if(FLAG_BITS.size()!=56)throw new AssertionError("flag names");
     return column;
   }
 
@@ -571,7 +575,7 @@ public class BlockFactsOracle {
 
   static Column landing(Column flags)throws Exception{
     var landing=Landing.create();var column=new Column(COUNT,true);
-    int fence=FLAG_BITS.indexOf("fence");
+    int fence=FLAG_BITS.indexOf("in_fences");
     for(int id=0;id<COUNT;id++){
       var state=STATES[id];var rules=new JsonArray();rules.add(landing.rule(state,false));rules.add(landing.rule(state,true));column.set(id,rules);
       // The legacy support height is the motion fact or a fence; nothing else keeps it.
