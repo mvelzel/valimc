@@ -45,7 +45,9 @@ defmodule Valimc.MalformedPacketConnectionTest do
 
     for {packet, payload} <- cases() do
       {name, bad} = login()
-      pid = Enum.find(Valimc.Player.PlayerList.all(), &(&1.name == name)).pid
+      # The list names a player a moment after its client is told that it plays.
+      find = fn -> Enum.find(Valimc.Player.PlayerList.all(), &(&1.name == name)) end
+      %{pid: pid} = Valimc.TestWait.until(find)
       ref = Process.monitor(pid)
       Client.send_packet(bad, :play, packet, payload)
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 30_000, packet

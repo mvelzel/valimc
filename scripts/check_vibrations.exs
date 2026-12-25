@@ -64,13 +64,18 @@ defmodule Check.Vibrations do
 
     Valimc.TestWait.until(
       fn ->
-        with pid when is_pid(pid) <- Storage.host(uuid),
-             state = :sys.get_state(pid),
-             true <- Enum.all?(keys, &is_map_key(state.sections, &1)),
-             %{session: %{life_stage: :alive}} <- state.players[uuid] do
-          {pid, state.sections[hd(keys)].resource.epoch}
-        else
-          _ -> nil
+        try do
+          with pid when is_pid(pid) <- Storage.host(uuid),
+               state = :sys.get_state(pid),
+               true <- Enum.all?(keys, &is_map_key(state.sections, &1)),
+               %{session: %{life_stage: :alive}} <- state.players[uuid] do
+            {pid, state.sections[hd(keys)].resource.epoch}
+          else
+            _ -> nil
+          end
+        catch
+          # The group went into another as it was asked.
+          :exit, _ -> nil
         end
       end,
       60_000

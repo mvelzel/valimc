@@ -21,6 +21,22 @@ defmodule Valimc.CommandPresentationConnectionTest do
     client
   end
 
+  # What a command shows and its feedback go to the client by ways of their own, in either
+  # order.
+  defp shown(client, packet, key, seen \\ %{}) do
+    case seen do
+      %{^packet => body, "system_chat" => text} ->
+        assert :binary.match(text, key) != :nomatch, inspect(text)
+        {body, client}
+
+      _ ->
+        {id, body, client} = Client.read(client)
+        name = Valimc.Protocol.Data.name(:play, :clientbound, id)
+        client = Client.auto_reply(client, :play, name, body)
+        shown(client, packet, key, Map.put_new(seen, name, body))
+    end
+  end
+
   defp join do
     player = name("Show")
     {_, client} = Client.login(player)
@@ -36,24 +52,20 @@ defmodule Valimc.CommandPresentationConnectionTest do
     assert :binary.match(body, "raw") != :nomatch
 
     send_command(client, ~s(title @s title "Big"))
-    {body, client} = Client.await(client, :play, "set_title_text")
+    {body, client} = shown(client, "set_title_text", "commands.title.show.title.single")
     assert :binary.match(body, "Big") != :nomatch
-    client = feedback(client, "title", "commands.title.show.title.single")
     client = command(client, "title @s times 1 2 3", "commands.title.times.single")
 
     send_command(client, "particle flame ~ ~1 ~ 0 0 0 0 5")
-    {_body, client} = Client.await(client, :play, "level_particles")
-    client = feedback(client, "particle", "commands.particle.success")
+    {_body, client} = shown(client, "level_particles", "commands.particle.success")
 
     send_command(client, "playsound minecraft:entity.pig.ambient master @s")
-    {body, client} = Client.await(client, :play, "sound")
+    {body, client} = shown(client, "sound", "commands.playsound.success.single")
     assert :binary.match(body, "entity.pig.ambient") != :nomatch
-    client = feedback(client, "playsound", "commands.playsound.success.single")
 
     send_command(client, "posteffect add @s minecraft:invert")
-    {body, client} = Client.await(client, :play, "post_effects")
+    {body, client} = shown(client, "post_effects", "commands.posteffect.add.success.single")
     assert :binary.match(body, "minecraft:invert") != :nomatch
-    client = feedback(client, "posteffect", "commands.posteffect.add.success.single")
 
     _client =
       command(client, "posteffect add @s minecraft:invert", "commands.posteffect.add.failed")
