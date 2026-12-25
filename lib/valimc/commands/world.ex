@@ -389,6 +389,8 @@ defmodule Valimc.Commands.World do
     keep = arguments.literals == ["keep"]
     if arguments.literals == ["destroy"], do: destroy!(source, [position])
 
+    options = [strict: arguments.literals == ["strict"]]
+
     placed =
       edit!(
         source,
@@ -396,7 +398,9 @@ defmodule Valimc.Commands.World do
         fn current ->
           if keep and not air?(current[position]), do: Error.fail!("commands.setblock.failed")
           place(%{position => block}, current)
-        end, strict: arguments.literals == ["strict"])
+        end,
+        options
+      )
 
     # Destroying a block for air places nothing.
     if placed == 0 and not (arguments.literals == ["destroy"] and air?(state)),
@@ -632,6 +636,8 @@ defmodule Valimc.Commands.World do
            end}
         end)
       else
+        options = [strict: "strict" in arguments.literals]
+
         edit!(
           source,
           [box],
@@ -639,7 +645,9 @@ defmodule Valimc.Commands.World do
             for(cell <- chosen.(current), input = target.(cell), do: {cell, input})
             |> Map.new()
             |> place(current)
-          end, strict: "strict" in arguments.literals)
+          end,
+          options
+        )
       end
 
     if count == 0, do: Error.fail!("commands.fill.failed")
