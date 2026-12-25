@@ -319,9 +319,10 @@ defmodule Valimc.CombatConnectionTest do
     base = put_in(base.mob.no_ai, true)
 
     # Each on the wall behind it, a block apart: one without a face, or in
-    # another's cell, teleports on its first tick.
+    # another's cell, teleports on its first tick. In the middle of its cell, as
+    # they stand: one that touches the wall suffocates.
     for {open, n, dz} <- [{true, 41, 0}, {false, 42, 1}] do
-      wall = {floor(ctx.pose.x + 7.2) + 1, 64, floor(ctx.pose.z) + dz}
+      wall = {floor(ctx.pose.x + 7.0) + 1, 64, floor(ctx.pose.z) + dz}
       :ok = Valimc.TestBlocks.set(wall, Valimc.Data.Blocks.default_state("stone"))
 
       body = %{
@@ -336,7 +337,7 @@ defmodule Valimc.CombatConnectionTest do
 
       :ok =
         Region.drop_items(owner, [
-          Store.body_record(body, <<n::128>>, {ctx.pose.x + 7.2, 64.0, ctx.pose.z + dz})
+          Store.body_record(body, <<n::128>>, {ctx.pose.x + 7.0, 64.0, ctx.pose.z + dz})
         ])
     end
 

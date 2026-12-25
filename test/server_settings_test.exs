@@ -6,7 +6,7 @@ defmodule Valimc.ServerSettingsTest do
   alias Valimc.Admin.{Lists, Properties, Protection}
   alias Valimc.Net.{Query, Status}
   alias Valimc.Player.GameMode
-  alias Valimc.Protocol.{ItemTypes, Wire}
+  alias Valimc.Protocol.{Data, ItemTypes, Wire}
   alias Valimc.Session.Replication
   alias Valimc.{TestPlayer, TestWait}
   alias Valimc.World.{Clock, Settings, TickRate}
@@ -106,12 +106,16 @@ defmodule Valimc.ServerSettingsTest do
     log =
       ExUnit.CaptureLog.capture_log(fn ->
         Valimc.TestWait.until(fn ->
-          for _ <- 1..20, do: Client.send_packet(client, :play, "ping_request", <<7::64>>)
-          drained?(client.socket)
+          pinged(client) != :ok or drained?(client.socket)
         end)
       end)
 
     assert log =~ "exceeded rate-limit"
+  end
+
+  defp pinged(client) do
+    ping = Wire.frame(Data.id(:play, :serverbound, "ping_request"), <<7::64>>, client.threshold)
+    :gen_tcp.send(client.socket, List.duplicate(ping, 20))
   end
 
   # Whether the server closed the socket, with what it had sent read away.

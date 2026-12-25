@@ -253,7 +253,11 @@ defmodule Valimc.Entity.Body do
   def settle(%__MODULE__{type: @cushion, data: data} = body, position),
     do: {%{body | data: %{data | cell: Hanging.cell(data.cell, position)}}, position}
 
+  def settle(%{type: "minecraft:shulker"} = body, position), do: {body, in_cell(position)}
   def settle(body, position), do: {body, position}
+
+  @doc "Where a shulker that rides nothing stands for `position` (`Shulker.setPos`)."
+  def in_cell({x, y, z}), do: {floor(x) + 0.5, floor(y + 0.5) * 1.0, floor(z) + 0.5}
 
   @doc "`body` moved to `position` (`setPos`), and where that puts it."
   def moved(%__MODULE__{type: type} = body, position) when type in @hangings,
