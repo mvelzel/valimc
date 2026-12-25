@@ -25,6 +25,7 @@ defmodule Valimc.Storage.Anvil.Entity do
 
   alias Valimc.Entity.{
     Attached,
+    Boat,
     Body,
     Cart,
     Display,
@@ -75,7 +76,8 @@ defmodule Valimc.Storage.Anvil.Entity do
     kind, reason -> {:error, inspect({kind, reason})}
   end
 
-  # Only a mob rides, and only a mob, a boat, a minecart or a cushion takes it.
+  # Only a mob rides, and only a mob, a boat, a minecart or a cushion takes it;
+  # but for a boat in a minecart (VMC-046g).
   defp tree({:compound, %{"id" => {:string, _}} = fields} = tag, vehicle) do
     with {:ok, record} <- record(tag),
          {:ok, record} <- seated(record, vehicle),
@@ -95,6 +97,12 @@ defmodule Valimc.Storage.Anvil.Entity do
   defp seated(%{kind: :mob, mob: mob} = record, %{kind: kind, uuid: uuid} = vehicle) do
     if kind == :mob or (kind == :object and Vehicle.seats(vehicle.type) > 0),
       do: {:ok, %{record | x: vehicle.x, z: vehicle.z, mob: Map.put(mob, :vehicle, uuid)}},
+      else: :error
+  end
+
+  defp seated(%{type: type} = record, %{type: cart, uuid: uuid} = vehicle) do
+    if Boat.boat?(type) and Cart.cart?(cart),
+      do: {:ok, Map.merge(record, %{x: vehicle.x, z: vehicle.z, mount: uuid})},
       else: :error
   end
 
@@ -420,6 +428,7 @@ defmodule Valimc.Storage.Anvil.Entity do
   end
 
   defp vehicle_of(%{mob: %{vehicle: uuid}}), do: uuid
+  defp vehicle_of(%{mount: uuid}), do: uuid
   defp vehicle_of(_record), do: nil
 
   defp whole(record, by_vehicle, raids) do

@@ -39,12 +39,16 @@ defmodule Valimc.Entity.Body do
             preserved: nil,
             # Ticks before a portal takes the body again (VMC-026d, `portalCooldown`).
             portal_cooldown: 0,
-            # Who rides it, in order: `{uuid, id, :player | :mob}` (VMC-046a2,
+            # Who rides it, in order: `{uuid, id, :player | :mob | :boat}` (VMC-046a2,
             # `World.Section.Riding`), and what its driver's moves need: `%{first,
             # moves, eye_water}`, its place as its last tick ended, the paths
             # it was driven since and whether its eye is in water. Not saved.
             passengers: [],
-            ride: nil
+            ride: nil,
+            # The minecart a boat rides (VMC-046g, `World.Section.CarriedBoats`):
+            # `{uuid, id}`, the id nil until it is found again after a load, or
+            # the ticks before one takes it once more. The uuid is saved.
+            mount: nil
 
   @tnt "minecraft:tnt"
   @falling "minecraft:falling_block"
@@ -404,6 +408,9 @@ defmodule Valimc.Entity.Body do
         do: Map.put(record, :portal_cooldown, body.portal_cooldown),
         else: record
 
+    record =
+      with {uuid, _} <- body.mount, do: Map.put(record, :mount, uuid), else: (_ -> record)
+
     if body.mob, do: Map.put(record, :mob, Mob.record(body.mob)), else: record
   end
 
@@ -444,6 +451,7 @@ defmodule Valimc.Entity.Body do
          true <- valid_water_age?(type, data),
          cooldown = Map.get(record, :portal_cooldown, 0),
          true <- is_integer(cooldown) and cooldown in 0..32_767,
+         {:ok, mount} <- mount(type, Map.get(record, :mount)),
          {:ok, mob} <- restore_mob(type, Map.get(record, :mob)) do
       {:ok,
        %__MODULE__{
@@ -458,7 +466,8 @@ defmodule Valimc.Entity.Body do
          mob: mob,
          custom_name: Map.get(record, :custom_name),
          preserved: preserved,
-         portal_cooldown: cooldown
+         portal_cooldown: cooldown,
+         mount: mount
        }}
     else
       _ -> {:error, :invalid_body}
@@ -466,6 +475,13 @@ defmodule Valimc.Entity.Body do
   end
 
   def restore(_record), do: {:error, :invalid_body}
+
+  defp mount(_type, nil), do: {:ok, nil}
+
+  defp mount(type, <<_::128>> = uuid),
+    do: if(Boat.boat?(type), do: {:ok, {uuid, nil}}, else: :error)
+
+  defp mount(_type, _mount), do: :error
 
   # A minecart stored before its type was modelled (VMC-046b2).
   defp restore_data(type, data, preserved) when data == %{} do
@@ -742,7 +758,9 @@ defmodule Valimc.Entity.Body do
   def shown(%Valimc.Entity.NativeBody{} = body), do: Valimc.Entity.NativeBody.shown(body)
 
   def shown(%__MODULE__{} = body),
-    do: {values(body), nil, nil, Boat.held_by(body), Enum.map(body.passengers, &elem(&1, 1)), nil}
+    do:
+      {values(body), nil, nil, Boat.held_by(body), Enum.map(body.passengers, &elem(&1, 1)),
+       elem(riding(body), 1)}
 
   @doc "Whether a player's client moves `body`, as its driver."
   def driven?(%Valimc.Entity.NativeBody{players: [_ | _], driven: driven}), do: driven
@@ -758,8 +776,22 @@ defmodule Valimc.Entity.Body do
   def riding(%Valimc.Entity.NativeBody{shown: {_, _, _, _, passengers, vehicle}}),
     do: {passengers, vehicle}
 
+  def riding(%__MODULE__{passengers: riders, mount: {_, id}}),
+    do: {Enum.map(riders, &elem(&1, 1)), id}
+
   def riding(%__MODULE__{passengers: [_ | _] = riders}), do: {Enum.map(riders, &elem(&1, 1)), nil}
   def riding(_body), do: {[], nil}
+
+  @doc "Whether `body` is a boat in a minecart."
+  def carried?(%__MODULE__{mount: {_, _}}), do: true
+  def carried?(_body), do: false
+
+  # `Entity.removePassenger`'s `boardingCooldown`.
+  @cooldown 60
+
+  @doc "`body` out of the minecart it is in, if it is in one."
+  def alight(%__MODULE__{mount: {_, _}} = body), do: %{body | mount: @cooldown}
+  def alight(body), do: body
 
   @doc """
   What an observer that starts tracking entity `id` is sent after its spawn

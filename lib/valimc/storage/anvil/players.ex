@@ -286,9 +286,9 @@ defmodule Valimc.Storage.Anvil.Players do
     birds = Map.merge(birds, pearls(state.pearls))
 
     case state.root_vehicle do
-      [%{uuid: uuid} | _] = records ->
+      [_ | _] = records ->
         [{_, tag}] = Dimension.within(state.dimension, fn -> Entity.tags(records) end)
-        vehicle = %{"Attach" => {:int_array, uuid}, "Entity" => tag}
+        vehicle = %{"Attach" => {:int_array, State.attached(records)}, "Entity" => tag}
         Map.put(birds, "RootVehicle", {:compound, vehicle})
 
       nil ->

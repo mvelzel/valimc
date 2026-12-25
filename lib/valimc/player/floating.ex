@@ -60,6 +60,8 @@ defmodule Valimc.Player.Floating do
     %{state | floating: {feet, ridden}}
   end
 
+  # Nobody drives a boat in a minecart.
+  defp drives?(%{vehicle: %{carried: true}}), do: false
   defp drives?(%{entity_id: id, vehicle: %{passengers: [id | _]}}), do: true
   defp drives?(_player), do: false
 

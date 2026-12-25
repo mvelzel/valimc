@@ -47,6 +47,8 @@ defmodule Valimc.Entity.Tracker do
   ]
 
   @tolerance 7.6293945e-6
+  # Updates after which a place is sent whole.
+  @resync 400
   # The interval of a type that is never updated (`noUpdateInterval`): crystals,
   # frames, paintings, knots, cushions, clouds.
   @never 2_147_483_647
@@ -96,11 +98,19 @@ defmodule Valimc.Entity.Tracker do
         tracker = %{tracker | teleport_delay: tracker.teleport_delay + 1}
         entity = %{entity(view) | yaw: view.yaw, pitch: view.pitch}
 
+        carried = Body.carried?(view.body)
+
         {tracker, motion} =
-          if tracker.track_deltas, do: motion(tracker, id, view.velocity), else: {tracker, []}
+          if tracker.track_deltas and not carried,
+            do: motion(tracker, id, view.velocity),
+            else: {tracker, []}
 
         {tracker, move} =
-          if teleported, do: teleport(tracker, entity), else: move_body(tracker, entity)
+          cond do
+            carried -> carry(tracker, entity)
+            teleported -> teleport(tracker, entity)
+            true -> move_body(tracker, entity)
+          end
 
         # A fireball's client flies it on by itself between two updates.
         motion = if motion == [], do: [], else: motion ++ power(id, view.body)
@@ -116,6 +126,20 @@ defmodule Valimc.Entity.Tracker do
 
     {%{tracker | tick: tracker.tick + 1, event_seq: last_event(view), shown: shown},
      events ++ packets}
+  end
+
+  # The minecart moves the boat in it: observers are sent only its rotation,
+  # and its place once it is out.
+  defp carry(tracker, entity) do
+    {yaw, pitch} = rotation = {EntityPackets.angle(entity.yaw), EntityPackets.angle(entity.pitch)}
+    turn = EntityPackets.rotate(entity.entity_id, yaw, pitch, entity.on_ground)
+
+    {%{
+       tracker
+       | base: {entity.x, entity.y, entity.z},
+         rotation: rotation,
+         teleport_delay: @resync
+     }, if(rotation == tracker.rotation, do: [], else: [binary(turn)])}
   end
 
   defp teleport(tracker, entity) do
@@ -167,7 +191,7 @@ defmodule Valimc.Entity.Tracker do
     moved = distance_sq(position, tracker.base) >= @tolerance or rem(tracker.tick, 60) == 0
 
     cond do
-      tracker.teleport_delay > 400 or tracker.on_ground != entity.on_ground or
+      tracker.teleport_delay > @resync or tracker.on_ground != entity.on_ground or
           (moved and not Enum.all?(Tuple.to_list(delta), &(&1 in -32768..32767))) ->
         tracker = %{
           tracker
@@ -226,7 +250,7 @@ defmodule Valimc.Entity.Tracker do
 
   defp move(tracker, entity, position, on_ground) do
     cond do
-      tracker.teleport_delay > 400 or tracker.on_ground != on_ground ->
+      tracker.teleport_delay > @resync or tracker.on_ground != on_ground ->
         tracker = %{tracker | on_ground: on_ground, teleport_delay: 0, base: position}
         {tracker, [sync(entity, on_ground)]}
 

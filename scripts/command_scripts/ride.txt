@@ -44,5 +44,33 @@ execute as @e[tag=chicken] on vehicle run tag @s list
 ride @e[tag=cow] dismount
 ride @e[tag=chicken] dismount
 execute as @e[tag=cart] on passengers run tag @s list
+# A boat in a minecart (VMC-046g)
+ride @e[tag=chicken] mount @e[tag=boat]
+ride @e[tag=boat] mount @e[tag=cart]
+ride @e[tag=boat] mount @e[tag=cart]
+ride @e[tag=boat] mount @e[tag=chest]
+ride @e[tag=cart] mount @e[tag=boat]
+execute as @e[tag=boat] on vehicle run tag @s list
+execute as @e[tag=chicken] on vehicle on vehicle run tag @s list
+execute as @e[tag=cart] on passengers run tag @s list
+execute as @e[tag=cart] on controller run tag @s list
+data get entity @e[tag=boat,limit=1] Pos
+ride @e[tag=zombie] mount @e[tag=cart]
+execute as @e[tag=cart] on passengers run tag @s list
+ride @e[tag=zombie] dismount
+ride @e[tag=boat] dismount
+ride @e[tag=boat] dismount
+execute as @e[tag=cart] on passengers run tag @s list
+execute as @e[tag=boat] on passengers run tag @s list
+ride @e[tag=boat] mount @e[tag=chest]
+tp @e[tag=boat] 5.5 101 14.5
+execute as @e[tag=boat] on vehicle run tag @s list
+execute as @e[tag=chest] on passengers run tag @s list
+summon minecart 11.5 100 11.5 {Tags:["cart2"],NoGravity:1b,Passengers:[{id:"minecraft:birch_boat",Tags:["boat2"],Passengers:[{id:"minecraft:pig",NoAI:1b,Tags:["pig"]}]}]}
+execute as @e[tag=pig] on vehicle on vehicle run tag @s list
+data get entity @e[tag=cart2,limit=1] Passengers[0].id
+kill @e[tag=cart2]
+execute as @e[tag=boat2] on vehicle run tag @s list
+execute as @e[tag=boat2] on passengers run tag @s list
 kill @e
 gamerule mob_drops true

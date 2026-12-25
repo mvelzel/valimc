@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Vehicles do
   alias Valimc.Entity.{Boat, Body, NativeBody, Spatial, Store}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Clock, Dimension, Explosion, View}
-  alias Valimc.World.Section.{Boats, Carts, Items, Plans, Riding, Shots}
+  alias Valimc.World.Section.{Boats, CarriedBoats, Carts, Items, Plans, Riding, Shots}
 
   # Living types no vehicle meets (`isPushable` false).
   @unpushable ["minecraft:bat"]
@@ -30,7 +30,11 @@ defmodule Valimc.World.Section.Vehicles do
       {boats, carts} = ticking(state)
       {state, in_boats} = Boats.tick(state, boats)
       {state, in_carts} = Carts.tick(state, carts)
-      Riding.sync(state, in_boats ++ in_carts)
+
+      {mobs, taken} =
+        Enum.split_with(in_carts, fn {id, _} -> mob?(state.entities.store.entries[id].body) end)
+
+      state |> CarriedBoats.settle(taken) |> Riding.sync(in_boats ++ mobs)
     end
   end
 
@@ -104,8 +108,10 @@ defmodule Valimc.World.Section.Vehicles do
           body != entry.body or position != {e.x, e.y, e.z},
           do: %{id: id, revision: entry.revision, position: position, body: body}
 
+    # No portal takes who rides (`Entity.canUsePortal`).
+    {carried, steps} = Enum.split_with(steps, &Body.carried?(&1.body))
     {steps, state} = Valimc.World.Section.Items.portal_contacts(state, steps)
-    Plans.route_bodies(state, steps)
+    Plans.route_bodies(state, carried ++ steps)
   end
 
   @doc """
@@ -125,7 +131,7 @@ defmodule Valimc.World.Section.Vehicles do
   The living entities, players and vehicles of other owners around
   `vehicles`, those riding one of them named with its index: `%{position,
   box, vehicle, boards, rides, living, boat, ref}`, `boards` whether
-  `boards?.(body)` lets a mob of the section get in and `ref` `{section key,
+  `boards?.(body)` lets one of the section get in and `ref` `{section key,
   id}` or `:player`. When `carts` is false, for minecarts to meet, they are
   left out and the armour `stand`s, which only those meet, are among them.
   """
@@ -134,8 +140,8 @@ defmodule Valimc.World.Section.Vehicles do
     areas = areas(vehicles)
 
     rides =
-      for {{_, %{body: %{passengers: riders}}}, i} <- Enum.with_index(vehicles),
-          {uuid, _, _} <- riders,
+      for {{_, %{body: body}}, i} <- Enum.with_index(vehicles),
+          uuid <- CarriedBoats.together(state, body),
           into: %{},
           do: {uuid, i}
 
@@ -147,7 +153,7 @@ defmodule Valimc.World.Section.Vehicles do
           position: position,
           box: box,
           vehicle: elem(Body.riding(body), 0) != [],
-          boards: key == state.key and mob?(body) and boards?.(body),
+          boards: key == state.key and boards?.(body),
           rides: rides[e.uuid],
           living: mob?(body) and body.type != @stand,
           boat: not mob?(body) and Boat.boat?(body.type),

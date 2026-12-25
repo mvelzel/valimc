@@ -102,10 +102,10 @@ defmodule Valimc.Entity.Leashes do
   def attach(%NativeBody{} = row, holder, id),
     do: %{row | leash: %{holder: holder, id: id, restored: false}}
 
-  # A boat's (VMC-097b).
+  # A boat's (VMC-097b), which gets out of its minecart.
   def attach(%Body{data: %{leash: leash}} = body, holder, id) do
     leash = Map.merge(leash || Boat.lead(holder), %{holder: holder, id: id, restored: false})
-    %{body | data: %{body.data | leash: leash}}
+    Body.alight(%{body | data: %{body.data | leash: leash}})
   end
 
   @doc """

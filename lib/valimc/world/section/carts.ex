@@ -27,8 +27,8 @@ defmodule Valimc.World.Section.Carts do
   alias Valimc.World.Section.{Cargo, CommandCarts, Riding, Rules, Shots, Vehicles}
 
   @doc """
-  One tick of `carts` (`[{id, entry}]`): `{state, boarding}`, the mobs that
-  get in as `[{mob, cart}]`.
+  One tick of `carts` (`[{id, entry}]`): `{state, boarding}`, the mobs and
+  boats that get in as `[{id, cart}]`.
   """
   def tick(state, []), do: {state, []}
 
@@ -210,10 +210,12 @@ defmodule Valimc.World.Section.Carts do
   defp result({id, %{entity: e, body: body} = entry}, _fault, _view, _explodes),
     do: {:moved, id, entry, {e.x, e.y, e.z}, %{body | data: Vehicle.wear(body.data)}, nil}
 
-  # A mob a moving minecart takes in (`pushAndPickupEntities`).
+  # What a moving minecart takes in (`pushAndPickupEntities`).
   defp boards?(%{alive: true, type: type} = body),
     do: type != "minecraft:iron_golem" and elem(Body.riding(body), 1) == nil
 
+  # So it takes a boat, with who is in it (VMC-046g).
+  defp boards?(%Body{mount: mount, data: %{paddles: _}}), do: mount == nil
   defp boards?(_body), do: false
 
   # `Entity.propagateFallToPassengers`.
