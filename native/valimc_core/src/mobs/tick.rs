@@ -24,6 +24,7 @@ use super::facts::MobFacts;
 use super::kinds::Registry;
 use super::level::Difficulty;
 use super::living::body as living_body;
+use super::living::enchant::{FloatProvider, Legacy};
 use super::living::f;
 use super::living::location;
 use super::living::mob::{self as living_mob, Type};
@@ -2207,7 +2208,7 @@ impl Tick {
         i: usize,
         contacts: &[super::facts::ai::CubeContact],
         id: i32,
-        mob: &NativeMob,
+        mob: &mut NativeMob,
     ) {
         let touched = ticker.touching(i);
         if touched.is_empty() {
@@ -2238,7 +2239,7 @@ impl Tick {
                     position: me.as_ref().map(|_| mob.position),
                     attacker: me.clone(),
                     direct: me,
-                    ..combat::Hit::new(contact.kind, contact.amount)
+                    ..combat::Hit::new(contact.kind, drawn(mob, &contact.amount))
                 };
                 let early = state.waits();
                 let (events, _) = before_its_tick(&mut slot.mob, early, |mob| {
@@ -2887,6 +2888,23 @@ pub fn portal_touch(
 /// Whether slot `slot` is a mob a store would see as alive.
 pub fn alive(slot: &Slot) -> bool {
     living_mob::alive(&slot.mob.body.mob)
+}
+
+/// A number drawn from the random of `mob`, whose mind is in it.
+fn drawn(mob: &mut NativeMob, number: &FloatProvider) -> f64 {
+    let Some(mind) = mob.body.mob.ai.as_mut() else {
+        return 0.0;
+    };
+    let mut draws = Legacy {
+        random: &mut mind.random,
+        held: mind.state.as_ref().and_then(|s| s.gaussian),
+    };
+    let value = number.sample(&mut draws);
+    let held = draws.held;
+    if let Some(state) = mind.state.as_mut() {
+        state.gaussian = held;
+    }
+    value as f64
 }
 
 #[cfg(test)]

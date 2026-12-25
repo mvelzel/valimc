@@ -41,7 +41,7 @@ public class DamageMessageOracle {
         try{var decoded=GameProtocols.CLIENTBOUND_TEMPLATE.bind(b->new RegistryFriendlyByteBuf(b,RegistryAccess.EMPTY)).codec().decode(buffer);if(buffer.isReadable()||!wire(decoded).equals(wire(expected)))throw new AssertionError("Native death component differs "+row);}finally{buffer.release();}}
       System.out.println("PASS: "+rows.size()+" independently encoded death/chat packets decode to actual native source-specific messages.");return;
     }
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("data_version",5023);facts.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");var keys=new JsonObject();var typeFacts=new JsonObject();var cases=new JsonArray();
+    var cases=new JsonArray();
     // Every registered unattributed source; intentional bed/anchor deaths have
     // their existing CombatTracker message with a link, rather than this path.
     var types=lookup.lookupOrThrow(Registries.DAMAGE_TYPE).listElements().map(h -> h.key())
@@ -49,9 +49,9 @@ public class DamageMessageOracle {
         .sorted(Comparator.comparing(k -> k.identifier().toString())).toList();
     for(var type:types)for(String name:List.of("ValiMCTest","Player_42")){
       body.name=name;var source=new DamageSource(lookup.lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(type));var message=source.getLocalizedDeathMessage(body);var json=ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE,message).getOrThrow().getAsJsonObject();
-      keys.addProperty(type.identifier().getPath(),json.get("translate").getAsString());var fact=new JsonObject();fact.addProperty("exhaustion",(double)source.getFoodExhaustion());fact.addProperty("scaling",source.type().scaling().getSerializedName());typeFacts.add(type.identifier().getPath(),fact);var row=new JsonObject();row.addProperty("source",type.identifier().getPath());row.addProperty("name",name);row.add("message",json);cases.add(row);
+      var row=new JsonObject();row.addProperty("source",type.identifier().getPath());row.addProperty("name",name);row.add("message",json);cases.add(row);
     }
-    facts.add("keys",keys);facts.add("types",typeFacts);Files.writeString(Path.of(args[0]),new GsonBuilder().setPrettyPrinting().create().toJson(facts)+"\n");Files.writeString(Path.of(args[1]),new Gson().toJson(cases));
+    Files.writeString(Path.of(args[0]),new Gson().toJson(cases));
     System.out.println("PASS: "+cases.size()+" native no-attacker death messages; intentional bed/anchor and attacker variants use their own paths.");
   }
 }

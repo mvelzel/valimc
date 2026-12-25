@@ -552,8 +552,8 @@ STAGES = [
         ('java', 'PlayerLifeOracle', 'verify', '@player-life-encoded.json'),
     ]),
     ('damage_message', [
-        ('java', 'DamageMessageOracle', '@message-facts.json', '@message-cases.json'),
-        ('check', 'check_damage_messages.exs', '@message-facts.json', '@message-cases.json', '@message-encoded.json'),
+        ('java', 'DamageMessageOracle', '@message-cases.json'),
+        ('check', 'check_damage_messages.exs', '@message-cases.json', '@message-encoded.json'),
         ('java', 'DamageMessageOracle', 'verify', '@message-encoded.json'),
     ]),
     ('combat_log', [
@@ -1921,4 +1921,12 @@ STAGES += [('tag_facts_mining_tools', [
     ('java', 'TagPack', 'run', '@world/datapacks/tags', 'MiningToolOracle', '@mining-tools.json',
      '@mining-tool-cases.json'),
     ('check', 'check_tag_facts.exs', '@world', 'physics/mining_tools.json', '@mining-tools.json'),
+])]
+
+# VMC-008c1: the registries a client is told of, out of a data pack.
+STAGES += [('registry_pack', [
+    ('java', 'RegistryPack', 'cases', '@cases.json', '11', '400'),
+    ('java', 'RegistryPack', 'make', '@world/datapacks/registries', '11'),
+    ('java', 'RegistryPack', 'load', '@world/datapacks/registries', '@loaded.json'),
+    ('check', 'check_registry_pack.exs', '@cases.json', '@world', '@loaded.json'),
 ])]

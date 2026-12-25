@@ -1,11 +1,6 @@
 alias Valimc.Living.DamageSource
 alias Valimc.Protocol.{Packets, Wire}
-[facts_path, path, output] = System.argv()
-
-unless :json.decode(File.read!(facts_path)) ==
-         :json.decode(File.read!("priv/protocol/damage_messages.json")),
-       do: raise("Native death-message facts differ")
-
+[path, output] = System.argv()
 cases = :json.decode(File.read!(path))
 
 rows =

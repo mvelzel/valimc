@@ -163,6 +163,12 @@ fn float_provider<'a>(env: Env<'a>, p: &enchant::FloatProvider) -> Term<'a> {
     match p {
         enchant::FloatProvider::Constant(v) => (*v as f64).encode(env),
         enchant::FloatProvider::Uniform(a, b) => (*a as f64, *b as f64).encode(env),
+        enchant::FloatProvider::ClampedNormal(n) => {
+            (atom(env, "clamped_normal"), n.map(f64::from).to_vec()).encode(env)
+        }
+        enchant::FloatProvider::Trapezoid(t) => {
+            (atom(env, "trapezoid"), t.map(f64::from).to_vec()).encode(env)
+        }
     }
 }
 

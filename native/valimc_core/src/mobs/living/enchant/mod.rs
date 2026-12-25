@@ -17,6 +17,7 @@ mod eval;
 mod parse;
 
 pub use eval::*;
+pub use parse::float_provider;
 
 use crate::physics::cells::CellMap;
 
@@ -63,11 +64,15 @@ impl Level {
 }
 
 /// `FloatProvider` (a sound's volume and pitch, a particle's speed).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FloatProvider {
     Constant(f32),
     /// `[min, max)`.
     Uniform(f32, f32),
+    /// Mean and deviation, kept within the least and the most.
+    ClampedNormal([f32; 4]),
+    /// Least, most and the width of the even middle.
+    Trapezoid([f32; 3]),
 }
 
 /// `EnchantmentValueEffect`.

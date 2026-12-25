@@ -48,16 +48,18 @@ fn level(json: &Json) -> R<Level> {
     })
 }
 
-fn float_provider(json: &Json) -> R<FloatProvider> {
+pub fn float_provider(json: &Json) -> R<FloatProvider> {
+    let of = |key: &str| f32_of(json.field(key)?);
     if let Json::Number(n) = json {
         return Ok(FloatProvider::Constant(*n as f32));
     }
     Ok(match kind(json)? {
-        "minecraft:constant" => FloatProvider::Constant(f32_of(json.field("value")?)?),
-        "minecraft:uniform" => FloatProvider::Uniform(
-            f32_of(json.field("min_inclusive")?)?,
-            f32_of(json.field("max_exclusive")?)?,
-        ),
+        "minecraft:constant" => FloatProvider::Constant(of("value")?),
+        "minecraft:uniform" => FloatProvider::Uniform(of("min_inclusive")?, of("max_exclusive")?),
+        "minecraft:clamped_normal" => {
+            FloatProvider::ClampedNormal([of("mean")?, of("deviation")?, of("min")?, of("max")?])
+        }
+        "minecraft:trapezoid" => FloatProvider::Trapezoid([of("min")?, of("max")?, of("plateau")?]),
         other => return Err(format!("unsupported float provider {other}")),
     })
 }

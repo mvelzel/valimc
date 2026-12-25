@@ -1,6 +1,7 @@
 defmodule Valimc.Protocol.Packets do
   @moduledoc "Minecraft 26.3 clientbound packet payloads. All integers are network endian."
-  alias Valimc.Protocol.{Data, ItemStack, Wire}
+  alias Valimc.Data.{NBT, Registries}
+  alias Valimc.Protocol.{Data, ItemStack, RegistryFormats, Wire}
   alias Valimc.Protocol.DamageTypes
   import Bitwise
 
@@ -46,15 +47,28 @@ defmodule Valimc.Protocol.Packets do
 
   @doc "What a client learns of the registries, in configuration."
   def configuration do
+    tags = Data.tags()
+
     registries =
-      for {name, entries} <- Enum.sort(Data.registries()) do
+      for registry <- Registries.sent() do
+        names = Registries.names(tags, registry)
+        elements = Registries.elements(tags, registry)
+
+        entries =
+          for name <- names do
+            case elements do
+              %{^name => element} ->
+                tag = RegistryFormats.network(registry, element.tag)
+                [Wire.string(name), <<1>>, NBT.encode_server_component(tag)]
+
+              _ ->
+                [Wire.string(name), <<0>>]
+            end
+          end
+
         packet(
           "registry_data",
-          [
-            Wire.string(name),
-            Wire.varint(length(entries)),
-            Enum.map(entries, &[Wire.string(&1), <<0>>])
-          ],
+          [Wire.string(registry), Wire.varint(length(names)), entries],
           :configuration
         )
       end

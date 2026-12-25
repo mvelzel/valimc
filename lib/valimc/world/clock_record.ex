@@ -1,8 +1,8 @@
 defmodule Valimc.World.ClockRecord do
   @moduledoc "Small checksummed world clock snapshots; private preview format, not vanilla saved-data NBT."
-  alias Valimc.Protocol.Data
+  alias Valimc.Data.Registries
   alias Valimc.World.{Border, ClockState, Difficulty, Weather}
-  @names Data.registries()["minecraft:world_clock"]
+  @names Registries.vanilla("minecraft:world_clock")
   @dimensions ~w(minecraft:overworld minecraft:the_nether minecraft:the_end)
   @max_bytes 1024
   def names, do: @names

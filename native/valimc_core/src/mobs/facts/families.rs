@@ -459,6 +459,10 @@ impl AnimalFacts {
             if let Some(tag) = s.get("biomes") {
                 return Ok(optional_string(Some(tag))?.map(Condition::Biomes));
             }
+            if let Some(list @ Json::Array(_)) = s.get("structures") {
+                let names = strings(list)?.into_iter().collect();
+                return Ok(Some(Condition::Structures(names)));
+            }
             if let Some(tag) = s.get("structures") {
                 let tag = tag.as_str()?;
                 let names = structure_tags

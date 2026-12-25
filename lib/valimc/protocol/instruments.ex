@@ -1,19 +1,33 @@
 defmodule Valimc.Protocol.Instruments do
   @moduledoc """
   Goat horn instruments (VMC-043k2, `Instrument`): each one's sound, range in
-  blocks and use time in ticks, and which ones goats give.
+  blocks, use time in ticks and wear, and which ones goats give.
   `scripts/AnimalOracle.java` writes the facts.
   """
-  use Valimc.Data.Facts, "protocol/instruments.json"
+  use Valimc.Data.Tags
+  alias Valimc.Data.{Facts, TagFacts}
   alias Valimc.Protocol.{ItemStack, ItemTypes, LootComponents}
 
-  @instruments Map.new(@facts["instruments"], fn {name, i} ->
-                 {name, %{name: name, sound: i["sound"], range: i["range"], ticks: i["ticks"]}}
-               end)
+  @file_name "protocol/instruments.json"
+  @external_resource Facts.path(@file_name)
+  tagged(instruments(tags),
+    do:
+      Map.new(TagFacts.read!(@file_name, tags)["instruments"], fn {name, i} ->
+        {name,
+         %{
+           name: name,
+           sound: i["sound"],
+           range: i["range"],
+           ticks: i["ticks"],
+           damage: i["damage"]
+         }}
+      end)
+  )
+
   @component "minecraft:instrument"
 
   @doc "The instrument `stack` plays, or nil."
-  def of(%ItemStack{} = stack), do: @instruments[name(stack)]
+  def of(%ItemStack{} = stack), do: instruments()[name(stack)]
   def of(_), do: nil
 
   # A horn without one of its own plays its item's.
@@ -37,7 +51,7 @@ defmodule Valimc.Protocol.Instruments do
   @doc "The instruments of a plain and a screaming goat's horns under `tags`, and a bare horn's."
   def goats(tags),
     do:
-      "protocol/instruments.json"
-      |> Valimc.Data.TagFacts.read!(tags)
+      @file_name
+      |> TagFacts.read!(tags)
       |> Map.take(["regular", "screaming", "default"])
 end

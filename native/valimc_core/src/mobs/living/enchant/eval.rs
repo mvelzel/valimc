@@ -40,6 +40,14 @@ impl FloatProvider {
         match self {
             FloatProvider::Constant(v) => *v,
             FloatProvider::Uniform(min, max) => between(draws, *min, *max),
+            FloatProvider::ClampedNormal([mean, deviation, min, max]) => {
+                (mean + draws.gaussian() as f32 * deviation).clamp(*min, *max)
+            }
+            FloatProvider::Trapezoid([min, max, plateau]) => {
+                let range = max - min;
+                let start = (range - plateau) / 2.0;
+                min + draws.float() * (range - start) + draws.float() * start
+            }
         }
     }
 }

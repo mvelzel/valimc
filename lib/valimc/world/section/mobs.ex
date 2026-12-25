@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Physics.Kernel
   alias Valimc.Player.{Advancements, PlayerList}
   alias Valimc.Player.Advancements.Events
-  alias Valimc.Protocol.{ItemStack, Packets}
+  alias Valimc.Protocol.{ItemStack, Packets, SoundEvents}
   alias Valimc.World.{Blocks, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
 
@@ -1207,7 +1207,7 @@ defmodule Valimc.World.Section.Mobs do
     for event <- events do
       {from, range} =
         case event do
-          {:sound, _, _, volume, _, _} -> {at, 16.0 * max(volume, 1.0)}
+          {:sound, sound, _, volume, _, _} -> {at, SoundEvents.range(sound, volume)}
           {:particles, _, from, _, _, _, _} -> {from, 32.0}
           _ -> {at, 64.0}
         end

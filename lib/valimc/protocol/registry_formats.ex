@@ -1,0 +1,353 @@
+defmodule Valimc.Protocol.RegistryFormats do
+  @moduledoc """
+  The forms of the elements of registries a client is told of
+  (`RegistryDataLoader.SYNCHRONIZED_REGISTRIES`, VMC-008c1).
+
+  `read/2` gives a file's JSON as the tag vanilla's codec writes of it, which is what a
+  client without the pack is sent; one that a client could not read either is refused,
+  as such a client leaves the server. `network/2` leaves out what only the server uses.
+  """
+  import Valimc.Protocol.RegistryFormats.Reader
+  alias Valimc.Data.Facts
+
+  @sounds %{
+    "wolf_sound_variant" => ~w(ambient death growl hurt pant whine step),
+    "pig_sound_variant" => ~w(ambient hurt death step eat),
+    "cat_sound_variant" =>
+      ~w(ambient stray_ambient hiss hurt death eat beg_for_food purr purreow),
+    "chicken_sound_variant" => ~w(ambient hurt death step)
+  }
+  @models %{
+    "pig_variant" => ~w(normal cold),
+    "cow_variant" => ~w(normal cold warm),
+    "chicken_variant" => ~w(normal cold),
+    "zombie_nautilus_variant" => ~w(normal warm)
+  }
+  @registries ~w(chat_type trim_pattern trim_material wolf_variant frog_variant cat_variant
+                 cow_sound_variant painting_variant sulfur_cube_archetype damage_type
+                 banner_pattern jukebox_song instrument test_environment test_instance
+                 decorated_pot_pattern) ++ Map.keys(@sounds) ++ Map.keys(@models)
+  @selected ~w(minecraft:wolf_variant minecraft:pig_variant minecraft:frog_variant
+               minecraft:cat_variant minecraft:cow_variant minecraft:chicken_variant
+               minecraft:zombie_nautilus_variant)
+  @no {:byte, 0}
+  @yes {:byte, 1}
+
+  @doc "The registries whose elements `read/2` knows."
+  def registries, do: Enum.map(@registries, &("minecraft:" <> &1))
+
+  @doc "Whether `registry` may not be empty (`RegistryValidator.nonEmpty`)."
+  def filled?(registry),
+    do: String.ends_with?(registry, "_variant")
+
+  @doc "`{:ok, tag}` of an element's decoded JSON, or `{:error, reason}`."
+  def read("minecraft:" <> registry, json) do
+    {:ok, element(registry, json)}
+  catch
+    {:refused, reason} -> {:error, reason}
+  end
+
+  @doc "What clients are sent of an element."
+  def network(registry, {:compound, fields}) when registry in @selected,
+    do: {:compound, Map.delete(fields, "spawn_conditions")}
+
+  def network(_registry, tag), do: tag
+
+  # ## Animals
+
+  defp element(registry, json) when is_map_key(@sounds, registry) do
+    sounds = &sounds(&1, @sounds[registry])
+    object(json, [{"adult_sounds", :required, sounds}, {"baby_sounds", :required, sounds}])
+  end
+
+  defp element("cow_sound_variant", json), do: sounds(json, ~w(ambient hurt death step))
+
+  defp element("wolf_variant", json) do
+    assets =
+      &object(&1, for(mood <- ~w(wild tame angry), do: {mood, :required, fn id -> id(id) end}))
+
+    object(json, [
+      {"assets", :required, assets},
+      {"baby_assets", :required, assets},
+      {"spawn_conditions", :required, &selectors/1}
+    ])
+  end
+
+  defp element("frog_variant", json) do
+    object(json, [
+      {"asset_id", :required, &id/1},
+      {"spawn_conditions", :required, &selectors/1}
+    ])
+  end
+
+  defp element("cat_variant", json) do
+    object(json, [
+      {"asset_id", :required, &id/1},
+      {"baby_asset_id", :required, &id/1},
+      {"spawn_conditions", :required, &selectors/1}
+    ])
+  end
+
+  defp element(registry, json) when is_map_key(@models, registry) do
+    baby =
+      if registry == "zombie_nautilus_variant",
+        do: [],
+        else: [{"baby_asset_id", :required, &id/1}]
+
+    object(
+      json,
+      [
+        {"model", {:default, {:string, "normal"}}, &one_of(&1, @models[registry])},
+        {"asset_id", :required, &id/1},
+        {"spawn_conditions", :required, &selectors/1}
+      ] ++ baby
+    )
+  end
+
+  # `SulfurCubeArchetype`.
+  defp element("sulfur_cube_archetype", json) do
+    object(json, [
+      {"items", :required, &holders(&1, "minecraft:item")},
+      {"attribute_modifiers", :required, &list(&1, fn entry -> modifier(entry) end)},
+      {"buoyant", {:default, @no}, &flag/1},
+      {"explosion", :optional,
+       &object(&1, [
+         {"power", :required, fn n -> natural(n) end},
+         {"causes_fire", :required, fn n -> flag(n) end},
+         {"fuse", :required, fn n -> positive(n) end}
+       ])},
+      {"contact_damage", :optional,
+       &object(&1, [
+         {"damage_type", :required, fn id -> held(id, "minecraft:damage_type") end},
+         {"amount", :required, fn n -> float_provider(n, 0.0) end},
+         {"attribute_to_source", :required, fn n -> flag(n) end}
+       ])},
+      {"knockback_modifiers", :required,
+       &object(
+         &1,
+         for(
+           way <- ~w(horizontal_power vertical_power),
+           do: {way, :required, fn n -> float(n) end}
+         )
+       )},
+      {"sound_settings", :required,
+       &object(&1, [
+         {"hit_sound", :required, fn id -> sound(id) end},
+         {"push_sound", :required, fn id -> sound(id) end},
+         {"push_sound_impulse_threshold", :required, fn n -> float(n) end},
+         {"push_sound_cooldown", :required, fn n -> float(n) end}
+       ])}
+    ])
+  end
+
+  # ## Things
+
+  defp element("painting_variant", json) do
+    object(json, [
+      {"width", :required, &int(&1, 1..16)},
+      {"height", :required, &int(&1, 1..16)},
+      {"asset_id", :required, &id/1},
+      {"title", :optional, &text/1},
+      {"author", :optional, &text/1}
+    ])
+  end
+
+  defp element("jukebox_song", json) do
+    object(json, [
+      {"sound_event", :required, &sound/1},
+      {"description", :required, &text/1},
+      {"length_in_seconds", :required, &positive_float/1},
+      {"comparator_output", :required, &int(&1, 0..15)}
+    ])
+  end
+
+  defp element("instrument", json) do
+    object(json, [
+      {"sound_event", :required, &sound/1},
+      {"use_duration", :required, &natural_float/1},
+      {"range", :required, &positive_float/1},
+      {"durability_damage", {:default, {:int, 0}}, &natural/1},
+      {"description", :required, &text/1}
+    ])
+  end
+
+  defp element("trim_pattern", json) do
+    object(json, [
+      {"asset_id", :required, &id/1},
+      {"description", :required, &text/1},
+      {"decal", {:always, @no}, &flag/1}
+    ])
+  end
+
+  defp element("trim_material", json),
+    do: object(json, [{"palette_id", :required, &id/1}, {"description", :required, &text/1}])
+
+  defp element("banner_pattern", json),
+    do: object(json, [{"asset_id", :required, &id/1}, {"translation_key", :required, &string/1}])
+
+  defp element("decorated_pot_pattern", json), do: object(json, [{"asset_id", :required, &id/1}])
+
+  # ## Rules
+
+  defp element("damage_type", json) do
+    object(json, [
+      {"message_id", :required, &string/1},
+      {"scaling", :required, &one_of(&1, ~w(never when_caused_by_living_non_player always))},
+      {"exhaustion", :required, &float/1},
+      {"effects", {:default, {:string, "hurt"}},
+       &one_of(&1, ~w(hurt thorns drowning burning poking freezing))},
+      {"death_message_type", {:default, {:string, "default"}},
+       &one_of(&1, ~w(default fall_variants intentional_game_design))}
+    ])
+  end
+
+  defp element("chat_type", json) do
+    decoration =
+      &object(&1, [
+        {"translation_key", :required, fn key -> string(key) end},
+        {"parameters", :required,
+         fn list -> list(list, fn name -> one_of(name, ~w(sender target content)) end) end},
+        {"style", {:default, {:compound, %{}}}, fn style -> style(style) end}
+      ])
+
+    object(json, [{"chat", :required, decoration}, {"narration", :required, decoration}])
+  end
+
+  # ## Tests (`/test`)
+
+  defp element("test_instance", json) do
+    data =
+      take(json, [
+        {"environment", :required,
+         &holder(&1, "minecraft:test_environment", fn json ->
+           element("test_environment", json)
+         end)},
+        {"dimension", {:default, {:string, "minecraft:overworld"}}, &id/1},
+        {"structure", :required, &id/1},
+        {"max_ticks", :required, &positive/1},
+        {"setup_ticks", {:default, {:int, 0}}, &natural/1},
+        {"required", {:default, @yes}, &flag/1},
+        {"rotation", {:default, {:string, "none"}},
+         &one_of(&1, ~w(none clockwise_90 180 counterclockwise_90))},
+        {"manual_only", {:default, @no}, &flag/1},
+        {"max_attempts", {:default, {:int, 1}}, &positive/1},
+        {"required_successes", {:default, {:int, 1}}, &positive/1},
+        {"sky_access", {:default, @no}, &flag/1},
+        {"padding", {:default, {:int, 0}}, &int(&1, 0..128)}
+      ])
+
+    case type(json) do
+      "block_based" ->
+        typed("block_based", data)
+
+      "function" ->
+        typed("function", Map.merge(data, take(json, [{"function", :required, &id/1}])))
+
+      other ->
+        refuse("Unknown registry key in minecraft:test_instance_type: minecraft:#{other}")
+    end
+  end
+
+  defp element("test_environment", json) do
+    type = type(json)
+    typed(type, take(json, environment(type)))
+  end
+
+  defp environment("all_of") do
+    [
+      {"definitions", :required,
+       &list(&1, fn one ->
+         holder(one, "minecraft:test_environment", fn json ->
+           element("test_environment", json)
+         end)
+       end)}
+    ]
+  end
+
+  defp environment("clock_time"),
+    do: [
+      {"clock", :required, &held(&1, "minecraft:world_clock")},
+      {"time", :required, &natural/1}
+    ]
+
+  defp environment("difficulty"),
+    do: [{"difficulty", :required, &one_of(&1, ~w(peaceful easy normal hard))}]
+
+  defp environment("function"),
+    do: [{"setup", :optional, &id/1}, {"teardown", :optional, &id/1}]
+
+  defp environment("game_rules"),
+    do: [{"rules", :required, &rules/1}]
+
+  defp environment("timeline_attributes"),
+    do: [{"timelines", :required, &list(&1, fn id -> held(id, "minecraft:timeline") end)}]
+
+  defp environment("weather"),
+    do: [{"weather", :required, &one_of(&1, ~w(clear rain thunder))}]
+
+  defp environment(other),
+    do:
+      refuse(
+        "Unknown registry key in minecraft:test_environment_definition_type: minecraft:#{other}"
+      )
+
+  # `GameRuleMap`: each rule's own kind of value.
+  defp rules(json) do
+    known = Map.new(Facts.read!("commands/facts.json")["game_rules"], &{&1["id"], &1})
+    {:compound, rules} = map(json, &id/1, & &1)
+
+    {:compound,
+     Map.new(rules, fn {id, value} ->
+       case known[String.replace_prefix(id, "minecraft:", "")] do
+         %{"type" => "bool"} -> {id, flag(value)}
+         %{"min" => min} = rule -> {id, int(value, min..(rule["max"] || 2_147_483_647))}
+         nil -> refuse("Unknown registry key in minecraft:game_rule: #{id}")
+       end
+     end)}
+  end
+
+  # ## Parts
+
+  defp sounds(json, names),
+    do: object(json, for(name <- names, do: {name <> "_sound", :required, &sound/1}))
+
+  # `AttributeEntry`: the attribute beside its modifier's fields.
+  defp modifier(json) do
+    object(json, [
+      {"attribute", :required, &held(&1, "minecraft:attribute")},
+      {"id", :required, &id/1},
+      {"amount", :required, &double/1},
+      {"operation", :required,
+       &one_of(&1, ~w(add_value add_multiplied_base add_multiplied_total))}
+    ])
+  end
+
+  # `SpawnPrioritySelectors`: when a mob that spawns may be this variant.
+  defp selectors(json) do
+    list(json, fn selector ->
+      object(selector, [
+        {"condition", :optional, &condition/1},
+        {"priority", :required, &int/1}
+      ])
+    end)
+  end
+
+  defp condition(json) do
+    {field, read} =
+      case type(json) do
+        "biome" ->
+          {"biomes", &holders(&1, "minecraft:worldgen/biome")}
+
+        "structure" ->
+          {"structures", &holders(&1, "minecraft:worldgen/structure")}
+
+        "moon_brightness" ->
+          {"range", &range/1}
+
+        other ->
+          refuse("Unknown registry key in minecraft:spawn_condition_type: minecraft:#{other}")
+      end
+
+    typed(type(json), take(json, [{field, :required, read}]))
+  end
+end

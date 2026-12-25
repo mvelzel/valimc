@@ -20,11 +20,11 @@ defmodule Valimc.Entity.MobFacts do
   ominous banner (`Valimc.Entity.Raiders`), installed as an item term, and
   each item's default death protection.
   """
-  alias Valimc.Data.{EffectTypes, EntityTypes, Facts, TagFacts, Tags}
+  alias Valimc.Data.{EffectTypes, EntityTypes, Facts, Registries, TagFacts, Tags}
   alias Valimc.Entity.Raiders
   alias Valimc.Living.Attributes
   alias Valimc.Native
-  alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
+  alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   # Each item's default death protection (VMC-044d6), decoded, by item id.
   defp death_protection do
@@ -75,7 +75,7 @@ defmodule Valimc.Entity.MobFacts do
   def ai_facts(tags) do
     ai = TagFacts.read!("registry/ai_facts.json", tags)
     entities = Facts.read!("registry/entity_facts.json")
-    combat = Facts.read!("registry/combat_facts.json")
+    combat = TagFacts.read!("registry/combat_facts.json", tags)
 
     climates =
       for {name, biome} <- Facts.read!("worldgen/biomes.json"),
@@ -112,7 +112,7 @@ defmodule Valimc.Entity.MobFacts do
       "items" => Facts.read!("protocol/items.json")["items"],
       "blocks" => Valimc.Data.Blocks.native_facts(),
       "tags" => Tags.networked(tags),
-      "registries" => Data.registries(),
+      "registries" => Map.new(Registries.sent(), &{&1, Registries.names(tags, &1)}),
       "climates" => climates,
       "structure_tags" => tags["minecraft:worldgen/structure"],
       "outlines" =>

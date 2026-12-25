@@ -21,14 +21,15 @@ defmodule Valimc.Blocks.Jukebox do
   `priv/physics/jukebox_songs.json`).
   """
   use Valimc.Blocks.Behaviour
-  use Valimc.Data.Facts, "physics/jukebox_songs.json"
-  alias Valimc.Data.{Blocks, Float32}
+  use Valimc.Data.Tags
+  alias Valimc.Data.{Blocks, Facts, Float32, Registries, TagFacts}
   alias Valimc.Protocol.ItemStack
 
   @states Blocks.states("jukebox")
   @playable "minecraft:jukebox_playable"
-  @songs List.to_tuple(@facts["songs"])
-  @song_ids @facts["songs"] |> Enum.with_index() |> Map.new(fn {s, i} -> {s["name"], i} end)
+  @file_name "physics/jukebox_songs.json"
+  @external_resource Facts.path(@file_name)
+  tagged(songs(tags), do: List.to_tuple(TagFacts.read!(@file_name, tags)["songs"]))
   @play 1010
   @stop 1011
 
@@ -49,7 +50,7 @@ defmodule Valimc.Blocks.Jukebox do
   @doc "The song a stack plays (`JukeboxSong.fromStack`): its registry id, or nil."
   def song(%ItemStack{} = stack) do
     case ItemStack.component(stack, @playable) do
-      name when is_binary(name) -> Map.get(@song_ids, name)
+      name when is_binary(name) -> Registries.id("minecraft:jukebox_song", name)
       _ -> nil
     end
   end
@@ -61,16 +62,16 @@ defmodule Valimc.Blocks.Jukebox do
   def playable?(_), do: false
 
   @doc "A song's facts by registry id: `%{\"name\", \"length_ticks\", \"comparator_output\"}`."
-  def facts(id), do: elem(@songs, id)
+  def facts(id), do: elem(songs(), id)
 
   @doc "The number of songs in the registry."
-  def count, do: tuple_size(@songs)
+  def count, do: tuple_size(songs())
 
   @doc "A comparator's reading of a jukebox holding `disc` (`getComparatorOutput`)."
   def comparator(disc) do
     case song(disc) do
       nil -> 0
-      id -> elem(@songs, id)["comparator_output"]
+      id -> elem(songs(), id)["comparator_output"]
     end
   end
 
@@ -110,7 +111,7 @@ defmodule Valimc.Blocks.Jukebox do
   def tick(nil), do: {nil, []}
 
   def tick({id, ticks}) do
-    if ticks >= elem(@songs, id)["length_ticks"] + 20,
+    if ticks >= elem(songs(), id)["length_ticks"] + 20,
       do: {nil, [{:level_event, @stop, 0}]},
       else: {{id, ticks + 1}, if(rem(ticks, 20) == 0, do: [:note], else: [])}
   end

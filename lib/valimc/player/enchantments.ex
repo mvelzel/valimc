@@ -440,10 +440,10 @@ defmodule Valimc.Player.Enchantments do
     end
   end
 
-  defp on_self(state, {:damage, amount, "minecraft:" <> type}, cause) do
+  defp on_self(state, {:damage, amount, type}, cause) do
     {_, state} =
       Valimc.Player.Hurt.hurt(state, %{
-        source: String.to_existing_atom(type),
+        source: DamageTypes.named(type),
         amount: amount,
         attacker: cause,
         direct: cause
@@ -482,7 +482,7 @@ defmodule Valimc.Player.Enchantments do
   # An action on the mob that hurt the player (Thorns' damage), through the
   # hurt path of the group that owns it, caused by the player.
   # Another player takes it in its own session.
-  defp on_attacker(state, %{player: true, uuid: uuid}, {:damage, amount, "minecraft:" <> type}) do
+  defp on_attacker(state, %{player: true, uuid: uuid}, {:damage, amount, type}) do
     player = state.player
 
     me = %{
@@ -501,7 +501,7 @@ defmodule Valimc.Player.Enchantments do
           {:player, uuid,
            {:hurt,
             %{
-              source: String.to_existing_atom(type),
+              source: DamageTypes.named(type),
               amount: amount,
               attacker: me,
               direct: me,
@@ -512,7 +512,7 @@ defmodule Valimc.Player.Enchantments do
     state
   end
 
-  defp on_attacker(state, attacker, {:damage, amount, "minecraft:" <> type}) do
+  defp on_attacker(state, attacker, {:damage, amount, type}) do
     player = state.player
 
     me = %{
@@ -530,7 +530,7 @@ defmodule Valimc.Player.Enchantments do
            ),
          true <- pid == self() do
       Region.hurt_entity(owner, attacker.uuid, %{
-        source: String.to_existing_atom(type),
+        source: DamageTypes.named(type),
         amount: amount,
         attacker: me,
         direct: me,

@@ -1800,7 +1800,7 @@ public class AnimalOracle {
       var i = h.value(); var row = new JsonObject();
       row.addProperty("sound", i.soundEvent().value().location().toString()); row.addProperty("range", i.range());
       row.addProperty("ticks", net.minecraft.util.Mth.floor(i.useDuration() * 20.0F));
-      if (i.durabilityDamage() != 0) throw new AssertionError("a horn wears out: " + h.key());
+      row.addProperty("damage", i.durabilityDamage());
       all.add(h.key().identifier().toString(), row);
     });
     out.add("instruments", all);

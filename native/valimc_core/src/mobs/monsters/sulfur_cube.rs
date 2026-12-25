@@ -468,13 +468,14 @@ impl SulfurCube {
         for contact in &traits.contacts {
             let name = &t.level.facts.damage_types.types[contact.kind as usize].name;
             let name = name.strip_prefix("minecraft:").unwrap_or(name).to_owned();
+            let amount = contact.amount.sample(t) as f64;
             t.effect(Effect::Hurt {
                 target: Ref {
                     kind: crate::mobs::sensing::Kind::Player,
                     uuid,
                 },
                 kind: Value::Atom(Atom::new(&name)),
-                amount: contact.amount,
+                amount,
                 actions: Value::List(Vec::new()),
             });
         }

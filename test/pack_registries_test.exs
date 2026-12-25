@@ -1,0 +1,127 @@
+defmodule Valimc.PackRegistriesTest do
+  @moduledoc """
+  Registries out of data packs (VMC-008c1): what stops the start, and the elements of a
+  pack in play. What vanilla makes of the same files is stage `registry_pack`.
+  """
+  # The registries in force are the whole server's.
+  use ExUnit.Case, async: false
+  alias Valimc.Commands.{Datapacks, Source}
+  alias Valimc.Data.Tags
+  alias Valimc.Protocol.Packets
+  alias Valimc.TestPlayer
+  alias Valimc.World.TagSwap
+
+  defp pack!(base, files) do
+    meta = %{"pack" => %{"description" => "", "min_format" => 121, "max_format" => 121}}
+
+    for {name, form} <- [{"pack.mcmeta", meta} | files] do
+      path = Path.join([base, "datapacks/own", name])
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, JSON.encode!(form))
+    end
+  end
+
+  @tag :tmp_dir
+  test "broken elements stop the start and are all named", %{tmp_dir: dir} do
+    hide = [%{"namespace" => "minecraft", "path" => "cow_variant/.*"}]
+
+    pack!(dir, [
+      {"pack.mcmeta",
+       %{
+         "pack" => %{"description" => "", "min_format" => 121, "max_format" => 121},
+         "filter" => %{"block" => hide}
+       }},
+      {"data/t/painting_variant/huge.json",
+       %{"asset_id" => "t:huge", "width" => 17, "height" => 1}},
+      {"data/t/damage_type/odd.json", %{"message_id" => "odd", "scaling" => "always"}},
+      {"data/t/damage_type/fine.json",
+       %{"message_id" => "fine", "scaling" => "always", "exhaustion" => 0}}
+    ])
+
+    %{message: message} = assert_raise RuntimeError, fn -> Datapacks.tags_at_start!(dir) end
+
+    assert message =~ """
+           Failed to load registries due to errors
+           > Errors in registry minecraft:cow_variant:
+           >> Registry must be non-empty: minecraft:cow_variant
+           > Errors in registry minecraft:damage_type:
+           >> t:odd: Failed to parse t:odd from pack file/own: No key exhaustion in\
+           """
+
+    assert message =~ "t:huge: Failed to parse t:huge from pack file/own: Value must be within"
+    refute message =~ "fine"
+  end
+
+  describe "in play" do
+    @describetag :tcp
+
+    setup do
+      TestPlayer.scope("Registries", {168_000, 1213})
+    end
+
+    defp command(ctx, input) do
+      source = %{
+        Source.rcon()
+        | dimension: :overworld,
+          position: {ctx.pose.x, ctx.pose.y, ctx.pose.z}
+      }
+
+      Valimc.Commands.run(source, input)
+      Source.collect(source)
+    end
+
+    @tag :capture_log
+    test "a pack's elements hurt, hang, play and are told to clients", ctx do
+      pack!(ctx.base, [
+        {"data/t/damage_type/laser.json",
+         %{"message_id" => "t.laser", "scaling" => "never", "exhaustion" => 0}},
+        {"data/minecraft/tags/damage_type/is_fire.json", %{"values" => ["t:laser"]}},
+        {"data/a/painting_variant/wide.json",
+         %{"asset_id" => "a:wide", "width" => 3, "height" => 1}},
+        {"data/a/cow_variant/blue.json",
+         %{"asset_id" => "a:blue", "baby_asset_id" => "a:blue", "spawn_conditions" => []}},
+        {"data/a/jukebox_song/short.json",
+         %{
+           "sound_event" => %{"sound_id" => "a:tune"},
+           "description" => "Tune",
+           "length_in_seconds" => 0.5,
+           "comparator_output" => 7
+         }}
+      ])
+
+      # What a start does with them, while other groups run already.
+      swap = &TagSwap.commit(TagSwap.prepare(&1), fn -> :ok end)
+      swap.(Datapacks.tags_at_start!(ctx.base))
+      on_exit(fn -> swap.(Tags.vanilla()) end)
+
+      {_client, _pid} = TestPlayer.login(ctx)
+      told = Enum.map_join(Packets.configuration(), fn {_, body} -> IO.iodata_to_binary(body) end)
+      assert told =~ "t.laser" and told =~ "minecraft:cactus"
+      refute told =~ "death.attack.cactus"
+
+      assert command(ctx, "summon blaze ~ ~2 ~2 {NoAI:1b,Tags:[target]}") =~ "Summoned"
+      blaze = "@e[tag=target,limit=1,distance=..9]"
+      # A blaze is not hurt by what burns.
+      refute command(ctx, "damage #{blaze} 3 t:laser") =~ "Applied"
+      assert command(ctx, "damage #{blaze} 3 cactus") =~ "Applied"
+
+      assert command(ctx, "summon cow ~ ~2 ~2 {NoAI:1b,variant:\"a:blue\",Tags:[blue]}") =~
+               "Summoned"
+
+      assert command(ctx, "data get entity @e[tag=blue,limit=1,distance=..9] variant") =~ "a:blue"
+
+      command(ctx, "setblock ~4 ~3 ~ stone")
+      command(ctx, "summon painting ~4 ~3 ~1 {variant:\"a:wide\",facing:0b,Tags:[wide]}")
+      assert command(ctx, "data get entity @e[tag=wide,limit=1,distance=..9] variant") =~ "a:wide"
+
+      command(ctx, "setblock ~5 ~3 ~ jukebox")
+
+      command(
+        ctx,
+        "item replace block ~5 ~3 ~ container.0 with music_disc_cat[jukebox_playable=\"a:short\"]"
+      )
+
+      assert command(ctx, "data get block ~5 ~3 ~ RecordItem") =~ "a:short"
+    end
+  end
+end

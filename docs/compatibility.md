@@ -15,7 +15,7 @@ the slices behind these rows.
 | Entities | A boat that a minecart takes aboard; small differences, each named in its slice of [VMC-097](tickets/done/VMC-097.md) |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The slices of VMC-053 in [VMC-098](tickets/VMC-098.md) |
-| Data packs | Worldgen, functions, predicates, loot tables, item modifiers, slot sources, number providers, advancements, recipes and tags of every registry work, with the differences named in [VMC-008b3](tickets/VMC-008b3.md) and [VMC-008b4](tickets/done/VMC-008b4.md); environment attributes and other registries do not |
+| Data packs | Worldgen, functions, predicates, loot tables, item modifiers, slot sources, number providers, advancements, recipes, tags of every registry and the registries of [VMC-008c1](tickets/VMC-008c1.md) work, with the differences named there, in [VMC-008b3](tickets/VMC-008b3.md) and in [VMC-008b4](tickets/done/VMC-008b4.md); enchantments, dialogs, timelines and environment attributes do not |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |
 
 New worlds are flat unless `generator` selects vanilla terrain; a world keeps the

@@ -15,12 +15,13 @@ defmodule Valimc.Commands.LootData do
   own elements being read anew where packs change the tags.
   """
   alias Valimc.Blocks.Loot
-  alias Valimc.Commands.LootData.{Conditions, Context, Draws, Fields, Modifiers, Numbers}
+  alias Valimc.Commands.LootData.{Conditions, Context, Draws, Modifiers, Numbers}
   alias Valimc.Commands.LootData.{Registries, SlotSources, Tables}
   alias Valimc.Data.{Facts, Tags}
   alias Valimc.Native
   alias Valimc.Player.PlayerList
   alias Valimc.Storage.PackTags
+  alias Valimc.Text
   alias Valimc.Text.{Error, Identifier, Reader, Snbt}
   alias Valimc.World.CommandStorage
 
@@ -105,7 +106,7 @@ defmodule Valimc.Commands.LootData do
         {:error, "Not a JSON object: #{bytes}"}
 
       {:ok, json} ->
-        read(kind, Fields.tag(json))
+        read(kind, Text.from_json(json))
 
       _ ->
         {:error, "it is not JSON"}
@@ -318,7 +319,7 @@ defmodule Valimc.Commands.LootData do
     for {kind, files} <- elements, into: %{} do
       terms =
         for {id, json} <- files,
-            {:ok, term} <- [read(kind, Fields.tag(json))],
+            {:ok, term} <- [read(kind, Text.from_json(json))],
             into: %{},
             do: {id, term}
 

@@ -4,25 +4,9 @@ defmodule Valimc.Living.DamageSource do
   generated `damage_type` registry and tags (`Valimc.Protocol.DamageTypes`),
   and the entities that caused it once combat exists. Rules ask its tags
   (`bypasses_armor`, `is_fire`, ...) rather than listing types; the food
-  exhaustion, difficulty scaling and death message keys come from the pinned
-  facts (`DamageMessageOracle`).
+  exhaustion, difficulty scaling and death message come from the type's facts.
   """
-  use Valimc.Data.Facts, "protocol/damage_messages.json"
   alias Valimc.Protocol.DamageTypes
-  @messages @facts["keys"]
-  @types @facts["types"]
-  unless map_size(@messages) > 0 and Map.keys(@types) == Map.keys(@messages),
-    do: raise("Wrong native death message keys")
-
-  use Valimc.Data.Facts, file: "registry/combat_facts.json", as: :combat
-  # Every damage type's death message id and difficulty scaling (VMC-037n).
-  @combat_types Map.new(@combat["damage_types"], fn {"minecraft:" <> type, row} ->
-                  {String.to_atom(type), {row["message_id"], String.to_atom(row["scaling"])}}
-                end)
-
-  @sounds Map.new(@combat["damage_types"], fn {"minecraft:" <> type, row} ->
-            {String.to_atom(type), row["sound"]}
-          end)
 
   defstruct [:type, causing: nil, direct: nil]
 
@@ -50,17 +34,10 @@ defmodule Valimc.Living.DamageSource do
   def wears_armor?(source), do: not is?(source, :bypasses_armor)
 
   @doc "What a player hurt by this type sounds like (`Player.getHurtSound`)."
-  def hurt_sound(source), do: Map.fetch!(@sounds, type(source))
+  def hurt_sound(source), do: DamageTypes.fact(type(source)).sound
 
   @doc "Food exhaustion a player takes from a hit of this type."
-  # A bed's or anchor's explosion (VMC-040a) takes the explosion's 0.1F
-  # (`SleepOracle` checks it).
-  def exhaustion(source) do
-    case type(source) do
-      :bad_respawn_point -> 0.10000000149011612
-      type -> get_in(@types, [Atom.to_string(type), "exhaustion"]) || 0.0
-    end
-  end
+  def exhaustion(source), do: DamageTypes.fact(type(source)).exhaustion
 
   @doc """
   Whether a player's damage of this source scales with the difficulty
@@ -68,9 +45,9 @@ defmodule Valimc.Living.DamageSource do
   that is not a player caused it (`living_non_player`).
   """
   def scales_with_difficulty?(source, living_non_player \\ false) do
-    # No pinned damage type has vanilla's third scaling, `never`.
-    case elem(Map.fetch!(@combat_types, type(source)), 1) do
+    case DamageTypes.fact(type(source)).scaling do
       :always -> true
+      :never -> false
       :when_caused_by_living_non_player -> living_non_player
     end
   end
@@ -82,7 +59,7 @@ defmodule Valimc.Living.DamageSource do
   a custom name.
   """
   def killer_message(name, source, killer, weapon \\ nil) do
-    {id, _} = Map.fetch!(@combat_types, type(source))
+    id = message_id(source)
     victim = text(name)
 
     case Valimc.Protocol.ItemData.named_display(weapon) do
@@ -103,11 +80,14 @@ defmodule Valimc.Living.DamageSource do
   end
 
   @doc "The damage type's message id (`DamageType.msgId`)."
-  def message_id(source), do: elem(Map.fetch!(@combat_types, type(source)), 0)
+  def message_id(source), do: DamageTypes.fact(type(source)).message_id
+
+  @doc "What kind of death message the type has (`DeathMessageType`)."
+  def death_message_kind(source), do: DamageTypes.fact(type(source)).death_message
 
   @doc "`death.attack.<id>` of `source` with `names` (text tags): the victim, then its killer."
   def message(source, names) do
-    {id, _} = Map.fetch!(@combat_types, type(source))
+    id = message_id(source)
 
     {:compound,
      %{
@@ -139,52 +119,45 @@ defmodule Valimc.Living.DamageSource do
     end
   end
 
-  # `DeathMessageType.INTENTIONAL_GAME_DESIGN` (a bed or anchor, VMC-040a):
-  # the message and a bracketed link to the bug it answers.
-  def death_message(name, :bad_respawn_point) do
+  def death_message(name, %__MODULE__{type: type}), do: death_message(name, type)
+
+  def death_message(name, :self_magic),
+    do: translated("death.attack.indirectMagic", [text(name), text(name)])
+
+  def death_message(name, type) when is_atom(type) do
+    key = "death.attack." <> message_id(type)
+
+    if death_message_kind(type) == :intentional_game_design,
+      do: designed(name, key),
+      else: translated(key, [text(name)])
+  end
+
+  # The message of a bed or anchor (VMC-040a) and a bracketed link to the bug it answers.
+  defp designed(name, key) do
+    {:compound, link} = translated("chat.square_brackets", [translated(key <> ".link", nil)])
+
     link =
-      {:compound,
-       %{
-         "translate" => {:string, "chat.square_brackets"},
-         "with" =>
-           Valimc.Data.NBT.list([
-             {:compound, %{"translate" => {:string, "death.attack.badRespawnPoint.link"}}}
-           ]),
-         "click_event" =>
-           {:compound,
-            %{
-              "action" => {:string, "open_url"},
-              "url" => {:string, "https://bugs.mojang.com/browse/MCPE-28723"}
-            }},
-         "hover_event" =>
-           {:compound, %{"action" => {:string, "show_text"}, "value" => {:string, "MCPE-28723"}}}
-       }}
+      Map.merge(link, %{
+        "click_event" =>
+          {:compound,
+           %{
+             "action" => {:string, "open_url"},
+             "url" => {:string, "https://bugs.mojang.com/browse/MCPE-28723"}
+           }},
+        "hover_event" =>
+          {:compound, %{"action" => {:string, "show_text"}, "value" => {:string, "MCPE-28723"}}}
+      })
 
     # Its events are server text (item text refuses them).
     %Valimc.Protocol.ServerText{
-      tag:
-        {:compound,
-         %{
-           "translate" => {:string, "death.attack.badRespawnPoint.message"},
-           "with" => Valimc.Data.NBT.list([text(name), link])
-         }}
+      tag: translated(key <> ".message", [text(name), {:compound, link}])
     }
   end
 
-  def death_message(name, %__MODULE__{type: type}), do: death_message(name, type)
+  defp translated(key, nil), do: {:compound, %{"translate" => {:string, key}}}
 
-  def death_message(name, source) when is_atom(source) do
-    {key, names} =
-      if source == :self_magic,
-        do: {"death.attack.indirectMagic", [name, name]},
-        else: {Map.fetch!(@messages, Atom.to_string(source)), [name]}
-
-    {:compound,
-     %{
-       "translate" => {:string, key},
-       "with" => Valimc.Data.NBT.list(Enum.map(names, &text/1))
-     }}
-  end
+  defp translated(key, args),
+    do: {:compound, %{"translate" => {:string, key}, "with" => Valimc.Data.NBT.list(args)}}
 
   defp text(name) when is_binary(name), do: {:string, name}
   defp text(tag), do: tag

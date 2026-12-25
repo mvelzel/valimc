@@ -15,6 +15,7 @@ use super::Extra;
 use crate::mobs::cue::{self, Cue, Grain, Noise};
 use crate::mobs::facts::ai::{AiMob, Step, StepSound};
 use crate::mobs::level::{Level, INVISIBLE};
+use crate::mobs::living::enchant::Draws;
 use crate::mobs::model::{Control, FamilyData, Hand, Mind, NativeMob, Rung, Slot, Using};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{
@@ -342,6 +343,19 @@ impl Drop for Turn<'_, '_> {
             memories: self.memories.take(),
             state: Some(state),
         });
+    }
+}
+
+/// What draws from the mob's own random.
+impl Draws for Turn<'_, '_> {
+    fn float(&mut self) -> f32 {
+        self.random.float()
+    }
+    fn gaussian(&mut self) -> f64 {
+        Turn::gaussian(self)
+    }
+    fn int(&mut self, bound: i32) -> i32 {
+        self.random.int(bound)
     }
 }
 

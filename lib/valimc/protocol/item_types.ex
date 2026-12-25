@@ -1,6 +1,7 @@
 defmodule Valimc.Protocol.ItemTypes do
   @moduledoc "Indexed item and component facts from the pinned Mojang 26.3 runtime."
   use Valimc.Data.Facts, "protocol/items.json"
+  use Valimc.Data.Tags
 
   @items @facts["items"]
   @by_id Map.new(@items, fn {name, facts} -> {facts["id"], Map.put(facts, "name", name)} end)
@@ -67,6 +68,7 @@ defmodule Valimc.Protocol.ItemTypes do
                    end)
                }}
             end)
+  tagged(defaults(tags), do: Valimc.Protocol.ItemDefaults.under(@defaults, tags))
 
   def item(id), do: @by_id[id]
   def count, do: unquote(map_size(@by_id))
@@ -75,7 +77,7 @@ defmodule Valimc.Protocol.ItemTypes do
   def component(id), do: Valimc.Data.ComponentTypes.name(id)
   def component_id(name), do: Valimc.Data.ComponentTypes.id(name)
   def component_count, do: Valimc.Data.ComponentTypes.count()
-  def defaults(id), do: Map.fetch!(@defaults, id)
+  def defaults(id), do: Map.fetch!(defaults(), id)
   def action_id(name), do: Map.fetch!(@actions, name)
   def input_id(name), do: Map.fetch!(@inputs, name)
   def input(id), do: @input_names[id]

@@ -102,6 +102,14 @@ defmodule Valimc.Text.Codec do
     with {:ok, component} <- decode(tag), do: {:ok, saved(component)}
   end
 
+  @doc "A style alone as vanilla saves it: `{:ok, fields}` or `{:error, message}`."
+  def canonical_style(tag) do
+    with {:ok, style} <- decode_style(tag) do
+      {:compound, style} = saved({:compound, style})
+      {:ok, style}
+    end
+  end
+
   @doc """
   `canonical/1` as a block entity loads its text: style fields and siblings
   that do not decode are left out (DFU's partial result) and the rest is kept;

@@ -2,7 +2,8 @@ defmodule Valimc.Commands.Datapacks do
   @moduledoc """
   The world's data packs as `/datapack` and `/reload` see them
   (`PackRepository`, `MinecraftServer.reloadResources`, VMC-053r1): which are
-  there, which are chosen and in what order, and what they give.
+  there, which are chosen and in what order, and what they give. Registries are read
+  before anything else starts (`tags_at_start!/1`), and stay as they are.
 
   This owner reads the packs at the start and at each reload and publishes
   what is in them (`Valimc.Commands.Functions.publish/2`); nothing asks it to
@@ -25,7 +26,7 @@ defmodule Valimc.Commands.Datapacks do
   alias Valimc.Menus.Recipes
   alias Valimc.Player.Advancements.Packs, as: Advancements
   alias Valimc.Player.PlayerList
-  alias Valimc.Storage.{DataPack, PackTags}
+  alias Valimc.Storage.{DataPack, PackRegistries, PackTags}
   alias Valimc.Text
   alias Valimc.World.TagSwap
 
@@ -71,16 +72,27 @@ defmodule Valimc.Commands.Datapacks do
 
   @impl true
   def init(opts) do
-    base = Keyword.get(opts, :dir, Valimc.config(:world_path))
+    state = begin(Keyword.get(opts, :dir, Valimc.config(:world_path)))
+    {:ok, load(%{state | selected: state.selected ++ found(state)})}
+  end
+
+  @doc """
+  The tags and registries of the world at `base`, for its start: what else is made at
+  the start is made of them, and `/reload` leaves the registries
+  (`Valimc.Storage.PackRegistries`).
+  """
+  def tags_at_start!(base) do
+    state = begin(base)
+    PackRegistries.load!(chosen(state, state.selected ++ unknown(state)))
+  end
+
+  defp begin(base) do
     {enabled, disabled} = choice(base)
     state = look(%{base: base, available: %{}, selected: enabled, disabled: disabled, tags: %{}})
 
-    state =
-      if "vanilla" in state.selected,
-        do: state,
-        else: %{state | selected: ["vanilla" | state.selected]}
-
-    {:ok, load(%{state | selected: state.selected ++ found(state)})}
+    if "vanilla" in state.selected,
+      do: state,
+      else: %{state | selected: ["vanilla" | state.selected]}
   end
 
   # A world that never chose starts with `initial-enabled-packs` and without
@@ -129,17 +141,23 @@ defmodule Valimc.Commands.Datapacks do
 
   # New packs, which are chosen by themselves unless they need a feature.
   defp found(state) do
+    found = unknown(state)
+    for id <- found, do: Logger.info("Found the new data pack #{id}, loading it")
+    found
+  end
+
+  defp unknown(state) do
     for {id, pack} <- Enum.sort(state.available),
         id not in state.selected and id not in state.disabled,
-        pack.features == [] do
-      Logger.info("Found the new data pack #{id}, loading it")
-      id
-    end
+        pack.features == [],
+        do: id
   end
+
+  defp chosen(state, ids), do: for(id <- ids, pack = state.available[id], do: pack)
 
   # A pack that was not chosen when the packs were read is a disabled one.
   defp load(state) do
-    chosen = for id <- state.selected, pack = state.available[id], do: pack
+    chosen = chosen(state, state.selected)
     selected = Enum.map(chosen, & &1.id)
     disabled = Map.keys(state.available) -- selected
 
@@ -147,7 +165,7 @@ defmodule Valimc.Commands.Datapacks do
     write_choice(state)
 
     # What a pack names is asked of the tags that come with it.
-    tags = PackTags.load(chosen, state.tags)
+    tags = PackTags.load(chosen, state.tags, Map.get(Tags.in_force(), :registries, %{}))
     Tags.reading(tags, fn -> publish(chosen, tags) end)
     GameLoop.reloaded()
     %{state | tags: tags}

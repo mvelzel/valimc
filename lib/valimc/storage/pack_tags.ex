@@ -10,8 +10,7 @@ defmodule Valimc.Storage.PackTags do
   so that what a pack puts in a tag reaches the tags that hold it.
   """
   require Logger
-  alias Valimc.Data.{Facts, Tags}
-  alias Valimc.Protocol.Data
+  alias Valimc.Data.{BuiltinRegistries, Facts, Registries, Tags}
   alias Valimc.Storage.DataPack
   alias Valimc.Text.Identifier
 
@@ -26,12 +25,36 @@ defmodule Valimc.Storage.PackTags do
   @doc """
   The tags of every registry with `packs`, the lowest first and vanilla's among
   them. A registry left without any keeps those of `before`, as vanilla's reload does.
+  `registries` is what packs made of the registries when the world started
+  (`Valimc.Data.Registries`).
   """
-  def load(packs, before \\ %{}) do
-    if Enum.any?(packs, &(&1.path != nil)), do: loaded(packs, before), else: Tags.vanilla()
+  def load(packs, before \\ %{}, registries \\ %{}) do
+    if registries != %{} or Enum.any?(packs, &(&1.path != nil)),
+      do: packs |> read(before, registries) |> elem(0),
+      else: Tags.vanilla()
   end
 
-  defp loaded(packs, before) do
+  @doc """
+  `load/3` when the world starts, and the elements that tags name without there being
+  one, `[{registry, names}]`: of a registry out of packs vanilla does not start then,
+  while a later reload only leaves the tag out.
+  """
+  def load_first(packs, registries) do
+    {tags, unbound} = read(packs, %{}, registries)
+
+    unbound =
+      for {registry, names} <- unbound,
+          names != [],
+          not BuiltinRegistries.registry?(registry),
+          do: {registry, names}
+
+    {tags, unbound}
+  end
+
+  defp read(packs, before, registries),
+    do: Tags.reading(%{registries: registries}, fn -> loaded(packs, before, registries) end)
+
+  defp loaded(packs, before, registries) do
     %{"tags" => tags, "entries" => entries} = Facts.read!("registry/tag_files.json")
 
     vanilla =
@@ -41,12 +64,12 @@ defmodule Valimc.Storage.PackTags do
           into: %{},
           do: {String.replace(tag, ":", ":" <> name <> "/"), %{"values" => values}}
 
-    registries =
+    names =
       for registry <-
             Enum.concat([
               Map.keys(Tags.vanilla()),
               Map.keys(entries),
-              Map.keys(Data.registries())
+              Registries.sent()
             ]),
           "minecraft:" <> name = registry,
           uniq: true,
@@ -56,19 +79,27 @@ defmodule Valimc.Storage.PackTags do
       packs
       |> DataPack.sourced("tags", ".json", vanilla)
       |> Enum.reduce(%{}, fn {file, stack}, stacks ->
-        case named(file, registries) do
+        case named(file, names) do
           {name, tag} -> put_in(stacks, [Access.key(name, %{}), tag], stack)
           nil -> stacks
         end
       end)
 
-    for name <- registries,
-        registry = "minecraft:" <> name,
-        built = registry(registry, name, stacks[name] || %{}, tags[registry], entries, packs),
-        built = if(built == %{}, do: Map.get(before, registry, %{}), else: built),
-        built != %{},
-        into: %{},
-        do: {registry, built}
+    read =
+      for name <- names do
+        registry = "minecraft:" <> name
+
+        {registry, registry(registry, name, stacks[name] || %{}, tags[registry], entries, packs)}
+      end
+
+    tags =
+      for {registry, {built, _}} <- read,
+          built = if(built == %{}, do: Map.get(before, registry, %{}), else: built),
+          built != %{},
+          into: if(registries == %{}, do: %{}, else: %{registries: registries}),
+          do: {registry, built}
+
+    {tags, for({registry, {_, unbound}} <- read, do: {registry, unbound})}
   end
 
   # The registry a file under `tags/` is for and the tag it is of: `t:worldgen/biome/x`.
@@ -88,11 +119,12 @@ defmodule Valimc.Storage.PackTags do
   defp registry(registry, name, stacks, vanilla, entries, packs) do
     plain? =
       vanilla != nil and map_size(stacks) == map_size(vanilla) and
-        Enum.all?(stacks, &match?({_, [{"vanilla", _}]}, &1))
+        Enum.all?(stacks, &match?({_, [{"vanilla", _}]}, &1)) and
+        not Registries.changed?(Tags.current(), registry)
 
     if plain?,
-      do: Tags.vanilla()[registry],
-      else: build(stacks, "tags/" <> name, finder(registry, name, entries[registry], packs))
+      do: {Tags.vanilla()[registry], []},
+      else: build_all(stacks, "tags/" <> name, finder(registry, name, entries[registry], packs))
   end
 
   defp finder(registry, name, entries, packs) do
@@ -107,7 +139,7 @@ defmodule Valimc.Storage.PackTags do
         &ids[&1]
 
       _ ->
-        &Data.find_registry_id(registry, &1)
+        &Registries.id(registry, &1)
     end
   end
 
@@ -116,7 +148,10 @@ defmodule Valimc.Storage.PackTags do
   `directory`, a file being its JSON or that JSON decoded. `find` gives what an
   element's name stands for, or nil for one that is not there.
   """
-  def build(stacks, directory, find) do
+  def build(stacks, directory, find), do: stacks |> build_all(directory, find) |> elem(0)
+
+  # And the elements missed.
+  defp build_all(stacks, directory, find) do
     entries =
       for {id, stack} <- stacks,
           entries = entries(id, stack, directory),
@@ -125,10 +160,10 @@ defmodule Valimc.Storage.PackTags do
 
     entries
     |> in_order()
-    |> Enum.reduce(%{}, fn id, built ->
+    |> Enum.reduce({%{}, []}, fn id, {built, unbound} ->
       case members(entries[id], built, find) do
         {:ok, members} ->
-          Map.put(built, id, members)
+          {Map.put(built, id, members), unbound}
 
         {:missing, missing} ->
           Logger.error(
@@ -136,7 +171,7 @@ defmodule Valimc.Storage.PackTags do
               Enum.map_join(missing, ", ", &told/1)
           )
 
-          built
+          {built, for({{:element, name}, _, _} <- missing, do: name) ++ unbound}
       end
     end)
   end

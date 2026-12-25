@@ -5,8 +5,9 @@ defmodule Valimc.Commands.Predicates do
   loot conditions (`Valimc.Commands.LootData.Conditions`), asked of an entity and a place.
   """
   alias Valimc.Commands.LootData
-  alias Valimc.Commands.LootData.{Conditions, Context, Fields}
+  alias Valimc.Commands.LootData.{Conditions, Context}
   alias Valimc.Data.JavaRandom
+  alias Valimc.Text
   alias Valimc.Text.Error
 
   @doc "The names of all predicates."
@@ -19,7 +20,7 @@ defmodule Valimc.Commands.Predicates do
   def parse(reader), do: LootData.parse(reader, :predicate)
 
   @doc "The test a condition's JSON describes, `{:ok, test}` or `{:error, reason}`."
-  def read(json), do: LootData.read(:predicate, Fields.tag(json))
+  def read(json), do: LootData.read(:predicate, Text.from_json(json))
 
   @doc """
   Whether `test` holds for `%{entity, origin, dimension}`: an entity as a selector picks

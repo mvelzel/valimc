@@ -1,8 +1,7 @@
 defmodule Valimc.Protocol.Data do
   @moduledoc "Pinned official protocol facts; immutable across connections."
-  alias Valimc.Data.Blocks
+  alias Valimc.Data.{Blocks, Registries}
   use Valimc.Data.Facts, file: "protocol/packets.json", as: :packets
-  use Valimc.Data.Facts, file: "protocol/registries.json", as: :registries
 
   # Packet ids and names compile to function clauses (binary/integer pattern
   # dispatch). A runtime lookup through the nested JSON maps cost ~5 µs per packet.
@@ -65,24 +64,20 @@ defmodule Valimc.Protocol.Data do
   @doc "The tags in force: entries by registry and tag name, as registry ids (`Valimc.Data.Tags`)."
   defdelegate tags, to: Valimc.Data.Tags, as: :current
 
-  def registries, do: @registries
-
-  @registry_index Map.new(@registries, fn {registry, entries} ->
-                    {registry, Map.new(Enum.with_index(entries))}
-                  end)
+  @doc "The registries a client is told of, each one's names in the order of their ids."
+  def registries do
+    tags = Valimc.Data.Tags.current()
+    Map.new(Registries.sent(), &{&1, Registries.names(tags, &1)})
+  end
 
   def registry_id(registry, entry),
-    do: @registry_index[registry][entry] || raise("unknown registry entry")
+    do: Registries.id(registry, entry) || raise("unknown registry entry")
 
-  @registry_names Map.new(@registries, fn {registry, entries} ->
-                    {registry, List.to_tuple(entries)}
-                  end)
-
-  @doc "The entry of a registry at a network id."
-  def registry_name(registry, id), do: elem(Map.fetch!(@registry_names, registry), id)
+  @doc "The entry of a registry at a network id, or nil."
+  def registry_name(registry, id), do: Registries.name(registry, id)
 
   @doc "The network id of a registry entry, or nil."
-  def find_registry_id(registry, entry), do: @registry_index[registry][entry]
+  def find_registry_id(registry, entry), do: Registries.id(registry, entry)
 
   # Items place the default state of the block with the same registry name.
   @item_blocks for id <- 0..(Valimc.Protocol.ItemTypes.count() - 1),
@@ -98,7 +93,7 @@ defmodule Valimc.Protocol.Data do
   def player_type, do: Valimc.Data.EntityTypes.id("player")
   def global_block_bits, do: @global_block_bits
 
-  @global_biome_bits (length(@registries["minecraft:worldgen/biome"]) - 1)
+  @global_biome_bits (length(Registries.vanilla("minecraft:worldgen/biome")) - 1)
                      |> Integer.digits(2)
                      |> length()
   @doc "Bits of a global biome id in chunk packets (ceil log2 of the biome registry size)."
