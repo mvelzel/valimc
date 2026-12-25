@@ -208,7 +208,7 @@ defmodule Valimc.Commands.LootData.Numbers do
   def int(number, context) do
     ask_int!(number, context)
   catch
-    :arithmetic -> 0
+    {:arithmetic, _} -> 0
   end
 
   @doc "`getFloat`"
@@ -216,7 +216,22 @@ defmodule Valimc.Commands.LootData.Numbers do
     value = ask_float!(number, context)
     if Floats.finite?(value), do: value, else: 0.0
   catch
-    :arithmetic -> 0.0
+    {:arithmetic, _} -> 0.0
+  end
+
+  @doc "`getIntUnsafe`: `{:ok, value}`, or `{:error, text}` with what Java's exception says."
+  def exact_int(number, context) do
+    {:ok, ask_int!(number, context)}
+  catch
+    {:arithmetic, text} -> {:error, text}
+  end
+
+  @doc "`getFloatUnsafe` of a value that has to be finite, as `exact_int/2`."
+  def exact_float(number, context) do
+    value = ask_float!(number, context)
+    if Floats.finite?(value), do: {:ok, value}, else: {:error, Floats.to_string(value)}
+  catch
+    {:arithmetic, text} -> {:error, text}
   end
 
   @doc "`IntRangePredicate.test` of the value `ask` gives, which no bounds do not ask for."
@@ -257,7 +272,7 @@ defmodule Valimc.Commands.LootData.Numbers do
   defp ask_int!({:binomial, n, p}, context) do
     n = ask_int!(n, context)
     p = ask_float!(p, context)
-    if not Floats.finite?(p), do: throw(:arithmetic)
+    if not Floats.finite?(p), do: throw({:arithmetic, "Invalid value: " <> Floats.to_string(p)})
     Enum.reduce(1..n//1, 0, fn _, count -> if(Draws.float() < p, do: count + 1, else: count) end)
   end
 
@@ -283,10 +298,11 @@ defmodule Valimc.Commands.LootData.Numbers do
     base = ask_int!(base, context)
 
     case ask_int!(exponent, context) do
-      exponent when exponent < 0 or (base == 0 and exponent == 0) -> throw(:arithmetic)
+      0 when base == 0 -> throw({:arithmetic, "Result of 0 to the power of 0 is undefined"})
+      exponent when exponent < 0 -> throw({:arithmetic, "negative exponent"})
       _ when base in [0, 1] -> base
       exponent when base == -1 -> if rem(exponent, 2) == 0, do: 1, else: -1
-      exponent when exponent > 31 -> throw(:arithmetic)
+      exponent when exponent > 31 -> throw({:arithmetic, "integer overflow"})
       exponent -> base |> Integer.pow(exponent) |> exact!()
     end
   end
@@ -306,10 +322,10 @@ defmodule Valimc.Commands.LootData.Numbers do
 
     case kind do
       "add" ->
-        values |> Enum.sum() |> long() |> exact!()
+        values |> Enum.sum() |> long() |> narrow!()
 
       "mul" ->
-        values |> Enum.reduce(1, &long(&1 * &2)) |> exact!()
+        values |> Enum.reduce(1, &long(&1 * &2)) |> narrow!()
 
       "max" ->
         Enum.max([-2_147_483_648 | values])
@@ -318,17 +334,28 @@ defmodule Valimc.Commands.LootData.Numbers do
         Enum.min([2_147_483_647 | values])
 
       "avg" ->
-        if values == [], do: throw(:arithmetic), else: div(Enum.sum(values), length(values))
+        if values == [],
+          do: throw({:arithmetic, "/ by zero"}),
+          else: div(Enum.sum(values), length(values))
     end
   end
 
-  defp ask_int!({"abs", input}, context), do: input |> ask_int!(context) |> abs() |> exact!()
+  defp ask_int!({"abs", input}, context) do
+    case ask_int!(input, context) do
+      -2_147_483_648 ->
+        throw({:arithmetic, "Overflow to represent absolute value of Integer.MIN_VALUE"})
+
+      value ->
+        abs(value)
+    end
+  end
+
   defp ask_int!({"negate", input}, context), do: exact!(-ask_int!(input, context))
 
   defp ask_int!({kind, left, right}, context) do
     left = ask_int!(left, context)
     right = ask_int!(right, context)
-    if right == 0 and kind != "sub", do: throw(:arithmetic)
+    if right == 0 and kind != "sub", do: throw({:arithmetic, "/ by zero"})
 
     case kind do
       "sub" -> exact!(left - right)
@@ -499,11 +526,29 @@ defmodule Valimc.Commands.LootData.Numbers do
 
   defp cut(tag), do: tag
 
-  defp whole!(value) when is_atom(value), do: throw(:arithmetic)
-  defp whole!(value), do: value |> trunc() |> exact!()
+  # `floatToIntSafe`: a float past a long is cut to its end first.
+  defp whole!(value) when is_atom(value), do: overflow!(value)
 
+  defp whole!(value),
+    do:
+      value
+      |> trunc()
+      |> max(-9_223_372_036_854_775_808)
+      |> min(9_223_372_036_854_775_807)
+      |> narrow!()
+
+  # `longToIntSafe`
+  defp narrow!(value) when value in -2_147_483_648..2_147_483_647, do: value
+  defp narrow!(value), do: overflow!(value)
+
+  defp overflow!(value) do
+    text = if is_integer(value), do: Integer.to_string(value), else: Floats.to_string(value)
+    throw({:arithmetic, "Value #{text} can't be safely converted to int"})
+  end
+
+  # `Math.subtractExact` and its like.
   defp exact!(value) when value in -2_147_483_648..2_147_483_647, do: value
-  defp exact!(_value), do: throw(:arithmetic)
+  defp exact!(_value), do: throw({:arithmetic, "integer overflow"})
 
   defp wrapped(2_147_483_648), do: -2_147_483_648
   defp wrapped(value), do: value

@@ -1516,7 +1516,7 @@ defmodule Valimc.World.Region do
         player.game_mode.current != :spectator,
         player.living.health.value > 0 do
       {:ok, geometry} =
-        Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z})
+        Valimc.Living.PlayerBody.geometry(player)
 
       geometry.box
     end

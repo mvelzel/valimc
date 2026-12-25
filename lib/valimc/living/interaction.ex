@@ -45,7 +45,7 @@ defmodule Valimc.Living.Interaction do
 
   def eye(%{x: x, y: y, z: z} = player) do
     {:ok, geometry} =
-      Valimc.Data.PlayerPose.geometry(Map.get(player, :pose, :standing), {x, y, z})
+      Valimc.Living.PlayerBody.geometry(player, Map.get(player, :pose, :standing), {x, y, z})
 
     geometry.eye
   end

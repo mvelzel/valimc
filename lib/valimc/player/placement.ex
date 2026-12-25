@@ -390,7 +390,7 @@ defmodule Valimc.Player.Placement do
 
   defp box(player) do
     {:ok, geometry} =
-      Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z})
+      Valimc.Living.PlayerBody.geometry(player)
 
     geometry.box
   end

@@ -873,7 +873,7 @@ defmodule Valimc.Player.Vitals do
         :ok
 
       velocities ->
-        {:ok, dimensions} = Valimc.Data.PlayerPose.dimensions(Map.get(player, :pose, :standing))
+        {:ok, dimensions} = Valimc.Living.PlayerBody.dimensions(player)
         middle = player.y + Valimc.Data.Float32.round(dimensions["height"]) / 2.0
         to_owner(state, {:infested, {player.x, middle, player.z}, velocities})
     end
@@ -922,7 +922,8 @@ defmodule Valimc.Player.Vitals do
     {"minecraft:max_health", 20.0},
     {"minecraft:luck", 0.0},
     {"minecraft:fall_damage_multiplier", 1.0},
-    {"minecraft:camera_distance", 4.0}
+    {"minecraft:camera_distance", 4.0},
+    {"minecraft:scale", 1.0}
   ]
 
   # Health Boost's maximum health, Luck's luck and what only commands change

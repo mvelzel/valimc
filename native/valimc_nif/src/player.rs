@@ -12,6 +12,7 @@ use valimc_core::physics::player::contacts::{Contact, Source, Touched};
 use valimc_core::physics::player::frame::{self, Moved, Rested};
 use valimc_core::physics::player::kinetics::Kinetics;
 use valimc_core::physics::player::paths::Path;
+use valimc_core::physics::player::pose;
 use valimc_core::physics::player::rules::Way;
 use valimc_core::physics::player::{Fault, Mode, Motion, Player, World};
 use valimc_core::physics::stride::Stride;
@@ -55,6 +56,7 @@ pub(crate) struct PlayerT {
     yaw: f64,
     pitch: f64,
     pose: u8,
+    pub scale: f64,
     motion: MotionT,
     shift: bool,
     sprint: bool,
@@ -406,8 +408,9 @@ fn physics_player_query<'a>(
     flags: u8,
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
+    let catalog = pose::scaled(&facts.player.poses, p.scale as f32);
     let p = player(&p)?;
-    let found = frame::query(&facts.player.poses, &p, target.map(v3), flags)
+    let found = frame::query(&catalog, &p, target.map(v3), flags)
         .map(|b: Aabb| (b.min[0], b.min[1], b.min[2], b.max[0], b.max[1], b.max[2]));
     Ok(reply(env, found))
 }
@@ -432,8 +435,8 @@ fn physics_player_move<'a>(
     }
     let entities: Vec<Aabb> = entities.into_iter().map(aabb).collect();
     let facts = facts()?;
+    let catalog = &pose::scaled(&facts.player.poses, p.scale as f32);
     let p = player(&p)?;
-    let catalog = &facts.player.poses;
     let region = match frame::query(catalog, &p, Some(v3(target)), flags) {
         Ok(b) => b,
         Err(f) => return Ok(fault(env, f)),
@@ -467,8 +470,8 @@ fn physics_player_rest<'a>(
     }
     let entities: Vec<Aabb> = entities.into_iter().map(aabb).collect();
     let facts = facts()?;
+    let catalog = &pose::scaled(&facts.player.poses, p.scale as f32);
     let p = player(&p)?;
-    let catalog = &facts.player.poses;
     let region = match frame::query(catalog, &p, None, 0) {
         Ok(b) => b,
         Err(f) => return Ok(fault(env, f)),

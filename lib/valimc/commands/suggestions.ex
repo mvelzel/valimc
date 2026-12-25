@@ -114,6 +114,13 @@ defmodule Valimc.Commands.Suggestions do
   defp child(%{parser: "minecraft:loot_modifier"}, remaining, _context),
     do: resources(Valimc.Commands.LootData.ids(:modifier), String.downcase(remaining))
 
+  # Their number providers (VMC-053r5).
+  defp child(%{parser: "minecraft:context_int_provider"}, remaining, _context),
+    do: resources(Valimc.Commands.LootData.ids(:int), String.downcase(remaining))
+
+  defp child(%{parser: "minecraft:context_float_provider"}, remaining, _context),
+    do: resources(Valimc.Commands.LootData.ids(:float), String.downcase(remaining))
+
   defp child(%{parser: "minecraft:slot_source"}, remaining, _context) do
     contents = String.downcase(remaining)
     ranges = Enum.filter(Valimc.Menus.SlotRanges.names(:all), &matches_sub_str?(contents, &1))

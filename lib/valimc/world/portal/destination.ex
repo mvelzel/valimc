@@ -71,7 +71,7 @@ defmodule Valimc.World.Portal.Destination do
   defp exit_portal(approx, to_nether, border, axis, spectator) do
     radius = Forcer.radius(to_nether)
     states = [PortalBlocks.portal(:x), PortalBlocks.portal(:z)]
-    portals = Access.portal_blocks(Forcer.search_chunks(approx, radius), states)
+    portals = Access.stored_blocks(Forcer.search_chunks(approx, radius), states)
 
     case Forcer.closest(portals, approx, radius, border) do
       {:ok, position} ->
@@ -152,8 +152,7 @@ defmodule Valimc.World.Portal.Destination do
   def dimensions(%{dimensions: {width, height}}), do: {width, height}
 
   def dimensions(entry) do
-    pose = Map.get(entry, :pose, :standing)
-    {:ok, %{"width" => width, "height" => height}} = Valimc.Data.PlayerPose.dimensions(pose)
+    {:ok, %{"width" => width, "height" => height}} = Valimc.Living.PlayerBody.dimensions(entry)
     {width, height}
   end
 end

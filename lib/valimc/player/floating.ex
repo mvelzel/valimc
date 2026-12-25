@@ -9,7 +9,7 @@ defmodule Valimc.Player.Floating do
   not float.
   """
   import Valimc.Protocol.Codec, only: [reject: 2]
-  alias Valimc.Data.{BlockFacts, EntityTypes, PlayerPose}
+  alias Valimc.Data.{BlockFacts, EntityTypes}
   alias Valimc.Entity.Boat
   alias Valimc.Living.Attributes
   alias Valimc.Player.Gliding
@@ -31,7 +31,7 @@ defmodule Valimc.Player.Floating do
       dy >= @falls and not rested and not player.abilities.may_fly and
         not Valimc.config(:allow_flight) and player.game_mode.current != :spectator and
         not levitates?(player) and not Gliding.gliding?(player) and not spins?(state) and
-        in_air?({player.x, player.y, player.z}, size(player.pose))
+        in_air?({player.x, player.y, player.z}, size(player))
 
     %{state | floating: {if(floats, do: ticks || 0), ridden}}
   end
@@ -82,8 +82,8 @@ defmodule Valimc.Player.Floating do
   defp spins?(%{spin_attack: %{ticks: ticks}}), do: ticks > 0
   defp spins?(_state), do: false
 
-  defp size(pose) do
-    {:ok, size} = PlayerPose.dimensions(pose)
+  defp size(player) do
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(player)
     {size["width"], size["height"]}
   end
 

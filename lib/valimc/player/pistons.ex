@@ -11,7 +11,6 @@ defmodule Valimc.Player.Pistons do
   the server preserves horizontal ground state for a client-authoritative player.
   A spectator passes through.
   """
-  alias Valimc.Data.PlayerPose
   alias Valimc.Physics.Kernel
   alias Valimc.Player.{Motion, PlayerList}
 
@@ -27,7 +26,7 @@ defmodule Valimc.Player.Pistons do
 
     with false <- player.game_mode.current == :spectator,
          {:ok, %{box: {x0, y0, _, x1, y1, _}}} <-
-           PlayerPose.geometry(Map.get(player, :pose, :standing), feet) do
+           Valimc.Living.PlayerBody.geometry(player) do
       motion = player.motion
 
       body = Valimc.Player.Displacement.input(player, {(x1 - x0) / 2, y1 - y0})

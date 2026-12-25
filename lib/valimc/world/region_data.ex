@@ -3546,14 +3546,14 @@ defmodule Valimc.World.RegionData do
   end
 
   # What redstone sees of the section's entities and the players standing in
-  # it: their boxes (players standing, 0.6 by 1.8) and kinds, in that order.
+  # it: their boxes and kinds, in that order.
   # Spectators are not among the targets. `chunks`: `:all`, or the chunks
   # an entity's cells must reach to be seen.
   defp contact_entities(state, chunks \\ :all) do
     players =
-      for {{x, y, z}, _} <- state.player_targets,
+      for %{position: {x, _, z}, box: {x0, y0, z0, x1, y1, z1}} <- state.player_bodies,
           Grid.region_key(Grid.chunk_key(floor(x), floor(z))) == state.key,
-          box = {{x - 0.3, y, z - 0.3}, {x + 0.3, y + 1.8, z + 0.3}, :living},
+          box = {{x0, y0, z0}, {x1, y1, z1}, :living},
           reaches?(box, chunks),
           do: box
 

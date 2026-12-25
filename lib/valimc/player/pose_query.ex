@@ -6,7 +6,6 @@ defmodule Valimc.Player.PoseQuery do
   """
   import Bitwise
   alias Valimc.Living.Air
-  alias Valimc.Physics.Kernel
   alias Valimc.Data.PlayerPose
   alias Valimc.Player.{Motion, MotionQuery}
   alias Valimc.World.{RainQuery, View}
@@ -24,7 +23,7 @@ defmodule Valimc.Player.PoseQuery do
   """
   def run(player, view \\ nil) do
     with {:ok, query} <- Valimc.Player.Kinetics.player_query(player, nil, 0),
-         true <- Kernel.bounded?(query) or {:error, :pose_query_limit},
+         true <- Valimc.Player.Kinetics.bounded?(player, query) or {:error, :pose_query_limit},
          view = view || View.load(View.new(), query),
          {:ok, r} <- Valimc.Player.Kinetics.player_rest(view, query, player),
          {:ok, tick} <- MotionQuery.kinetics(r.tick),

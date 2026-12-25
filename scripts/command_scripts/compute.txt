@@ -1,0 +1,94 @@
+# `/compute` and `/data modify … compute` (VMC-053r5).
+kill @e
+scoreboard objectives add sums dummy
+scoreboard players set #seven sums 7
+setblock 3 90 3 chest{Items:[{Slot:0b,id:"stone",count:3}],CustomName:"Box"}
+setblock 4 90 3 redstone_wire[power=9]
+data merge storage compute:s {n:12,f:2.75f,big:3000000000L,list:[1,2,3],text:"no"}
+summon pig 5.5 90 5.5 {Tags:[asked],NoAI:1b,NoGravity:1b,Health:4f,CustomName:"Asked"}
+scoreboard players set @e[tag=asked] sums 41
+compute default integer 5
+compute default integer {type:"add",inputs:[1,2,{type:"score",target:{type:"fixed",name:"#seven"},score:"sums"}]}
+compute default integer {type:"storage",storage:"compute:s",path:"n"}
+compute default integer {type:"storage",storage:"compute:s",path:"text",fallback:3}
+compute default integer {type:"storage",storage:"compute:s",path:"big"}
+compute default integer {type:"div",left:1,right:0}
+compute default integer {type:"mod",left:1,right:0}
+compute default integer {type:"floor_div",left:1,right:0}
+compute default integer {type:"floor_mod",left:-7,right:3}
+compute default integer {type:"floor_mod",left:-7,right:0}
+compute default integer {type:"sub",left:-2147483648,right:1}
+compute default integer {type:"negate",input:-2147483648}
+compute default integer {type:"abs",input:-2147483648}
+compute default integer {type:"floor_div",left:-2147483648,right:-1}
+compute default integer {type:"div",left:-2147483648,right:-1}
+compute default integer {type:"add",inputs:[2147483647,1]}
+compute default integer {type:"mul",inputs:[2147483647,3]}
+compute default integer {type:"pow",base:0,exponent:0}
+compute default integer {type:"pow",base:2,exponent:-1}
+compute default integer {type:"pow",base:2,exponent:31}
+compute default integer {type:"pow",base:2,exponent:40}
+compute default integer {type:"pow",base:3,exponent:4}
+compute default integer {type:"avg",inputs:[]}
+compute default integer {type:"avg",inputs:[1,2,4]}
+compute default integer {type:"from_float",input:2.9f}
+compute default integer {type:"from_float",input:1e12f}
+compute default integer {type:"from_float",input:1e30f}
+compute default integer {type:"from_float",input:{type:"div",left:1.0f,right:0.0f}}
+compute default integer {type:"from_float",input:{type:"sqrt",input:-1.0f}}
+compute default integer {type:"binomial",n:3,p:1.0f}
+compute default integer {type:"binomial",n:3,p:{type:"div",left:1.0f,right:0.0f}}
+compute default integer {type:"score",target:"this",score:"sums"}
+compute default integer {type:"nothing"}
+compute default integer {type:"add"}
+compute default integer sums:none
+compute default float 5.0f
+compute default float 5.5f
+compute default float 5.5f 2
+compute default float 5.5f 2.5
+compute default float -0.5f
+compute default float 1e20f
+compute default float 0.1f 1e30
+compute default float 16777217f
+compute default float {type:"div",left:1.0f,right:0.0f}
+compute default float {type:"div",left:-1.0f,right:0.0f}
+compute default float {type:"div",left:0.0f,right:0.0f}
+compute default float {type:"from_int",input:{type:"div",left:1,right:0}}
+compute default float {type:"storage",storage:"compute:s",path:"f"}
+compute default float {type:"storage",storage:"compute:s",path:"f"} 100
+compute default float {type:"length",inputs:[3.0f,4.0f]}
+compute block 3 90 3 integer {type:"conditional",condition:{type:"match_block",block:"chest"},on_true:1,on_false:2}
+compute block 4 90 3 integer {type:"conditional",condition:{type:"match_block",block:"redstone_wire",state:{power:"9"}},on_true:1,on_false:2}
+compute block 4 90 3 float {type:"conditional",condition:{type:"match_block",block:"redstone_wire",state:{power:"8"}},on_true:1.0f,on_false:2.5f}
+compute block 3000 90 3 integer 1
+compute block 3 900 3 integer 1
+compute entity @e[tag=asked] integer {type:"score",target:"target_entity",score:"sums"}
+compute entity @e[tag=asked] integer {type:"score",target:"this",score:"sums",fallback:-3}
+execute as @e[tag=asked] run compute default integer {type:"score",target:"this",score:"sums"}
+execute as @e[tag=asked] run compute entity @s float {type:"conditional",condition:{type:"entity_properties",entity:"target_entity",predicate:{type:"pig"}},on_true:1.25f,on_false:2.0f} 4
+compute entity @e[tag=nobody] integer 1
+compute entity @e integer 1
+execute store result storage compute:s stored int 1 run compute default float 7.75f
+data get storage compute:s stored
+data modify storage compute:s out set compute default integer {type:"add",inputs:[4,5]}
+data get storage compute:s out
+data modify storage compute:s out set compute default float 2.5f
+data get storage compute:s out
+data modify storage compute:s out set compute default float 2.5f
+data modify storage compute:s out set compute default integer {type:"div",left:1,right:0}
+data get storage compute:s out
+data modify storage compute:s out set compute default float {type:"div",left:1.0f,right:0.0f}
+data get storage compute:s out
+data modify storage compute:s list append compute default integer {type:"score",target:{type:"fixed",name:"#seven"},score:"sums"}
+data modify storage compute:s list prepend compute entity @e[tag=asked] integer {type:"score",target:"target_entity",score:"sums"}
+data modify storage compute:s list insert 1 compute block 3 90 3 integer {type:"conditional",condition:{type:"match_block",block:"chest"},on_true:77,on_false:2}
+data get storage compute:s list
+data modify storage compute:s list append compute default float 1.5f
+data get storage compute:s list
+data modify storage compute:s list merge compute default integer 1
+data modify entity @e[tag=asked,limit=1] Health set compute default float {type:"add",inputs:[1.5f,1.0f]}
+data get entity @e[tag=asked,limit=1] Health
+data modify block 3 90 3 Items[0].count set compute default integer {type:"mul",inputs:[4,5]}
+data get block 3 90 3 Items[0]
+kill @e
+data remove storage compute:s n

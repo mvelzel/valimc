@@ -138,6 +138,10 @@ defmodule Valimc.Player.ItemUse do
       Valimc.Player.Books.handles?(stack) ->
         Valimc.Player.Books.use(state, hand)
 
+      # A knowledge book teaches its recipes (VMC-053r5).
+      Valimc.Player.KnowledgeBook.book?(stack) ->
+        Valimc.Player.KnowledgeBook.use(state, hand, stack)
+
       # A shield is raised for as long as the client holds use (VMC-037n).
       Valimc.Living.Weapons.blocks_attacks(stack) != nil ->
         state = %{state | active_use: Use.blocking(stack, hand)}

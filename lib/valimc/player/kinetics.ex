@@ -7,7 +7,7 @@ defmodule Valimc.Player.Kinetics do
   """
   import Bitwise
   alias Valimc.Player.{Gliding, Motion}
-  alias Valimc.Living.Attributes
+  alias Valimc.Living.{Attributes, PlayerBody}
   alias Valimc.Physics.Kernel
 
   @dolphins_grace Valimc.Data.EffectTypes.id("dolphins_grace")
@@ -41,7 +41,8 @@ defmodule Valimc.Player.Kinetics do
      motion.known_movement, motion.stuck_multiplier, sprint, player.input.buttons,
      Valimc.Player.Input.loaded?(player.input), Map.get(player, :yaw, 0.0),
      if(motion.swimming or sprint, do: Map.get(player, :pitch, 0.0)),
-     Attributes.jump_boost_level(effects(player)), Attributes.travel_signature(effects(player))}
+     Attributes.jump_boost_level(effects(player)), Attributes.travel_signature(effects(player)),
+     PlayerBody.scale(player)}
   end
 
   @doc "Whether a server impulse `velocity` keeps the player's tick within the query bounds."
@@ -49,9 +50,15 @@ defmodule Valimc.Player.Kinetics do
     motion = %{player.motion | velocity: velocity}
 
     case player_query(%{player | motion: motion}, nil) do
-      {:ok, query} -> Kernel.bounded?(query)
+      {:ok, query} -> bounded?(player, query)
       {:error, _} -> false
     end
+  end
+
+  @doc "Whether `query` reads no more than a tick of a body of `player`'s size may."
+  def bounded?(player, query) do
+    scale = max(PlayerBody.scale(player), 1.0)
+    Kernel.bounded?(query, ceil(1024 * scale * scale * scale))
   end
 
   # Bodies without living state (bare physics fixtures) have no effects.
@@ -136,6 +143,7 @@ defmodule Valimc.Player.Kinetics do
       yaw: Map.get(player, :yaw, 0.0) * 1.0,
       pitch: Map.get(player, :pitch, 0.0) * 1.0,
       pose: Valimc.Data.PlayerPose.id(Map.get(player, :pose, :standing)),
+      scale: PlayerBody.scale(player),
       motion: %{
         fall_distance: motion.fall_distance * 1.0,
         velocity: floats(motion.velocity),

@@ -20,7 +20,7 @@ defmodule Valimc.World.PlayerTracker do
   alias Valimc.Data.Grid
   import Bitwise
 
-  alias Valimc.Living.Attributes
+  alias Valimc.Living.{Attributes, PlayerBody}
   alias Valimc.Protocol.{EntityPackets, Packets}
 
   defstruct [
@@ -185,6 +185,7 @@ defmodule Valimc.World.PlayerTracker do
         kind: :player,
         name: player.name,
         pose: Map.get(player, :pose, :standing),
+        scale: PlayerBody.scale(player),
         alive: health.value > 0,
         entity_id: player.entity_id,
         uuid: player.uuid,
@@ -239,7 +240,9 @@ defmodule Valimc.World.PlayerTracker do
       if(Valimc.Player.Lodged.counts(player) != {0, 0},
         do: [Valimc.Player.Packets.player_lodged(player)],
         else: []
-      ) ++ Valimc.Player.Packets.player_equipment(player)
+      ) ++
+      if(PlayerBody.scale(player) != 1.0, do: [scale_attribute(player)], else: []) ++
+      Valimc.Player.Packets.player_equipment(player)
   end
 
   defp data(player) do
@@ -249,7 +252,8 @@ defmodule Valimc.World.PlayerTracker do
      {living.freezing.frozen_ticks, living.air_supply}, Map.get(player, :use_flags, 0),
      living.health.value, living.absorption, Attributes.absorption_level(living.effects),
      Valimc.Player.Packets.sleeping_pos(player), Valimc.Living.Effects.particles(living.effects),
-     Valimc.Player.Shoulders.variants(player), Valimc.Player.Lodged.counts(player), model(player)}
+     Valimc.Player.Shoulders.variants(player), Valimc.Player.Lodged.counts(player), model(player),
+     PlayerBody.scale(player)}
   end
 
   defp model(player), do: {player.skin_parts, player.left_handed}
@@ -269,7 +273,8 @@ defmodule Valimc.World.PlayerTracker do
       {8, &Valimc.Player.Packets.player_effect_particles/1},
       {9, &Valimc.Player.Packets.player_shoulders/1},
       {10, &Valimc.Player.Packets.player_lodged/1},
-      {11, &Valimc.Player.Packets.player_model/1}
+      {11, &Valimc.Player.Packets.player_model/1},
+      {12, &scale_attribute/1}
     ]
     |> Enum.filter(fn {index, _} -> elem(old, index) != elem(new, index) end)
     |> Enum.map(fn {_, packet} -> binary(packet.(player)) end)
@@ -277,6 +282,13 @@ defmodule Valimc.World.PlayerTracker do
 
   defp absorption_attribute(player) do
     {:ok, derived} = Attributes.absorption(player.living.effects)
+    Packets.attribute(player.entity_id, derived.attribute)
+  end
+
+  defp scale_attribute(player) do
+    {:ok, derived} =
+      Attributes.effect_attribute(%{}, "minecraft:scale", 1.0, player.living.attributes)
+
     Packets.attribute(player.entity_id, derived.attribute)
   end
 

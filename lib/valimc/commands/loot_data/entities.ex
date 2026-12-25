@@ -545,11 +545,18 @@ defmodule Valimc.Commands.LootData.Entities do
     end
   end
 
+  defp size(%{width: width, height: height}), do: {width, height}
+
+  defp size(player) do
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(player)
+    {size["width"], size["height"]}
+  end
+
   # Water over the lower side of the box (`updateFluidInteraction`).
   defp in_water?(%{dimension: dimension} = entity) do
     {x, y, z} = Context.position(entity)
-    half = Map.get(entity, :width, 0.6) / 2 - 0.001
-    height = Map.get(entity, :height, 1.8)
+    {width, height} = size(entity)
+    half = width / 2 - 0.001
     water = &(Checks.block(dimension, &1) |> BlockFacts.fluid())
 
     cells =

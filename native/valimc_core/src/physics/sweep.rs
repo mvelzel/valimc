@@ -28,6 +28,9 @@ pub struct Sweep {
 /// a hash set of them.
 const LISTED: usize = 32;
 
+/// The cells a body covers at most: those of a player of scale 16, 9.6 wide.
+pub const MAX_CELLS: i64 = 4096;
+
 struct Walk {
     /// The visited cells once there are more than `LISTED`.
     seen: Option<HashSet<[i32; 3], CellBuild>>,
@@ -69,7 +72,7 @@ impl Walk {
         let lo: [i32; 3] = std::array::from_fn(|i| b.min[i].min(b.max[i]).floor() as i32);
         let hi: [i32; 3] = std::array::from_fn(|i| b.min[i].max(b.max[i]).floor() as i32);
         let count: i64 = (0..3).map(|i| (hi[i] - lo[i] + 1) as i64).product();
-        if count > 512 {
+        if count > MAX_CELLS {
             return None;
         }
         let (a, bb, c) = if stationary {
@@ -148,10 +151,10 @@ fn corner(d: [f64; 3]) -> [f64; 3] {
 pub fn sweep(from: [f64; 3], to: [f64; 3], body: &Aabb, stop_after: usize) -> Option<Sweep> {
     let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     // The server's bounds (not vanilla's): a movement of at most 64 blocks per
-    // axis and a body of at most 16.
+    // axis and a body of at most 32 (a player of scale 16 is 28.8 high).
     let within = |v: f64, low: f64, high: f64| (low..=high).contains(&v) && v != low;
     if delta.iter().any(|d| !(-64.0..=64.0).contains(d))
-        || (0..3).any(|a| !within(body.size(a), 0.0, 16.0))
+        || (0..3).any(|a| !within(body.size(a), 0.0, 32.0))
     {
         return None;
     }

@@ -2,17 +2,48 @@ defmodule Valimc.Commands.Locate do
   @moduledoc """
   `/locate structure` (VMC-053o): vanilla's `findNearestMapStructure`
   (`Valimc.Worldgen.Locate`), with `LocateCommand`'s messages. Structure ids and tags are generated facts.
+  `/locate poi` (VMC-053r5) looks through the chunks there are, those on disk too.
   """
   alias Valimc.Data.Grid
+  alias Valimc.World.Pois
   alias Valimc.Data.Float32
   require Logger
   alias Valimc.Text.Error
   alias Valimc.Commands.Feedback
   alias Valimc.Text
 
-  @doc "`/locate structure <structure>` and `/locate biome <biome>`."
+  # `POI_SEARCH_RADIUS`
+  @poi_radius 256
+
+  @doc "`/locate structure|biome|poi`."
   def locate(%{literals: ["structure"]} = arguments, source), do: structure(arguments, source)
   def locate(%{literals: ["biome"]} = arguments, source), do: biome(arguments, source)
+
+  def locate(%{:literals => ["poi"], "poi" => asked}, source) do
+    {printable, types} =
+      case asked do
+        {:resource, id} ->
+          {id, [id]}
+
+        {:tag, id, members} ->
+          {"#" <> id, members}
+      end
+
+    {x, y, z} = source.position
+    pos = {floor(x), floor(y), floor(z)}
+    started = System.monotonic_time(:millisecond)
+    found = Pois.closest(source.dimension, types, pos, @poi_radius)
+    elapsed = System.monotonic_time(:millisecond) - started
+
+    case found do
+      nil ->
+        Error.fail!("commands.locate.poi.not_found", [printable])
+
+      {type, at} ->
+        name = if match?({:tag, _, _}, asked), do: "#{printable} (#{type})", else: printable
+        show(source, pos, at, "commands.locate.poi.success", false, name, elapsed)
+    end
+  end
 
   # `/locate structure <structure>`: a structure id or `#tag`.
   defp structure(%{"structure" => target}, source) do

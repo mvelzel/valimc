@@ -22,6 +22,18 @@ defmodule Valimc.Net.Auth.Profile do
 
   def decode(_, _), do: {:error, :invalid_session_profile}
 
+  @doc "A profile under the name it says itself (`getProfileById`, `getByName`)."
+  def decode(body) do
+    case JSON.decode(body) do
+      {:ok, %{"name" => name}} when is_binary(name) -> decode(body, name)
+      _ -> {:error, :invalid_session_profile}
+    end
+  rescue
+    _ -> {:error, :invalid_session_profile}
+  catch
+    _, _ -> {:error, :invalid_session_profile}
+  end
+
   def valid?(%{name: name, uuid: uuid, properties: values}, requested_name)
       when is_binary(uuid) and byte_size(uuid) == 16 and is_list(values) and length(values) <= 16 do
     name == requested_name and valid_name?(name) and

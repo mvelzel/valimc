@@ -27,7 +27,8 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
     minecraft:swizzle minecraft:heightmap minecraft:swing_animation minecraft:item_slot
     minecraft:loot_table minecraft:loot_modifier minecraft:loot_predicate minecraft:function
-    minecraft:hex_color)
+    minecraft:hex_color minecraft:context_int_provider
+    minecraft:context_float_provider minecraft:uuid)
 
   @configured_features Valimc.Worldgen.Facts.features()
 
@@ -279,6 +280,21 @@ defmodule Valimc.Commands.Parser.Arguments do
   def parse("minecraft:loot_predicate", _props, reader, _source),
     do: Valimc.Commands.Predicates.parse(reader)
 
+  def parse("minecraft:context_int_provider", _props, reader, _source),
+    do: Valimc.Commands.LootData.parse(reader, :int)
+
+  def parse("minecraft:context_float_provider", _props, reader, _source),
+    do: Valimc.Commands.LootData.parse(reader, :float)
+
+  def parse("minecraft:uuid", _props, reader, _source) do
+    {text, after_text} = Reader.take_while(reader, &(&1 == ?- or &1 in ?0..?9 or hex?(&1)))
+
+    case Valimc.Data.UUID.parse(text) do
+      {:ok, uuid} -> {uuid, after_text}
+      :error -> Error.fail_at!("argument.uuid.invalid", [], reader)
+    end
+  end
+
   # `FunctionArgument`: looked up when the command runs.
   def parse("minecraft:function", _props, reader, _source) do
     kind = if Reader.at?(reader, ?#), do: :tag, else: :function
@@ -424,6 +440,8 @@ defmodule Valimc.Commands.Parser.Arguments do
       type -> {type, after_name}
     end
   end
+
+  defp hex?(char), do: char in ?a..?f or char in ?A..?F
 
   defp bounded(reader, type, min, max, name) do
     start = reader.cursor

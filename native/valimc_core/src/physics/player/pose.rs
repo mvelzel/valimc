@@ -5,6 +5,7 @@
 
 use super::Fault;
 use crate::physics::aabb::Aabb;
+use std::borrow::Cow;
 
 pub const STANDING: u8 = 0;
 pub const FALL_FLYING: u8 = 1;
@@ -12,6 +13,7 @@ pub const SLEEPING: u8 = 2;
 pub const SWIMMING: u8 = 3;
 pub const SPIN_ATTACK: u8 = 4;
 pub const CROUCHING: u8 = 5;
+pub const DYING: u8 = 7;
 
 /// A pose's default dimensions: width, height and eye height.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -19,6 +21,31 @@ pub struct Dimensions {
     pub width: f64,
     pub height: f64,
     pub eye: f64,
+}
+
+impl Dimensions {
+    /// `EntityDimensions.scale` in floats.
+    fn scaled(self, scale: f32) -> Dimensions {
+        let by = |v: f64| (v as f32 * scale) as f64;
+        Dimensions {
+            width: by(self.width),
+            height: by(self.height),
+            eye: by(self.eye),
+        }
+    }
+}
+
+/// The poses of a player of attribute `scale` (`LivingEntity.getDimensions`). A sleeping
+/// and a dying one keep their size.
+pub fn scaled(catalog: &[Dimensions], scale: f32) -> Cow<'_, [Dimensions]> {
+    if scale == 1.0 {
+        return Cow::Borrowed(catalog);
+    }
+    let sized = |(id, d): (usize, &Dimensions)| match id as u8 {
+        SLEEPING | DYING => *d,
+        _ => d.scaled(scale),
+    };
+    Cow::Owned(catalog.iter().enumerate().map(sized).collect())
 }
 
 /// A pose at a position.

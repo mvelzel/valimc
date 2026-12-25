@@ -41,10 +41,12 @@ public class PlayerPoseOracle {
       var dims=p.getDefaultDimensions(pose);var c=new JsonObject();c.addProperty("name",pose.getSerializedName());
       c.addProperty("id",pose.id());c.addProperty("width",(double)dims.width());c.addProperty("height",(double)dims.height());
       c.addProperty("eye_height",(double)dims.eyeHeight());c.addProperty("fixed",dims.fixed());poses.add(c);
+      for(float scale:new float[]{1,.0625F,.3F,1.7F,16})
       for(var pos:List.of(Vec3.ZERO,new Vec3(.5,64,.5),new Vec3(-17.125,-64,16.75),new Vec3(29999984,999999,-29999984))) {
         var g=new JsonObject();g.addProperty("pose",pose.getSerializedName());g.add("position",bits(pos.x,pos.y,pos.z));
-        var b=dims.makeBoundingBox(pos);g.add("box",box(b));g.add("fit_box",box(b.deflate(1e-7)));
-        g.add("eye",bits(pos.x,pos.y+(double)dims.eyeHeight(),pos.z));geometry.add(g);
+        var sized=p.getDefaultDimensions(pose).scale(scale);if(pose==Pose.SLEEPING)sized=dims;
+        g.addProperty("scale",(double)scale);var b=sized.makeBoundingBox(pos);g.add("box",box(b));g.add("fit_box",box(b.deflate(1e-7)));
+        g.add("eye",bits(pos.x,pos.y+(double)sized.eyeHeight(),pos.z));geometry.add(g);
       }
     }
     for(int intent=0;intent<256;intent++)for(int fits=0;fits<64;fits++)

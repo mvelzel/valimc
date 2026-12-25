@@ -107,6 +107,9 @@ pub fn enclose(catalog: &[Dimensions], paths: &[Path], body: Aabb) -> Result<Aab
 
 const EPSILON: f64 = 9.999999747378752e-6;
 
+/// The cells one part of a path visits at most, twice what the largest body covers.
+const MAX_VISITS: usize = 2 * sweep::MAX_CELLS as usize;
+
 fn point_ok(p: [f64; 3]) -> bool {
     p.iter().all(|c| c.abs() <= 60_000_000.0)
 }
@@ -187,7 +190,7 @@ pub fn visit(
         |from: [f64; 3], to: [f64; 3], budget: i64, attempts: &mut usize| -> Result<i64, Fault> {
             let before = pose::geometry(catalog, pose, from)?;
             let after = pose::geometry(catalog, pose, to)?;
-            let s = sweep::sweep(from, to, &after.body.deflate(EPSILON), 512)
+            let s = sweep::sweep(from, to, &after.body.deflate(EPSILON), MAX_VISITS)
                 .ok_or(Fault::Limit("body_sweep_limit"))?;
             let delta = sub(to, from);
             let mut last = 0u32;
@@ -195,7 +198,7 @@ pub fn visit(
                 if step as i64 >= budget {
                     return Ok(last as i64 + 1);
                 }
-                if *attempts >= 4096 {
+                if *attempts >= 4 * MAX_VISITS {
                     return Err(Fault::Limit("body_contact_limit"));
                 }
                 *attempts += 1;

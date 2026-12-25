@@ -141,6 +141,9 @@ config :valimc,
   # VMC-010c: minutes without a player action before the idle kick; 0 is off.
   player_idle_timeout: 0,
   session_service: Valimc.Net.Auth.SessionService,
+  # Who `/fetchprofile` asks, and how many it asks at once (VMC-053r5).
+  profile_service: Valimc.Net.Auth.Profiles,
+  profile_workers: 8,
   discovery_service: Valimc.Net.Auth.DiscoveryFetch,
   authentication_workers: 32,
   authentication_timeout_ms: 5000,

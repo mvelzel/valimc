@@ -143,7 +143,7 @@ defmodule Valimc.Player.Hand do
 
   defp breathe(%{player: player}) do
     with {:ok, geometry} <-
-           Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z}),
+           Valimc.Living.PlayerBody.geometry(player),
          {:ok, owner} <-
            World.existing_owner(
              Grid.section(player.dimension, Grid.chunk_key(player.x, player.z))

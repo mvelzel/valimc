@@ -6,7 +6,7 @@ defmodule Valimc.Player.Fishing do
   alone (`player.fishing`): one that went by itself is found missing at the
   next use, which then casts.
   """
-  alias Valimc.Data.{Float32, Grid, PlayerPose}
+  alias Valimc.Data.{Float32, Grid}
   alias Valimc.Entity.{FishingHook, Store}
   alias Valimc.Living.{Attributes, Enchant}
   alias Valimc.Menus.Inventory
@@ -60,7 +60,7 @@ defmodule Valimc.Player.Fishing do
     # `getFishingTimeReduction`, in seconds, and `getFishingLuckBonus`.
     lure = max(0.0, Enchant.value(:fishing_time_reduction, levels, context, 0.0))
     luck = max(0, trunc(Enchant.value(:fishing_luck_bonus, levels, context, 0.0)))
-    {:ok, dimensions} = PlayerPose.dimensions(Map.get(player, :pose, :standing))
+    {:ok, dimensions} = Valimc.Living.PlayerBody.dimensions(player)
 
     {body, at} =
       FishingHook.cast(
