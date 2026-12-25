@@ -14,7 +14,6 @@ defmodule Valimc.World.Section.Fishing do
   alias Valimc.World.{Clock, Explosion, GameEvents, Lightning, View}
   alias Valimc.World.Section.{Hangings, Plans, Shots, Vehicles}
 
-  @breeze "minecraft:breeze"
   # What a hook sticks to beside what any projectile hits (`isPickable`).
   @loose ~w(minecraft:tnt minecraft:falling_block)
   # `Entity.checkBelowWorld`.
@@ -43,7 +42,11 @@ defmodule Valimc.World.Section.Fishing do
         view,
         inputs,
         for(t <- targets, do: {t.id, floats(t.position), floats(t.box)}),
-        for(%{type: @breeze, id: id} <- targets, do: id),
+        for(
+          %{type: type, id: id} <- targets,
+          Valimc.Data.EntityTypes.tag?(type, "deflects_projectiles"),
+          do: id
+        ),
         Clock.border_snapshot(),
         state.dimension == :the_nether
       )
@@ -188,8 +191,10 @@ defmodule Valimc.World.Section.Fishing do
 
   # A breeze's sound; the border turns it back without one.
   defp met(state, entry, {:entity, id, _}, true, targets, _at) do
-    sound = {:sound_of, id, "minecraft:entity.breeze.deflect", "hostile", targets[id].position}
-    Shots.projectile_effect(state, entry, sound)
+    targets[id]
+    |> Map.put(:id, id)
+    |> Valimc.World.Projectiles.deflected_sound()
+    |> Enum.reduce(state, &Shots.projectile_effect(&2, entry, &1))
   end
 
   defp met(state, _entry, _hit, true, _targets, _at), do: state

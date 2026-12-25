@@ -139,12 +139,14 @@ fn first_jump(t: &mut Turn) {
     t.remember(Mem::LongJumpCooldownTicks, MemValue::Int(n));
 }
 
-/// A water source (`#supports_frogspawn`, `#frog_tries_to_find_land_near`).
-fn still_water(level: &Level, pos: [i32; 3]) -> bool {
-    level.fluid(pos) == FluidKind::Water
-        && level
+/// `#supports_frogspawn`, of fluids and of blocks.
+fn holds_spawn(level: &Level, pos: [i32; 3]) -> bool {
+    let (facts, tag) = (level.facts, "minecraft:supports_frogspawn");
+    level.fluid_in(pos, facts.tags.fluids(tag))
+        || level
             .block(pos)
-            .is_some_and(|s| level.physics.fluid(s).source)
+            .and_then(|s| facts.blocks.block_id(s))
+            .is_some_and(|id| facts.block_tag(id, tag))
 }
 
 /// Whether the block at `pos` has no collision shape.
@@ -899,7 +901,8 @@ impl Trigger for TryFindShore {
     }
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
-        if still_water(t.level, t.block()) {
+        let water = t.level.facts.tags.fluids("frog_tries_to_find_land_near");
+        if t.level.fluid_in(t.block(), water) {
             return false;
         }
         let now = t.level.time;
@@ -910,7 +913,7 @@ impl Trigger for TryFindShore {
                     && below.is_some_and(|b| !b.is_empty())
                     && SIDES.iter().any(|[dx, _, dz]| {
                         level.air([x + dx, y, z + dz])
-                            && still_water(level, [x + dx, y - 1, z + dz])
+                            && level.fluid_in([x + dx, y - 1, z + dz], water)
                     })
             });
             if let Some(pos) = found {
@@ -956,7 +959,7 @@ impl Trigger for TryLaySpawn {
             .map(|[dx, _, dz]| [x + dx, y - 1, z + dz])
             .find(|&[x, y, z]| {
                 open_top(t.level, [x, y, z])
-                    && still_water(t.level, [x, y, z])
+                    && holds_spawn(t.level, [x, y, z])
                     && t.level.air([x, y + 1, z])
             });
         if let Some([x, y, z]) = water {

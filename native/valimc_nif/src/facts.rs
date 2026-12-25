@@ -78,9 +78,9 @@ struct Physics<'a> {
     piston_bases: Vec<(u16, u16, bool, u8)>,
 }
 
-/// A climb palette entry: `{climbable, glide_through, scaffolding,
-/// ladder_facing, trapdoor_facing, trapdoor_open}` (facings -1 for none).
-type ClimbT = (bool, bool, bool, i8, i8, bool);
+/// A climb palette entry: `{climbable, glide_through, breaks_fall,
+/// scaffolding, ladder_facing, trapdoor_facing, trapdoor_open}` (facings -1 for none).
+type ClimbT = (bool, bool, bool, bool, i8, i8, bool);
 
 /// An inside palette entry: `{kind, shape}` with kind 0 none, 1 fire, 2 soul
 /// fire, 3 powder snow, 4 cobweb, 5 berry bush, and shape `:full`,
@@ -140,6 +140,7 @@ fn player_facts(p: &Physics, count: usize) -> Option<PlayerFacts> {
                 |&(
                     climbable,
                     glide_through,
+                    breaks_fall,
                     scaffolding,
                     ladder_facing,
                     trapdoor_facing,
@@ -147,6 +148,7 @@ fn player_facts(p: &Physics, count: usize) -> Option<PlayerFacts> {
                 )| Climb {
                     climbable,
                     glide_through,
+                    breaks_fall,
                     scaffolding,
                     ladder_facing,
                     trapdoor_facing,

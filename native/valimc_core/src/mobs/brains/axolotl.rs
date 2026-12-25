@@ -751,7 +751,7 @@ impl Timer for PlayDead {
 }
 
 /// `TryFindLiquid.create(range, speed, AXOLOTL_TRIES_TO_FIND)`: on land,
-/// the first water within `range` (not in its own column) with air above,
+/// the first of those fluids within `range` (not in its own column) with air above,
 /// else the first not right beside it; tried again after 40 ticks (22 while
 /// waiting).
 #[derive(Clone, Debug, PartialEq)]
@@ -786,7 +786,8 @@ impl Trigger for TryFindLiquid {
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
         let at = t.block();
-        if t.level.fluid(at) == FluidKind::Water {
+        let wanted = t.level.facts.tags.fluids("axolotl_tries_to_find");
+        if t.level.fluid_in(at, wanted) {
             return false;
         }
         let now = t.level.time;
@@ -794,7 +795,9 @@ impl Trigger for TryFindLiquid {
             put_next_try(t, now + 22);
             return true;
         }
-        let water = t.level.facts.blocks.id("minecraft:water");
+        // A liquid's own block, not a waterlogged one.
+        let blocks = &t.level.facts.blocks;
+        let own = ["minecraft:water", "minecraft:lava"].map(|name| blocks.id(name));
         let [bx, _, bz] = at;
         let mut found = None;
         for pos in crate::mobs::level::manhattan(at, self.range, self.range, self.range) {
@@ -805,8 +808,9 @@ impl Trigger for TryFindLiquid {
             let liquid = t
                 .level
                 .block(pos)
-                .is_some_and(|s| water.is_some() && t.level.facts.blocks.block_id(s) == water);
-            if !liquid {
+                .and_then(|s| blocks.block_id(s))
+                .is_some_and(|id| own.contains(&Some(id)));
+            if !liquid || !t.level.fluid_in(pos, wanted) {
                 continue;
             }
             if t.level.air([x, y + 1, z]) {

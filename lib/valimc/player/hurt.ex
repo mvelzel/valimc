@@ -239,7 +239,8 @@ defmodule Valimc.Player.Hurt do
 
         state =
           if selected.notify and result in [:hurt, :dead] and not fully and
-               not DamageSource.is?(source, :no_knockback) do
+               not DamageSource.is?(source, :no_knockback) and
+               not DamageSource.is?(source, :no_impact) do
             direction = hit[:direction] || away(defender.position, hit[:position])
             state = knockback(state, Melee.default_knockback(), direction)
             if plan.blocked == 0.0, do: tilt(state, direction), else: state

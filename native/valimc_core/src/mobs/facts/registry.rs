@@ -9,6 +9,7 @@
 
 use super::{int, map, optional_string, string, strings};
 use crate::physics::cells::CellMap;
+use crate::physics::facts::FluidSet;
 use crate::worldgen::json::Json;
 
 /// Names by registry id and back.
@@ -461,6 +462,12 @@ impl BlockRegistry {
         self.blocks.get(id as usize)
     }
 
+    /// Whether block `id` is a `LeavesBlock`; what `#leaves` holds may differ.
+    pub fn leaves(&self, id: u16) -> bool {
+        self.block(id)
+            .is_some_and(|b| b.class.ends_with("LeavesBlock"))
+    }
+
     /// Whether `state` is a state of block `name`.
     pub fn is(&self, state: u16, name: &str) -> bool {
         self.id(name)
@@ -529,6 +536,8 @@ impl BlockRegistry {
 #[derive(Debug, Default)]
 pub struct Tags {
     pub tags: CellMap<String, CellMap<String, Vec<i32>>>,
+    /// `#entity_floatable`, which most mobs ask each tick.
+    pub floatable: FluidSet,
 }
 
 impl Tags {
@@ -545,7 +554,17 @@ impl Tags {
                 Ok(ids)
             })
         })?;
-        Ok(Tags { tags })
+        let mut tags = Tags {
+            tags,
+            floatable: FluidSet::default(),
+        };
+        tags.floatable = tags.fluids("entity_floatable");
+        Ok(tags)
+    }
+
+    /// The fluids of fluid tag `tag`.
+    pub fn fluids(&self, tag: &str) -> FluidSet {
+        FluidSet::new(self.get("minecraft:fluid", tag).unwrap_or_default())
     }
 
     /// The ids of tag `tag` (with or without namespace) of `registry`.

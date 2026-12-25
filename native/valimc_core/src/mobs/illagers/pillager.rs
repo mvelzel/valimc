@@ -33,7 +33,7 @@ use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::model::{Body, FamilyData, Slot};
-use crate::mobs::monsters::{entity, fields, flag, item, value};
+use crate::mobs::monsters::{entity, fields, flag, item, item_tag, value};
 use crate::mobs::sensing::Entity;
 use crate::mobs::term::{Atom, Value};
 
@@ -50,6 +50,7 @@ pub struct Pillager {
     creaking: u16,
     iron_golem: u16,
     crossbow: i32,
+    preferred: Vec<i32>,
 }
 
 impl Pillager {
@@ -61,6 +62,7 @@ impl Pillager {
             creaking: entity(facts, "minecraft:creaking")?,
             iron_golem: entity(facts, "minecraft:iron_golem")?,
             crossbow: item(facts, "minecraft:crossbow")?,
+            preferred: item_tag(facts, "minecraft:pillager_preferred_weapons"),
         })
     }
 
@@ -127,6 +129,10 @@ impl Kind for Pillager {
 
     fn raider(&self) -> bool {
         true
+    }
+
+    fn preferred_weapons(&self, _body: &Body) -> Option<&[i32]> {
+        Some(&self.preferred)
     }
 
     fn goals(&self, _facts: &MobFacts, _type_id: u16) -> Registered {

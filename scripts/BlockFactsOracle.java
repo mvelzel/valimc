@@ -61,11 +61,11 @@ import net.minecraft.world.phys.shapes.*;
  *   outline shape, a sturdy centre on the bottom face (`SupportType.CENTER`), a `FallingBlock`,
  *   `isRedstoneConductor`, `isSignalSource`, whether the bottom face of the collision shape
  *   covers a wall's post and north, east, south and west sides (`WallBlock.isCovered`),
- *   `isExceptionForConnection`, and the classes of bars and panes, stairs, fence gates, walls,
- *   fences and doors. Bit 49: fire can burn it (`FireBlock.canBurn`). Bit 50: a collision shape
+ *   `isExceptionForConnection`, the classes of bars and panes, stairs, fence gates and walls,
+ *   and `#fences` and `#doors`. Bit 49: fire can burn it (`FireBlock.canBurn`). Bit 50: a collision shape
  *   larger than its cell (`hasLargeCollisionShape`). Bit 51: it renders no model
  *   (`RenderShape.INVISIBLE`: what an iron golem's sprint particles skip, VMC-044a2). Bit 52: it
- *   suffocates who has its head in it (`isSuffocating`, VMC-097i). Every predicate runs against a level that
+ *   suffocates who has its head in it (`isSuffocating`, VMC-097i). Bit 53: `#portals`. Every predicate runs against a level that
  *   fails on any read, so none depends on the neighbourhood; the states whose answers read the
  *   level (moving pistons, shulker boxes) are listed in `level_dependent` and have no sturdy
  *   face or full collision face.
@@ -79,7 +79,7 @@ import net.minecraft.world.phys.shapes.*;
  *   base block removal leaves (`FluidState.createLegacyBlock`, confirmed through `removeBlock`).
  * - boundary: whether the block stops fluid flow (tag), is ice, and which block entity decides
  *   its sturdy faces (moving piston, shulker box) when the flags cannot.
- * - climb: climbable and glide-through tags, scaffolding, ladder and trapdoor facing and open.
+ * - climb: climbable, glide-through and fall-resetting tags, scaffolding, ladder and trapdoor facing and open.
  * - inside: what standing inside does (fire, soul fire, powder snow, cobweb, berry bush, honey, bubbles) and
  *   the inside collision shape when it is not the full block (`context` for powder snow).
  * - hazard: the immediate damage request kind and value (magma, lit campfires' damage, cactus,
@@ -112,7 +112,7 @@ public class BlockFactsOracle {
       "occludes_up","occludes_north","occludes_south","occludes_west","occludes_east","liquid_container",
       "simple_waterlogged","full_shape","center_support_down","falling","redstone_conductor","signal_source",
       "covers_wall_post","covers_wall_north","covers_wall_east","covers_wall_south","covers_wall_west",
-      "connection_exception","iron_bars","stairs","fence_gate","wall","fence","door","flammable","large_collision","invisible","suffocating");
+      "connection_exception","iron_bars","stairs","fence_gate","wall","fence","door","flammable","large_collision","invisible","suffocating","portal");
   static final Gson GSON=new Gson();
 
   /** One value per state: an index into a palette of distinct JSON values, or a small integer. */
@@ -182,6 +182,7 @@ public class BlockFactsOracle {
   public static JsonObject climb(BlockState state){
     var block=state.getBlock();var f=new JsonObject();
     f.addProperty("climbable",state.is(BlockTags.CLIMBABLE));f.addProperty("glide_through",state.is(BlockTags.CAN_GLIDE_THROUGH));
+    f.addProperty("breaks_fall",state.is(BlockTags.FALL_DAMAGE_RESETTING));
     f.addProperty("scaffolding",block==Blocks.SCAFFOLDING);
     f.addProperty("ladder_facing",block==Blocks.LADDER?state.getValue(LadderBlock.FACING).ordinal():-1);
     f.addProperty("trapdoor_facing",block instanceof TrapDoorBlock?state.getValue(TrapDoorBlock.FACING).ordinal():-1);
@@ -394,18 +395,18 @@ public class BlockFactsOracle {
       if(block instanceof StairBlock)flags|=1L<<44;
       if(block instanceof FenceGateBlock)flags|=1L<<45;
       if(block instanceof WallBlock)flags|=1L<<46;
-      if(block instanceof FenceBlock)flags|=1L<<47;
-      if(block instanceof DoorBlock)flags|=1L<<48;
+      if(state.is(BlockTags.FENCES))flags|=1L<<47;
+      if(state.is(BlockTags.DOORS))flags|=1L<<48;
       if((boolean)canBurn.invoke(Blocks.FIRE,state))flags|=1L<<49;
       if(state.hasLargeCollisionShape())flags|=1L<<50;
       if(state.getRenderShape()==net.minecraft.world.level.block.RenderShape.INVISIBLE)flags|=1L<<51;
       // An open shulker box does not, which its shape tells.
       try{if(state.isSuffocating(level,ORIGIN))flags|=1L<<52;}
       catch(IllegalStateException e){if(block instanceof net.minecraft.world.level.block.ShulkerBoxBlock)flags|=1L<<52;else throw e;}
-      if(System.getProperty("valimc.tag_pack")==null&&state.is(BlockTags.FENCES)!=(block instanceof FenceBlock))throw new AssertionError("Fence tag differs from the fence class "+state);
+      if(state.is(BlockTags.PORTALS))flags|=1L<<53;
       column.set(id,new JsonPrimitive(flags));
     }
-    if(FLAG_BITS.size()!=53)throw new AssertionError("flag names");
+    if(FLAG_BITS.size()!=54)throw new AssertionError("flag names");
     return column;
   }
 

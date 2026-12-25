@@ -77,6 +77,7 @@ defmodule Valimc.Data.BlockFacts do
           %{
             climbable: c["climbable"],
             glide_through: c["glide_through"],
+            breaks_fall: c["breaks_fall"],
             scaffolding: c["scaffolding"],
             ladder_facing: c["ladder_facing"],
             trapdoor_facing: c["trapdoor_facing"],
@@ -508,8 +509,8 @@ defmodule Valimc.Data.BlockFacts do
       for(
         c <- Tuple.to_list(climbs),
         do:
-          {c.climbable, c.glide_through, c.scaffolding, c.ladder_facing, c.trapdoor_facing,
-           c.trapdoor_open}
+          {c.climbable, c.glide_through, c.breaks_fall, c.scaffolding, c.ladder_facing,
+           c.trapdoor_facing, c.trapdoor_open}
       )
 
   defp native_insides,

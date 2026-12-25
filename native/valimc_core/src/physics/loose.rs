@@ -9,10 +9,9 @@ use super::collide::{collide_with, colliders, scan_cells, Collider, Extra};
 use super::facts::Facts;
 use super::item::ItemFault;
 use super::passage::{pass, Kind, Passed, Passer};
-use super::player::contacts::{stuck, Touched};
+use super::player::contacts::Touched;
 use super::player::paths;
 use super::player::pose::Dimensions;
-use super::player::rules::Stuck;
 use super::projectile::{normalize, scale};
 use super::ray::meets;
 use super::response::{respond, Response};
@@ -310,8 +309,7 @@ pub(super) fn breaks_fall(
     let ahead = scale(normalize(actual), far.sqrt().min(8.0));
     let end = std::array::from_fn(|i| from[i] + ahead[i]);
     meets(source, facts, from, end, &|s| {
-        facts.player.climb(s).climbable
-            || matches!(stuck(facts, s), Stuck::Cobweb | Stuck::BerryBush)
+        facts.player.climb(s).breaks_fall
     })
 }
 

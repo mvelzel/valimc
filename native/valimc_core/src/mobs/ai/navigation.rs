@@ -15,7 +15,7 @@ use super::fmath::{self, f};
 use super::paths::{self, bottom_center, NavPath};
 use super::shapes::{self, Fluids};
 use super::turn::{Seen, Turn};
-use crate::mobs::level::{FluidKind, Level};
+use crate::mobs::level::Level;
 use crate::path::Evaluator;
 use crate::physics::table::Entry;
 
@@ -423,15 +423,11 @@ fn cauldron(level: &Level, state: Option<u16>) -> bool {
     let Some(state) = state else {
         return false;
     };
-    let blocks = &level.facts.blocks;
-    [
-        "cauldron",
-        "water_cauldron",
-        "lava_cauldron",
-        "powder_snow_cauldron",
-    ]
-    .iter()
-    .any(|name| blocks.is(state, name))
+    let facts = level.facts;
+    facts
+        .blocks
+        .block_id(state)
+        .is_some_and(|id| facts.block_tag(id, "minecraft:cauldrons"))
 }
 
 // `trimPath`: a node in a cauldron stands on its rim, and the node after it
@@ -755,13 +751,13 @@ fn top(level: &Level, state: u16) -> f64 {
     }
 }
 
-// `getTempMobPos`: a ground navigation's the surface of the water it floats
+// `getTempMobPos`: a ground navigation's the surface of the fluid it floats
 // in, else its feet raised half a block; water-bound and amphibious its
 // middle; a flier its position.
 fn temp_position(t: &Turn) -> [f64; 3] {
     match t.mind.navigation.kind {
         NavKind::Ground => {
-            let y = if t.in_water() && t.mind.navigation.can_float {
+            let y = if t.floating() > 0.0 && t.mind.navigation.can_float {
                 surface_y(t)
             } else {
                 fmath::floor(t.y() + 0.5)
@@ -779,7 +775,7 @@ fn surface_y(t: &Turn) -> i32 {
     let mut y = start;
     let mut steps = 0;
     loop {
-        if t.level.fluid([x, y, z]) != FluidKind::Water {
+        if !t.level.fluid_in([x, y, z], t.level.facts.tags.floatable) {
             return y;
         }
         if steps + 1 > 16 {

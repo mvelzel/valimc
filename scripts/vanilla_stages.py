@@ -748,6 +748,11 @@ STAGES = [
         ('regen', 'TagSourcesOracle', '@tag-sources.json'),
         ('same', '@tag-sources.json', 'priv/registry/tag_sources.json'),
     ]),
+    # VMC-008b4: the tags vanilla's server code names, which ours names too or accounts for.
+    ('tag_uses', [
+        ('java', 'TagUsesOracle', '@tag-uses.json'),
+        ('check', 'check_tag_uses.exs', '@tag-uses.json'),
+    ]),
     # VMC-008b3: which states stand in for others where a tag decides in the tables of support,
     # shape updates and placement; and those tables under a pack's tags.
     ('tag_classes', [
@@ -1853,7 +1858,8 @@ STAGES = [
 TAGGED = ('beacons', 'loom', 'springs', 'hand_use', 'lectern', 'shelves', 'explosion', 'combat',
           'fishing', 'boats', 'hoppers', 'enchantment_effects', 'cooking_fuel', 'locks',
           'enchanting_table', 'anvil', 'player_steps', 'sleep', 'loot', 'trades', 'hangings',
-          'projectiles', 'rails', 'minecarts', 'wild', 'storms', 'fluids')
+          'projectiles', 'rails', 'minecarts', 'wild', 'storms', 'fluids', 'vehicles', 'hives',
+          'mob_ai', 'frost', 'falling_block')
 TAGGED_CHECK = 'with_tag_pack.exs'
 
 

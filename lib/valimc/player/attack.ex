@@ -74,8 +74,6 @@ defmodule Valimc.Player.Attack do
   @player EntityTypes.id("minecraft:player")
   @mace Valimc.Protocol.ItemTypes.id("minecraft:mace")
   @blindness Valimc.Data.EffectTypes.id("blindness")
-  # `#redirectable_projectile` (VMC-037o): an attack turns it back.
-  @redirectable ["minecraft:fireball", "minecraft:wind_charge", "minecraft:breeze_wind_charge"]
   @attached Valimc.Entity.Attached.types()
   # `EntityEvent` of a main-hand item breaking.
 
@@ -115,8 +113,8 @@ defmodule Valimc.Player.Attack do
         state
 
       true ->
-        case target(state, id) do
-          {:ok, %{type: type} = view, owner} when type in @redirectable ->
+        case aimed(state, id) do
+          {:redirected, view, owner} ->
             deflect(state, view, owner)
 
           # A fence knot breaks (`skipAttackInteraction`: no attack follows).
@@ -274,6 +272,16 @@ defmodule Valimc.Player.Attack do
       {:ok, {pid, _} = owner} when pid == self() -> {:ok, owner}
       _ -> {:error, :not_local}
     end
+  end
+
+  # A projectile that an attack turns back (VMC-037o) is no other target.
+  defp aimed(state, id) do
+    with {:ok, view, owner} = found <- target(state, id),
+         do:
+           if(Valimc.Entity.Projectile.redirectable?(view.type),
+             do: {:redirected, view, owner},
+             else: found
+           )
   end
 
   # `Player.deflectProjectile` (VMC-037o): the projectile flies along the

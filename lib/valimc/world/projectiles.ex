@@ -48,6 +48,7 @@ defmodule Valimc.World.Projectiles do
   actions, hit}` (a shulker bullet's Levitation on what it hurt), and `{:bolt,
   position}`, a Channeling trident's lightning (VMC-039d).
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{EntityTypes, Float32, Grid}
   alias Valimc.Entity.{Body, FireworkRocket, Projectile, ShulkerBullet, Store}
   alias Valimc.Living.{DamageSource, Enchant}
@@ -64,7 +65,7 @@ defmodule Valimc.World.Projectiles do
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
   @charges ~w(minecraft:wind_charge minecraft:breeze_wind_charge)
-  @deflects "minecraft:breeze"
+  @breeze "minecraft:breeze"
   @spit "minecraft:llama_spit"
   @skull "minecraft:wither_skull"
   # A bullet's Levitation: ten seconds (`MobEffectInstance(LEVITATION, 200)`).
@@ -340,10 +341,9 @@ defmodule Valimc.World.Projectiles do
     min_y + height - 1
   end
 
-  # The breeze `body` hit, which turns it back (`Breeze.deflection`).
-  defp deflector(%Body{type: type}, _hit, _targets) when type in @charges, do: nil
-
-  defp deflector(_body, hit, targets) do
+  # What `body` hit that turns it back (`#deflects_projectiles`): a breeze
+  # does not where it is a wind charge (`Breeze.deflection`).
+  defp deflector(%Body{} = body, hit, targets) do
     id =
       case hit do
         {:entity, id, _} -> id
@@ -352,8 +352,14 @@ defmodule Valimc.World.Projectiles do
       end
 
     case targets[id] do
-      %{type: @deflects} = target -> Map.put(target, :id, id)
-      _ -> nil
+      nil ->
+        nil
+
+      %{type: @breeze} when body.type in @charges ->
+        nil
+
+      %{type: type} = target ->
+        if EntityTypes.tag?(type, "deflects_projectiles"), do: Map.put(target, :id, id)
     end
   end
 
@@ -383,12 +389,15 @@ defmodule Valimc.World.Projectiles do
           data: d
       }
 
-      sound =
-        {:sound_of, target.id, "minecraft:entity.breeze.deflect", "hostile", target.position}
-
-      {:keep, Projectile.impulse(rest(body)), at, [sound]}
+      {:keep, Projectile.impulse(rest(body)), at, deflected_sound(target)}
     end
   end
+
+  @doc "What is heard as `target` turns a projectile back: a breeze's sound."
+  def deflected_sound(%{type: @breeze} = target),
+    do: [{:sound_of, target.id, "minecraft:entity.breeze.deflect", "hostile", target.position}]
+
+  def deflected_sound(_target), do: []
 
   defp rest(%Body{type: type} = body) when type in [@arrow, @spectral, @trident], do: tail(body)
   defp rest(body), do: body
@@ -1048,9 +1057,18 @@ defmodule Valimc.World.Projectiles do
     end
   end
 
+  # The potions whose bottle does something to those around it.
+  tagged soaks(tags) do
+    [hurts, douses, wets] =
+      for tag <- ~w(hurts_water_sensitive_entities extinguishes_entities rehydrates_axolotls),
+          do: ids(tags, "potion", tag)
+
+    %{hurts: hurts, douses: douses, wets: wets, any: Enum.uniq(hurts ++ douses ++ wets)}
+  end
+
   # What water does to those around it (`affectEntitiesAround`, VMC-097i).
   defp soak(body, at) do
-    if potion_contents(Projectile.stack(body)).potion == Valimc.Data.PotionTypes.id("water"),
+    if potion_contents(Projectile.stack(body)).potion in soaks().any,
       do: [{:soak, body, at}],
       else: []
   end
@@ -1246,23 +1264,26 @@ defmodule Valimc.World.Projectiles do
   @doc """
   What a water bottle that broke at `location` does to the living `targets`
   around it (`affectEntitiesAround`): `[{target, actions}]`, `:douse` for all
-  within four blocks, `{:hurt, :indirect_magic, 1.0}` for those water hurts,
-  and `:rehydrate` for an axolotl anywhere in the box.
+  within four blocks (`#extinguishes_entities`), `{:hurt, :indirect_magic,
+  1.0}` for those water hurts (`#hurts_water_sensitive_entities`), and
+  `:rehydrate` for an axolotl anywhere in the box (`#rehydrates_axolotls`).
   """
   def soak(%Body{} = body, {lx, ly, lz}, targets) do
     %{width: w, height: h} = EntityTypes.fetch(body.type)
+    potion = potion_contents(Projectile.stack(body)).potion
+    %{hurts: hurts, douses: douses, wets: wets} = soaks()
     half = w / 2
     around = inflate3({lx - half, ly, lz - half, lx + half, ly + h, lz + half}, 4.0, 2.0, 4.0)
 
     for %{type: type, position: {x, y, z}} = target <- targets,
         box_intersects?(target.box, around) do
       near = (x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz) < 16.0
-      hurt = near and Valimc.Data.HostileFacts.water_sensitive?(type)
+      hurt = near and potion in hurts and Valimc.Data.HostileFacts.water_sensitive?(type)
 
       {target,
        if(hurt, do: [{:hurt, :indirect_magic, 1.0}], else: []) ++
-         if(near, do: [:douse], else: []) ++
-         if(type == "minecraft:axolotl", do: [:rehydrate], else: [])}
+         if(near and potion in douses, do: [:douse], else: []) ++
+         if(type == "minecraft:axolotl" and potion in wets, do: [:rehydrate], else: [])}
     end
   end
 

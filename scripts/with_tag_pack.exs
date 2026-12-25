@@ -8,6 +8,7 @@ alias Valimc.Menus.Recipes
 alias Valimc.Protocol.Data
 alias Valimc.Storage.{DataPack, PackTags}
 
+Code.require_file("compiled_check.exs", __DIR__)
 [world, script | args] = System.argv()
 :ok = Application.ensure_loaded(:valimc)
 packs = [%DataPack{id: "vanilla", name: "vanilla"} | DataPack.discover(world)]
@@ -19,4 +20,4 @@ Data.load!()
 {recipes, []} = Datapacks.recipes(packs)
 Recipes.use_table(recipes)
 System.argv(args)
-Code.eval_file(Path.join(__DIR__, script))
+CompiledCheck.compile(Path.join(__DIR__, script)).main()

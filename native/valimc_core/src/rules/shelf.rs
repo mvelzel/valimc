@@ -83,9 +83,12 @@ fn step(pos: [i32; 3], d: usize, n: i32) -> [i32; 3] {
     [pos[0] + s[0] * n, pos[1] + s[1] * n, pos[2] + s[2] * n]
 }
 
-/// `ShelfBlock.isConnectable`: a powered shelf.
+/// `ShelfBlock.isConnectable`: a powered one of `#wooden_shelves`.
 pub(super) fn connectable(table: &BlockTable, state: u16) -> bool {
-    table.class_name(state) == "ShelfBlock" && table.value(state, "powered") == Some("true")
+    table.value(state, "powered") == Some("true")
+        && table
+            .tag("minecraft:wooden_shelves")
+            .is_ok_and(|shelves| table.in_tag(state, shelves))
 }
 
 /// `ShelfBlock.getAnalogOutputSignal`'s side: a shelf answers only a

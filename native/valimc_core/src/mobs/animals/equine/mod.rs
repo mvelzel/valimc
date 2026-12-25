@@ -1033,7 +1033,7 @@ impl<B: Of> Species for Equine<B> {
         Some(false)
     }
 
-    /// Nothing pushes a ridden one (`isPushable`), which floats; water hardly
+    /// Nothing pushes a ridden one (`isPushable`); water hardly
     /// slows a skeleton horse (`getWaterSlowDown`).
     fn kernel_motion(&self) -> KindMotion {
         KindMotion {
@@ -1043,7 +1043,6 @@ impl<B: Of> Species for Equine<B> {
             } else {
                 0.8
             },
-            buoyant: !B::BREED.llama() && B::BREED != Breed::Skeleton,
             ..KindMotion::default()
         }
     }

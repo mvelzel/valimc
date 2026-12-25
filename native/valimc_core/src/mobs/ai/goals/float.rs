@@ -1,4 +1,4 @@
-//! `FloatGoal` (`Goals.Float`): in water deeper than its jump threshold, or
+//! `FloatGoal` (`Goals.Float`): in a fluid of `#entity_floatable` deeper than its jump threshold, or
 //! in lava, it jumps (80%).
 
 use crate::mobs::ai::fmath::f;
@@ -16,7 +16,7 @@ impl Float {
 
 impl Goal for Float {
     fn can_use(&mut self, t: &mut Turn) -> bool {
-        t.mob.body.mob.motion.water > t.jump_threshold() || t.in_lava()
+        t.floating() > t.jump_threshold() || t.in_lava()
     }
 
     fn every_tick(&self) -> bool {

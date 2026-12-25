@@ -102,14 +102,6 @@ defmodule Valimc.World.Explosion do
 
   # `#blocks_wind_charge_explosions`.
   tagged(windproof(tags), do: Enum.sort(block_states(tags, "blocks_wind_charge_explosions")))
-  # `#redirectable_projectile`: one an explosion pushes is its source's now.
-  tagged(redirectable(tags),
-    do:
-      MapSet.new(
-        ids(tags, "entity_type", "redirectable_projectile"),
-        &Valimc.Data.EntityTypes.name/1
-      )
-  )
 
   @tnt_offset Float32.round(0.98) * 0.0625
   @air Blocks.default_state("air")
@@ -326,8 +318,8 @@ defmodule Valimc.World.Explosion do
       kind == :item and not moves_blocklike?(explosion) ->
         {:push, {0.0, 0.0, 0.0}}
 
-      match?(%{body: %Body{}}, entry) and
-          MapSet.member?(redirectable(), entry.body.type) ->
+      # One an explosion pushes is its source's now.
+      match?(%{body: %Body{}}, entry) and Projectile.redirectable?(entry.body.type) ->
         {:redirect, impulse, explosion.owner}
 
       # `VehicleEntity.ignoreExplosion`: a mob's while mobs may not grief.

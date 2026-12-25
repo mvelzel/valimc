@@ -64,6 +64,13 @@ defmodule Valimc.Entity.Projectile do
   @doc "Whether `type` is a projectile's."
   def projectile?(type), do: type in @types
 
+  @doc """
+  Whether an attack or an explosion makes a projectile of `type` its own
+  (`#redirectable_projectile`).
+  """
+  def redirectable?(type),
+    do: projectile?(type) and EntityTypes.tag?(type, "redirectable_projectile")
+
   @doc "Whether `type` is a fireball's or a wind charge's (`AbstractHurtingProjectile`)."
   def fireball?(type), do: type in @fireballs or type in @charges
 

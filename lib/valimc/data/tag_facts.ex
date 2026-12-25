@@ -74,6 +74,7 @@ defmodule Valimc.Data.TagFacts do
     own = blocks(for "minecraft:" <> name <- sources()["own_suffocation"], do: name)
     suffocates = states(tags, "causes_suffocation")
     {boxes, vanilla_boxes} = both(tags, "shulker_boxes")
+    [fences, doors, portals] = Enum.map(~w(fences doors portals), &states(tags, &1))
 
     flags =
       column(columns["flags"], fn state, flags ->
@@ -82,7 +83,11 @@ defmodule Valimc.Data.TagFacts do
             do: flags,
             else: put(flags, suffocating, (flags &&& full) != 0 and state in suffocates)
 
-        put(flags, exception, follows?((flags &&& exception) != 0, state, boxes, vanilla_boxes))
+        flags
+        |> put(exception, follows?((flags &&& exception) != 0, state, boxes, vanilla_boxes))
+        |> put(bit.("fence"), state in fences)
+        |> put(bit.("door"), state in doors)
+        |> put(bit.("portal"), state in portals)
       end)
 
     bounce = states(tags, "suppresses_bounce")
@@ -100,12 +105,17 @@ defmodule Valimc.Data.TagFacts do
     dams = states(tags, "blocks_fluid_flow")
     boundary = column(columns["boundary"], &%{&2 | "blocks_flow" => &1 in dams})
     {climbable, glides} = {states(tags, "climbable"), states(tags, "can_glide_through")}
+    breaks = states(tags, "fall_damage_resetting")
 
     climb =
-      column(
-        columns["climb"],
-        &%{&2 | "climbable" => &1 in climbable, "glide_through" => &1 in glides}
-      )
+      column(columns["climb"], fn state, climb ->
+        %{
+          climb
+          | "climbable" => state in climbable,
+            "glide_through" => state in glides,
+            "breaks_fall" => state in breaks
+        }
+      end)
 
     tops = states(tags, "blocks_motion_in_heightmap")
     bare = states(tags, "blocks_motion_in_heightmap_no_leaves")

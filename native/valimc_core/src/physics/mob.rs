@@ -10,6 +10,7 @@
 use super::aabb::Aabb;
 use super::cells::CellMap;
 use super::collide::{self, Extra};
+use super::facts::FluidSet;
 use super::fluid::{self, Contact, Depths, Pushed};
 use super::passage::{self, Drift};
 use super::player::contacts::{self, Body, Slowing, Touched, Toucher};
@@ -23,7 +24,7 @@ use super::stride::{self, Going, Trod};
 use super::sweep;
 use super::table::Context;
 
-/// `FenceBlock`s and `DoorBlock`s (flag bits 47 and 48): `MoveControl` does
+/// `#fences` and `#doors` (flag bits 47 and 48): `MoveControl` does
 /// not jump onto them.
 const FENCE: u64 = 1 << 47;
 const DOOR: u64 = 1 << 48;
@@ -264,8 +265,8 @@ pub struct Mob {
     /// A fluid is shallow to it up to its eyes (a breeze's
     /// `getFluidJumpThreshold`).
     pub wades: bool,
-    /// It rises in a fluid now (`floatInLiquidWhileRidden`).
-    pub buoyant: bool,
+    /// It rises in these fluids now (`floatInLiquidWhileRidden`).
+    pub buoyant: FluidSet,
     /// The moves its player made of it since its last tick (VMC-046c2), none
     /// where no player drives it: it makes none of its own.
     pub driven: Option<Vec<Drive>>,
@@ -989,8 +990,9 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     }
     let block = feet_block(w, &m)?;
     // A rabbit's move control picks its speed before it moves: none on the
-    // ground between hops.
-    if let Some(hop) = m.hop.as_mut() {
+    // ground between hops. One that dies has no controls.
+    let alive = m.alive;
+    if let Some(hop) = m.hop.as_mut().filter(|_| alive) {
         hop.started = false;
         hop.jumped = false;
         hop.nav_speed = None;
@@ -1027,7 +1029,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     } else {
         control(&mut m, block, water || lava) || m.jump
     };
-    let jumping = match m.hop.as_mut() {
+    let jumping = match m.hop.as_mut().filter(|_| alive) {
         Some(hop) => {
             if asked {
                 hop.jumping = true;
@@ -1265,7 +1267,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
             )?,
         };
         let mut v = rules::fluid_finish(v, escape, free);
-        if m.buoyant && moved.depths.water.max(moved.depths.lava) > m.jump_threshold() {
+        if m.buoyant.depth(moved.depths.water, moved.depths.lava) > m.jump_threshold() {
             v[1] += 0.04_f32 as f64;
         }
         match m.ball.and_then(|b| b.floats) {
@@ -1313,7 +1315,11 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     // hazards for the living rules.
     let mut recorded = Vec::new();
     paths::record(&mut recorded, start, moved.actual, moved.requested);
-    let visited = paths::collect(&recorded, start, m.position);
+    // What it is in does nothing to one that dies (`checkInsideBlocks`).
+    let visited = match m.alive {
+        true => paths::collect(&recorded, start, m.position),
+        false => Default::default(),
+    };
     let walked = paths::Walked::new();
     let catalog = m.catalog();
     let feet = Body {
@@ -1547,7 +1553,10 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
     } else if t.lava {
         m.fall_distance *= 0.5;
     }
-    let visited = paths::collect(&path, end, end);
+    let visited = match m.alive {
+        true => paths::collect(&path, end, end),
+        false => Default::default(),
+    };
     let walked = paths::Walked::new();
     let catalog = m.catalog();
     let feet = Body {
@@ -2438,7 +2447,7 @@ impl Default for Mob {
             slow_down: 0.8,
             liquid_jump: 0.04_f32 as f64,
             wades: false,
-            buoyant: false,
+            buoyant: FluidSet::default(),
             driven: None,
             lava_walker: false,
             launched: false,

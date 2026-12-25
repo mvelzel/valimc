@@ -136,7 +136,6 @@ const HOSTILE_DISTANCES: &[(&str, f64)] = &[
 struct GolemBlocks {
     refuse: Vec<u16>,
     stained: Vec<u16>,
-    leaves: Vec<i32>,
     powder_snow: Option<u16>,
     no_spawn: Vec<i32>,
     dangerous: Vec<u16>,
@@ -178,6 +177,20 @@ impl Villager {
                 .map(<[i32]>::to_vec)
                 .unwrap_or_default()
         };
+        // `EntityType.isBlockDangerous` of an iron golem.
+        let immune = tag("minecraft:default_immune_to");
+        let harms = |block: &u16| !immune.contains(&(*block as i32));
+        let fire = tag("minecraft:fire").into_iter().map(|b| b as u16);
+        let hurting = blocks(&[
+            "wither_rose",
+            "sweet_berry_bush",
+            "cactus",
+            "powder_snow",
+            "lava",
+            "magma_block",
+        ]);
+        let mut campfires = blocks(&["campfire", "soul_campfire"]);
+        campfires.retain(harms);
         Ok(Villager {
             types: [VILLAGER],
             type_ids: facts.village.types.clone(),
@@ -210,21 +223,11 @@ impl Villager {
                     "glass",
                 ]),
                 stained: classes(&["StainedGlassPaneBlock", "StainedGlassBlock"]),
-                leaves: tag("minecraft:leaves"),
                 powder_snow: block("powder_snow"),
                 no_spawn: tag("minecraft:prevent_mob_spawning_inside"),
-                dangerous: blocks(&[
-                    "wither_rose",
-                    "sweet_berry_bush",
-                    "cactus",
-                    "powder_snow",
-                    "fire",
-                    "soul_fire",
-                    "lava",
-                    "magma_block",
-                ]),
-                campfires: blocks(&["campfire", "soul_campfire"]),
-                lava_cauldron: block("lava_cauldron"),
+                dangerous: hurting.into_iter().chain(fire).filter(harms).collect(),
+                campfires,
+                lava_cauldron: block("lava_cauldron").filter(harms),
             },
         })
     }
@@ -967,10 +970,7 @@ impl Villager {
             return false;
         };
         let g = &self.golem;
-        if g.refuse.contains(&block)
-            || g.stained.contains(&block)
-            || g.leaves.contains(&(block as i32))
-        {
+        if g.refuse.contains(&block) || g.stained.contains(&block) || blocks.leaves(block) {
             return false;
         }
         let above_ok = above.is_some_and(|a| {

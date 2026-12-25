@@ -979,7 +979,7 @@ pub struct Swim {
 
 /// Whether it is too deep to stand (`Swim.shouldSwim`).
 pub fn deep(t: &Turn) -> bool {
-    t.mob.body.mob.motion.water > t.jump_threshold() || t.in_lava()
+    t.floating() > t.jump_threshold() || t.in_lava()
 }
 
 impl Timer for Swim {
