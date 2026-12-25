@@ -342,6 +342,8 @@ impl Bee {
     fn hurt(&self, t: &mut Turn, source: u16, amount: f64) {
         let Some(ctx) = t.ctx else { return };
         let rules = ctx.rules;
+        // `aiStep` has dropped the last of its speed by then, which a push would add to.
+        t.mob.body.velocity = t.velocity().map(|v| if v.abs() < 0.003 { 0.0 } else { v });
         let (events, _) = t.attached(|mob| combat::hurt_mob(rules, mob, source, amount));
         t.effects.extend(events.into_iter().map(Effect::Living));
     }

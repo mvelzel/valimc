@@ -37,6 +37,7 @@ INPUTS = {
     'DamageProtectionOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'FreezingEligibilityOracle': ['priv/protocol/tags.json'],
     'LandingOracle': ['priv/protocol/tags.json'],
+    'TagPack': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'PlayerVoidOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'ShapeOracle': ['priv/worldgen/features.json', 'priv/worldgen/placed_features.json',
                     'priv/worldgen/block_state_providers.json', 'priv/worldgen/material_rules.json',
@@ -1875,13 +1876,36 @@ TAGGED = ('beacons', 'loom', 'springs', 'hand_use', 'lectern', 'shelves', 'explo
           'enchanting_table', 'anvil', 'player_steps', 'sleep', 'loot', 'trades', 'hangings',
           'projectiles', 'rails', 'minecarts', 'wild', 'storms', 'fluids', 'vehicles', 'hives',
           'mob_ai', 'frost', 'falling_block')
+TAGGED += ('portals', 'combat_log', 'stonecutter', 'mount_menu', 'fluid_flow', 'fluid_contact',
+           'fluid_eye', 'cushions', 'armor_stands', 'loose_bodies', 'maps', 'vaults',
+           'trial_spawners', 'spectators', 'advancements', 'smithing', 'player_crafting',
+           'table_menu_click', 'crafting_bulk', 'crafting', 'recipe_book', 'recipe_placement',
+           'cooking_recipes', 'dragon_actor', 'dragon_damage', 'spears', 'mining_tool',
+           'player_mining', 'damage_protection', 'damage_immunity', 'status_damage', 'armor_wear',
+           'climb_contact', 'player_air', 'freezing_eligibility', 'landing', 'player_void',
+           'redstone', 'fire', 'growth', 'heightmap', 'vibrations', 'resistance', 'mob_effects',
+           'natural_spawning', 'nether_mobs', 'piglins', 'warden', 'sniffer', 'breeze', 'creaking',
+           'allay', 'bee', 'illagers', 'habits', 'ravagers', 'hostile_spawns', 'hostile_ai',
+           'village', 'paths', 'animals', 'mounts', 'mob_leads', 'tame', 'brain_animals',
+           'sulfur_cube')
+# Not among them, though tags change what vanilla does there (every other stage's scenes came
+# out the same under the pack, VMC-008b5):
+#   place, locate, worldgen_*  generation has its own way to packs (`mix valimc.worldgen_packs`)
+#   support, placement         classes sorted by tag, which `tag_classes` compares
+#   mob_travel                 its scenes record hurts without taking them, ours take them
+#   growth: trees, features    what the generator grows
+#   dispensers, command_scripts  start a server of their own; `tag_facts_dispensers` has the facts
+assert set(TAGGED) <= {name for name, _ in STAGES}, set(TAGGED) - {name for name, _ in STAGES}
 TAGGED_CHECK = 'with_tag_pack.exs'
+GENERATED = {'@growth-trees.json', '@growth-features.json'}
 
 
 def tagged(steps):
     pack = '@world/datapacks/tags'
     yield 'java', 'TagPack', 'make', pack, '7'
     for kind, target, *args in steps:
+        if GENERATED & set(args):
+            continue
         if kind == 'java':
             yield kind, 'TagPack', 'run', pack, target, *args
         elif kind == 'check':

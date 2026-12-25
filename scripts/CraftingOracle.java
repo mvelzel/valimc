@@ -294,7 +294,7 @@ public class CraftingOracle extends PlayerCraftingOracle {
     }
     var shadowed = Set.of("minecraft:firework_rocket_simple", "minecraft:decorated_pot_simple");
     for (var holder : recipes)
-      if (made.getOrDefault(holder.id().identifier().toString(), 0) < 2 && !shadowed.contains(holder.id().identifier().toString())) throw new AssertionError("Never made: " + holder.id());
+      if (System.getProperty("valimc.tag_pack") == null && made.getOrDefault(holder.id().identifier().toString(), 0) < 2 && !shadowed.contains(holder.id().identifier().toString())) throw new AssertionError("Never made: " + holder.id());
     var gson = new Gson();
     Files.writeString(Path.of(args[0]), gson.toJson(grids));
     Files.writeString(Path.of(args[1]), gson.toJson(clicks));

@@ -1103,7 +1103,7 @@ defmodule Valimc.World.RegionData do
     inputs =
       Enum.map(items, fn {id, entry} ->
         step_input(id, entry)
-        |> Map.put(:fire_immune, Valimc.Living.Armor.resists_fire?(entry.stack))
+        |> Map.put(:fire_immune, Valimc.Living.Armor.resists?(entry.stack, :in_fire))
       end)
 
     # An orb follows the nearest playing player within eight blocks

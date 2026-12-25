@@ -317,7 +317,7 @@ public class FireOracle {
     }
     var result=new JsonObject();result.addProperty("ticks",TICKS);result.add("scenes",scenes);
     Files.writeString(Path.of(out),new Gson().toJson(result)+"\n");
-    if(fires<8000||aged<12000||gone<4000||burned<5000||primed<150||portals<60||crossed<600||soul<60)
+    if(System.getProperty("valimc.tag_pack")==null&&(fires<8000||aged<12000||gone<4000||burned<5000||primed<150||portals<60||crossed<600||soul<60))
       throw new AssertionError("thin scenes: fires "+fires+", aged "+aged+", gone "+gone+", burned "+burned+", primed "+primed+", portal blocks "+portals+", both sides "+crossed+", soul "+soul);
     System.out.println("PASS: "+count+" fires of "+TICKS+" ticks; "+writes+" writes: "+fires+" cells caught fire, "+aged+" aged, "+gone+" went out, "
       +burned+" blocks burned away, "+primed+" TNT primed, "+portals+" portal blocks, "+soul+" soul fires; "+crossed+" ticks set fire on both sides of a section line");

@@ -7,7 +7,11 @@ Valimc.Entity.MobFacts.install!()
 [facts_path, cases_path] = System.argv()
 facts = facts_path |> File.read!() |> JSON.decode!()
 
-unless facts == JSON.decode!(File.read!("priv/protocol/item_armor_wear.json")),
+# How long armor lasts follows its tag; the cases below ask the engine for it.
+kept = if Valimc.Data.Tags.current() == Valimc.Data.Tags.vanilla(), do: [], else: ["unbreaking"]
+pinned = JSON.decode!(File.read!("priv/protocol/item_armor_wear.json"))
+
+unless Map.drop(facts, kept) == Map.drop(pinned, kept),
   do: raise("Pinned native armor-wear facts differ")
 
 for {slot, event} <- facts["break_events"] do

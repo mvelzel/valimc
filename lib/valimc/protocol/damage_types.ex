@@ -58,6 +58,12 @@ defmodule Valimc.Protocol.DamageTypes do
   @doc "The registry id of a damage type; an unknown type raises."
   def id(type), do: fact(type).id
 
+  @doc "The registry name of a damage type (`minecraft:fall`)."
+  def name(type) do
+    name = Atom.to_string(type)
+    if String.contains?(name, ":"), do: name, else: "minecraft:" <> name
+  end
+
   @doc "Whether damage type `type` has tag `tag` (an unknown tag raises)."
   def tag?(type, tag), do: MapSet.member?(Map.fetch!(tagged_types(), tag), id(type))
 

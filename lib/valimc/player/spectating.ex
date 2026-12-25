@@ -7,6 +7,7 @@ defmodule Valimc.Player.Spectating do
   (`Valimc.Player.Menus`), and whose eyes it has is `Valimc.Player.Camera`'s.
   """
   alias Valimc.Data.{EntityTypes, Grid}
+  alias Valimc.Entity.Projectile
   alias Valimc.Living.Interaction
   alias Valimc.Player.{Attack, Camera, Input, Menus, PlayerList, Portals, Teleports}
   alias Valimc.Protocol.{Packets, Wire}
@@ -44,10 +45,18 @@ defmodule Valimc.Player.Spectating do
   end
 
   # `Entity.isPickable`: the dragon's parts are, itself is not; nor is a stand
-  # that is a marker, whose box is a point.
+  # that is a marker, whose box is a point. Of the projectiles a shulker's bullet always
+  # is, and others when an attack may turn them back (`Projectile.isPickable`).
   defp pickable?(%{dragon_part: _}), do: true
   defp pickable?(%{type: "minecraft:armor_stand", box: {x, _, _, x, _, _}}), do: false
-  defp pickable?(%{type: type}), do: EntityTypes.fetch(type).pickable
+  defp pickable?(%{type: "minecraft:shulker_bullet"}), do: true
+
+  defp pickable?(%{type: type}),
+    do:
+      if(Projectile.projectile?(type),
+        do: Projectile.redirectable?(type),
+        else: EntityTypes.fetch(type).pickable
+      )
 
   defp aim(dimension, %{at: {x, y, z}} = view) do
     camera = %{uuid: view.uuid, entity_id: view.entity_id, dimension: dimension, x: x, y: y, z: z}

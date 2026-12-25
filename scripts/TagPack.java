@@ -24,6 +24,10 @@ public class TagPack {
     // What the two fluids are; ValiMC keeps them (the ticket's differences).
     "fluid/water","fluid/lava");
 
+  // Nor does a bed become a job: vanilla's villager forgets it without giving it back, and
+  // ValiMC counts who remembers a place (VMC-008b5).
+  static final Map<String,String> NEVER=Map.of("point_of_interest_type/acquirable_job_site","minecraft:home");
+
   public static void main(String[] a)throws Exception{
     if(a[0].equals("make"))make(Path.of(a[1]),Long.parseLong(a[2]));
     else run(Path.of(a[1]),a[2],Arrays.copyOfRange(a,3,a.length));
@@ -47,7 +51,7 @@ public class TagPack {
         var members=new ArrayList<>(flat(root,registry,e.getKey().substring(registry.length()+1),new LinkedHashSet<>()));
         var all=elements(data,registry);
         members.removeIf(m->random.nextInt(4)==0);
-        for(int n=1+random.nextInt(3);n>0;n--){var add=all.get(random.nextInt(all.size()));if(!members.contains(add))members.add(add);}
+        for(int n=1+random.nextInt(3);n>0;n--){var add=all.get(random.nextInt(all.size()));if(!members.contains(add)&&!add.equals(NEVER.get(e.getKey())))members.add(add);}
         var json=new JsonObject();json.addProperty("replace",true);
         var values=new JsonArray();members.forEach(values::add);json.add("values",values);
         var out=pack.resolve("data/minecraft/tags/"+e.getKey()+".json");
@@ -74,6 +78,28 @@ public class TagPack {
     try(var walk=Files.walk(dir)){return walk.filter(p->p.toString().endsWith(".json")).map(p->"minecraft:"+dir.relativize(p).toString().replace(".json","")).sorted().toList();}
   }
 
+  /** ValiMC's generated tags, by numeric ids, with those of the pack for vanilla's. */
+  static String data(Path pack,String vanilla)throws Exception{
+    SharedConstants.tryDetectVersion();Bootstrap.bootStrap();
+    var synced=JsonParser.parseString(Files.readString(Path.of("priv/protocol/registries.json"))).getAsJsonObject();
+    var all=JsonParser.parseString(vanilla).getAsJsonObject();
+    for(var registry:all.entrySet()){
+      String path=registry.getKey().substring("minecraft:".length());
+      var own=BuiltInRegistries.REGISTRY.getValue(Identifier.withDefaultNamespace(path));
+      var tags=registry.getValue().getAsJsonObject();
+      for(String tag:List.copyOf(tags.keySet())){
+        var file=pack.resolve("data/minecraft/tags/"+path+"/"+tag.substring("minecraft:".length())+".json");
+        if(!Files.exists(file))continue;
+        var ids=new JsonArray();
+        for(var name:JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonArray("values"))
+          ids.add(own!=null?id(own,name.getAsString()):synced.getAsJsonArray(registry.getKey()).asList().indexOf(name));
+        tags.add(tag,ids);
+      }
+    }
+    return all.toString();
+  }
+  static <T> int id(net.minecraft.core.Registry<T> registry,String name){return registry.getId(registry.getValue(Identifier.parse(name)));}
+
   static void run(Path pack,String oracle,String[] args)throws Exception{
     var jar=Files.createTempFile("tagged-server-",".jar");
     Files.copy(serverJar(),jar,StandardCopyOption.REPLACE_EXISTING);
@@ -86,6 +112,11 @@ public class TagPack {
     var urls=new ArrayList<URL>();
     for(String p:System.getProperty("java.class.path").split(File.pathSeparator))
       urls.add((Path.of(p).equals(serverJar())?jar:Path.of(p)).toUri().toURL());
+    // An oracle may read the tags of ValiMC's generated data. `TagClassOracle` wants vanilla's there.
+    var data=Path.of("priv/protocol/tags.json");
+    if(Files.isSymbolicLink(data)&&!oracle.equals("TagClassOracle")){
+      String tags=data(pack,Files.readString(data));Files.delete(data);Files.writeString(data,tags);
+    }
     // An oracle that counts on vanilla's tags in a check of its own leaves it out.
     System.setProperty("valimc.tag_pack","changed");
     var loader=new URLClassLoader(urls.toArray(URL[]::new),ClassLoader.getPlatformClassLoader());

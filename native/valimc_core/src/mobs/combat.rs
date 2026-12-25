@@ -28,7 +28,7 @@ use super::living::facts::{tag, LivingFacts};
 use super::living::melee::{self, DEFAULT_KNOCKBACK};
 use super::living::mob::{self as living_mob, Type};
 use super::living::{enchant, enchanted, f, items};
-use super::model::{Body, FamilyData, Mind, MobMotion, NativeMob, Slot};
+use super::model::{Body, FamilyData, Mind, Mob, MobMotion, NativeMob, Slot};
 use super::random::LegacyRandom;
 use super::sensing::{Kind, Ref};
 use super::term::{Atom, Map, Value, NIL};
@@ -524,6 +524,18 @@ pub trait Family: Sync {
         _body: &mut Body,
         _uuid: &[u8; 16],
         _at: [f64; 3],
+        _damage: f64,
+        _events: &mut Vec<Event>,
+    ) {
+    }
+
+    /// `hurtArmor`: what `damage` that its armour only softens does to the
+    /// armour, before the damage is worked out.
+    fn armor_hurt(
+        &self,
+        _rules: &Rules,
+        _mob: &mut Mob,
+        _uuid: &[u8; 16],
         _damage: f64,
         _events: &mut Vec<Event>,
     ) {
@@ -1152,10 +1164,13 @@ pub fn hurt_body(
     let knocks = family.knockback(body);
     let health_before = body.mob.living.health.value;
 
+    let mut events = Vec::new();
     let outcome = if family.ignores_with(rules, body, hit) {
         None
     } else {
         let absorbs = family.absorbs(rules, body, hit.source);
+        let mut wear =
+            |mob: &mut Mob, damage| family.armor_hurt(rules, mob, &uuid, damage, &mut events);
         living_mob::hurt(
             rules.living,
             rules.facts,
@@ -1164,6 +1179,7 @@ pub fn hurt_body(
             body.on_ground,
             hit,
             absorbs,
+            &mut wear,
         )
     };
     let Some(mut outcome) = outcome else {
@@ -1186,7 +1202,6 @@ pub fn hurt_body(
         return None;
     };
 
-    let mut events = Vec::new();
     if let Some(damage) = outcome.absorbed {
         family.absorbed(rules, body, &uuid, position, damage, &mut events);
     }

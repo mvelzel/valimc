@@ -70,7 +70,8 @@ pub fn resolve(
     })
 }
 
-fn refused(
+/// Why a hurt that was admitted takes nothing after all.
+pub fn refused(
     facts: &LivingFacts,
     mob: &MobFacts,
     living: &Living,

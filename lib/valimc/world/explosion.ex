@@ -367,7 +367,7 @@ defmodule Valimc.World.Explosion do
       kind == :mob or vehicle?(entry) ->
         {:hurt, damage, impulse, cause(explosion)}
 
-      kind == :orb or (kind == :item and not Armor.resists_explosion?(entry.stack)) ->
+      kind == :orb or (kind == :item and not Armor.resists?(entry.stack, explosion.source)) ->
         # `hurtServer` takes the damage off an item's or orb's health,
         # truncated (VMC-034n4e); one it leaves at 0 or below is gone.
         motion = Map.get(entry, :motion) || %ItemMotionState{}

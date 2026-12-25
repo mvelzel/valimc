@@ -362,6 +362,12 @@ for {key, value} <- [
     ],
     do: Application.put_env(:valimc, key, value)
 
+# The world starts with the tags of `with_tag_pack.exs`, if that runs this.
+if packs = Application.get_env(:valimc, :tag_pack) do
+  File.mkdir_p!(base)
+  File.cp_r!(packs, Path.join(base, "datapacks"))
+end
+
 {:ok, _} = Application.ensure_all_started(:valimc)
 Logger.configure(level: :error)
 

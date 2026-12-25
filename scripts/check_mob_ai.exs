@@ -72,8 +72,9 @@ sound_names =
       into: %{},
       do: {id, n}
 
-# A scene as a supplied view: its blocks, and air around them.
-view = fn blocks, flier ->
+# A scene as a supplied view: its blocks, and air around them as far as vanilla's
+# mobs go.
+view = fn blocks, flier, [reach_x, reach_y, reach_z] ->
   scene = Map.new(blocks, fn [x, y, z, s] -> {{x, y, z}, s} end)
   {xs, zs} = {Enum.map(blocks, &Enum.at(&1, 0)), Enum.map(blocks, &Enum.at(&1, 2))}
   {x0, x1} = {min(-16, Enum.min(xs) - 4), max(16, Enum.max(xs) + 4)}
@@ -83,6 +84,9 @@ view = fn blocks, flier ->
   # Wide enough for a flier's drift (a ghast's, VMC-043d).
   {x0, x1, z0, z1} = if flier, do: {x0 - 24, x1 + 24, z0 - 24, z1 + 24}, else: {x0, x1, z0, z1}
   {y0, y1} = if flier, do: {min(y0, 40), max(y1, 104)}, else: {y0, y1}
+  wide = fn low, high, {least, most} -> {min(low, least - 4), max(high, most + 4)} end
+  {{x0, x1}, {y0, y1}} = {wide.(x0, x1, reach_x), wide.(y0, y1, reach_y)}
+  {z0, z1} = wide.(z0, z1, reach_z)
 
   packed =
     for x <- x0..x1, y <- y0..y1, z <- z0..z1, into: <<>> do
@@ -1682,7 +1686,21 @@ checked =
               elem(vector.(&1["position"]), 1) > 80.0)
         )
 
-      {scene, kernel_view} = view.(c["blocks"], flier)
+      # What falls out of the world is lost there, not in its scene.
+      inside = fn row ->
+        Enum.all?(for(%{"position" => at} <- row, do: vector.(at)), &(elem(&1, 1) > -64.0))
+      end
+
+      c = %{c | "ticks" => Enum.take_while(c["ticks"], inside)}
+      went = for t <- c["ticks"], %{"position" => at} <- t, do: vector.(at)
+
+      reach =
+        for axis <- 0..2 do
+          {least, most} = went |> Enum.map(&elem(&1, axis)) |> Enum.min_max(fn -> {0.0, 0.0} end)
+          {floor(least), ceil(most)}
+        end
+
+      {scene, kernel_view} = view.(c["blocks"], flier, reach)
 
       players = Enum.map(c["players"], player)
 
@@ -2046,15 +2064,22 @@ checked =
                           end
                         )
 
-                      {:ok, {{:done, _, _, made, _, dropped, _, _, _, _}, own, {_, row}}} =
-                        Native.mob_section_interact(
-                          native.ref,
-                          id,
-                          item,
-                          nil,
-                          {true, false, 0.0, true},
-                          []
-                        )
+                      # A cube does not take what a pack's tags no longer let it.
+                      {made, dropped, own, row} =
+                        case Native.mob_section_interact(
+                               native.ref,
+                               id,
+                               item,
+                               nil,
+                               {true, false, 0.0, true},
+                               []
+                             ) do
+                          {:ok, {{:done, _, _, made, _, dropped, _, _, _, _}, own, {_, row}}} ->
+                            {made, dropped, own, row}
+
+                          {:ok, {:pass, own, {_, row}}} ->
+                            {[], [], own, row}
+                        end
 
                       made =
                         for {:sound, name, source, volume, pitch} <- made,
@@ -2117,7 +2142,7 @@ checked =
 
               _ ->
                 blocks = for {{x, y, z}, state} <- Map.merge(scene, edits), do: [x, y, z, state]
-                {_, edited} = view.(blocks, flier)
+                {_, edited} = view.(blocks, flier, reach)
                 Process.put(:edited_view, {edits, edited})
                 edited
             end

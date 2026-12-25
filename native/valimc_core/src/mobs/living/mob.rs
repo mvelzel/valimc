@@ -148,7 +148,8 @@ pub fn stirs(facts: &LivingFacts, ty: Type, mob: &Mob, source: u16) -> bool {
 
 /// `Mob.hurt/3` (`LivingEntity.hurtServer` up to its death): the outcome,
 /// or None (nothing changed) when it takes nothing. `absorbs`: its armour
-/// takes the damage in its place (`Outcome::absorbed`).
+/// takes the damage in its place (`Outcome::absorbed`). `wear` has armour
+/// that only softens it worn by it, first: what breaks protects no more.
 pub fn hurt(
     facts: &LivingFacts,
     mob_facts: &MobFacts,
@@ -157,6 +158,7 @@ pub fn hurt(
     on_ground: bool,
     hit: &Hit,
     absorbs: bool,
+    wear: &mut dyn FnMut(&mut Mob, f64),
 ) -> Option<Outcome> {
     let source = hit.source;
     if !alive(mob)
@@ -176,6 +178,25 @@ pub fn hurt(
     }
     let this = enchanted::plain(ty, mob, on_ground);
     let parties = Parties::new(mob_facts, this, hit);
+    let (window, selected) = health::hurt_window(
+        &mob.living.health,
+        amount,
+        facts.is(source, tag::BYPASSES_COOLDOWN),
+    );
+    let armored = !absorbs && !facts.is(source, tag::BYPASSES_ARMOR) && selected.damage > 0.0;
+    if armored
+        && damage::refused(
+            facts,
+            mob_facts,
+            &mob.living,
+            &mob.equipment,
+            selected,
+            &parties,
+        )
+        .is_none()
+    {
+        wear(mob, selected.damage);
+    }
     let weapon = breaching(hit);
     let breach = |share| {
         let hook = ValueHook::ArmorEffectiveness;
@@ -185,11 +206,6 @@ pub fn hurt(
         value(facts, mob_facts, ty, mob, facts.attributes.armor),
         value(facts, mob_facts, ty, mob, facts.attributes.armor_toughness),
         &breach as &dyn Fn(f64) -> f64,
-    );
-    let (window, selected) = health::hurt_window(
-        &mob.living.health,
-        amount,
-        facts.is(source, tag::BYPASSES_COOLDOWN),
     );
     let resolved = if absorbs {
         damage::absorb(

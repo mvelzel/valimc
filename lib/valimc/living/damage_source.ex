@@ -28,6 +28,12 @@ defmodule Valimc.Living.DamageSource do
   @doc "Whether the source's damage type has tag `tag` (an unknown tag raises)."
   def is?(source, tag), do: DamageTypes.tag?(type(source), tag)
 
+  @doc "Whether the source's damage type is in the tag of the whole name `tag`; false for one there is not."
+  def in_tag?(source, tag), do: tag in DamageTypes.tags(type(source))
+
+  @doc "The registry name of the source's damage type (`minecraft:fall`)."
+  def name(source), do: DamageTypes.name(type(source))
+
   def id(source), do: DamageTypes.id(type(source))
 
   @doc "Armor applies (and wears) unless the type bypasses it."

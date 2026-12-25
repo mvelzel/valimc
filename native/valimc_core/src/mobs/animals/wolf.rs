@@ -36,7 +36,7 @@ use crate::mobs::level::Level;
 use crate::mobs::living::durability::{hurt_and_break, Wear};
 use crate::mobs::living::enchant::Legacy;
 use crate::mobs::living::{items, mob as living_mob};
-use crate::mobs::model::{Body, FamilyData, Slot};
+use crate::mobs::model::{Body, FamilyData, Mob, Slot};
 use crate::mobs::sensing::{Entity, Kind, Ref, Uuid};
 use crate::mobs::term::{Atom, Value, NIL};
 
@@ -101,6 +101,27 @@ fn collar(data: &FamilyData) -> i64 {
     data.get("collar").and_then(Value::as_int).unwrap_or(14)
 }
 
+/// `hurtAndBreak` of the armour on its body; one that breaks is event 65.
+fn wear_armor(
+    rules: &Rules,
+    mob: &mut Mob,
+    uuid: &Uuid,
+    armor: &Value,
+    cost: i64,
+    events: &mut Vec<Event>,
+) {
+    let random = combat::random(mob, uuid);
+    let mut draws = Legacy { random, held: None };
+    match hurt_and_break(rules.living, rules.facts, armor, cost, &mut draws) {
+        Wear::Unchanged => {}
+        Wear::Worn(next) => mob.equipment.set(Slot::Body, Some(next)),
+        Wear::Broken(_) => {
+            mob.equipment.set(Slot::Body, None);
+            events.push(Event::Entity(65));
+        }
+    }
+}
+
 /// `Crackiness.WOLF_ARMOR`: from the share of its durability left.
 fn crackiness(damage: i64, max: i64) -> u8 {
     let left = (max - damage) as f32 / max as f32;
@@ -156,7 +177,11 @@ impl Wolf {
 
     // `isWearingBodyArmor` of wolf armour.
     fn armored<'b>(&self, body: &'b Body) -> Option<&'b Value> {
-        let stack = body.mob.equipment.get(Slot::Body)?;
+        self.worn(&body.mob)
+    }
+
+    fn worn<'b>(&self, mob: &'b Mob) -> Option<&'b Value> {
+        let stack = mob.equipment.get(Slot::Body)?;
         (items::item_id(stack) == Some(self.armor)).then_some(stack)
     }
 
@@ -760,24 +785,15 @@ impl Species for Wolf {
         };
         let cracks = |stack: &Value| wear(rules, stack).map_or(0, |(d, max)| crackiness(d, max));
         let before = cracks(&armor);
-        let random = combat::random(&mut body.mob, uuid);
-        let cost = damage.ceil() as i64;
-        let mut draws = Legacy { random, held: None };
-        let worn = hurt_and_break(rules.living, rules.facts, &armor, cost, &mut draws);
-        let after = match worn {
-            Wear::Unchanged => before,
-            Wear::Worn(next) => {
-                let after = cracks(&next);
-                body.mob.equipment.set(Slot::Body, Some(next));
-                after
-            }
-            Wear::Broken(_) => {
-                body.mob.equipment.set(Slot::Body, None);
-                events.push(Event::Entity(65));
-                0
-            }
-        };
-        if after == before {
+        wear_armor(
+            rules,
+            &mut body.mob,
+            uuid,
+            &armor,
+            damage.ceil() as i64,
+            events,
+        );
+        if body.mob.equipment.get(Slot::Body).map_or(0, cracks) == before {
             return;
         }
         events.push(Event::Sound {
@@ -791,6 +807,21 @@ impl Species for Wolf {
         events.extend(
             Cue::sent(rules.facts, "minecraft:item", item, at, 20, spread, 0.1).map(Event::Cue),
         );
+    }
+
+    /// `hurtArmor`: what the armour lets through and only softens, as thorns, wears it by a quarter.
+    fn armor_hurt(
+        &self,
+        rules: &Rules,
+        mob: &mut Mob,
+        uuid: &Uuid,
+        damage: f64,
+        events: &mut Vec<Event>,
+    ) {
+        if let Some(armor) = self.worn(mob).cloned() {
+            let cost = (damage / 4.0).max(1.0) as i64;
+            wear_armor(rules, mob, uuid, &armor, cost, events);
+        }
     }
 
     fn armor_sound(&self) -> Option<SoundRef> {

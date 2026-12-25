@@ -28,8 +28,6 @@ defmodule Valimc.Living.Armor do
   @armor_id Attributes.fetch("armor")["id"]
   @toughness_id Attributes.fetch("armor_toughness")["id"]
   @hurt MapSet.new(@facts["damage_on_hurt"])
-  @fire_resistant MapSet.new(@facts["fire_resistant"])
-  @explosion_resistant MapSet.new(@facts["explosion_resistant"])
   @break_events Map.new(@facts["break_events"], fn {slot, event} ->
                   {Map.fetch!(%{"5" => :head, "6" => :chest, "7" => :legs, "8" => :feet}, slot),
                    event}
@@ -209,28 +207,20 @@ defmodule Valimc.Living.Armor do
     allowed =
       MapSet.member?(@hurt, stack.item_id) and
         not MapSet.member?(stack.removed, "minecraft:equippable") and
-        not (DamageSource.is?(source, :is_fire) and
-               MapSet.member?(@fire_resistant, stack.item_id) and
-               not MapSet.member?(stack.removed, "minecraft:damage_resistant"))
+        not resists?(stack, source)
 
     if allowed, do: Durability.hurt_and_break(stack, cost, false, wear), else: {stack, nil}
   end
 
   @doc """
-  Whether an explosion cannot hurt `stack` as an item entity (its
-  `damage_resistant` component lists explosions: the nether star).
+  Whether `source` cannot hurt `stack`, worn or lying about (`ItemStack.canBeHurtBy`): its
+  `damage_resistant` component names the damage type or a tag that has it.
   """
-  def resists_explosion?(%ItemStack{} = stack),
-    do:
-      MapSet.member?(@explosion_resistant, stack.item_id) and
-        not MapSet.member?(stack.removed, "minecraft:damage_resistant")
-
-  @doc """
-  Whether fire cannot hurt `stack` as an item entity (its `damage_resistant`
-  component lists fire: netherite), `ItemEntity.fireImmune`.
-  """
-  def resists_fire?(%ItemStack{} = stack),
-    do:
-      MapSet.member?(@fire_resistant, stack.item_id) and
-        not MapSet.member?(stack.removed, "minecraft:damage_resistant")
+  def resists?(%ItemStack{} = stack, source) do
+    case ItemStack.component(stack, "minecraft:damage_resistant") do
+      nil -> false
+      %{"types" => {:tag, tag}} -> DamageSource.in_tag?(source, tag)
+      %{"types" => names} -> DamageSource.name(source) in names
+    end
+  end
 end

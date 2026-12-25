@@ -19,5 +19,7 @@ Tags.publish(Tags.prepare(tags))
 Data.load!()
 {recipes, []} = Datapacks.recipes(packs)
 Recipes.use_table(recipes)
+# A check that starts a server of its own gives its world the pack.
+Application.put_env(:valimc, :tag_pack, Path.join(world, "datapacks"))
 System.argv(args)
 CompiledCheck.compile(Path.join(__DIR__, script)).main()

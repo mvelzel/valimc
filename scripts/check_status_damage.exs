@@ -2,7 +2,9 @@ alias Valimc.Living.{Damage, Effects}
 [facts_path, cases_path] = System.argv()
 facts = :json.decode(File.read!(facts_path))
 pinned = :json.decode(File.read!("priv/protocol/status_damage.json"))
-unless facts == pinned, do: raise("Wrong native status immunity facts")
+# Under a pack's tags other damage is fire; the contexts below tell.
+vanilla = Valimc.Data.Tags.current() == Valimc.Data.Tags.vanilla()
+if vanilla and facts != pinned, do: raise("Wrong native status immunity facts")
 cases = :json.decode(File.read!(cases_path))
 unless length(cases) == 306, do: raise("Incomplete native status immunity contexts")
 

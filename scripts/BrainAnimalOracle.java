@@ -146,7 +146,7 @@ public class BrainAnimalOracle {
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p) {
       if (stocks.containsKey(p)) return stocks.get(p);
       var s = getBlockState(p);
-      return s.is(net.minecraft.tags.BlockTags.COPPER_GOLEM_STATUES)
+      return s.getBlock() instanceof net.minecraft.world.level.block.CopperGolemStatueBlock
           ? new net.minecraft.world.level.block.entity.CopperGolemStatueBlockEntity(p, s) : super.getBlockEntity(p);
     }
     // A child and its orbs are AnimalOracle's to compare.
@@ -560,7 +560,7 @@ public class BrainAnimalOracle {
         "\"unreachable\":1", "tadpole.flop", "tadpole.grow_up", "\"add\":\"minecraft:frog\"",
         "copper_golem.step", "copper_golem_oxidized.step", "copper_golem_weathered.hurt", "copper_golem_become_statue",
         "copper_golem.no_item_get", "copper_golem.no_item_no_get", "copper_golem.item_drop", "copper_golem.item_no_drop", "wooden_door.close"))
-      if (!text.contains(needed)) throw new AssertionError("no scene shows " + needed);
+      if (System.getProperty("valimc.tag_pack") == null && !text.contains(needed)) throw new AssertionError("no scene shows " + needed);
     System.out.println("PASS: " + out.getAsJsonArray("cases").size() + " vanilla traces of animals with brains");
   }
 }

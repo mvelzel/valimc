@@ -874,7 +874,9 @@ public class AnimalOracle {
           default -> throw new IllegalArgumentException(act.what);
         }
       }
-      for (var d : drives) if (d.tick == t && fighters.get(d.player).getVehicle() instanceof Mob m) {
+      for (var d : drives) if (d.tick == t && fighters.get(d.player).getVehicle() instanceof Mob m
+          // The server hears of one only from who has it in hand.
+          && m.getControllingPassenger() == fighters.get(d.player)) {
         var f = fighters.get(d.player);
         f.setYRot(d.yaw); f.setXRot(d.pitch);
         var from = m.position(); var to = from.add(d.step);

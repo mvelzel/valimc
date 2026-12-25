@@ -755,9 +755,15 @@ impl Kind for Breeze {
         None
     }
 
+    /// It winds its whirl while it dies too.
+    fn dying(&self) -> bool {
+        true
+    }
+
     /// `tick`'s start: what its clients show and hear draws from its random.
     fn tick_start(&self, t: &mut Turn) {
-        if matches!(t.mind.pose, None | Some(SHOOTING | INHALING)) {
+        let alive = t.mob.body.mob.living.health.value > 0.0;
+        if alive && matches!(t.mind.pose, None | Some(SHOOTING | INHALING)) {
             t.int(1);
         }
         let ticks = match Breeze::own(t).whirl {
