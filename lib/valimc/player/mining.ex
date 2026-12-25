@@ -111,8 +111,7 @@ defmodule Valimc.Player.Mining do
             block: block,
             started: state.simulation_clock.tick,
             stopped: false,
-            attempt: nil,
-            needs_check: false
+            attempt: nil
           }
 
           tick_mining(%{state | mining: mining})
@@ -161,32 +160,23 @@ defmodule Valimc.Player.Mining do
       Valimc.Blocks.MiningTools.can_destroy?(Inventory.held(state.inventory, :main), false)
   end
 
-  def mining_changed(%{mining: nil} = state), do: state
-  def mining_changed(state), do: %{state | mining: %{state.mining | needs_check: true}}
-
   def tick_mining(%{mining: nil} = state), do: state
 
   def tick_mining(state) do
     mining = state.mining
 
-    cond do
-      not mining_allowed?(state, mining.position) ->
-        state |> cancel_mining() |> correct_mining(mining.position)
+    if mining_allowed?(state, mining.position) do
+      case observe(state, mining.position) do
+        {:ok, owner, block} when owner == mining.owner and block == mining.block ->
+          if state.pose_checked == Movement.pose_signature(state),
+            do: progress(state, mining),
+            else: state
 
-      mining.needs_check ->
-        case observe(state, mining.position) do
-          {:ok, owner, block} when owner == mining.owner and block == mining.block ->
-            tick_mining(%{state | mining: %{mining | needs_check: false}})
-
-          _ ->
-            state |> cancel_mining() |> correct_mining(mining.position)
-        end
-
-      state.pose_checked != Movement.pose_signature(state) ->
-        state
-
-      true ->
-        progress(state, mining)
+        _ ->
+          state |> cancel_mining() |> correct_mining(mining.position)
+      end
+    else
+      state |> cancel_mining() |> correct_mining(mining.position)
     end
   end
 

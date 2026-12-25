@@ -1205,6 +1205,7 @@ defmodule Valimc.World.Section.Rules do
   def release_effect(state, {:raw_block, position, block, previous, lit}) do
     state = retire_container_changes(state, %{position => block}, previous)
     Valimc.World.publish(route_key(state), {:block, position, block})
+    Valimc.World.Changes.note([position])
 
     if lit != [],
       do:
@@ -1488,6 +1489,7 @@ defmodule Valimc.World.Section.Rules do
     # Clients relight from the light packets after the block updates; neighbours
     # relight their ring from the changed blocks.
     Valimc.World.publish(route_key(state), {:block_batch, effects.batch.frames ++ light})
+    Valimc.World.Changes.note(Map.keys(effects.batch.edits))
     Valimc.World.LightHalo.forward(state, effects.batch.edits)
     Valimc.Data.Metrics.add(:block_edits, map_size(effects.batch.edits))
     holders_placed(state, effects.batch.edits)

@@ -42,7 +42,8 @@ SURFACE = [SAFE, 'spreadplayers {x} {z} 0 8 false @s']
 WORKLOADS = {
     'join': {
         'about': 'Everyone joins at once, in one place on flat ground, and stands there.',
-        'spacing': 2, 'commands': GROUND, 'properties': FLAT},
+        # Fast enough to be at once; a Mac refuses what comes while 128 wait to be accepted.
+        'join_per_second': 200, 'spacing': 2, 'commands': GROUND, 'properties': FLAT},
     'together': {
         'about': 'Everyone within sight of everyone, walking and swinging, on flat ground.',
         'join_per_second': 20, 'spacing': 2, 'motion': 'walk', 'speed': 4.3, 'radius': 1,
@@ -446,7 +447,8 @@ def play(work, kind, target, options):
 def kept(work, folder, port, rcon_port, server, before):
     """What the restarted server knows of what each client left."""
     ready(server, rcon_port, folder)
-    again = {'name': work['name'], 'players': work['players'], 'view': 2, 'seconds': 15, 'warm_seconds': 2, 'commands': []}
+    again = {'name': work['name'], 'players': work['players'], 'view': 2, 'seconds': 15, 'warm_seconds': 2,
+             'join_per_second': 100, 'commands': []}
     (folder / 'again.json').write_text(json.dumps(again))
     swarm = subprocess.Popen(
         [TARGET / 'release/swarm', folder / 'again.json', ROOT / 'priv/protocol/packets.json', f'127.0.0.1:{port}'],

@@ -1100,6 +1100,8 @@ defmodule Valimc.World.Region do
       knotted: MapSet.new(),
       # Those with a vehicle or another body that others stand against.
       fleet: MapSet.new(),
+      # Those whose stores a plan holds.
+      busy: MapSet.new(),
       # Transfers sent, not yet held: ref => %{target, monitor, players}.
       transfers: %{},
       # Transfers waiting until every frame sent is durable (`send_ready/1`).
@@ -1207,6 +1209,7 @@ defmodule Valimc.World.Region do
         peers: Map.delete(state.peers, key),
         knotted: MapSet.delete(state.knotted, key),
         fleet: MapSet.delete(state.fleet, key),
+        busy: MapSet.delete(state.busy, key),
         epochs: Map.delete(state.epochs, resource.epoch),
         owners: Map.delete(state.owners, resource.storage.owner)
     }
@@ -1581,7 +1584,7 @@ defmodule Valimc.World.Region do
   defp put_resource(state, key, resource) do
     # Peers are a callback-local projection. Retaining them here roots old
     # versions of every sibling store; enter/2 supplies current peers next time.
-    resource = %{resource | siblings: %{}, knotted: nil, fleet: nil}
+    resource = %{resource | siblings: %{}, knotted: nil, fleet: nil, busy: nil}
 
     {section, sections} =
       Map.get_and_update!(state.sections, key, &{&1, %{&1 | resource: resource}})
@@ -1596,12 +1599,18 @@ defmodule Valimc.World.Region do
         do: MapSet.put(state.fleet, key),
         else: MapSet.delete(state.fleet, key)
 
+    busy =
+      if Valimc.World.Section.write_busy(resource) != nil,
+        do: MapSet.put(state.busy, key),
+        else: MapSet.delete(state.busy, key)
+
     %{
       state
       | sections: sections,
         peers: peer(state.peers, key, resource),
         knotted: knotted,
         fleet: fleet,
+        busy: busy,
         touched: touch(state.touched, key, section.resource, resource)
     }
   end
@@ -1626,7 +1635,8 @@ defmodule Valimc.World.Region do
       | siblings: state.peers,
         mob_world: state.mob_world,
         knotted: state.knotted,
-        fleet: state.fleet
+        fleet: state.fleet,
+        busy: state.busy
     }
 
   defp peer(peers, key, resource) do
@@ -2735,8 +2745,15 @@ defmodule Valimc.World.Region do
     end
   end
 
-  defp tick_players(%{players: players} = state) when players == %{}, do: state
-  defp tick_players(state), do: ProfileWork.phase(:players, fn -> Host.tick(state) end)
+  defp tick_players(state) do
+    state =
+      if state.players == %{},
+        do: state,
+        else: ProfileWork.phase(:players, fn -> Host.tick(state) end)
+
+    Valimc.World.Changes.seen()
+    state
+  end
 
   # The players of a group whose ticks are stepped by hand tick on a timer.
   defp watch_players(%{manual: true, players_timer: nil, players: players} = state)

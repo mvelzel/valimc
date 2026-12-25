@@ -20,7 +20,7 @@ defmodule Valimc.World.Section.Leashes do
   def knots(state) do
     if group_knots?(state) do
       for {id, %{kind: :object, body: %Body{type: @knot}, entity: e}} <-
-            group_entries(state),
+            near_entries(state),
           into: %{},
           do: {{floor(e.x), floor(e.y), floor(e.z)}, id}
     else
@@ -51,10 +51,10 @@ defmodule Valimc.World.Section.Leashes do
           key != state.key and Store.has_type?(peer.entities, type)
         end)
 
-  # The group's mobs and boats on leads: `{id, body, position}`.
+  # The mobs and boats on leads around the section: `{id, body, position}`.
   def leash_mobs(state) do
     mobs =
-      for {id, %{kind: :mob, body: body, entity: e}} <- group_entries(state),
+      for {id, %{kind: :mob, body: body, entity: e}} <- near_entries(state),
           Valimc.Entity.Leashes.leash(body) != nil,
           do: {id, body, {e.x, e.y, e.z}}
 

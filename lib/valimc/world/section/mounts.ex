@@ -138,7 +138,7 @@ defmodule Valimc.World.Section.Mounts do
     here = {sx, sz} == state.key
 
     solids =
-      for {_, store} <- fleet(state),
+      for {_, store} <- near_fleet(state),
           {solid, box} <- store.spatial.solids,
           solid != id,
           do: box
@@ -180,7 +180,7 @@ defmodule Valimc.World.Section.Mounts do
   # The boxes that bar a happy ghast besides: others that carry someone
   # (`HappyGhast.canBeCollidedWith`, VMC-097c).
   defp herd(state, id, %{type: "minecraft:happy_ghast" = type}) do
-    for {_, store} <- group_stores(state),
+    for {_, store} <- near_stores(state),
         other <- Spatial.ridden(store.spatial),
         other != id,
         %{entity: e, body: %{type: ^type, alive: true} = body} <- [store.entries[other]],

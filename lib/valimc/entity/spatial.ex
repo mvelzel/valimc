@@ -268,6 +268,23 @@ defmodule Valimc.Entity.Spatial do
   def awake(index, chunks),
     do: for(ids <- members(index.awake, chunks, & &1), id <- ids, do: id)
 
+  @doc "The ids that tick outside Rust, each with its chunk: awake items, orbs and objects."
+  def awake_or_moving(index) do
+    for({chunk, ids} <- index.awake, do: {ids, chunk}) ++
+      for {{chunk, kind}, ids} when kind in [:object, :orb] <- index.chunks, do: {ids, chunk}
+  end
+
+  @doc """
+  The ids of the items, orbs and objects in the chunks `near?` takes. What a
+  section holds is mostly in a few chunks, or is mobs.
+  """
+  def loose(index, near?) do
+    for {{chunk, kind}, ids} when kind in [:item, :orb, :object] <- index.chunks,
+        near?.(chunk),
+        id <- ids,
+        do: id
+  end
+
   @doc "Whether `id` is an awake item of `chunk`."
   def awake?(index, chunk, id) do
     case index.awake do
