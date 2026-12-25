@@ -10,26 +10,12 @@ reference scenarios. In every slice:
 - Mobs belong to the group that owns their section; effects across groups go
   through the shared transaction primitives.
 
-### A — Session and protocol
+M7 takes every row that vanilla has: [VMC-098](tickets/VMC-098.md) holds its slices. What
+stays here comes after it.
 
 | ID | Slice | Acceptance gate |
 |---|---|---|
-| VMC-008 | The rest of data packs | Item modifiers, tags for more than recipes and functions, and other registries of packs, sent to clients through a play-phase reconfiguration; pack advancements on the screen |
-| VMC-009 | Signed chat and command signatures | Profile keys, vanilla validation and acknowledgments, verified command signatures, proxy policy ([VMC-007c](tickets/VMC-007c.md)) |
-| VMC-046g | A boat in a minecart | A moving empty minecart takes a boat aboard with whoever sits in it; it is carried, saved, thrown out and broken as in vanilla |
-
-### F — Operations, extensibility and qualification
-
-| ID | Slice | Acceptance gate |
-|---|---|---|
-| [VMC-053](tickets/done/VMC-053.md) | The last commands | `/locate poi`, `/fetchprofile`, `/test` and the profiling commands; `scale` and other sizes of a player in `/attribute`; tables and modifiers written in `/loot` and `/item`, `/item modify` |
-| VMC-054 | Resource packs, dialogs and custom payloads | Current negotiation/UI codecs and bounded processing; structure, jigsaw and test block screens |
-| VMC-055 | Upgrades | Tested migration of a world to the next version |
-| [VMC-056](tickets/VMC-056.md) | Metrics, tracing and tick profiling | Interactive profiler: [056a](tickets/done/VMC-056a.md); latency/tracing and reproducible workload records remain |
-| VMC-057 | Load matrix | No retry storms or unbounded work under many clients |
 | VMC-058 | Supervised Elixir extension API | Versioned contracts, explicit authorized mutations, bounded callbacks and isolation |
-| VMC-059 | Measured performance optimization | Matched feature coverage/workloads against vanilla, Paper/Folia and relevant rewrites |
-| VMC-060 | Release and compatibility certification | The [checklist](tickets/done/VMC-030.md) has nothing open but what is out of scope |
 
 ## Milestone gates and concurrency constraints
 

@@ -75,9 +75,14 @@ is an operator's or M7's. The recipe book and the special recipes, fishing, tria
 and vaults, the last work blocks, brushes, cushions and spectators work, and two real
 clients played together. The slices and the gate are in [VMC-097](tickets/done/VMC-097.md).
 
-## M7 — A public server (next)
+## M7 — A public server (in progress)
 
-Signed chat (VMC-009), resource packs and dialogs (VMC-054), the rest of data packs
-(VMC-008) and commands (VMC-053), many players (VMC-057), a matched comparison of speed
-(VMC-059), and a release for the hosted server with the CPU level it is built for.
-The extension API (VMC-058) comes after it.
+Strangers can join and an operator can trust it: signed chat, the settings of
+`server.properties`, resource packs and dialogs, packs that change any part of the game, the
+last commands and screens, hardcore worlds, many players, a matched comparison of speed, a
+path to the next version, and a last pass over the checklist. That meets the vanilla goal.
+The slices and the gate are in [VMC-098](tickets/VMC-098.md).
+
+## M8 — Beyond vanilla
+
+An API for extensions written in Elixir (VMC-058).

@@ -6,15 +6,15 @@ dragon, with enchanting, brewing, trading, raids, riding, taming, maps and
 advancements on the way. This page lists
 what is **missing**; what works is checked against the vanilla server by the
 stages in `scripts/vanilla_stages.py`, and the [checklist](tickets/done/VMC-030.md) knows of each
-of vanilla's behaviours whether one does. The [backlog](backlog.md) holds the
-tickets-to-be behind these rows.
+of vanilla's behaviours whether one does. [VMC-098](tickets/VMC-098.md) holds
+the slices behind these rows.
 
 | Area | Missing |
 |---|---|
 | Protocol | Signed chat and command signatures, resource packs, dialogs |
 | Entities | A boat that a minecart takes aboard; small differences, each named in its slice of [VMC-097](tickets/done/VMC-097.md) |
 | Progress | Advancement criteria and statistics of the items above |
-| Commands | The ones listed under VMC-053 in the [backlog](backlog.md) |
+| Commands | The slices of VMC-053 in [VMC-098](tickets/VMC-098.md) |
 | Data packs | Worldgen, functions, predicates, loot tables, advancements and recipes work, with the item tags recipes name; item modifiers, other uses of tags and other registries do not |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |
 
