@@ -1,8 +1,8 @@
 # VMC-054b — Dialogs
 
-Status: In progress
+Status: Awaiting client
 Milestone: M7
-Depends on: [VMC-054a](VMC-054a.md); the dialogs of packs on VMC-008c6. Slice 054b of [VMC-098](VMC-098.md).
+Depends on: [VMC-054a](VMC-054a.md). Slice 054b of [VMC-098](VMC-098.md).
 
 A dialog is a screen with text, inputs and buttons that the server describes and the client draws.
 ValiMC shows vanilla's three; what a command writes in place was refused, and in the text of an
@@ -17,8 +17,8 @@ item or a sign it went to the client unread, which leaves the server if it canno
 - A cookie nobody asked for ends the connection, as in vanilla.
 - Reasons for refusing a dialog are in ValiMC's words, under vanilla's message.
 
-Open: dialogs of packs (`dialog/`), and the tags `pause_screen_additions` and `quick_actions` that put
-them on the pause screen and behind the quick actions key.
+Dialogs of packs, and the tags `pause_screen_additions` and `quick_actions` that put them on the pause
+screen and behind the quick actions key, are [VMC-008c6](VMC-008c6.md).
 
 Result: 8,000 random dialogs, 1,340 of them malformed, are read, refused and written as vanilla
 does (stage `dialogs`).

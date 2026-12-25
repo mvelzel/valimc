@@ -205,18 +205,20 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
     end
   end
 
-  # A tag has numbers for true and false, JSON does not take one for the other.
   @flags ~w(bold italic underlined strikethrough obfuscated interpret plain hat)
 
-  defp flags(%{} = json) do
+  @doc "Refuses a number for true or false in a text: a tag has numbers for them, JSON does not."
+  def flags(json)
+
+  def flags(%{} = json) do
     for {key, value} <- json do
       if key in @flags and not (is_boolean(value) or value == nil), do: flag(value)
       flags(value)
     end
   end
 
-  defp flags(list) when is_list(list), do: Enum.each(list, &flags/1)
-  defp flags(_json), do: :ok
+  def flags(list) when is_list(list), do: Enum.each(list, &flags/1)
+  def flags(_json), do: :ok
 
   # ## Names
 

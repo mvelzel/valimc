@@ -130,9 +130,10 @@ defmodule Valimc.Protocol.RegistryFormats.Blocks do
   # ## Providers
 
   @doc "`BlockStateProvider`: the name of one there is, a state or one written here."
-  def provider(json), do: holder(json, "minecraft:worldgen/block_state_provider", &given/1)
+  def provider(json), do: holder(json, "minecraft:worldgen/block_state_provider", &direct/1)
 
-  defp given(json) do
+  @doc "A provider written here, `BlockStateProvider.DIRECT_CODEC`: a state or one with a type."
+  def direct(json) do
     case {attempt(fn -> full(json) end), attempt(fn -> typed_provider(json) end)} do
       {{:ok, _}, {:ok, _}} -> refuse("Both alternatives read successfully, can not pick one")
       {{:ok, state}, _} -> state

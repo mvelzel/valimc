@@ -86,7 +86,7 @@ defmodule Valimc.World.BlockRules do
       "placement" => TagFacts.read!("physics/placement.json", tags),
       "redstone" => Valimc.Data.Facts.read!("physics/redstone.json"),
       "growth" => TagFacts.read!("physics/growth.json", tags),
-      "transformers" => TagFacts.read!("physics/block_transformers.json", tags),
+      "transformers" => Valimc.Blocks.Transformers.native_facts(tags),
       "frosted_ice_dampening" => dampening("frosted_ice"),
       "ice_dampening" => dampening("ice"),
       "copper" => Valimc.Data.Facts.read!("physics/copper.json"),
@@ -375,7 +375,7 @@ defmodule Valimc.World.BlockRules do
         pos({0, 0, 0})::binary>>
 
   defp pack_action({:transform, position, tool, face}),
-    do: <<12, pos(position)::binary, tool, face, pos({0, 0, 0})::binary>>
+    do: <<12, pos(position)::binary, 0, face, pos({tool, 0, 0})::binary>>
 
   defp pack_action({:trample, position}),
     do: <<13, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>

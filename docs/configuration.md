@@ -80,10 +80,10 @@ whose worldgen packs have no facts, or add or remove biomes, is refused with the
 reason. A file that cannot be read is named in the log and passed over.
 
 Enchantments, damage types, paintings, jukebox songs, instruments, trims, banner and pot patterns,
-chat types, sulfur cube archetypes, clocks, timelines, dimension types and the variants and sounds of
-animals are read once, when the server starts, and `/reload` leaves them. One that is broken, or that a
+chat types, sulfur cube archetypes, clocks, timelines, dimension types, dialogs, block transformers,
+block state providers and the variants and sounds of animals are read once, when the server starts, and `/reload` leaves them. One that is broken, or that a
 tag names without its being there, stops the start with a list of all of them. What
-else a pack holds (dialogs among it) is ignored. A dimension type may not reach below -64 or
+else a pack holds is ignored. A dimension type may not reach below -64 or
 above 320. The log names each effect
 of an enchantment that ValiMC does not know.
 

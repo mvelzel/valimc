@@ -1898,7 +1898,7 @@ TAG_FACTS = {
     'ai_facts': ('registry/ai_facts.json',),
     'block_facts': ('registry/block_facts.json',),
     'dispensers': ('physics/dispensers.json',),
-    'growth': ('physics/block_transformers.json', 'physics/growth.json'),
+    'growth': ('physics/growth.json',),
     'hostile_facts': ('registry/hostile_facts.json',),
     'loot': ('loot/registries.json',),
     'sleep': ('physics/sleep.json',),
@@ -1942,4 +1942,6 @@ STAGES += [('registry_pack', [
     ('java', 'RegistryPack', 'verify', '@cases.json', '@enchantments.json'),
     ('java', 'EnchantmentEffectOracle', '@effects.json', '@world/datapacks/registries'),
     ('check', 'check_enchantment_effects.exs', '@effects.json', '@world'),
+    ('java', 'TransformOracle', '@world/datapacks/registries', '@transforms.json'),
+    ('check', 'check_transformers.exs', '@transforms.json', '@world'),
 ])]

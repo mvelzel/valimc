@@ -26,12 +26,28 @@ public class RegistryPack {
       "wolf_sound_variant", "pig_variant", "pig_sound_variant", "frog_variant", "cat_variant", "cat_sound_variant",
       "cow_variant", "cow_sound_variant", "chicken_variant", "chicken_sound_variant", "zombie_nautilus_variant",
       "painting_variant", "sulfur_cube_archetype", "damage_type", "banner_pattern", "jukebox_song", "instrument",
-      "test_environment", "test_instance", "decorated_pot_pattern", "enchantment", "world_clock", "timeline", "dimension_type");
+      "test_environment", "test_instance", "decorated_pot_pattern", "enchantment", "world_clock", "timeline", "dimension_type",
+      "dialog", "block_transformer", "worldgen/block_state_provider");
   // Names whose order tells the file's from the element's.
   static final List<String> NAMES = List.of("t:a-b", "t:a_b", "t:a/b", "t:a.b", "t:a", "minecraft:0", "minecraft:zz", "a:zz");
 
   // Elements with what vanilla's files do not use.
   static final String[][] OWN = {
+      {"dialog", "{'type':'notice','title':'N','body':{'type':'plain_message','contents':{'text':'x','bold':true},'width':1024},'pause':false,'after_action':'none'}"},
+      {"dialog", "{'type':'minecraft:confirmation','title':{'text':'C','color':'red'},'external_title':'E','can_close_with_escape':false,'body':[{'type':'item','item':{'id':'stone','count':3},'description':'d','show_decorations':false,'width':20,'height':256},{'type':'plain_message','contents':['a','b']}],'inputs':[{'type':'boolean','key':'a','label':'A','initial':true,'on_true':'yes','on_false':'no'},{'type':'text','key':'b_1','label':'B','label_visible':false,'initial':'hey','max_length':3,'multiline':{'max_lines':3,'height':512}}],'yes':{'label':'Y','action':{'type':'run_command','command':'say hi'}},'no':{'label':'N','tooltip':'t','width':1,'action':{'type':'dynamic/run_command','template':'say $(a)'}}}"},
+      {"dialog", "{'type':'multi_action','title':'M','inputs':[{'type':'number_range','key':'n','label':'N','start':1,'end':10.5,'step':0.5,'initial':2,'width':50,'label_format':'%s: %s'},{'type':'single_option','key':'o','label':'O','options':['one',{'id':'two','display':'Two','initial':true},{'id':'three'}]}],'actions':[{'label':'x','action':{'type':'open_url','url':'https://example.com'}},{'label':'y','action':{'type':'dynamic/custom','id':'t:c','additions':{'a':1,'b':[true,2.5]}}},{'label':'z','action':{'type':'custom','id':'t:d','payload':{'a':[1,2]}}},{'label':'w','action':{'type':'show_dialog','dialog':'server_links'}}],'exit_action':{'label':'q'},'columns':3,'after_action':'wait_for_response'}"},
+      {"dialog", "{'type':'dialog_list','title':'L','dialogs':['server_links',{'type':'notice','title':'in'}],'columns':1,'button_width':9,'exit_action':{'label':'q','action':{'type':'copy_to_clipboard','value':'v'}}}"},
+      {"dialog", "{'type':'dialog_list','title':'L','dialogs':'minecraft:quick_actions'}"},
+      {"dialog", "{'type':'server_links','title':'S','columns':2,'button_width':150}"},
+      {"block_transformer", "[{'block_state_provider':{'id':'stone'}},{'block_state_provider':'podzol_beneath_tree','sound':'block.stone.break','particle':'wax_on','disallowed_faces':['up','down'],'loot':'t:none','drop_strategy':'clicked_face','update_from_neighbors':false,'transform_type':'copper_chest','consume_on_use':false,'item_damage_per_use':3}]"},
+      {"block_transformer", "[{'block_state_provider':{'type':'rule_based','fallback':{'id':'dirt'},'rules':[{'if_true':{'type':'matching_biomes','biomes':['badlands','desert']},'then':{'type':'random_block','blocks':'#wool'}}]},'sound':{'sound_id':'t:snap','range':4},'particle':'none','disallowed_faces':[],'consume_on_use':true,'item_damage_per_use':0}]"},
+      {"worldgen/block_state_provider", "{'type':'weighted','entries':[{'data':'dirt','weight':2},{'data':{'id':'oak_log','properties':{'axis':'x'}},'weight':1}]}"},
+      {"worldgen/block_state_provider", "{'id':'oak_stairs','properties':{'facing':'east','half':'top','nothing':'x'}}"},
+      {"worldgen/block_state_provider", "{'type':'simple','state':'grass_block'}"},
+      {"worldgen/block_state_provider", "{'type':'copy_properties','source':{'type':'rotated','state':{'id':'quartz_pillar'},'direction':'east'}}"},
+      {"worldgen/block_state_provider", "{'type':'randomized_int','source':'cave_vines_body','property':'age','values':{'type':'uniform','min_inclusive':1,'max_inclusive':3}}"},
+      {"worldgen/block_state_provider", "{'type':'dual_noise','variety':[1,3],'slow_noise':{'base_octave':-3,'octave_count':2,'amplitude_modifiers':[1,0.5]},'slow_scale':0.5,'seed':123456789012345,'noise':{'base_octave':0,'normalize':'legacy'},'scale':2,'states':['stone',{'id':'oak_log','properties':{'axis':'z'}}]}"},
+      {"worldgen/block_state_provider", "{'type':'noise_threshold','seed':-5,'noise':{'base_octave':1,'base_amplitude':2,'normalize':false},'scale':0.01,'threshold':-0.5,'high_chance':0.25,'default_state':'poppy','low_states':['dandelion'],'high_states':['allium','cornflower']}"},
       {"chat_type", "{'chat':{'translation_key':'%s: %s','parameters':['sender','content','target'],'style':{'color':'#12aBcd','bold':true,'insertion':'x','hover_event':{'action':'show_text','value':'hi'}}},'narration':{'translation_key':'','parameters':[],'style':{}}}"},
       {"trim_pattern", "{'asset_id':'t:odd','description':'Odd','decal':true}"},
       {"trim_pattern", "{'asset_id':'odd','description':['a',{'text':'b','color':'red'}]}"},
@@ -84,7 +100,7 @@ public class RegistryPack {
       {"enchantment", "{'description':'H','supported_items':'stick','weight':1,'max_level':1,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['head'],'effects':{'damage_protection':[{'effect':{'type':'add','value':4},'requirements':{'type':'all_of','terms':[{'type':'entity_properties','entity':'attacker','predicate':{'entity_type':'zombie','equipment':{'mainhand':{'items':'iron_sword','count':{'min':1}}}}},{'type':'location_check','offsetY':-1,'predicate':{'block':{'blocks':['stone','dirt']},'position':{'y':{'min':0}}}},{'type':'weather_check','raining':true}]}}]}}"},
   };
 
-  static JsonObject json(String text) { return JsonParser.parseString(text.replace('\'', '"')).getAsJsonObject(); }
+  static JsonElement json(String text) { return JsonParser.parseString(text.replace('\'', '"')); }
 
   /** Vanilla's elements of `registry` as its files have them. */
   static Map<String, JsonElement> files(String registry) throws Exception {
@@ -134,7 +150,7 @@ public class RegistryPack {
       tags.put(registry, NAMES);
     }
     for (var row : List.of("painting_variant/placeable", "instrument/goat_horns", "instrument/regular_goat_horns", "banner_pattern/no_item_required",
-        "damage_type/bypasses_armor", "damage_type/is_fire", "damage_type/no_knockback", "damage_type/t_own", "timeline/in_overworld", "enchantment/in_enchanting_table", "enchantment/exclusive_set/armor")) {
+        "damage_type/bypasses_armor", "damage_type/is_fire", "damage_type/no_knockback", "damage_type/t_own", "timeline/in_overworld", "dialog/pause_screen_additions", "dialog/quick_actions", "enchantment/in_enchanting_table", "enchantment/exclusive_set/armor")) {
       var values = new JsonArray(); var own = new ArrayList<>(NAMES); Collections.shuffle(own, random);
       own.subList(0, 4).forEach(values::add);
       var tag = new JsonObject(); tag.add("values", values);

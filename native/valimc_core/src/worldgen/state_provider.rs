@@ -1,13 +1,14 @@
 //! Vanilla's block state providers (`feature.stateproviders`): a plain state
 //! or a typed provider, by registry reference or inline.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::blocks::BlockTable;
 use super::feature::Decoration;
 use super::json::Json;
 use super::noise::{NormalNoise, Stack};
-use super::predicate::BlockPredicate;
+use super::predicate::{BlockPredicate, Place};
 use super::providers::{IntProvider, Weighted};
 use super::random::Random;
 use super::region::Region;
@@ -81,7 +82,10 @@ pub fn parse(
             .collect::<Result<Vec<_>, _>>()
     };
     let noise = |key: &str| -> Result<Stack, String> {
-        let seed = json.field("seed")?.as_f64()? as i64;
+        let seed = match json.field("seed")? {
+            Json::String(seed) => seed.parse().map_err(|_| format!("noise seed {seed}"))?,
+            seed => seed.as_f64()? as i64,
+        };
         Ok(NormalNoise::parse(json.field(key)?)?.create(&mut Random::legacy(seed)))
     };
     let float = |key: &str| Ok::<f32, String>(json.field(key)?.as_f64()? as f32);
@@ -166,6 +170,38 @@ pub fn parse(
     }))
 }
 
+/// The registry of providers, each read when one first names it.
+pub struct Providers<'a> {
+    json: &'a Json,
+    table: &'a BlockTable,
+    read: std::cell::RefCell<HashMap<String, Arc<StateProvider>>>,
+}
+
+impl<'a> Providers<'a> {
+    pub fn new(json: &'a Json, table: &'a BlockTable) -> Self {
+        Providers {
+            json,
+            table,
+            read: Default::default(),
+        }
+    }
+
+    /// A provider: the name of one there is, a state or one written here.
+    pub fn parse(&self, json: &Json) -> Result<Arc<StateProvider>, String> {
+        parse(json, self.table, &|id| {
+            if let Some(provider) = self.read.borrow().get(id) {
+                return Ok(provider.clone());
+            }
+            let entry = self.json.get(id);
+            let provider = self.parse(entry.ok_or_else(|| format!("no state provider {id}"))?)?;
+            self.read
+                .borrow_mut()
+                .insert(id.to_string(), provider.clone());
+            Ok(provider)
+        })
+    }
+}
+
 /// `NoiseProvider.getRandomState` from a noise value.
 fn noise_pick(states: &[u16], value: f32) -> u16 {
     let placement = super::java::clamp((1.0 + value) / 2.0, 0.0, 0.9999);
@@ -181,7 +217,7 @@ fn noise_at(noise: &Stack, pos: [i32; 3], scale: f64) -> f32 {
 }
 
 impl StateProvider {
-    /// `getState`.
+    /// `getState` where a feature is placed.
     pub fn state(
         &self,
         d: &Decoration,
@@ -189,20 +225,10 @@ impl StateProvider {
         random: &mut Random,
         pos: [i32; 3],
     ) -> u16 {
-        match self {
-            StateProvider::RuleBased { .. } | StateProvider::RandomBlock(_) => {
-                match self.optional_state(d, region, random, pos) {
-                    Some(state) => state,
-                    None => region.get(pos),
-                }
-            }
-            _ => self
-                .optional_state(d, region, random, pos)
-                .expect("a state"),
-        }
+        self.given(&d.table, &mut (d, region), random, pos)
     }
 
-    /// `getOptionalState`: `None` where vanilla returns null.
+    /// `getOptionalState` where a feature is placed.
     pub fn optional_state(
         &self,
         d: &Decoration,
@@ -210,28 +236,57 @@ impl StateProvider {
         random: &mut Random,
         pos: [i32; 3],
     ) -> Option<u16> {
-        let table = d.table.as_ref();
+        self.offered(&d.table, &mut (d, region), random, pos)
+    }
+
+    /// `getState` at `pos` of any place.
+    pub fn given(
+        &self,
+        table: &BlockTable,
+        place: &mut impl Place,
+        random: &mut Random,
+        pos: [i32; 3],
+    ) -> u16 {
+        match self {
+            StateProvider::RuleBased { .. } | StateProvider::RandomBlock(_) => {
+                match self.offered(table, place, random, pos) {
+                    Some(state) => state,
+                    None => place.block(pos),
+                }
+            }
+            _ => self.offered(table, place, random, pos).expect("a state"),
+        }
+    }
+
+    /// `getOptionalState`: `None` where vanilla returns null.
+    pub fn offered(
+        &self,
+        table: &BlockTable,
+        place: &mut impl Place,
+        random: &mut Random,
+        pos: [i32; 3],
+    ) -> Option<u16> {
         Some(match self {
             StateProvider::Simple(state) => *state,
             StateProvider::Weighted(list) => *list.pick(random),
             StateProvider::RuleBased { fallback, rules } => {
                 for (predicate, then) in rules {
-                    if predicate.test(d, region, pos) {
-                        if let Some(state) = then.optional_state(d, region, random, pos) {
+                    if predicate.holds(table, place, pos) {
+                        if let Some(state) = then.offered(table, place, random, pos) {
                             return Some(state);
                         }
                     }
                 }
                 return fallback
                     .as_ref()
-                    .and_then(|f| f.optional_state(d, region, random, pos));
+                    .and_then(|f| f.offered(table, place, random, pos));
             }
             StateProvider::Rotated { state, direction } => {
                 let direction = match direction {
                     Some(d) => *d,
                     None => random.next_int_bounded(6) as usize,
                 };
-                let base = state.state(d, region, random, pos);
+                let base = state.given(table, place, random, pos);
                 let axis = ["y", "y", "z", "z", "x", "x"][direction];
                 let facing = ["down", "up", "north", "south", "west", "east"][direction];
                 let mut s = table.with(base, "axis", axis).unwrap_or(base);
@@ -252,7 +307,7 @@ impl StateProvider {
                 property,
                 values,
             } => {
-                let base = source.state(d, region, random, pos);
+                let base = source.given(table, place, random, pos);
                 if !table.has_property(base, property) {
                     return Some(base);
                 }
@@ -324,8 +379,8 @@ impl StateProvider {
                 blocks[random.next_int_bounded(blocks.len() as i32) as usize]
             }
             StateProvider::CopyProperties(source) => {
-                let base = source.state(d, region, random, pos);
-                let existing = region.get(pos);
+                let base = source.given(table, place, random, pos);
+                let existing = place.block(pos);
                 copy_properties(table, base, existing)
             }
         })

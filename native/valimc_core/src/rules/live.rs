@@ -484,6 +484,10 @@ impl BlockAccess for Live<'_> {
 }
 
 impl World for Live<'_> {
+    fn random(&mut self) -> &mut Random {
+        self.random
+    }
+
     /// The group's edge, in one place: its sections' chunks that are
     /// generated, within the build height.
     fn owns(&self, pos: [i32; 3]) -> bool {

@@ -12,7 +12,8 @@ defmodule Valimc.Data.ElementFacts do
 
   @doc "The files that hold such rows."
   def files,
-    do: ~w(loot/registries.json physics/jukebox_songs.json protocol/instruments.json
+    do:
+      ~w(loot/registries.json physics/block_transformers.json physics/jukebox_songs.json protocol/instruments.json
            registry/ai_facts.json registry/animal_facts.json registry/combat_facts.json
            registry/enchantments.json registry/environment.json registry/hanging_facts.json)
 
@@ -61,6 +62,9 @@ defmodule Valimc.Data.ElementFacts do
       map(facts, registry <> "s", tags, "minecraft:" <> registry, & &1)
     end)
   end
+
+  def patch("physics/block_transformers.json", facts, tags),
+    do: map(facts, "transformers", tags, "minecraft:block_transformer", & &1)
 
   # `DamageEffects`: what a player hurt by it sounds like.
   @hurt "minecraft:entity.player.hurt"

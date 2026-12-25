@@ -192,7 +192,7 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                 },
                 12 => Action::Transform {
                     pos,
-                    tool: r[13] as usize,
+                    tool: position(&r[15..27])[0] as usize,
                     face: r[14] as usize,
                 },
                 13 => Action::Trample { pos },

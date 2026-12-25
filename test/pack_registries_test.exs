@@ -6,9 +6,11 @@ defmodule Valimc.PackRegistriesTest do
   # The registries in force are the whole server's.
   use ExUnit.Case, async: false
   alias Valimc.Commands.{Datapacks, Source}
-  alias Valimc.Data.{Environment, Tags}
-  alias Valimc.Protocol.Packets
-  alias Valimc.TestPlayer
+  alias Valimc.Data.{Environment, Registries, Tags}
+  alias Valimc.Menus.Inventory
+  alias Valimc.Player.GameMode
+  alias Valimc.Protocol.{Packets, Wire}
+  alias Valimc.{TestClient, TestPlayer}
   alias Valimc.World.{Clock, ClockRecord, Dimension, TagSwap}
 
   defp pack!(base, files) do
@@ -155,11 +157,13 @@ defmodule Valimc.PackRegistriesTest do
         {"data/minecraft/dimension_type/the_nether.json", %{nether | "coordinate_scale" => 2.0}}
       ])
 
-      # What a start does with them; the clock's owner runs already.
+      # What a start does with them; the clock's owner runs already and waits meanwhile.
       swap = fn tags ->
+        :sys.suspend(Clock)
         TagSwap.commit(TagSwap.prepare(tags), fn -> :ok end)
         Dimension.load!()
         :sys.replace_state(Clock, &%{&1 | data: ClockRecord.known(&1.data)})
+        :sys.resume(Clock)
       end
 
       swap.(Datapacks.tags_at_start!(ctx.base))
@@ -222,7 +226,7 @@ defmodule Valimc.PackRegistriesTest do
       on_exit(fn -> swap.(Tags.vanilla()) end)
 
       {client, _pid} = TestPlayer.login(ctx)
-      Valimc.TestClient.send_packet(client, :play, "player_loaded", <<>>)
+      TestClient.send_packet(client, :play, "player_loaded", <<>>)
       command(ctx, "gamemode survival @p")
       command(ctx, "summon husk ~ ~2 ~2 {NoAI:1b,Tags:[warded],Health:20f}")
       husk = "@e[tag=warded,limit=1,distance=..9]"
@@ -242,6 +246,45 @@ defmodule Valimc.PackRegistriesTest do
         # Two levels: ten points of 25 are held off.
         assert command(ctx, "data get entity #{target} Health") =~ "17.0f"
       end
+    end
+
+    @tag :capture_log
+    test "a pack's dialog opens, and an item with its transformer changes a block", ctx do
+      pack!(ctx.base, [
+        {"data/t/dialog/hello.json", %{"type" => "notice", "title" => "Hello"}},
+        {"data/t/block_transformer/gild.json",
+         [%{"block_state_provider" => %{"id" => "minecraft:gold_block"}}]}
+      ])
+
+      swap = &TagSwap.commit(TagSwap.prepare(&1), fn -> :ok end)
+      swap.(Datapacks.tags_at_start!(ctx.base))
+      on_exit(fn -> swap.(Tags.vanilla()) end)
+
+      TestPlayer.save(
+        ctx,
+        Map.put(ctx.pose, :game_mode, GameMode.new(:survival)),
+        Inventory.new()
+      )
+
+      {client, _pid} = TestPlayer.login(ctx)
+      command(ctx, "dialog show @p t:hello")
+      {<<holder, _::binary>>, client} = TestClient.await(client, :play, "show_dialog")
+      assert Registries.name("minecraft:dialog", holder - 1) == "t:hello"
+
+      assert command(ctx, "setblock ~1 ~ ~ stone") =~ "Changed"
+      command(ctx, ~s(give @p stick[block_transformer="t:gild"]))
+      {x, y, z} = {floor(ctx.pose.x) + 1, floor(ctx.pose.y), floor(ctx.pose.z)}
+
+      TestClient.send_packet(client, :play, "use_item_on", [
+        Wire.varint(0),
+        Wire.position({x, y, z}),
+        <<1, 0.5::float-32, 1.0::float-32, 0.5::float-32, 0, 0>>,
+        Wire.varint(1)
+      ])
+
+      command(ctx, "data get entity @p Health")
+      assert command(ctx, "execute if block ~1 ~ ~ gold_block") =~ "passed"
+      refute command(ctx, "data get entity @p Inventory") =~ "stick"
     end
   end
 end

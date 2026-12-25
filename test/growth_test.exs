@@ -306,6 +306,6 @@ defmodule Valimc.GrowthTest do
   end
 
   defp tool(name) do
-    Valimc.Blocks.Transformers.tool(%{item_id: Valimc.Protocol.Data.item("iron_" <> name)})
+    Valimc.Blocks.Transformers.tool(Valimc.Protocol.ItemStack.new("iron_" <> name))
   end
 end

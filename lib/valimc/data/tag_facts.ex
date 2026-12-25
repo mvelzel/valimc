@@ -18,8 +18,8 @@ defmodule Valimc.Data.TagFacts do
 
   @doc "The files `read!/2` works out again for other tags."
   def files,
-    do: ~w(loot/registries.json loot/trades.json physics/block_transformers.json
-           physics/dispensers.json physics/growth.json physics/mining_tools.json physics/sleep.json
+    do:
+      ~w(loot/registries.json loot/trades.json physics/dispensers.json physics/growth.json physics/mining_tools.json physics/sleep.json
            registry/block_facts.json registry/hostile_facts.json registry/spawn_facts.json
            registry/village_facts.json) ++ Enum.uniq(ElementFacts.files() ++ TagClasses.files())
 
@@ -544,35 +544,6 @@ defmodule Valimc.Data.TagFacts do
     %{facts | "bone_meal_features" => features}
   end
 
-  # The first entry of shovels and hoes; a hoe's makes dirt of coarse dirt after it.
-  def patch("physics/block_transformers.json", facts, tags) do
-    first = fn transformers, tool, results ->
-      Map.update!(transformers, tool, fn [first | rest] ->
-        [%{first | "results" => results} | rest]
-      end)
-    end
-
-    turned = fn tag, block ->
-      for state <- Enum.sort(Tags.block_states(tags, tag)),
-          do: [state, Blocks.default_state(block), -1]
-    end
-
-    tilled = turned.("turns_into_farmland", "farmland")
-    coarse = Blocks.default_state("coarse_dirt")
-
-    tilled =
-      if Enum.any?(tilled, &(hd(&1) == coarse)),
-        do: tilled,
-        else: Enum.sort([[coarse, Blocks.default_state("dirt"), -1] | tilled])
-
-    transformers =
-      facts["transformers"]
-      |> first.("hoe", tilled)
-      |> first.("shovel", turned.("turns_into_dirt_path", "dirt_path"))
-
-    %{facts | "transformers" => transformers}
-  end
-
   @classes TagClasses.files()
   def patch(file, facts, tags) when file in @classes do
     # In the order of the registry: none, flowing water, water, flowing lava, lava.
@@ -590,7 +561,7 @@ defmodule Valimc.Data.TagFacts do
 
   # What only elements decide.
   def patch(file, facts, _tags)
-      when file in ~w(physics/jukebox_songs.json registry/combat_facts.json
+      when file in ~w(physics/block_transformers.json physics/jukebox_songs.json registry/combat_facts.json
                       registry/enchantments.json registry/environment.json
                       registry/hanging_facts.json),
       do: facts

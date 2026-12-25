@@ -18,8 +18,9 @@ use valimc_core::rules::fluid::BREAK;
 use valimc_core::rules::live::{self, Action, Input, Outcome};
 use valimc_core::worldgen::random::Random;
 
-/// A scene action: tick, kind (0 set, 1 a random tick, 2 bone meal),
-/// position and the state set (bone meal: the clicked face, 255 none).
+/// A scene action: tick, kind (0 set, 1 a random tick, 2 bone meal, 3 a block transformer),
+/// position and the state set (bone meal: the clicked face, 255 none;
+/// a transformer: its id times 6 and the face).
 type SceneAction = (i64, u8, i32, i32, i32, u16);
 
 /// A tick's outcome: the tick, the cells whose state differs from the tick's
@@ -170,6 +171,12 @@ fn growth_scene(
             }
             let action = if kind == 1 {
                 Action::RandomTick { pos, rain }
+            } else if kind == 3 {
+                Action::Transform {
+                    pos,
+                    tool: value as usize / 6,
+                    face: value as usize % 6,
+                }
             } else {
                 Action::BoneMeal {
                     pos,

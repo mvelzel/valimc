@@ -15,7 +15,7 @@ alias Valimc.Protocol.{Data, Packets, RegistryFormats}
 json = &(&1 |> File.read!() |> JSON.decode!())
 
 decoded = fn hex ->
-  {:ok, tag} = hex |> Base.decode16!(case: :lower) |> NBT.decode()
+  {:ok, tag} = hex |> Base.decode16!(case: :lower) |> NBT.decode(NBT.disk_limits())
   tag
 end
 
@@ -54,8 +54,14 @@ if wrong != [], do: raise("#{length(wrong)} elements differ from vanilla's")
 sent =
   for [element, _] <- json.(cases)["minecraft:enchantment"] do
     case RegistryFormats.read("minecraft:enchantment", element, &Requirements.check/2) do
-      {:ok, tag} -> tag |> NBT.encode() |> IO.iodata_to_binary() |> Base.encode16(case: :lower)
-      _ -> nil
+      {:ok, tag} ->
+        tag
+        |> NBT.encode(NBT.disk_limits())
+        |> IO.iodata_to_binary()
+        |> Base.encode16(case: :lower)
+
+      _ ->
+        nil
     end
   end
 

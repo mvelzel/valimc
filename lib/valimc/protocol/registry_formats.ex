@@ -9,7 +9,7 @@ defmodule Valimc.Protocol.RegistryFormats do
   """
   import Valimc.Protocol.RegistryFormats.Reader
   alias Valimc.Data.Facts
-  alias Valimc.Protocol.RegistryFormats.{Enchantment, Environment}
+  alias Valimc.Protocol.RegistryFormats.{Blocks, Dialog, Enchantment, Environment}
 
   @sounds %{
     "wolf_sound_variant" => ~w(ambient death growl hurt pant whine step),
@@ -27,7 +27,8 @@ defmodule Valimc.Protocol.RegistryFormats do
   @registries ~w(chat_type trim_pattern trim_material wolf_variant frog_variant cat_variant
                  cow_sound_variant painting_variant sulfur_cube_archetype damage_type
                  banner_pattern enchantment jukebox_song instrument test_environment test_instance
-                 decorated_pot_pattern world_clock timeline dimension_type) ++
+                 decorated_pot_pattern world_clock timeline dimension_type dialog block_transformer
+                 worldgen/block_state_provider) ++
                 Map.keys(@sounds) ++ Map.keys(@models)
   @selected ~w(minecraft:wolf_variant minecraft:pig_variant minecraft:frog_variant
                minecraft:cat_variant minecraft:cow_variant minecraft:chicken_variant
@@ -93,6 +94,35 @@ defmodule Valimc.Protocol.RegistryFormats do
   defp element("world_clock", json), do: object(json, [])
   defp element("timeline", json), do: Environment.timeline(json)
   defp element("dimension_type", json), do: Environment.dimension_type(json)
+
+  # ## Dialogs and blocks
+
+  defp element("dialog", json), do: Dialog.read(json)
+  defp element("worldgen/block_state_provider", json), do: Blocks.direct(json)
+
+  # `BlockTransformer.BlockTransformData`
+  defp element("block_transformer", json) do
+    if is_list(json) and length(json) not in 1..200,
+      do: refuse("A block transformer has 1 to 200 entries: #{length(json)}")
+
+    list(json, fn entry ->
+      object(entry, [
+        {"block_state_provider", :required, &Blocks.provider/1},
+        {"sound", {:default, {:string, "minecraft:intentionally_empty"}}, &sound/1},
+        {"particle", {:default, {:string, "none"}}, &one_of(&1, ~w(none scrape wax_on wax_off))},
+        {"disallowed_faces", {:default, {:list, {:end, []}}},
+         &list(&1, fn face -> one_of(face, ~w(down up north south west east)) end)},
+        {"loot", :optional, &id/1},
+        {"drop_strategy", {:default, {:string, "from_middle"}},
+         &one_of(&1, ~w(clicked_face from_middle))},
+        {"update_from_neighbors", {:default, @yes}, &flag/1},
+        {"transform_type", {:default, {:string, "single_block"}},
+         &one_of(&1, ~w(single_block copper_chest))},
+        {"consume_on_use", {:default, @yes}, &flag/1},
+        {"item_damage_per_use", {:default, {:int, 0}}, &natural/1}
+      ])
+    end)
+  end
 
   # ## Animals
 

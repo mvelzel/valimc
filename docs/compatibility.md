@@ -15,7 +15,7 @@ the slices behind these rows.
 | Entities | Small differences, each named in its slice of [VMC-097](tickets/done/VMC-097.md) |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The slices of VMC-053 in [VMC-098](tickets/VMC-098.md) |
-| Data packs | Worldgen, functions, predicates, loot tables, item modifiers, slot sources, number providers, advancements, recipes, tags of every registry, the registries of [VMC-008c1](tickets/VMC-008c1.md), enchantments ([VMC-008c2](tickets/VMC-008c2.md)), and clocks, timelines and dimension types ([VMC-008c3](tickets/VMC-008c3.md)) work, with the differences named there, in [VMC-008b3](tickets/VMC-008b3.md) and in [VMC-008b4](tickets/done/VMC-008b4.md); biomes, dialogs, and what environment attributes change of the rules do not |
+| Data packs | Worldgen, functions, predicates, loot tables, item modifiers, slot sources, number providers, advancements, recipes, tags of every registry, the registries of [VMC-008c1](tickets/VMC-008c1.md), enchantments ([VMC-008c2](tickets/VMC-008c2.md)), clocks, timelines and dimension types ([VMC-008c3](tickets/VMC-008c3.md)), and dialogs, block transformers and state providers ([VMC-008c6](tickets/VMC-008c6.md)) work, with the differences named there, in [VMC-008b3](tickets/VMC-008b3.md) and in [VMC-008b4](tickets/done/VMC-008b4.md); a pack's own biomes and what environment attributes change of the rules do not |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |
 
 New worlds are flat unless `generator` selects vanilla terrain; a world keeps the

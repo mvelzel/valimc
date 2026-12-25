@@ -4,6 +4,7 @@
 use super::blocks::{BlockSet, BlockTable, REPLACEABLE, SOLID, STURDY};
 use super::feature::Decoration;
 use super::json::Json;
+use super::providers::GenContext;
 use super::random::Random;
 use super::region::Region;
 use super::surface::Anchor;
@@ -44,12 +45,14 @@ pub enum BlockPredicate {
     AnyOf(Vec<BlockPredicate>),
     MatchingBlocks([i32; 3], BlockSet),
     MatchingFluids([i32; 3], Vec<u8>),
+    /// By their ids, which whoever has the biomes puts in place of the names.
+    MatchingBiomes(Vec<u16>),
     Replaceable([i32; 3]),
     Solid([i32; 3]),
     HasSturdyFace([i32; 3], usize),
     WouldSurvive([i32; 3], u16),
     InsideWorldBounds([i32; 3]),
-    Unobstructed,
+    Unobstructed([i32; 3]),
     HeightRange(Anchor, Anchor),
     VolumeMatch([i32; 3], [i32; 3], Box<BlockPredicate>),
 }
@@ -75,13 +78,24 @@ impl BlockPredicate {
             "minecraft:matching_blocks" => {
                 BlockPredicate::MatchingBlocks(off()?, table.block_set(json.field("blocks")?)?)
             }
+            // A tag nobody has holds nothing.
             "minecraft:matching_block_tag" => BlockPredicate::MatchingBlocks(
                 off()?,
-                table.tag(json.field("tag")?.as_str()?)?.clone(),
+                match table.tag(json.field("tag")?.as_str()?) {
+                    Ok(tag) => tag.clone(),
+                    Err(_) => BlockSet::from_blocks([]),
+                },
             ),
             "minecraft:matching_fluids" => {
                 BlockPredicate::MatchingFluids(off()?, table.fluid_set(json.field("fluids")?)?)
             }
+            "minecraft:matching_biomes" => BlockPredicate::MatchingBiomes(
+                json.field("biomes")?
+                    .as_array()?
+                    .iter()
+                    .map(|id| Ok(id.as_i32()? as u16))
+                    .collect::<Result<_, String>>()?,
+            ),
             "minecraft:replaceable" => BlockPredicate::Replaceable(off()?),
             "minecraft:solid" => BlockPredicate::Solid(off()?),
             "minecraft:has_sturdy_face" => BlockPredicate::HasSturdyFace(
@@ -92,7 +106,7 @@ impl BlockPredicate {
                 BlockPredicate::WouldSurvive(off()?, table.state(json.field("state")?)?)
             }
             "minecraft:inside_world_bounds" => BlockPredicate::InsideWorldBounds(off()?),
-            "minecraft:unobstructed" => BlockPredicate::Unobstructed,
+            "minecraft:unobstructed" => BlockPredicate::Unobstructed(off()?),
             "minecraft:height_range" => BlockPredicate::HeightRange(
                 Anchor::parse_json(json.field("min_inclusive")?)?,
                 Anchor::parse_json(json.field("max_inclusive")?)?,
@@ -106,43 +120,41 @@ impl BlockPredicate {
         })
     }
 
+    /// `test` where a feature is placed.
     pub fn test(&self, d: &Decoration, region: &mut Region, pos: [i32; 3]) -> bool {
+        self.holds(&d.table, &mut (d, region), pos)
+    }
+
+    /// `test` at `pos` of any place.
+    pub fn holds(&self, table: &BlockTable, place: &mut impl Place, pos: [i32; 3]) -> bool {
+        let mut flag = |by: &[i32; 3], flag| table.flag(place.block(offset(pos, *by)), flag);
         match self {
-            BlockPredicate::True | BlockPredicate::Unobstructed => true,
-            BlockPredicate::Not(p) => !p.test(d, region, pos),
-            BlockPredicate::AllOf(ps) => ps.iter().all(|p| p.test(d, region, pos)),
-            BlockPredicate::AnyOf(ps) => ps.iter().any(|p| p.test(d, region, pos)),
+            BlockPredicate::True => true,
+            BlockPredicate::Replaceable(o) => flag(o, REPLACEABLE),
+            BlockPredicate::Solid(o) => flag(o, SOLID),
+            BlockPredicate::HasSturdyFace(o, dir) => flag(o, STURDY << dir),
+            BlockPredicate::Not(p) => !p.holds(table, place, pos),
+            BlockPredicate::AllOf(ps) => ps.iter().all(|p| p.holds(table, place, pos)),
+            BlockPredicate::AnyOf(ps) => ps.iter().any(|p| p.holds(table, place, pos)),
             BlockPredicate::MatchingBlocks(o, set) => {
-                let state = region.get(offset(pos, *o));
-                d.table.in_tag(state, set)
+                table.in_tag(place.block(offset(pos, *o)), set)
             }
             BlockPredicate::MatchingFluids(o, fluids) => {
-                let state = region.get(offset(pos, *o));
-                fluids.contains(&d.table.fluid(state))
+                fluids.contains(&table.fluid(place.block(offset(pos, *o))))
             }
-            BlockPredicate::Replaceable(o) => {
-                let state = region.get(offset(pos, *o));
-                d.table.flag(state, REPLACEABLE)
-            }
-            BlockPredicate::Solid(o) => {
-                let state = region.get(offset(pos, *o));
-                d.table.flag(state, SOLID)
-            }
-            BlockPredicate::HasSturdyFace(o, dir) => {
-                let state = region.get(offset(pos, *o));
-                d.table.flag(state, STURDY << dir)
-            }
-            BlockPredicate::WouldSurvive(o, state) => d.survives(region, *state, offset(pos, *o)),
-            BlockPredicate::InsideWorldBounds(o) => !region.is_outside_build_height(pos[1] + o[1]),
+            BlockPredicate::MatchingBiomes(biomes) => biomes.contains(&place.biome(pos)),
+            BlockPredicate::WouldSurvive(o, state) => place.survives(*state, offset(pos, *o)),
+            BlockPredicate::InsideWorldBounds(o) => place.inside(pos[1] + o[1]),
+            BlockPredicate::Unobstructed(o) => place.unobstructed(offset(pos, *o)),
             BlockPredicate::HeightRange(min, max) => {
-                let c = d.context();
-                pos[1] >= c.resolve(*min) && pos[1] <= c.resolve(*max)
+                let c = place.heights();
+                (c.resolve(*min)..=c.resolve(*max)).contains(&pos[1])
             }
             BlockPredicate::VolumeMatch(min, max, p) => {
                 for ox in min[0]..=max[0] {
                     for oz in min[2]..=max[2] {
                         for oy in min[1]..=max[1] {
-                            if !p.test(d, region, offset(pos, [ox, oy, oz])) {
+                            if !p.holds(table, place, offset(pos, [ox, oy, oz])) {
                                 return false;
                             }
                         }
@@ -151,6 +163,42 @@ impl BlockPredicate {
                 true
             }
         }
+    }
+}
+
+/// Where a predicate or a state provider looks: a chunk region being decorated, or a
+/// running world.
+pub trait Place {
+    fn block(&mut self, pos: [i32; 3]) -> u16;
+    fn survives(&mut self, state: u16, pos: [i32; 3]) -> bool;
+    fn biome(&mut self, pos: [i32; 3]) -> u16;
+    /// Whether no entity keeps a full block out of `pos`.
+    fn unobstructed(&mut self, pos: [i32; 3]) -> bool;
+    /// Whether height `y` is one the world has.
+    fn inside(&self, y: i32) -> bool;
+    /// What vertical anchors go by.
+    fn heights(&self) -> GenContext;
+}
+
+impl Place for (&Decoration, &mut Region<'_>) {
+    fn block(&mut self, pos: [i32; 3]) -> u16 {
+        self.1.get(pos)
+    }
+    fn survives(&mut self, state: u16, pos: [i32; 3]) -> bool {
+        self.0.survives(self.1, state, pos)
+    }
+    fn biome(&mut self, pos: [i32; 3]) -> u16 {
+        self.1.biome(pos)
+    }
+    // A region has no entities when it is decorated.
+    fn unobstructed(&mut self, _pos: [i32; 3]) -> bool {
+        true
+    }
+    fn inside(&self, y: i32) -> bool {
+        !self.1.is_outside_build_height(y)
+    }
+    fn heights(&self) -> GenContext {
+        self.0.context()
     }
 }
 

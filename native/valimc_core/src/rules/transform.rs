@@ -1,88 +1,90 @@
 //! Tools' block transformers (VMC-039a, `BlockTransformer.transformBlock`):
 //! a hoe tills, a shovel flattens a path, an axe strips, scrapes and
 //! unwaxes. Each transformer is a list of entries tried in order; an entry
-//! applies unless the clicked face is one it refuses, and gives the state
-//! its provider gives for the clicked state with air (the `air` tag) above or
-//! with anything else above (`priv/physics/block_transformers.json`, from
-//! GrowthOracle). The new state takes its neighbours' shapes
-//! (`Block.updateFromNeighbourShapes`) unless the entry says not, and is set
-//! with `UPDATE_ALL_IMMEDIATE`. The item's wear, sound and particles are the
-//! caller's.
+//! applies unless the clicked face is one it refuses, and where its block
+//! state provider gives a state for the clicked cell. The new state takes its
+//! neighbours' shapes (`Block.updateFromNeighbourShapes`) unless the entry
+//! says not, and is set with `UPDATE_ALL_IMMEDIATE`. The item's wear, sound
+//! and particles are the caller's.
 
-use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::updater::{Engine, World, ALL, UPDATE_LIMIT, UPDATE_SHAPE_ORDER};
 use super::{at, BlockAccess};
-use crate::worldgen::blocks::{BlockSet, BlockTable};
+use crate::worldgen::blocks::BlockTable;
 use crate::worldgen::json::Json;
+use crate::worldgen::predicate::{direction, Place};
+use crate::worldgen::providers::GenContext;
+use crate::worldgen::random::Random;
+use crate::worldgen::state_provider::{Providers, StateProvider};
 
 /// `Block.UPDATE_IMMEDIATE`.
 const IMMEDIATE: i32 = 8;
-
-/// `Direction` names in `STEP` order.
-const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
 struct Entry {
     /// Refused faces, a bit per `STEP` index.
     refused: u8,
     update_from_neighbors: bool,
-    /// Per clicked state: the state with air above and with anything else
-    /// above (`None`: the provider gives none).
-    results: HashMap<u16, (Option<u16>, Option<u16>)>,
+    provider: Arc<StateProvider>,
 }
 
-/// The tools' transformers, in the facts' (name) order.
-pub struct Transformers {
-    tools: Vec<Vec<Entry>>,
-    air: BlockSet,
-}
+/// The transformers there are, in the order of their registry.
+pub struct Transformers(Vec<Vec<Entry>>);
 
 impl Transformers {
+    /// `json` has the transformers in order, each as its file has it, and the
+    /// providers they name.
     pub fn parse(json: &Json, table: &BlockTable) -> Result<Transformers, String> {
-        let state = |v: &Json| -> Result<Option<u16>, String> {
-            let v = v.as_i32()?;
-            Ok((v >= 0).then_some(v as u16))
-        };
-        let tools = json
-            .field("transformers")?
-            .entries()?
-            .iter()
-            .map(|(_, entries)| {
-                entries
-                    .as_array()?
-                    .iter()
-                    .map(|e| {
-                        let mut refused = 0u8;
-                        for face in e.field("disallowed_faces")?.as_array()? {
-                            let face = face.as_str()?;
-                            let i = FACES
-                                .iter()
-                                .position(|&f| f == face)
-                                .ok_or_else(|| format!("unknown face {face}"))?;
-                            refused |= 1 << i;
-                        }
-                        let results = e
-                            .field("results")?
-                            .as_array()?
-                            .iter()
-                            .map(|r| {
-                                let r = r.as_array()?;
-                                Ok((r[0].as_i32()? as u16, (state(&r[1])?, state(&r[2])?)))
-                            })
-                            .collect::<Result<HashMap<_, _>, String>>()?;
-                        Ok(Entry {
-                            refused,
-                            update_from_neighbors: e.field("update_from_neighbors")?.as_bool()?,
-                            results,
-                        })
-                    })
-                    .collect::<Result<Vec<_>, String>>()
+        let providers = Providers::new(json.field("providers")?, table);
+        let entry = |e: &Json| {
+            let mut refused = 0;
+            if let Some(faces) = e.get("disallowed_faces") {
+                for face in faces.as_array()? {
+                    refused |= 1 << direction(face.as_str()?)?.0;
+                }
+            }
+            Ok(Entry {
+                refused,
+                update_from_neighbors: match e.get("update_from_neighbors") {
+                    Some(update) => update.as_bool()?,
+                    None => true,
+                },
+                provider: providers.parse(e.field("block_state_provider")?)?,
             })
-            .collect::<Result<Vec<_>, String>>()?;
-        Ok(Transformers {
-            tools,
-            air: table.tag("minecraft:air")?.clone(),
-        })
+        };
+        let transformers = json.field("transformers")?.as_array()?.iter();
+        transformers
+            .map(|entries| entries.as_array()?.iter().map(entry).collect())
+            .collect::<Result<_, String>>()
+            .map(Transformers)
+    }
+}
+
+/// The running world, for providers and predicates.
+struct Live<'e, 'a, W: World>(&'e mut Engine<'a, W>);
+
+impl<W: World> Place for Live<'_, '_, W> {
+    fn block(&mut self, pos: [i32; 3]) -> u16 {
+        self.0.world.get(pos)
+    }
+    fn survives(&mut self, state: u16, pos: [i32; 3]) -> bool {
+        self.0.rules.live_survives(&mut self.0.world, state, pos)
+    }
+    fn biome(&mut self, pos: [i32; 3]) -> u16 {
+        self.0.biome(pos)
+    }
+    fn unobstructed(&mut self, pos: [i32; 3]) -> bool {
+        !self.0.obstructed(pos)
+    }
+    fn inside(&self, y: i32) -> bool {
+        (self.0.pistons.min_y..=self.0.pistons.max_y).contains(&y)
+    }
+    fn heights(&self) -> GenContext {
+        GenContext {
+            min_y: self.0.pistons.min_y,
+            height: self.0.pistons.max_y - self.0.pistons.min_y + 1,
+            sea_level: self.0.level.sea_level,
+        }
     }
 }
 
@@ -91,27 +93,26 @@ impl<W: World> Engine<'_, W> {
     /// `face` (a `STEP` index): 0 when no entry applies (the use passes on),
     /// else the applied entry's index + 1.
     pub fn transform(&mut self, pos: [i32; 3], tool: usize, face: usize) -> i32 {
-        let Some(transformers) = self.rules.transformers.as_ref() else {
+        let rules = self.rules;
+        let Some(entries) = rules.transformers.as_ref().and_then(|t| t.0.get(tool)) else {
             return 0;
         };
         if !self.world.owns(pos) || face >= 6 {
             return 0;
         }
-        let table = self.rules.table.clone();
-        let Some(entries) = transformers.tools.get(tool) else {
-            return 0;
-        };
-        let state = self.world.get(pos);
-        let above = self.world.get(at(pos, 1));
-        let open = transformers.air.contains(table.block_of(above));
+        // Lent to the providers.
+        let mut random = std::mem::replace(self.world.random(), Random::legacy(0));
+        let mut place = Live(self);
         let found = entries.iter().enumerate().find_map(|(i, e)| {
-            let (with_air, without) = *e.results.get(&state)?;
-            let new = if open { with_air } else { without };
-            (e.refused & (1 << face) == 0)
-                .then_some(new)
-                .flatten()
-                .map(|new| (i, new, e.update_from_neighbors))
+            if e.refused & (1 << face) != 0 {
+                return None;
+            }
+            let new = e
+                .provider
+                .offered(&rules.table, &mut place, &mut random, pos)?;
+            Some((i, new, e.update_from_neighbors))
         });
+        *self.world.random() = random;
         let Some((index, new, update)) = found else {
             return 0;
         };
