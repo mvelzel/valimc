@@ -2077,6 +2077,7 @@ impl Tick {
                     let source = rules.facts.damage_types.id("minecraft:mob_attack");
                     if let Some(source) = source.filter(|_| *amount > 0.0 && !recent) {
                         let me = combat::Attacker {
+                            creative: false,
                             uuid: mob.uuid,
                             entity_id: id,
                             player: false,
@@ -2226,6 +2227,7 @@ impl Tick {
             slot.mob.body.velocity = ticker.current[state.index].velocity;
             for contact in contacts {
                 let me = contact.attributed.then(|| combat::Attacker {
+                    creative: false,
                     uuid: mob.uuid,
                     entity_id: id,
                     player: false,

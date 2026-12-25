@@ -57,6 +57,7 @@ defmodule Valimc.World.RegionData do
     Cargo,
     CarriedBoats,
     Carts,
+    BuilderBlocks,
     CommandBlocks,
     Composters,
     Cubes,
@@ -1221,6 +1222,7 @@ defmodule Valimc.World.RegionData do
          :pass <- Uses.vault_use(state, epoch, position, grant),
          :pass <- Signs.use(state, epoch, position, grant),
          :pass <- CommandBlocks.use(state, epoch, position, grant),
+         :pass <- BuilderBlocks.use(state, epoch, position, grant),
          :pass <- Uses.harvest_use(state, epoch, viewer, position, grant),
          :pass <- Uses.bell_use(state, epoch, viewer, position, grant),
          :pass <- Hands.hand_use(state, epoch, viewer, position, grant),
@@ -2904,6 +2906,35 @@ defmodule Valimc.World.RegionData do
       true ->
         {next, state} = CommandBlocks.step(state, position, request)
         {:reply, {:ok, next}, state}
+    end
+  end
+
+  # A structure block or jigsaw block, or this section's corners (VMC-054c).
+  def handle_call({:builder_blocks, epoch, _request}, _from, state) when epoch != state.epoch,
+    do: {:reply, Error.retry(:stale_owner), state}
+
+  def handle_call({:builder_blocks, _epoch, {:corners, min, max, name}}, _from, state),
+    do: {:reply, {:ok, BuilderBlocks.corners(state, min, max, name)}, state}
+
+  def handle_call({:builder_blocks, _epoch, request}, _from, state) do
+    position = elem(request, 1)
+
+    cond do
+      not in_region?(state, position) or not valid_block_query?([position], :any) ->
+        {:reply, {:error, :invalid_block_query}, state}
+
+      busy = write_busy(state) ->
+        {:reply, {:error, busy}, state}
+
+      true ->
+        case request do
+          {:at, position} ->
+            {:reply, {:ok, BuilderBlocks.at(state, position)}, state}
+
+          {:edit, position, kind, fields} ->
+            {:ok, record, state} = BuilderBlocks.edit(state, position, kind, fields)
+            {:reply, {:ok, record}, state}
+        end
     end
   end
 

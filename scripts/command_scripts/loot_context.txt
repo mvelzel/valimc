@@ -638,6 +638,8 @@ setblock 8 90 10 air
 setblock 8 90 11 air
 setblock 8 90 12 air
 setblock 8 90 13 air
+# A slime of size one dies without splitting into a random number.
+data merge entity @e[tag=slime,limit=1] {Size:0}
 kill @e
 gamerule mob_drops true
 team remove asked

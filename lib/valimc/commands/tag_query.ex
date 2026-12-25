@@ -37,7 +37,8 @@ defmodule Valimc.Commands.TagQuery do
          do: {:ok, {:compound, Map.delete(fields, "SelectedItem")}}
   end
 
-  defp find(dimension, id) do
+  @doc "The player or body with network id `id` in `dimension`, or nil."
+  def find(dimension, id) do
     player =
       Enum.find(
         PlayerList.all(),

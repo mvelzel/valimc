@@ -18,7 +18,7 @@ defmodule Valimc.Session.Commands do
 
   import Valimc.Protocol.Codec, only: [reject: 2]
   alias Valimc.Session.ChatThrottle
-  alias Valimc.Commands.{Feedback, Source}
+  alias Valimc.Commands.{Feedback, Source, Structures}
   alias Valimc.Text
   alias Valimc.Player.Jobs
 
@@ -45,7 +45,7 @@ defmodule Valimc.Session.Commands do
   @doc """
   Run `input` (a command without `/`, one with the messages its player signed as
   `{:signed, command, messages}`, a game rule screen request, a question for
-  data (F3+I) or a clicked sign's command) now, or after the commands before it.
+  data (F3+I), a picked player's profile, a structure or jigsaw block's button or a clicked sign's command) now, or after the commands before it.
   """
   def command(state, input) do
     case Jobs.get(state.jobs, :command) do
@@ -101,6 +101,13 @@ defmodule Valimc.Session.Commands do
   defp run(source, {:tag_query, id, target}),
     do: Valimc.Commands.TagQuery.answer(source, id, target)
 
+  defp run(source, {:profile, id}), do: Valimc.Commands.FetchProfile.picked(source, id)
+
+  defp run(source, {kind, _, _} = action) when kind == :structure_block,
+    do: Structures.run(source, action)
+
+  defp run(source, {:jigsaw_generate, _, _, _} = action), do: Structures.run(source, action)
+
   defp run(source, {:sign, _position, command}),
     do: Valimc.Commands.run(source, String.replace_prefix(command, "/", ""))
 
@@ -110,8 +117,11 @@ defmodule Valimc.Session.Commands do
   defp label(input) when is_binary(input), do: "/" <> input
   defp label({:signed, command, _messages}), do: "/" <> command
   defp label({:sign, position, command}), do: "sign at #{inspect(position)}: #{command}"
+  defp label({:structure_block, action, at}), do: "structure block #{action} at #{inspect(at)}"
+  defp label({:jigsaw_generate, at, _, _}), do: "jigsaw block at #{inspect(at)}"
   defp label(:game_rule_values), do: "game rule values"
   defp label({:tag_query, _id, target}), do: "data of #{inspect(target)}"
+  defp label({:profile, id}), do: "profile of #{id}"
   defp label({:set_game_rules, _entries}), do: "set game rules"
 
   @doc "Answer the suggestion request `id` for `text`, now or after the one running."

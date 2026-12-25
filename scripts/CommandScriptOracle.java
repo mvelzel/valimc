@@ -31,7 +31,9 @@ import net.minecraft.world.phys.*;
  *     CommandScriptOracle DIR OUT
  *
  * A script is one command per line; `#` lines are comments, and `@step N` lets
- * the game run N ticks. All of them run one after another from the server's own
+ * the game run N ticks. `@press BUTTON X Y Z` presses save, load or detect of the
+ * structure block there, and `@file NAME` gives the structure file NAME as SNBT
+ * (VMC-054c). All of them run one after another from the server's own
  * source at (8.5, 100, 8.5), whose chunks stay loaded. The world has the data
  * packs of `scripts/command_scripts/packs`.
  */
@@ -98,6 +100,12 @@ public class CommandScriptOracle {
           rows.add(row);
           continue;
         }
+        if (line.startsWith("@press ") || line.startsWith("@file ")) {
+          var words = line.split(" ");
+          rows.add(server.submit(() -> words[0].equals("@press") ? press(server, words) : file(server, words[1])).get());
+          commands++;
+          continue;
+        }
         rows.add(server.submit(() -> execute(server, line)).get());
         commands++;
       }
@@ -114,6 +122,36 @@ public class CommandScriptOracle {
     facts.add("slots", slots);
     Files.writeString(out, new GsonBuilder().disableHtmlEscaping().create().toJson(facts));
     System.out.println("PASS: ran " + commands + " commands of " + files.size() + " scripts on the vanilla server");
+  }
+
+  /** A button of a structure block's screen, as the message its player gets names it. */
+  static JsonObject press(MinecraftServer server, String[] words) {
+    var level = server.overworld();
+    var pos = new net.minecraft.core.BlockPos(Integer.parseInt(words[2]), Integer.parseInt(words[3]), Integer.parseInt(words[4]));
+    var block = (net.minecraft.world.level.block.entity.StructureBlockEntity) level.getBlockEntity(pos);
+    var said = switch (words[1]) {
+      case "save" -> block.saveStructure() ? "save_success" : "save_failure";
+      case "detect" -> block.detectSize() ? "size_success" : "size_failure";
+      default -> !block.isStructureLoadable() ? "load_not_found" : block.placeStructureIfSameSize(level) ? "load_success" : "load_prepare";
+    };
+    var row = new JsonObject();
+    row.addProperty("press", words[1]);
+    row.add("at", new Gson().toJsonTree(new int[] {pos.getX(), pos.getY(), pos.getZ()}));
+    row.addProperty("said", "structure_block." + said);
+    return row;
+  }
+
+  static JsonObject file(MinecraftServer server, String name) {
+    var id = net.minecraft.resources.Identifier.parse(name);
+    var path = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.GENERATED_DIR)
+        .resolve(id.getNamespace()).resolve("structure").resolve(id.getPath() + ".nbt");
+    var row = new JsonObject();
+    row.addProperty("file", name);
+    try {
+      row.addProperty("nbt", !Files.exists(path) ? null
+          : net.minecraft.nbt.NbtIo.readCompressed(path, net.minecraft.nbt.NbtAccounter.unlimitedHeap()).toString());
+    } catch (java.io.IOException error) { throw new IllegalStateException(error); }
+    return row;
   }
 
   /** One command from the server's source at the scripts' place: its result and what it says. */

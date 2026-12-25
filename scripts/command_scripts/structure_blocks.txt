@@ -1,0 +1,200 @@
+# Structure blocks and jigsaw blocks (VMC-054c): what they keep, their buttons, power, the files and /place template.
+kill @e
+@step 25
+kill @e
+kill @e
+fill 0 90 0 40 104 40 air strict
+setblock 0 90 0 structure_block
+data get block 0 90 0
+setblock 0 90 0 air
+setblock 0 90 0 structure_block[mode=save]
+data get block 0 90 0
+setblock 0 90 0 structure_block[mode=save]{name:"Bad Name",posX:99,sizeY:-4}
+data get block 0 90 0
+execute if block 0 90 0 structure_block[mode=data]
+data merge block 0 90 0 {name:"room",mode:"SAVE",author:"Ann",metadata:"word",posX:1,posY:0,posZ:1,sizeX:5,sizeY:5,sizeZ:6,showair:1b,seed:12L,integrity:0.5f,rotation:"CLOCKWISE_90",mirror:"SIDEWAYS"}
+data get block 0 90 0
+execute if block 0 90 0 structure_block[mode=save]
+setblock 0 91 0 jigsaw[orientation=up_north]
+data get block 0 91 0
+setblock 0 91 0 jigsaw[orientation=north_up]{name:"a:b",target:"No Good",pool:"village/plains/houses",final_state:"stone",selection_priority:3}
+data get block 0 91 0
+data merge block 0 91 0 {joint:"rollable",placement_priority:-2}
+data get block 0 91 0
+setblock 0 91 0 air
+# A room with full blocks, others, block entities, structure void and entities.
+fill 1 90 1 5 90 6 oak_planks
+fill 1 91 1 1 93 6 stone_bricks
+fill 2 91 1 5 91 1 oak_stairs[facing=south]
+setblock 2 91 3 chest[facing=east]{Items:[{id:"diamond",count:3,Slot:4b}],CustomName:"Loot"}
+setblock 3 91 3 oak_sign[rotation=3]{front_text:{color:"blue",has_glowing_text:0b,messages:["one","","",""]}}
+setblock 4 91 3 structure_void
+setblock 5 91 3 comparator[facing=west]
+setblock 3 91 5 oak_log[axis=x]
+setblock 4 91 5 oak_door[facing=north,half=lower]
+setblock 4 92 5 oak_door[facing=north,half=upper]
+setblock 3 92 5 jigsaw[orientation=east_up]{name:"door",pool:"empty"}
+setblock 5 92 5 structure_block[mode=data]{metadata:"here"}
+setblock 2 92 2 wall_torch[facing=east]
+setblock 2 93 4 scaffolding[bottom=true,distance=0]
+setblock 5 94 6 powder_snow
+data merge block 0 90 0 {integrity:1.0f,rotation:"NONE",seed:0L}
+@press save 0 90 0
+@press load 0 90 0
+@file minecraft:room
+# With the entities in it.
+summon armor_stand 3.5 91 2.5 {Rotation:[30f,0f],NoGravity:1b,Tags:[held]}
+summon item_frame 2 92 4 {Facing:5b,Item:{id:"clock",count:1},ItemRotation:2b,Tags:[held]}
+summon marker 4.25 91.5 4.75 {data:{a:1},Tags:[held]}
+summon marker 20.25 91.5 4.75 {Tags:[outside]}
+kill @e[type=item]
+data merge block 0 90 0 {name:"rooms/full",ignoreEntities:0b}
+@press save 0 90 0
+data get block 0 90 0 author
+# Other corners of the box and names no file may have.
+data merge block 0 90 0 {name:"con",ignoreEntities:1b}
+@press save 0 90 0
+data merge block 0 90 0 {name:"a/../b"}
+@press save 0 90 0
+data merge block 0 90 0 {name:"other:none",sizeX:0}
+@press save 0 90 0
+@file other:none
+data merge block 0 90 0 {name:"tiny",sizeX:1,sizeY:1,sizeZ:1,posX:0,posY:0,posZ:0}
+@press save 0 90 0
+@file tiny
+# Loading: the first press takes the size, the second places.
+kill @e[tag=held]
+setblock 10 90 0 structure_block[mode=load]
+data merge block 10 90 0 {name:"room",mode:"LOAD",posX:1,posY:0,posZ:1}
+@press load 10 90 0
+data get block 10 90 0
+@press load 10 90 0
+execute if blocks 1 90 1 5 94 6 11 90 1 all
+data get block 12 91 3
+data get block 13 91 3 front_text
+data get block 13 92 5
+data get block 15 92 5
+execute if block 14 91 3 air
+data merge block 10 90 0 {name:"nowhere"}
+@press load 10 90 0
+@press save 10 90 0
+@press detect 10 90 0
+# Turned and mirrored.
+data merge block 10 90 0 {name:"room",rotation:"CLOCKWISE_90",mirror:"LEFT_RIGHT",posX:10,posY:1,posZ:10}
+@press load 10 90 0
+data get block 10 90 0
+execute if block 20 92 20 stone_bricks
+execute if block 21 92 20 oak_stairs
+execute if block 19 92 20 oak_stairs
+execute if block 22 92 21 chest
+# /place template of the world's own, every way; the file compares it whole.
+data merge block 0 90 0 {name:"seen",mode:"SAVE",sizeX:7,sizeY:6,sizeZ:7,posX:20,posY:0,posZ:0,ignoreEntities:1b}
+fill 10 90 0 40 104 40 air strict
+place template room 20 90 0
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+place template room 26 90 0 clockwise_90
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+place template minecraft:room 26 90 6 180 left_right
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+place template room 20 90 6 counterclockwise_90 front_back
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+place template room 20 90 6 none left_right 0.6 77
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+place template room 20 90 0 none none 1.0 0 strict
+@press save 0 90 0
+@file seen
+place template other:none 20 90 0
+place template never 20 90 0
+# The entities turned with it.
+data merge block 0 90 0 {ignoreEntities:0b}
+fill 14 90 0 40 104 40 air strict
+kill @e
+kill @e
+place template rooms/full 20 90 0
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+kill @e
+kill @e
+place template rooms/full 26 90 0 clockwise_90
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+kill @e
+kill @e
+place template rooms/full 26 90 6 180 left_right
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+kill @e
+kill @e
+place template rooms/full 20 90 6 counterclockwise_90 front_back
+@press save 0 90 0
+@file seen
+fill 14 90 0 40 104 40 air strict
+kill @e
+kill @e
+# One of vanilla's own, loaded by a block.
+setblock 10 90 0 structure_block[mode=load]{mode:"LOAD",name:"igloo/top",posX:10,posY:0,posZ:0}
+@press load 10 90 0
+data get block 10 90 0
+@press load 10 90 0
+data merge block 0 90 0 {ignoreEntities:1b,sizeX:8,sizeY:8,sizeZ:8}
+@press save 0 90 0
+@file seen
+fill 10 90 0 40 104 40 air strict
+# Corners.
+setblock 20 95 20 structure_block[mode=save]{mode:"SAVE",name:"box"}
+@press detect 20 95 20
+setblock 24 99 25 structure_block[mode=corner]{mode:"CORNER",name:"box"}
+setblock 25 99 25 structure_block[mode=corner]{mode:"CORNER",name:"else"}
+@press detect 20 95 20
+data get block 20 95 20
+setblock 16 97 17 structure_block[mode=corner]{mode:"CORNER",name:"box"}
+@press detect 20 95 20
+data get block 20 95 20
+setblock 16 97 17 structure_block[mode=corner]{mode:"CORNER",name:"box2"}
+setblock 24 96 21 structure_block[mode=corner]{mode:"CORNER",name:"box2"}
+data merge block 20 95 20 {name:"box2"}
+@press detect 20 95 20
+# Power: a save is only kept in memory, a load places whatever the size, a corner lets go.
+fill 10 90 0 40 104 40 air strict
+setblock 0 90 0 structure_block[mode=save]{mode:"SAVE",name:"power",posX:20,posY:0,posZ:0,sizeX:2,sizeY:1,sizeZ:2}
+fill 20 90 0 21 90 1 gold_block
+setblock 0 91 0 redstone_block
+data get block 0 90 0 powered
+@step 2
+@file power
+fill 20 90 0 21 90 1 air strict
+place template power 20 90 0
+execute if blocks 20 90 0 21 90 1 20 90 0 all
+execute if block 21 90 1 gold_block
+setblock 10 90 0 structure_block[mode=load]{mode:"LOAD",name:"power",posX:5,posY:0,posZ:0}
+setblock 10 91 0 redstone_block
+@step 2
+execute if block 16 90 1 gold_block
+data get block 10 90 0
+setblock 10 91 0 air
+data get block 10 90 0 powered
+setblock 10 90 3 structure_block[mode=corner]{mode:"CORNER",name:"power"}
+setblock 10 91 3 redstone_block
+@step 2
+place template power 20 90 0
+# A file stays when it is let go of.
+data merge block 10 90 3 {name:"room"}
+setblock 10 91 3 air
+setblock 10 91 3 redstone_block
+@step 2
+place template room 20 90 0
+fill 0 90 0 40 104 40 air strict
+kill @e

@@ -629,6 +629,7 @@ pub fn crystal_destroyed(
                 dragon_part: Some(0),
                 attacker: player.map(|p| p.attacker.clone()),
                 direct: Some(Attacker {
+                    creative: false,
                     uuid: direct.uuid,
                     entity_id: direct.entity_id,
                     player: false,

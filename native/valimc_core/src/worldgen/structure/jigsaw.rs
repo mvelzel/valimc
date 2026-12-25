@@ -671,17 +671,18 @@ pub fn generate(gc: &mut GenContext, config: &JigsawConfig) -> Result<Option<Vec
         },
     );
     let position = [gc.min_block_x(), height, gc.min_block_z()];
-    add_pieces(gc, config, position)
+    let registry = gc.env.registry.clone();
+    add_pieces(gc, &registry, config, position)
 }
 
 /// `JigsawPlacement.addPieces` from its start position (`/place jigsaw`
 /// starts at a block, VMC-053).
 pub fn add_pieces(
     gc: &mut GenContext,
+    registry: &StructureRegistry,
     config: &JigsawConfig,
     position: [i32; 3],
 ) -> Result<Option<Vec<Piece>>, String> {
-    let registry = gc.env.registry.clone();
     let heights = &gc.env.heights;
     let level_min_y = heights.level_min_y;
     let level_max_y = heights.level_min_y + heights.level_height - 1;
@@ -712,7 +713,7 @@ pub fn add_pieces(
         None => position,
         Some(name) => {
             let jigsaws =
-                center.shuffled_jigsaws(&registry, position, center_rotation, &mut gc.random)?;
+                center.shuffled_jigsaws(registry, position, center_rotation, &mut gc.random)?;
             match jigsaws.into_iter().find(|j| j.name == Some(name.as_str())) {
                 Some(j) => j.pos,
                 None => return Ok(None),
@@ -729,7 +730,7 @@ pub fn add_pieces(
         position[1] - local_anchor[1],
         position[2] - local_anchor[2],
     ];
-    let mut center_box = center.bounding_box(&registry, adjusted, center_rotation)?;
+    let mut center_box = center.bounding_box(registry, adjusted, center_rotation)?;
     let mut center_piece = JigsawPiece {
         element: center.clone(),
         position: adjusted,
@@ -787,7 +788,7 @@ pub fn add_pieces(
     };
     let mut placer = Placer {
         gc,
-        registry: &registry,
+        registry,
         aliases: &alias,
         config,
         frees: vec![outer],

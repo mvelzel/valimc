@@ -80,6 +80,11 @@ whose worldgen packs have no facts, or add or remove biomes, is refused with the
 reason. A file that cannot be read is named in the log and passed over. What else
 a pack holds (enchantments and other registries) is ignored.
 
+Structures that structure blocks save are in the world's `generated` folder, as
+vanilla has them (`generated/NAMESPACE/structure/PATH.nbt`); files put there can
+be placed with `/place template`. A file is read when it is first used, and again
+after `/reload`.
+
 Operators get their `ops.json` level (4, `operator_level`, for `/op`) and the
 commands of that level; other players get level 0. The world directory holds
 vanilla's `ops.json`, `whitelist.json`, `banned-players.json`, `banned-ips.json`

@@ -717,7 +717,7 @@ fn obstruction(name: &str) -> Obstruction {
 fn removal(name: &str, category: Category) -> Removal {
     let short = name.strip_prefix("minecraft:").unwrap_or(name);
     match short {
-        "ender_dragon" | "armor_stand" => Removal::NoCheck,
+        "ender_dragon" | "armor_stand" | "mannequin" => Removal::NoCheck,
         "ocelot" | "cat" => Removal::Aged,
         "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => {
             Removal::Patrolling
