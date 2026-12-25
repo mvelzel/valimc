@@ -19,7 +19,6 @@ defmodule Valimc.Player.Portals do
   portal (`cross/3`).
   """
   alias Valimc.World.GameRules
-  alias Valimc.Data.PlayerPose
   alias Valimc.Player.Travel
   alias Valimc.Player.Jobs
   alias Valimc.World.View
@@ -318,7 +317,7 @@ defmodule Valimc.Player.Portals do
     pose = Map.get(player, :pose, :standing)
 
     box_at = fn point ->
-      {:ok, %{box: box}} = PlayerPose.geometry(pose, point)
+      {:ok, %{box: box}} = Valimc.Living.PlayerBody.geometry(player, pose, point)
       box
     end
 

@@ -4,7 +4,7 @@ defmodule Valimc.Data.PlayerPose do
   each pose's box, fit box and eye. The physics kernel chooses poses from the
   same catalog (VMC-077l2).
   """
-  alias Valimc.Data.Box
+  alias Valimc.Data.{Box, Float32}
 
   @poses ~w(standing fall_flying sleeping swimming spin_attack crouching long_jumping dying
             croaking using_tongue sitting roaring sniffing emerging digging sliding shooting inhaling)a
@@ -30,17 +30,32 @@ defmodule Valimc.Data.PlayerPose do
   def native_dimensions,
     do: for(f <- @facts, do: {f["width"] * 1.0, f["height"] * 1.0, f["eye_height"] * 1.0})
 
-  def dimensions(pose) do
+  @doc """
+  A pose's dimensions for a body `scale` times the usual size, in floats
+  (`EntityDimensions.scale`); a sleeping and a dying one are always the same.
+  """
+  def dimensions(pose, scale \\ 1.0) do
     case Map.fetch(@dimensions, pose) do
-      {:ok, dimensions} -> {:ok, dimensions}
-      :error -> {:error, :unknown_pose}
+      {:ok, %{"fixed" => false} = dimensions} when scale != 1.0 ->
+        {:ok,
+         Enum.reduce(~w(width height eye_height), dimensions, fn side, sized ->
+           Map.update!(sized, side, &Float32.round(&1 * scale))
+         end)}
+
+      {:ok, dimensions} ->
+        {:ok, dimensions}
+
+      :error ->
+        {:error, :unknown_pose}
     end
   end
 
-  def geometry(pose, {x, y, z})
+  def geometry(pose, position, scale \\ 1.0)
+
+  def geometry(pose, {x, y, z}, scale)
       when is_number(x) and abs(x) <= 29_999_984 and is_number(z) and abs(z) <= 29_999_984 and
              is_number(y) and abs(y) <= 1_000_000 do
-    with {:ok, dimensions} <- dimensions(pose) do
+    with {:ok, dimensions} <- dimensions(pose, scale) do
       half = dimensions["width"] / 2
       top = y + dimensions["height"]
       box = Box.new({x - half, y, z - half, x + half, top, z + half})
@@ -53,5 +68,5 @@ defmodule Valimc.Data.PlayerPose do
     end
   end
 
-  def geometry(_, _), do: {:error, :invalid_pose_position}
+  def geometry(_, _, _), do: {:error, :invalid_pose_position}
 end

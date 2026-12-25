@@ -1804,6 +1804,11 @@ defmodule Valimc.Entity.Store do
         motion = Map.get(entry, :motion) || %ItemMotionState{no_gravity: entry.no_gravity}
         Map.put(step, :motion, %{motion | velocity: {0.0, 0.0, 0.0}, on_ground: true})
 
+      # A boat in a minecart gets out of it (`Entity.teleport`, VMC-046g).
+      %{body: %Body{mount: {_, _}} = body} ->
+        {yaw, pitch} = rotation || {body.yaw, body.pitch}
+        Map.put(step, :body, %{Body.alight(body) | yaw: yaw, pitch: pitch, head_yaw: yaw})
+
       # What hangs moves to the cell there and faces as it did (VMC-051c1).
       %{body: %Body{} = body} ->
         case Body.moved(body, position) do

@@ -52,6 +52,7 @@ defmodule Valimc.World.RegionData do
     Brushing,
     Couriers,
     Cargo,
+    CarriedBoats,
     Carts,
     CommandBlocks,
     Composters,
@@ -3546,14 +3547,14 @@ defmodule Valimc.World.RegionData do
   end
 
   # What redstone sees of the section's entities and the players standing in
-  # it: their boxes (players standing, 0.6 by 1.8) and kinds, in that order.
+  # it: their boxes and kinds, in that order.
   # Spectators are not among the targets. `chunks`: `:all`, or the chunks
   # an entity's cells must reach to be seen.
   defp contact_entities(state, chunks \\ :all) do
     players =
-      for {{x, y, z}, _} <- state.player_targets,
+      for %{position: {x, _, z}, box: {x0, y0, z0, x1, y1, z1}} <- state.player_bodies,
           Grid.region_key(Grid.chunk_key(floor(x), floor(z))) == state.key,
-          box = {{x - 0.3, y, z - 0.3}, {x + 0.3, y + 1.8, z + 0.3}, :living},
+          box = {{x0, y0, z0}, {x1, y1, z1}, :living},
           reaches?(box, chunks),
           do: box
 
@@ -5545,15 +5546,27 @@ defmodule Valimc.World.RegionData do
 
   defp takeable?(_body, _actor), do: false
 
-  # The mobs among `records` sit on what they name as they come in; the row
-  # of a mob they ride is read again.
+  # Those among `records` that ride sit on what they name as they come in; the
+  # rows that show it are read again.
   defp show_riders(state, records) do
+    boats = Enum.any?(records, &is_map_key(&1, :mount))
+    state = if boats, do: CarriedBoats.settle(state, []), else: state
     store = state.entities.store
+    riders = for %{mob: %{vehicle: <<_::128>> = on}, uuid: uuid} <- records, do: {uuid, on}
+
+    # On a boat or a minecart its own row names it.
+    beside =
+      for {uuid, on} <- riders,
+          id = store.uuids[on],
+          not Store.native_entry?(store.entries[id]),
+          do: uuid
+
+    state = if beside == [], do: state, else: Riding.sync(state)
+    store = state.entities.store
+    read = Enum.uniq(beside ++ for({_, on} <- riders, do: on))
 
     changed =
-      for(%{mob: %{vehicle: <<_::128>> = uuid}} <- records, do: uuid)
-      |> Enum.uniq()
-      |> Enum.reduce(store, fn uuid, store ->
+      Enum.reduce(read, store, fn uuid, store ->
         with id when id != nil <- store.uuids[uuid],
              %{native: ref} when ref != nil <- store.entries[id],
              {:ok, {_, events, {at, row}}} <- Native.mob_section_patch(ref, id, %{}),

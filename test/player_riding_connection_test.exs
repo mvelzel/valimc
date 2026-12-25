@@ -6,7 +6,8 @@ defmodule Valimc.PlayerRidingConnectionTest do
   through a split and a merge of groups, a rider that leaves the game and the
   boat's end; two share a chest boat's menu (VMC-046a3). One puts a minecart
   on its rails, rides it over the border by its keys and falls with it, and
-  opens and fuels the other kinds (VMC-046b2).
+  opens and fuels the other kinds (VMC-046b2). A minecart takes a boat with
+  its player along (VMC-046g).
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -19,6 +20,7 @@ defmodule Valimc.PlayerRidingConnectionTest do
 
   @boat <<46::128>>
   @cow <<47::128>>
+  @cart <<48::128>>
   # `ServerboundPlayerCommandPacket.Action.OPEN_INVENTORY`
   @open_inventory 5
 
@@ -589,5 +591,48 @@ defmodule Valimc.PlayerRidingConnectionTest do
     interact(client, id)
     TestPlayer.tick(pid)
     assert player(pid)[:vehicle] == nil
+  end
+
+  test "a player in a boat goes over a border and out of the game with its minecart", ctx do
+    gather(ctx)
+    {x, z} = {floor(ctx.pose.x) + 1, floor(ctx.pose.z)}
+    rail = Valimc.Data.Blocks.state("rail", %{"shape" => "east_west"})
+    set(for dx <- -3..8, do: {{x + dx, 64, z}, rail})
+    {client, pid} = TestPlayer.login(ctx)
+    id = boat(ctx, {x + 0.5, 64.0, z + 0.5})
+    client = ride(client, pid, id, [player(pid).entity_id])
+
+    {:ok, body} = Body.new("minecraft:minecart")
+    {:ok, owner} = TestWorld.owner(ctx.key)
+
+    record =
+      Store.body_record(%{body | velocity: {0.4, 0.0, 0.0}}, @cart, {x - 1.5, 64.0625, z + 0.5})
+
+    :ok = Region.place_vehicle(owner, record)
+    cart = TestWait.until(fn -> entry(ctx.key, @cart) end).entity.entity_id
+    client = seated(client, cart, [id])
+    TestWait.until(fn -> player(pid).vehicle.carried end)
+
+    # Nobody steers it, and it goes with the minecart.
+    drive(client, {x + 0.5, 64.0, z + 3.5})
+    TestWait.until(fn -> entry(ctx.east, @cart) && player(pid).vehicle.key == ctx.east end)
+    assert [{@boat, ^id, :boat}] = entry(ctx.east, @cart).body.passengers
+    assert entry(ctx.east, @boat).entity.z == z + 0.5
+
+    # It leaves the world with the player, and comes back.
+    Client.close(client)
+    TestWait.until(fn -> Registry.lookup(Valimc.PlayerRegistry, ctx.uuid) == [] end)
+    assert entry(ctx.east, @cart) == nil and entry(ctx.east, @boat) == nil
+    {:ok, _, state} = Valimc.Player.Storage.read(ctx.base, ctx.uuid)
+    assert for(%{uuid: uuid} <- state.root_vehicle, do: uuid) == [@cart, @boat]
+
+    {client, pid} = TestPlayer.login(ctx)
+    TestPlayer.tick(pid)
+    TestWait.until(fn -> player(pid)[:vehicle] end)
+    assert %{uuid: @boat, carried: true, key: key} = player(pid).vehicle
+    me = player(pid).entity_id
+    assert [{_, ^me, :player}] = entry(key, @boat).body.passengers
+    assert [{@boat, _, :boat}] = entry(key, @cart).body.passengers
+    Client.close(client)
   end
 end

@@ -2,27 +2,11 @@ defmodule Valimc.Commands.Data do
   @moduledoc """
   `/data` (`DataCommands`, VMC-053q1): reads and changes the compound of a
   block entity, an entity or a command storage (`Valimc.Commands.DataAccess`)
-  at NBT paths. `modify … compute` needs the number providers of 26.3's data
-  packs and is not registered.
+  at NBT paths.
   """
-  alias Valimc.Commands.{DataAccess, Feedback}
+  alias Valimc.Commands.{Compute, DataAccess, Feedback}
   alias Valimc.Data.NBT
   alias Valimc.Text.{Error, NbtPath, Number, Snbt}
-
-  @doc "The paths of vanilla's tree that do not run."
-  def except do
-    for target <- ~w(entity block storage),
-        operation <- [~w(insert index), ~w(prepend), ~w(append), ~w(set), ~w(merge)],
-        {context, position} <- [
-          {"default", []},
-          {"block", ~w(computePos)},
-          {"entity", ~w(computeTarget)}
-        ],
-        kind <- ~w(float integer),
-        do:
-          ["data", "modify", target, "target", "targetPath"] ++
-            operation ++ ["compute", context] ++ position ++ [kind, "provider"]
-  end
 
   def data(%{literals: ["get", kind]} = arguments, source) do
     access = DataAccess.at(kind, arguments["target"], source)
@@ -101,6 +85,10 @@ defmodule Valimc.Commands.Data do
   # ## What `modify` puts in
 
   defp values(["value"], %{"value" => tag}, _source), do: [tag]
+
+  # A number provider's (VMC-053r5); what is not finite or past an int is 0.
+  defp values(["compute" | from], arguments, source),
+    do: [Compute.tag(from, arguments, source)]
 
   defp values(["from", kind], arguments, source) do
     tag = DataAccess.read!(DataAccess.at(kind, arguments["source"], source))

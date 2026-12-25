@@ -198,7 +198,7 @@ defmodule Valimc.Player.Shoulders do
   # Whether a mob's box meets the player's, grown by 20 blocks.
   defp near?(player, type, {x, y, z}) do
     mob = EntityTypes.fetch(type)
-    {:ok, own} = Valimc.Data.PlayerPose.dimensions(Map.get(player, :pose, :standing))
+    {:ok, own} = Valimc.Living.PlayerBody.dimensions(player)
     across = @hears + (mob.width + own["width"]) / 2
 
     abs(x - player.x) < across and abs(z - player.z) < across and

@@ -20,6 +20,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
+  alias Valimc.Player.DebugStick
   alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Noise, Signs, Swing}
   alias Valimc.Player.Statistics
   alias Valimc.Menus.Inventory
@@ -126,6 +127,10 @@ defmodule Valimc.Player.Placement do
     slot = if request.hand == :off, do: 45, else: 36 + state.inventory.selected
 
     cond do
+      # A debug stick (VMC-054d).
+      DebugStick.stick?(stack) ->
+        %{kind: :debug, request: request, stack: stack, body: body(state, request)}
+
       stack != nil and stack.item_id == @end_crystal ->
         %{
           kind: :crystal,
@@ -390,7 +395,7 @@ defmodule Valimc.Player.Placement do
 
   defp box(player) do
     {:ok, geometry} =
-      Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z})
+      Valimc.Living.PlayerBody.geometry(player)
 
     geometry.box
   end
@@ -469,6 +474,16 @@ defmodule Valimc.Player.Placement do
       end
 
     acknowledge(state, request)
+  end
+
+  defp run(state, %{kind: :debug, request: request} = command) do
+    with %{} <- command.body,
+         {:ok, owner} <- owner(request.position),
+         true <- DebugStick.cycle(state, owner, request.position, command.stack) do
+      state |> counted(command) |> acknowledge(request)
+    else
+      _ -> state |> CreativeInventory.resync_inventory() |> acknowledge(request)
+    end
   end
 
   defp run(state, %{kind: :correction, request: request}) do
@@ -970,6 +985,25 @@ defmodule Valimc.Player.Placement do
   block goes at once, then both are resent before the acknowledgement.
   """
   def destroy(state, position, sequence, eye) do
+    held = Inventory.held(state.inventory, :main)
+
+    cond do
+      DebugStick.stick?(held) ->
+        state |> DebugStick.select(position, held) |> untouched(position, sequence)
+
+      # A sword, a mace or a trident (`Item.canDestroyBlock`).
+      not Valimc.Blocks.MiningTools.can_destroy?(held, true) ->
+        untouched(state, position, sequence)
+
+      true ->
+        remove(state, position, sequence, eye)
+    end
+  end
+
+  defp untouched(state, position, sequence),
+    do: acknowledge(state, %{position: position, sequence: sequence}, [position])
+
+  defp remove(state, position, sequence, eye) do
     with {:ok, owner} <- owner(position),
          {:ok, observed} <- Region.observe_blocks(owner, [position]),
          true <- Valimc.Living.Interaction.within_block?(:creative, eye, position),

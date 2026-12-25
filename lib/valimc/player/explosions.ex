@@ -15,7 +15,6 @@ defmodule Valimc.Player.Explosions do
   A landing anvil (VMC-050a2) hurts a living player in its box who is in
   neither creative nor spectator mode (`FallingBlockEntity.causeFallDamage`).
   """
-  alias Valimc.Data.PlayerPose
   alias Valimc.Living.{DamageSource, Explosions, Health}
   alias Valimc.Physics.Kernel
   alias Valimc.Player.{Impulse, Kinetics, Vitals}
@@ -52,8 +51,7 @@ defmodule Valimc.Player.Explosions do
 
   defp affect(%{player: player} = state, %Explosion{center: center, radius: radius} = explosion) do
     feet = {player.x, player.y, player.z}
-    pose = Map.get(player, :pose, :standing)
-    {:ok, geometry} = PlayerPose.geometry(pose, feet)
+    {:ok, geometry} = Valimc.Living.PlayerBody.geometry(player)
     distance = Explosions.distance(radius, center, feet)
 
     if player.game_mode.current == :spectator or distance == nil or
@@ -110,7 +108,7 @@ defmodule Valimc.Player.Explosions do
   """
   def smash(%{phase: :play, life_stage: :alive, player: player} = state, smash) do
     {:ok, geometry} =
-      PlayerPose.geometry(Map.get(player, :pose, :standing), {player.x, player.y, player.z})
+      Valimc.Living.PlayerBody.geometry(player)
 
     flying = player.game_mode.current == :creative and player.abilities.flying
 
@@ -138,7 +136,7 @@ defmodule Valimc.Player.Explosions do
   """
   def falling_block(%{phase: :play, player: player} = state, box, amount, source) do
     {:ok, geometry} =
-      PlayerPose.geometry(Map.get(player, :pose, :standing), {player.x, player.y, player.z})
+      Valimc.Living.PlayerBody.geometry(player)
 
     {x0, y, z0, x1, _, z1} = box
 

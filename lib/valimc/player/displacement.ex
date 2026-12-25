@@ -1,6 +1,6 @@
 defmodule Valimc.Player.Displacement do
   @moduledoc "An opening lid's external move of the hosted player, predicted alike by the client."
-  alias Valimc.Data.{Box, PlayerPose}
+  alias Valimc.Data.Box
   alias Valimc.Physics.Kernel
   alias Valimc.Player.{Motion, PlayerList}
   alias Valimc.World.{Clock, EntityColliders, View}
@@ -13,11 +13,9 @@ defmodule Valimc.Player.Displacement do
         area,
         delta
       ) do
-    feet = {player.x, player.y, player.z}
-
     with false <- player.game_mode.current == :spectator,
          {:ok, %{box: {x0, y0, _, x1, y1, _} = box}} <-
-           PlayerPose.geometry(Map.get(player, :pose, :standing), feet),
+           Valimc.Living.PlayerBody.geometry(player),
          true <- Box.intersects?(box, area),
          view = View.new(player.dimension),
          {:ok, boxes} <- EntityColliders.collect(view, query(box), player.entity_id),

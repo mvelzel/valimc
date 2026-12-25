@@ -10,6 +10,10 @@ defmodule Valimc.World.Pois do
   blocks (`read.(cell)`), a finder of the cells of a set of states in a box
   (`find.(box, states)`), the claims by POI and the kept structure starts.
   """
+  alias Valimc.Data.Grid
+  alias Valimc.World.Dimension
+  alias Valimc.World.Portal.{Access, Forcer}
+
   @min_y -64
   @max_y 319
 
@@ -47,6 +51,53 @@ defmodule Valimc.World.Pois do
         type = of_state(state),
         occupancy == :any or occupied?(world, type, pos),
         do: {type, pos}
+  end
+
+  @doc """
+  `findClosestWithType(types, center, radius, ANY)` in `dimension` (`/locate poi`):
+  `{type, position}` or nil. It reads every chunk there is, the nearest sections first, and
+  loads those that are only on disk, as far as a closer one may still be there.
+  """
+  def closest(dimension, types, {x, y, z} = center, radius) do
+    states = types |> Enum.flat_map(&@types[&1].states) |> Enum.uniq()
+
+    sections =
+      center
+      |> Forcer.search_chunks(radius)
+      |> Enum.group_by(&Grid.region_key/1)
+      |> Enum.map(fn {{rx, rz}, chunks} ->
+        size = Grid.region_size() * 16
+        away = fn at, from -> Enum.max([from - at, at - (from + size - 1), 0]) end
+        {away.(x, rx * size) ** 2 + away.(z, rz * size) ** 2, chunks}
+      end)
+      |> Enum.sort()
+
+    found =
+      Dimension.within(dimension, fn ->
+        Enum.reduce_while(sections, nil, fn
+          {least, _}, {{best, _, _, _, _}, _, _} = found when least > best ->
+            {:halt, found}
+
+          {_, chunks}, found ->
+            {:cont,
+             chunks
+             |> Access.stored_blocks(states)
+             |> Enum.reduce(found, &nearer(&1, &2, {x, y, z}, radius))}
+        end)
+      end)
+
+    with {_, position, state} <- found, do: {of_state(state), position}
+  end
+
+  # Equally near ones in the order of vanilla's chunks and their sections.
+  defp nearer({position, state}, found, center, radius) do
+    away = dist_sq(position, center)
+    {sx, sy, sz} = section(position)
+    key = {away, sz, sx, sy, position}
+
+    if away <= radius * radius and (found == nil or key < elem(found, 0)),
+      do: {key, position, state},
+      else: found
   end
 
   # `PoiRecord.isOccupied`.

@@ -421,7 +421,7 @@
 "CompassItem.useOn": {"tested": "test/hand_use_connection_test.exs"},
 "CrossbowItem.use": {"tested": "test/projectile_connection_test.exs"},
 "CushionItem.useOn": {"tested": "cushions"},
-"DebugStickItem.useOn": {"missing": "an operator's stick that changes a block's state", "in": "VMC-054"},
+"DebugStickItem.useOn": {"tested": "test/debug_stick_connection_test.exs"},
 "EggItem.use": {"tested": "test/projectile_test.exs"},
 "EmptyMapItem.use": {"tested": "test/map_connection_test.exs"},
 "EnderEyeItem.use": {"tested": "test/portal_connection_test.exs"},
@@ -437,7 +437,7 @@
 "HangingEntityItem.useOn": {"tested": "test/hanging_test.exs"},
 "HoneycombItem.useOn": {"tested": "copper"},
 "InstrumentItem.use": {"tested": "test/hand_use_connection_test.exs"},
-"KnowledgeBookItem.use": {"missing": "a book of recipes, only from commands", "in": "VMC-053"},
+"KnowledgeBookItem.use": {"tested": "test/player_size_connection_test.exs"},
 "LeadItem.useOn": {"tested": "test/mob_lead_connection_test.exs"},
 "LingeringPotionItem.use": {"tested": "test/potions_in_world_test.exs"},
 "MaceItem.getAttackDamageBonus": {"tested": "test/smash_test.exs"},
@@ -792,7 +792,7 @@
 "name_tag_distance": {"none": "the client's"},
 "below_name_distance": {"none": "the client's"},
 "camera_distance": {"none": "the client's"},
-"scale": {"partial": "/attribute of a player's size", "in": "VMC-053"}
+"scale": {"tested": "test/player_size_connection_test.exs"}
 }},
 "attribute_type": {"all": {"none": "counted by what uses it"}},
 "block": {"all": {"tested": "block_registry"}},
@@ -810,14 +810,14 @@
 "command": {"all": {"tested": "commands"}, "entries": {
 "recipe": {"tested": "test/recipe_book_connection_test.exs"},
 "waypoint": {"tested": "test/locator_bar_connection_test.exs"},
-"fetchprofile": {"missing": "an operator's command", "in": "VMC-053"},
+"fetchprofile": {"tested": "test/fetch_profile_test.exs"},
 "test": {"missing": "an operator's command", "in": "VMC-053"},
 "debug": {"none": "vanilla's profilers; ValiMC has /spark"},
 "perf": {"none": "vanilla's profilers; ValiMC has /spark"},
 "jfr": {"none": "vanilla's profilers; ValiMC has /spark"},
-"locate": {"partial": "poi", "in": "VMC-053"},
-"data": {"partial": "computed values", "in": "VMC-053"},
-"attribute": {"partial": "a player's size", "in": "VMC-053"},
+"locate": {"tested": "command_scripts"},
+"data": {"tested": "command_scripts"},
+"attribute": {"partial": "a player's jump, gravity, step, reach for blocks, armour and the rest", "in": "VMC-053"},
 "dialog": {"tested": "dialogs"}
 }},
 "command_argument_type": {"all": {"tested": "commands"}, "entries": {
@@ -839,9 +839,9 @@
 "data_component_predicate_type": {"all": {"tested": "command_scripts"}},
 "data_component_type": {"all": {"tested": "item_components"}, "entries": {
 "lodestone_tracker": {"tested": "test/hand_use_connection_test.exs"},
-"debug_stick_state": {"missing": "an operator's stick", "in": "VMC-054"},
+"debug_stick_state": {"tested": "test/debug_stick_connection_test.exs"},
 "cushion/color": {"tested": "cushions"},
-"recipes": {"missing": "the knowledge book", "in": "VMC-053"}
+"recipes": {"tested": "test/player_size_connection_test.exs"}
 }},
 "debug_subscription": {"all": {"none": "vanilla's tools for testing itself"}},
 "dialog_action_type": {"all": {"tested": "dialogs"}},
@@ -986,8 +986,8 @@
 "recipe_book_seen_recipe": {"tested": "test/recipe_book_connection_test.exs"},
 "cookie_response": {"tested": "test/sign_connection_test.exs"},
 "custom_click_action": {"tested": "test/sign_connection_test.exs"},
-"block_entity_tag_query": {"missing": "an operator's copy of data with F3+I", "in": "VMC-054"},
-"entity_tag_query": {"missing": "an operator's copy of data with F3+I", "in": "VMC-054"},
+"block_entity_tag_query": {"tested": "test/debug_stick_connection_test.exs"},
+"entity_tag_query": {"tested": "test/debug_stick_connection_test.exs"},
 "lock_difficulty": {"none": "only a world opened from the menu sends it"},
 "teleport_to_entity": {"tested": "test/spectating_connection_test.exs"},
 "pong": {"none": "answers what ValiMC never asks in play"},
@@ -1030,7 +1030,7 @@
 "set_chunk_cache_radius": {"none": "sent when the view distance changes while running, which it cannot here"},
 "set_simulation_distance": {"none": "sent when the view distance changes while running, which it cannot here"},
 "waypoint": {"tested": "waypoints"},
-"tag_query": {"missing": "data asked for with F3+I", "in": "VMC-054"}
+"tag_query": {"tested": "test/debug_stick_connection_test.exs"}
 }},
 "particle_type": {"all": {"none": "the client's"}},
 "permission_check_type": {"all": {"none": "counted by what uses it"}},

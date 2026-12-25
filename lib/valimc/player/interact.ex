@@ -259,8 +259,7 @@ defmodule Valimc.Player.Interact do
   # its body as a lead's holder (VMC-043c3).
   defp request(state, stack, sneaking) do
     player = state.player
-    pose = Map.get(player, :pose, :standing)
-    {:ok, dimensions} = Valimc.Data.PlayerPose.dimensions(pose)
+    {:ok, dimensions} = Valimc.Living.PlayerBody.dimensions(player)
 
     %{
       item: stack,

@@ -61,6 +61,13 @@ defmodule Valimc.Session.Play do
 
   defp acted(state), do: state
 
+  # Who may not ask is not answered.
+  defp tag_query(state, id, target) do
+    if Valimc.Admin.Permissions.level(state.player) >= 2,
+      do: Commands.command(state, {:tag_query, id, target}),
+      else: state
+  end
+
   @doc "One play packet, by name, applied to the session."
   def packet(state, name, payload) do
     case name do
@@ -384,6 +391,17 @@ defmodule Valimc.Session.Play do
           {:ok, entries} -> Commands.command(state, {:set_game_rules, entries})
           :error -> reject(state, "Invalid game rule request")
         end
+
+      # F3+I at a block or an entity (VMC-054d).
+      "block_entity_tag_query" ->
+        {id, payload} = Wire.take_varint(payload)
+        {position, <<>>} = Wire.take_position(payload)
+        tag_query(state, id, {:block, position})
+
+      "entity_tag_query" ->
+        {id, payload} = Wire.take_varint(payload)
+        {entity, <<>>} = Wire.take_varint(payload)
+        tag_query(state, id, {:entity, entity})
 
       "command_suggestion" ->
         {id, payload} = Wire.take_varint(payload)

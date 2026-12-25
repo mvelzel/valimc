@@ -13,7 +13,20 @@ defmodule Valimc.Entity.EntityData do
   the store of the group that owns the entity.
   """
   alias Valimc.Data.NBT
-  alias Valimc.Entity.{Attached, Body, Display, EntityTag, ItemMotionState, MobState, Store, Tags}
+
+  alias Valimc.Entity.{
+    Attached,
+    Boat,
+    Body,
+    Cart,
+    Display,
+    EntityTag,
+    ItemMotionState,
+    MobState,
+    Store,
+    Tags
+  }
+
   alias Valimc.Native
   alias Valimc.Text.SavedData
 
@@ -136,10 +149,17 @@ defmodule Valimc.Entity.EntityData do
     end
   end
 
-  # Only a mob rides, and only a mob, a boat or a minecart takes it.
+  # Only a mob rides, and only a mob, a boat or a minecart takes it; but for a
+  # boat in a minecart (VMC-046g).
   defp seated(%{mob: mob} = record, vehicle) when vehicle != nil do
     if Map.has_key?(vehicle, :mob) or Valimc.Entity.Vehicle.seats(vehicle[:type]) > 0,
       do: %{record | mob: Map.put(mob, :vehicle, vehicle.uuid)},
+      else: record
+  end
+
+  defp seated(%{type: type} = record, %{type: vehicle, uuid: uuid}) do
+    if Boat.boat?(type) and Cart.cart?(vehicle),
+      do: Map.put(record, :mount, uuid),
       else: record
   end
 

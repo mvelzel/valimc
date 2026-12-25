@@ -7,7 +7,7 @@ defmodule Valimc.Player.Eating do
   (`TeleportRandomlyConsumeEffect`).
   """
   alias Valimc.Data.{BlockFacts, Blocks, Float32}
-  alias Valimc.Living.FoodItems
+  alias Valimc.Living.{FoodItems, PlayerBody}
   alias Valimc.Physics.{BorderSnapshot, CollisionContext, Kernel}
   alias Valimc.Player.{Movement, Noise, Riding, Teleports, Use}
   alias Valimc.Protocol.{EntityPackets, ItemStack, Packets, Registries}
@@ -103,7 +103,7 @@ defmodule Valimc.Player.Eating do
     with {y, block} <- ground(view, {floor(x), floor(y), floor(z)}, y, min_y),
          false <- avoided?(block),
          at = {x, y, z},
-         box = box(at),
+         {:ok, %{box: box}} = PlayerBody.geometry(player, :standing, at),
          {:ok, false} <- Kernel.colliding?(view, box, CollisionContext.entity(y, false)),
          false <- Enum.any?(cells(box, &(ceil(&1) - 1)), &wet?(view, &1)),
          false <- Enum.any?(cells(box, &floor/1), &avoided?(View.block(view, &1))) do
@@ -143,12 +143,6 @@ defmodule Valimc.Player.Eating do
   defp wet?(view, cell) do
     block = View.block(view, cell)
     is_integer(block) and BlockFacts.fluid(block).kind != :empty
-  end
-
-  # Standing, 0.6 wide and 1.8 high.
-  defp box({x, y, z}) do
-    half = Float32.round(0.6) / 2
-    {x - half, y, z - half, x + half, y + Float32.round(1.8), z + half}
   end
 
   defp cells({x0, y0, z0, x1, y1, z1}, last) do

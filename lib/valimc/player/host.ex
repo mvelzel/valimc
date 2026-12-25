@@ -279,8 +279,7 @@ defmodule Valimc.Player.Host do
     for {uuid, %{session: %{player: player} = session}} <- state.players,
         player.dimension == state.dimension and session.life_stage == :alive and
           player.game_mode.current != :spectator do
-      pose = Map.get(player, :pose, :standing)
-      {:ok, dimensions} = Valimc.Data.PlayerPose.dimensions(pose)
+      {:ok, dimensions} = Valimc.Living.PlayerBody.dimensions(player)
       inventory = session.inventory
       item = fn slot -> (stack = Valimc.Menus.Inventory.get(inventory, slot)) && stack.item_id end
       armor = for slot <- 5..8, item.(slot) != nil, do: slot
@@ -301,7 +300,7 @@ defmodule Valimc.Player.Host do
         mode: player.game_mode.current,
         invulnerable: player.game_mode.current == :creative,
         alive: true,
-        crouching: pose == :crouching,
+        crouching: Map.get(player, :pose) == :crouching,
         # `isSwimming` (a dolphin swims along, VMC-043e).
         swimming: Map.get(player.motion, :swimming, false) == true,
         # What scares an armadillo (VMC-043k).
@@ -422,7 +421,7 @@ defmodule Valimc.Player.Host do
         player.dimension == state.dimension and session.life_stage == :alive and
           player.game_mode.current != :spectator,
         {:ok, %{box: box, eye: eye}} <-
-          [Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z})] do
+          [Valimc.Living.PlayerBody.geometry(player)] do
       %{
         uuid: player.uuid,
         id: player.entity_id,

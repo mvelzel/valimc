@@ -19,7 +19,7 @@ defmodule Valimc.Player.Gliding do
   import Bitwise
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
-  alias Valimc.Data.{EffectTypes, Float32, Grid, PlayerPose}
+  alias Valimc.Data.{EffectTypes, Float32, Grid}
   alias Valimc.Entity.{FireworkRocket, Store}
   alias Valimc.Living.{DamageSource, Durability}
   alias Valimc.Menus.Inventory
@@ -217,7 +217,7 @@ defmodule Valimc.Player.Gliding do
   # It lets go of the animals it leads (VMC-043j3).
   defp let_go(player) do
     key = Grid.section(player.dimension, Grid.chunk_key(player.x, player.z))
-    {:ok, size} = PlayerPose.dimensions(player.pose)
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(player)
     center = {player.x, player.y + size["height"] / 2, player.z}
 
     with {:ok, owner} <- World.existing_owner(key),

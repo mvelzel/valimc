@@ -22,10 +22,10 @@ end
 for c <- native["geometry"] do
   position = c["position"] |> Enum.map(decode) |> List.to_tuple()
   pose = String.to_existing_atom(c["pose"])
-  {:ok, actual} = PlayerPose.geometry(pose, position)
+  {:ok, actual} = PlayerPose.geometry(pose, position, c["scale"])
 
   {:ok, {box, fit_box, eye}} =
-    Native.physics_player_parity(:pose_geometry, {PlayerPose.id(pose), position})
+    Native.physics_player_parity(:pose_geometry, {PlayerPose.id(pose), position, c["scale"]})
 
   for {field, key} <- [box: "box", fit_box: "fit_box", eye: "eye"] do
     if bits.(Map.fetch!(actual, field)) != c[key],
@@ -58,5 +58,5 @@ for c <- native["cases"] do
 end
 
 IO.puts(
-  "PASS: 18 native default dimensions, 72 bit-exact box/eye cases and 65,536 ordered pose selections."
+  "PASS: 18 native default dimensions, 360 bit-exact box/eye cases of five sizes and 65,536 ordered pose selections."
 )
