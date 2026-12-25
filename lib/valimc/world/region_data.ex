@@ -3337,9 +3337,7 @@ defmodule Valimc.World.RegionData do
       %{
         state
         | storage:
-            RegionStorage.checkpoint(state.storage, parts, state.blocks,
-              wrap: &{:resource, state.epoch, &1}
-            )
+            RegionStorage.checkpoint(state.storage, parts, state.blocks, epoch: state.epoch)
       }
     else
       state

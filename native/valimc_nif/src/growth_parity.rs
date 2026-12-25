@@ -130,7 +130,7 @@ fn growth_scene(
         scene.set([x, y, z], state)?;
     }
     let mut random = Random::legacy(seed);
-    let absent = HashSet::new();
+    let absent = Default::default();
     let mut out = Vec::new();
     let run = |scene: &mut Scene,
                changes: &[([i32; 3], u16)],

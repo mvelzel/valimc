@@ -56,12 +56,16 @@ defmodule Valimc.World.Region do
     Vaults
   }
 
+  alias Valimc.World.Section.Rules
   alias Valimc.Entity.Store
   alias Valimc.Storage.Log
   alias Valimc.Player.Host
 
   # The commit timer cuts every section once in this many (`handle_info(:commit, _)`).
   @sweep_commits 20
+  # Cutting frames takes at most one part in so many of a group's time: a group whose
+  # commits take long cuts them less often than every `commit_ms`.
+  @commit_share 20
 
   # A group starts with its first section, by key `{dimension, sx, sz}`, or empty.
   def start_link({:empty, dimension}),
@@ -1149,6 +1153,8 @@ defmodule Valimc.World.Region do
       commits: 0,
       # Players this group hosts (`Valimc.Player.Host`): uuid => entry.
       players: %{},
+      # What `track_players/1` last gave the sections of them.
+      player_rows: {nil, nil, nil},
       # How what moves near a listener steps (`Footsteps`, VMC-051e): uuid => strides.
       strides: %{},
       # Players that left, until their file holds their last frame: uuid => storage.
@@ -2021,6 +2027,7 @@ defmodule Valimc.World.Region do
   # second every section, for what is due by time alone (item motion, a
   # checkpoint): a timer's cost follows what changed (VMC-077w).
   defp owner_info(:commit, state) do
+    started = System.monotonic_time(:millisecond)
     sweep = rem(state.commits, @sweep_commits) == 0
 
     keys =
@@ -2033,7 +2040,9 @@ defmodule Valimc.World.Region do
         put_resource(acc, key, RegionData.commit_tick(acc.sections[key].resource))
       end)
 
-    timer = Process.send_after(self(), :commit, state.commit_ms)
+    spent = System.monotonic_time(:millisecond) - started
+    pause = max(state.commit_ms, spent * (@commit_share - 1))
+    timer = Process.send_after(self(), :commit, pause)
     state = %{state | commits: state.commits + 1}
     state = commit_frames(%{state | commit_timer: timer}, :players)
     {:noreply, if(state.players == %{}, do: state, else: Host.checkpoints(state))}
@@ -2285,7 +2294,9 @@ defmodule Valimc.World.Region do
 
   ## Ticks and lifecycle
 
-  defp run_tick(state, tick, now) do
+  defp run_tick(state, tick, now), do: Rules.ticking(fn -> tick_all(state, tick, now) end)
+
+  defp tick_all(state, tick, now) do
     GameEvents.tick(tick)
     ProfileWork.workload(fn -> work_counts(state) end)
     state = Listening.before(state, listeners())
@@ -2649,9 +2660,13 @@ defmodule Valimc.World.Region do
 
   defp track_players(state) do
     {state, published} = Host.track(state)
-    targets = Host.targets(state)
-    bodies = Host.bodies(state)
-    sensed = Host.sensed(state)
+
+    # Rows as they were stay the terms they were: every section compares them.
+    {targets, bodies, sensed} = state.player_rows
+    targets = kept(targets, Host.targets(state))
+    bodies = kept(bodies, Host.bodies(state))
+    sensed = kept(sensed, Host.sensed(state))
+    state = %{state | player_rows: {targets, bodies, sensed}}
 
     Enum.reduce(state.sections, state, fn {key, section}, acc ->
       resource = section.resource
@@ -2674,6 +2689,8 @@ defmodule Valimc.World.Region do
       end
     end)
   end
+
+  defp kept(before, now), do: if(before === now, do: before, else: now)
 
   # An idle section without tickets unloads (VMC-077e): its route goes first,
   # then it saves what is volatile. Players outside the group's sections move

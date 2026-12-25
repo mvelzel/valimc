@@ -64,10 +64,10 @@
 use crate::region::Region;
 use crate::{atoms, binary, reply};
 use rustler::{Atom, Binary, Env, NifResult, ResourceArc, Term};
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::MutexGuard;
 use valimc_core::column::ColumnStore;
+use valimc_core::hash::CellSet;
 use valimc_core::random_tick::RandomTicks;
 use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::Options;
@@ -518,7 +518,7 @@ fn block_place(
         .map(|((x, y, z), output)| ([x, y, z], output))
         .collect();
     let (x, y, z) = position;
-    let absent: HashSet<(i32, i32)> = absent.into_iter().collect();
+    let absent: CellSet<(i32, i32)> = absent.into_iter().collect();
     let guards = lock_group(&region, &siblings)?;
     let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
     let writes = valimc_core::rules::live::place(
@@ -655,7 +655,7 @@ fn updates<'a>(
     seed: i64,
     budget: Option<u64>,
 ) -> Result<Updated<'a>, Atom> {
-    let absent: HashSet<(i32, i32)> = absent.into_iter().collect();
+    let absent: CellSet<(i32, i32)> = absent.into_iter().collect();
     let phase = random_phase(packed.random.as_slice())?;
     let mut guards = lock_group(region, siblings)?;
     // The random phase draws with the own section's random tick state, out
@@ -683,7 +683,7 @@ fn run_locked(
     guards: &[MutexGuard<'_, ColumnStore>],
     rules: &Rules,
     packed: &Packed,
-    absent: &HashSet<(i32, i32)>,
+    absent: &CellSet<(i32, i32)>,
     seed: i64,
     budget: Option<u64>,
     phase: Option<(&RandomPhase, &mut RandomTicks)>,

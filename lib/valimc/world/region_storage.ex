@@ -26,7 +26,8 @@ defmodule Valimc.World.RegionStorage do
   | `:game_tick` | the region's game tick when the frame was cut |
 
   The owner adopts every change in memory at once and replies at once (D2).
-  Every 50 ms (`@commit_ms`) the changes since the last frame are one frame:
+  Every 50 ms (`@commit_ms`; less often in a group whose commits take more
+  than a twentieth of its time) the changes since the last frame are one frame:
   cells and columns as they were made, every other part as the records that
   changed (`diff_parts/2`, VMC-081h). The parts that change every tick say
   what changed as they change: the entity store and the scheduled ticks keep
@@ -452,9 +453,10 @@ defmodule Valimc.World.RegionStorage do
   the frames after it with the images of the dirty chunks, writes the file
   and reports what it covers to the log. By `wait`:
 
-  - none: the task sends `wrap.({:checkpointed, ref, seq, result})` to the
-    owner (a section's epoch tag, so it reaches the section wherever it
-    moved meanwhile);
+  - none: the task sends `{:checkpointed, ref, seq, result}` to the owner,
+    as `{:resource, epoch, message}` with `epoch:` (so it reaches the section
+    wherever it moved meanwhile). An epoch and no function: one that names
+    the owner's state would copy all of it to the task;
   - `:written` (a flush, a shutdown): this returns once the file is written;
   - `:locked` (an unloading section): this returns once the task holds the
     lock, so a load after it waits for the write (`await_checkpoint/1`).
@@ -512,8 +514,8 @@ defmodule Valimc.World.RegionStorage do
 
     report =
       case wait do
-        nil -> Keyword.get(opts, :wrap, & &1)
-        :written -> & &1
+        nil -> opts[:epoch] || :plain
+        :written -> :plain
         :locked -> nil
       end
 
@@ -523,7 +525,13 @@ defmodule Valimc.World.RegionStorage do
           locked(job.path, fn ->
             if wait == :locked, do: send(owner, {ref, :locked})
             result = write_checkpoint(job)
-            if report, do: send(owner, report.({:checkpointed, ref, job.seq, result}))
+            message = {:checkpointed, ref, job.seq, result}
+
+            case report do
+              nil -> :ok
+              :plain -> send(owner, message)
+              epoch -> send(owner, {:resource, epoch, message})
+            end
           end)
         end)
       )

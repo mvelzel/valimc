@@ -239,7 +239,7 @@ fn redstone_scene(
         ..Level::default()
     };
     let mut random = Random::legacy(seed);
-    let absent = HashSet::new();
+    let absent = Default::default();
     let mut bodies: Vec<(EntityBox, i64)> = Vec::new();
     let (mut darken, mut angle) = (0, 0.0f32);
     let mut out = Vec::new();

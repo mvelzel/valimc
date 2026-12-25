@@ -4,16 +4,16 @@ use crate::histogram::Histogram;
 use crate::wire::{self, put_position, put_text, put_varint, Fields};
 use crate::{Phase, Shared};
 use miniz_oxide::inflate::core::DecompressorOxide;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_millis(50);
-/// Enough for every field read of a packet; more only of a `disconnect`.
+/// Enough for every field read of a packet; more only of those `packet` unpacks whole.
 const START: usize = 96;
-/// No new chunk for so long: the view is complete.
-const VIEW_DONE: Duration = Duration::from_millis(1500);
+/// No new chunk for so long: the view stays as it is, whole or not.
+const VIEW_OVER: Duration = Duration::from_secs(20);
 
 /// What one client saw, summed over its sessions.
 #[derive(Default)]
@@ -22,6 +22,10 @@ pub struct Report {
     /// From the connection until the game's first packet, and until every chunk was there.
     pub joined: Histogram,
     pub view: Histogram,
+    /// Sessions whose view never became whole.
+    pub partial_views: u32,
+    /// The entities it was shown and not told to forget as it left, by type.
+    pub sees: BTreeMap<i32, u32>,
     /// A block action until its acknowledgement: the answer of the game itself.
     pub answer: Histogram,
     /// A ping until its pong.
@@ -68,6 +72,9 @@ pub struct Client<'a> {
     last_chunk: Option<Instant>,
     viewed: bool,
     chunks: HashSet<[i32; 2]>,
+    /// Chunks came since the view was last looked over.
+    more_chunks: bool,
+    entities: HashMap<i32, i32>,
     accept: Vec<Vec<u8>>,
     placed: usize,
     placed_at: Instant,
@@ -156,6 +163,8 @@ impl<'a> Client<'a> {
             last_chunk: None,
             viewed: false,
             chunks: HashSet::new(),
+            more_chunks: false,
+            entities: HashMap::new(),
             accept: Vec::new(),
             placed: 0,
             placed_at: started,
@@ -321,7 +330,12 @@ impl<'a> Client<'a> {
             };
             return Err(End::Failed(format!("disconnected: {}", readable(text))));
         }
-        self.handle(name, &body[length..]);
+        if let ("remove_entities", Some(packed)) = (name, packed) {
+            let whole = miniz_oxide::inflate::decompress_to_vec_zlib(packed).unwrap_or_default();
+            self.handle(name, whole.get(length..).unwrap_or_default());
+        } else {
+            self.handle(name, &body[length..]);
+        }
         Ok(())
     }
 
@@ -377,6 +391,7 @@ impl<'a> Client<'a> {
             "level_chunk_with_light" => {
                 self.report.chunks += 1;
                 self.last_chunk = Some(now);
+                self.more_chunks = true;
                 self.chunks.insert([fields.int(), fields.int()]);
             }
             "forget_level_chunk" => {
@@ -384,7 +399,21 @@ impl<'a> Client<'a> {
                 let at = fields.long();
                 self.chunks.remove(&[at as i32, (at >> 32) as i32]);
             }
-            "respawn" => self.chunks.clear(),
+            "respawn" => {
+                self.chunks.clear();
+                self.entities.clear();
+            }
+            "add_entity" => {
+                let entity = fields.varint();
+                fields.long();
+                fields.long();
+                self.entities.insert(entity, fields.varint());
+            }
+            "remove_entities" => {
+                for _ in 0..fields.varint() {
+                    self.entities.remove(&fields.varint());
+                }
+            }
             "set_time" => {
                 let time = fields.long();
                 if let Some((before, at)) = self.clock {
@@ -481,6 +510,7 @@ impl<'a> Client<'a> {
         }
         self.placed += 1;
         self.placed_at = now;
+        self.more_chunks = true;
         self.report.came.get_or_insert(to);
         // The walk goes on around where the server wants the player.
         self.base = to;
@@ -496,12 +526,32 @@ impl<'a> Client<'a> {
             && now - self.placed_at > Duration::from_secs(1)
     }
 
-    /// `{x}` and `{z}` in a command: this client's place on a square of `spacing`; `{count}`
-    /// differs from its neighbours'.
+    /// Whether every chunk within the view distance of where it stands is there
+    /// (`ChunkTrackingView.isInViewDistance`).
+    fn whole_view(&self) -> bool {
+        let [x, z] = [self.position[0], self.position[2]].map(|at| at.floor() as i32 >> 4);
+        let view = self.shared.work.view as i32;
+        let beyond = |d: i32| (d.abs() - 1).max(0);
+        (-view..=view).all(|dx| {
+            (-view..=view).all(|dz| {
+                beyond(dx).pow(2) + beyond(dz).pow(2) >= view * view
+                    || self.chunks.contains(&[x + dx, z + dz])
+            })
+        })
+    }
+
+    /// `{x}` and `{z}` in a command: this client's place on a square of `spacing`, or its own
+    /// of `spots`, which also gives `{y}`; `{count}` differs from its neighbours'.
     fn fill(&self, command: &str) -> String {
         let work = &self.shared.work;
         let side = (work.players as f64).sqrt().ceil() as usize;
         let place = |n: usize| (n as f64 - (side - 1) as f64 / 2.0) * work.spacing;
+        if let Some([x, y, z]) = work.spots.get(self.index) {
+            return command
+                .replace("{x}", &x.to_string())
+                .replace("{y}", &y.to_string())
+                .replace("{z}", &z.to_string());
+        }
         let (x, z) = (place(self.index % side), place(self.index / side));
         command
             .replace("{x}", &format!("{:.1}", x.floor() + 0.5))
@@ -525,9 +575,18 @@ impl<'a> Client<'a> {
             self.send("accept_teleportation", &answer);
         }
         if !self.viewed {
-            if let Some(last) = self.last_chunk.filter(|last| now - *last > VIEW_DONE) {
+            let placed = self.placed > self.shared.work.places;
+            let whole = placed && std::mem::take(&mut self.more_chunks) && self.whole_view();
+            let last = self.last_chunk.unwrap_or(self.started);
+            if whole || now - last > VIEW_OVER {
                 self.viewed = true;
-                self.report.view.add(micros(last - self.started));
+                if whole {
+                    self.report
+                        .view
+                        .add(micros(last.max(self.placed_at) - self.started));
+                } else {
+                    self.report.partial_views += 1;
+                }
                 if self.report.sessions == 1 {
                     self.shared
                         .viewed
@@ -660,6 +719,9 @@ impl<'a> Client<'a> {
     fn leave(&mut self, _end: &End) {
         self.report.unanswered += self.waiting.len() as u64;
         self.report.left = self.joined.map(|_| self.position);
+        for kind in std::mem::take(&mut self.entities).into_values() {
+            *self.report.sees.entry(kind).or_default() += 1;
+        }
         let [x, y, z] = self.base.map(|at| at.floor() as i32);
         self.report.block = (self.shared.work.build_every > 0 && self.waiting.is_empty())
             .then_some(([x + 2, y, z], self.built));

@@ -42,3 +42,27 @@ seconds after everyone has their view.
    packed data for who starts seeing it, players' positions packed for each run of the block rules.
    Natural spawning counted the chunks around each of 200 players and not around the 25 chunks they
    stood in. A placed block asked the player list for every player in view.
+6. **A block changed near someone was told to their connection**, which asked to be moved again. 300
+   builders made 6,000 of those messages a second, each a call back into the group. What changed beside
+   a player is now noted in the group for the tick that moves them (`World.Changes`).
+7. **A section read its whole group where it needed what stands around it**: the entities a shot, a
+   mob, a cart, a boat or a leash may meet. That grows with the square of the sections in the group,
+   and twenty players 400 blocks apart make one group of 141 sections. They now read the sections near
+   them.
+8. **Every garbage collection of a large group was a full one**, because its binaries alone filled the
+   space Erlang gives them by default. A group with players starts with room for them.
+9. **A client that read nothing for two seconds was thrown out**, twenty of twenty slow readers. It now
+   has fifteen seconds; what waits for it is bounded by its input window and the keep-alive.
+10. **More than 128 connections in one instant are refused by macOS** (`kern.ipc.somaxconn`), before
+    any server sees them. The bench joins 200 a second.
+11. **Every checkpoint of a section copied its whole group.** The function that gave the checkpoint's
+    report its address held the section's state, and with it every section beside it: 25 MB copied
+    five times a second, where the checkpoint itself needs 0.2. With twenty players 400 blocks apart
+    the group went from 11 to 16 ticks a second, an answer from 86 to 47 ms and the last view from 85
+    to 32 s. A checkpoint is given the epoch now, not a function.
+12. **Block rules that did nothing cost as much as the rules.** Each section unpacked 25 empty lists
+    and looked up the same game rules, weather and border, 175 times a tick. A run without an outcome
+    returns at once and a tick reads the level once: 12.5 ms a tick became 6.9 in that group.
+13. **The bench took a pause for a whole view.** A client called its view complete after 1.5 s
+    without a chunk, so a server that generates slowly looked quick. It counts its chunks now, and
+    the entities it was shown, which tells whether two servers did the same.

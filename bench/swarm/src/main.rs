@@ -33,6 +33,8 @@ pub struct Work {
     pub commands: Vec<String>,
     /// How many of the commands move the player.
     pub places: usize,
+    /// Where each client stands, for `{x}`, `{y}` and `{z}`.
+    pub spots: Vec<[f64; 3]>,
     pub spacing: f64,
     pub motion: String,
     pub speed: f64,
@@ -70,6 +72,7 @@ impl Work {
                 let moving = |c: &&Value| moves.iter().any(|m| c.as_str().unwrap().starts_with(m));
                 commands.iter().filter(moving).count()
             }),
+            spots: serde_json::from_value(all["spots"].clone()).unwrap_or_default(),
             spacing: number("spacing", 2.0),
             motion: text("motion", "stand"),
             speed: number("speed", 4.0),
@@ -213,6 +216,10 @@ fn summary(shared: &Shared, reports: &[Report], timing: Value) -> Value {
     for end in reports.iter().flat_map(|report| &report.ends) {
         *ends.entry(end).or_default() += 1;
     }
+    let mut sees: BTreeMap<String, u32> = BTreeMap::new();
+    for (kind, count) in reports.iter().flat_map(|report| &report.sees) {
+        *sees.entry(kind.to_string()).or_default() += count;
+    }
     // Slow readers see everything late by their own doing.
     let slow = shared.work.slow_readers.min(reports.len());
     let mut answer_of_others = Histogram::default();
@@ -226,6 +233,8 @@ fn summary(shared: &Shared, reports: &[Report], timing: Value) -> Value {
         "ends": ends,
         "joined": merged(|r| &r.joined),
         "view_complete": merged(|r| &r.view),
+        "partial_views": sum(|r| r.partial_views.into()),
+        "sees": sees,
         "answer": merged(|r| &r.answer),
         "answer_of_others": if slow > 0 { answer_of_others.json() } else { Value::Null },
         "ping": merged(|r| &r.ping),
