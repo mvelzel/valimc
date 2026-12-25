@@ -100,7 +100,7 @@ impl World<'_> {
         })
     }
 
-    /// The water and lava depths over a body (at most 512 cells).
+    /// The water and lava depths over a body (at most `sweep::MAX_CELLS`).
     pub fn depths(&self, body: &Aabb) -> Result<Depths, Fault> {
         self.fluid_bounded(body)?;
         let found = fluid::contacts(self.source, self.facts, body)?
@@ -130,7 +130,7 @@ impl World<'_> {
         let cells: i64 = (0..3)
             .map(|i| ((b.max[i] - INSET).ceil() as i64 - 1) - (b.min[i] + INSET).floor() as i64 + 1)
             .product();
-        if cells > 512 {
+        if cells > crate::physics::sweep::MAX_CELLS {
             return Err(Fault::Limit("fluid_scan_limit"));
         }
         Ok(())

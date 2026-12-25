@@ -8,6 +8,9 @@ defmodule Valimc.World.DelayedWrite do
   `write` gets the changed parts, whatever the owner calls them; nil writes
   nothing (a world without a directory).
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   @write_after 1_000
 
   defstruct write: nil, delay: @write_after, dirty: MapSet.new(), timer: nil, writer: nil

@@ -329,13 +329,19 @@ defmodule Valimc.Commands.Targets do
     {x0, x1} = span(s.dx || 0.0, x)
     {y0, y1} = span(s.dy || 0.0, y)
     {z0, z1} = span(s.dz || 0.0, z)
-    # The entity's hitbox (a player's 0.6 x 1.8, smaller when crouching is
-    # ignored; a body's its type's) intersects the box.
-    half = Map.get(player, :width, 0.6) / 2
-    height = Map.get(player, :height, 1.8)
+    # The entity's hitbox intersects the box.
+    {width, height} = size(player)
+    half = width / 2
 
     player.x + half > x0 and player.x - half < x1 and player.y + height > y0 and
       player.y < y1 and player.z + half > z0 and player.z - half < z1
+  end
+
+  defp size(%{width: width, height: height}), do: {width, height}
+
+  defp size(player) do
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(player)
+    {size["width"], size["height"]}
   end
 
   defp span(delta, origin) when delta < 0, do: {origin + delta, origin + 1.0}

@@ -15,6 +15,10 @@ defmodule Valimc.World.TagSwap do
   go on and it is tried again; at last the swap is done without the hold, and the
   log says so.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
+
   require Logger
   alias Valimc.Data.{BlockFacts, Tags}
   alias Valimc.Entity.MobFacts
@@ -146,6 +150,6 @@ defmodule Valimc.World.TagSwap do
     :exit, _ -> false
   end
 
-  defp groups,
-    do: Enum.uniq(Registry.select(Valimc.RegionRegistry, [{{:_, :"$1", :_}, [], [:"$1"]}]))
+  # By the Directory: the registry has nobody for a section on its way.
+  defp groups, do: Valimc.World.Directory.groups()
 end

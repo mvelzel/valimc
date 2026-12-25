@@ -3,7 +3,12 @@
 
     python3 scripts/heavy.py mix test
     python3 scripts/heavy.py python3 scripts/check_vanilla.py
+    python3 scripts/heavy.py --measure python3 bench/swarm.py run together
     python3 scripts/heavy.py --status
+
+`--measure` keeps the normal priority and waits for a quiet host first, as what else
+runs would be measured too. Meanwhile `.local/heavy/quiet` is there, for others to
+hold their builds: `while [ -e .../.local/heavy/quiet ]; do sleep 10; done; mix test`.
 
 Heavy means the full test suite, all vanilla stages, a release build or a
 benchmark: anything that keeps most cores busy for minutes. Every checkout and
@@ -12,7 +17,7 @@ queue instead of overloading the host. `VALIMC_HEAVY_SLOTS` sets how many
 (default 1). A slot is an flock on its file and frees itself when its holder
 exits. Waiters get it in the order they came. Commands started under a slot (`VALIMC_HEAVY_HELD`) take no second one.
 """
-import json, os, pathlib, signal, subprocess, sys, time
+import atexit, json, os, pathlib, signal, subprocess, sys, time
 import fcntl
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -113,12 +118,29 @@ def status():
             print(f'slot {index}: {describe(path)}')
 
 
-def run(command):
+def quiet():
+    """Waits until the host has been mostly idle for half a minute, for at most half an hour."""
+    calm = 0
+    for _ in range(360):
+        idle = subprocess.run(['ps', '-Ao', 'pcpu='], capture_output=True, text=True).stdout
+        calm = calm + 1 if sum(map(float, idle.split())) < 200 else 0
+        if calm == 6:
+            return
+        time.sleep(5)
+    sys.exit('heavy: the host never got quiet')
+
+
+def run(command, measure=False):
     if os.environ.get('VALIMC_HEAVY_HELD'):
         os.execvp(command[0], command)
     slot = acquire(command)
+    still = main_checkout() / '.local/heavy/quiet'
+    if measure:
+        still.touch()
+        atexit.register(still.unlink, missing_ok=True)
+        quiet()
     process = subprocess.Popen(command, env=dict(os.environ, VALIMC_HEAVY_HELD='1'),
-                               preexec_fn=lambda: os.nice(NICENESS))
+                               preexec_fn=lambda: os.nice(0 if measure else NICENESS))
     # A terminal's Ctrl-C reaches the command's process group directly; a TERM or
     # HUP sent to this wrapper alone is passed on.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -133,6 +155,8 @@ if __name__ == '__main__':
     arguments = sys.argv[1:]
     if arguments == ['--status']:
         status()
+    elif arguments[:1] == ['--measure'] and len(arguments) > 1:
+        sys.exit(run(arguments[1:], measure=True))
     elif not arguments or arguments[0].startswith('-'):
         sys.exit(__doc__)
     else:

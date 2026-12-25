@@ -14,7 +14,7 @@ defmodule Valimc.Player.OwnAttributes do
   @settable Enum.map(
               ~w(attack_damage attack_knockback attack_speed camera_distance
                  entity_interaction_range fall_damage_multiplier knockback_resistance luck
-                 max_health movement_speed safe_fall_distance
+                 max_health movement_speed safe_fall_distance scale
                  waypoint_receive_range waypoint_transmit_range),
               &("minecraft:" <> &1)
             )

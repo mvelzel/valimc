@@ -4,13 +4,19 @@ defmodule Valimc.Commands.LootData.Floats do
   have not: `:infinity`, `:neg_infinity` and `:nan`. Every result is rounded to 32
   bits.
   """
-  import Kernel, except: [round: 1, max: 2, min: 2, abs: 1]
+  import Kernel, except: [round: 1, max: 2, min: 2, abs: 1, to_string: 1]
   alias Valimc.Data.Float32
 
   def round(:nan), do: :nan
   def round(value), do: Float32.round_or_infinity(value)
 
   def finite?(value), do: is_number(value)
+
+  @doc "`Float.toString`"
+  def to_string(:infinity), do: "Infinity"
+  def to_string(:neg_infinity), do: "-Infinity"
+  def to_string(:nan), do: "NaN"
+  def to_string(value), do: Valimc.Text.Number.java(value, 32)
 
   def add(a, b) when is_number(a) and is_number(b), do: round(a + b)
   def add(:nan, _), do: :nan

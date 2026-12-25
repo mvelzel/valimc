@@ -217,7 +217,7 @@ defmodule Valimc.Player.Attack do
 
   @doc "A published player's view with a body's type and its pose's box; others as they are."
   def as_body(%{kind: :player, at: at, pose: pose} = view) do
-    {:ok, %{box: box}} = Valimc.Data.PlayerPose.geometry(pose, at)
+    {:ok, %{box: box}} = Valimc.Living.PlayerBody.geometry(view, pose, at)
     Map.merge(view, %{type: "minecraft:player", box: box})
   end
 
@@ -601,7 +601,7 @@ defmodule Valimc.Player.Attack do
 
     {dx, dz} = {-elem(facing, 0), -elem(facing, 1)}
     # `getY(0.5)`: half the player's height as it stands.
-    {:ok, size} = Valimc.Data.PlayerPose.dimensions(player.pose)
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(player)
     y = player.y + size["height"] * 0.5
 
     broadcast(

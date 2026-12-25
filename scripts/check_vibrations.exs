@@ -349,6 +349,7 @@ end
 [filename] = System.argv()
 facts = JSON.decode!(File.read!(filename))
 base = Path.join(System.tmp_dir!(), "valimc-vibrations-#{System.pid()}")
+System.at_exit(fn _ -> File.rm_rf(base) end)
 
 for {key, value} <- [
       world_path: base,

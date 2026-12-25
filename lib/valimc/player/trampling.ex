@@ -10,7 +10,7 @@ defmodule Valimc.Player.Trampling do
   """
   alias Valimc.Admin.Protection
   alias Valimc.Blocks.Farmland
-  alias Valimc.Data.{Grid, PlayerPose}
+  alias Valimc.Data.Grid
   alias Valimc.World.Region
 
   @turtle_eggs MapSet.new(Valimc.Data.Blocks.states("turtle_egg"))
@@ -22,7 +22,7 @@ defmodule Valimc.Player.Trampling do
   def land(%{life_stage: :alive} = state, {block, distance, {x, y, z} = cell}) do
     if MapSet.member?(@turtle_eggs, block), do: crush(state, cell, 3)
     state = step_on(state)
-    {:ok, size} = PlayerPose.dimensions(state.player.pose)
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(state.player)
 
     with true <- Farmland.tramples?(block, distance, {size["width"], size["height"]}, roll()),
          false <- Protection.protected?(state.player.uuid, cell),
@@ -82,10 +82,7 @@ defmodule Valimc.Player.Trampling do
   def raise(%{phase: :play, life_stage: :alive, player: player} = state, slabs) do
     with false <- player.game_mode.current == :spectator,
          {:ok, %{box: box}} <-
-           Valimc.Data.PlayerPose.geometry(
-             Map.get(player, :pose, :standing),
-             {player.x, player.y, player.z}
-           ),
+           Valimc.Living.PlayerBody.geometry(player),
          {_, top} <-
            Enum.find(slabs, fn {slab, _} -> Valimc.Data.Box.intersects?(box, slab) end) do
       push_up(state, top)

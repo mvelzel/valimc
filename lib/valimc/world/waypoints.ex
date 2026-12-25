@@ -40,18 +40,32 @@ defmodule Valimc.World.Waypoints do
       write_concurrency: true
     ])
 
+    if :persistent_term.get(@table, nil) == nil,
+      do: :persistent_term.put(@table, :atomics.new(1, signed: false))
+
     :ok
   end
 
   @doc "How many entities transmit a waypoint."
   def count, do: :ets.info(@table, :size)
 
+  @doc """
+  Another number after every change of a row: a reader that asks before it reads
+  the rows knows by it that nothing changed since.
+  """
+  def revision, do: :atomics.get(:persistent_term.get(@table), 1)
+
+  defp changed, do: :atomics.add(:persistent_term.get(@table), 1, 1)
+
   @doc "The rows of `dimension`, by uuid."
   def rows(dimension),
     do: :ets.select(@table, [{{{dimension, :_}, :_, :_, :_, :_, :_, :_, :_, :_}, [], [:"$_"]}])
 
   @doc "Write an entity's row."
-  def put(row), do: :ets.insert(@table, row)
+  def put(row) do
+    :ets.insert(@table, row)
+    changed()
+  end
 
   @doc "Delete the row of `key` (`{dimension, uuid}`) if `source` wrote it."
   def delete(key, source), do: delete_rows(key, source)
@@ -61,7 +75,7 @@ defmodule Valimc.World.Waypoints do
 
   defp delete_rows(key, source) do
     :ets.match_delete(@table, {key, source, :_, :_, :_, :_, :_, :_, :_})
-    :ok
+    changed()
   end
 
   @doc """

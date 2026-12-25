@@ -13,6 +13,10 @@ defmodule Valimc.Entity.Publication do
   own beside it, under `{cx, cz, :still}`: a mob walking past a wall of item
   frames does not write or read them again.
 
+  `{:sights, chunk}` rows say in a few numbers an entity what decides who
+  observes it (`sights/1`), in one binary: every connection near reads them
+  each time something in the chunk moved (VMC-057b).
+
   Each tick's frame, the packets the owner's trackers encoded once as frame
   entries (`Valimc.Entity.Tracking`), goes into a ring of the last #{64}
   ticks (`{{:frame, slot}, tick, frame}`), and `{:frame_tick, tick}` names
@@ -24,11 +28,17 @@ defmodule Valimc.Entity.Publication do
   handoff generations. Their stamps change with the boxes, so stationary
   player physics can invalidate a cached fit when a shulker's lid animates.
 
+  `{:touches, chunk}` rows hold the views a player's touch can take: items,
+  orbs, and arrows and tridents that may be picked up. Most chunks have none,
+  and each player looks at nine every tick (VMC-057b).
+
   The table also keeps the owner's full views, one row per entity rewritten
   when it changes (`{{:entity_source, id}, view}`: what cross-region merge
   discovery and selectors read), and an index of the chunks with rows
   (`:entity_index`).
   """
+
+  alias Valimc.Entity.Observer
 
   @ring 64
 
@@ -59,13 +69,17 @@ defmodule Valimc.Entity.Publication do
         Enum.reduce(rows, {index, revision}, fn
           {chunk, row}, {index, revision} when row == %{} ->
             :ets.delete(table, {:entities, chunk})
+            :ets.delete(table, {:sights, chunk})
             :ets.delete(table, {:colliders, chunk})
+            :ets.delete(table, {:touches, chunk})
             {Map.delete(index, chunk), revision + 1}
 
           {chunk, row}, {index, revision} ->
             stamp = {epoch, revision + 1}
             publish_colliders(table, chunk, stamp, row)
+            publish_touches(table, chunk, row)
             :ets.insert(table, {{:entities, chunk}, stamp, row})
+            :ets.insert(table, {{:sights, chunk}, pack(row)})
             {Map.put(index, chunk, revision + 1), revision + 1}
         end)
 
@@ -85,6 +99,44 @@ defmodule Valimc.Entity.Publication do
   @doc "Section incarnation and publication revision; empty chunks need no rows."
   def revision(table), do: :ets.lookup_element(table, :entity_revision, 2, nil)
 
+  @doc "The chunks with rows and the revision of each."
+  def index(table), do: :ets.lookup_element(table, :entity_index, 2, %{})
+
+  @doc "The views in `chunk`, by id."
+  def views(table, chunk) do
+    :ets.lookup_element(table, {:entities, chunk}, 3, %{})
+  rescue
+    ArgumentError -> %{}
+  end
+
+  @doc """
+  What decides who observes the entities in `chunk`: of each its id, flags
+  (1 a player, 2 a spectator, 4 one with another's eyes), tracking range in
+  chunks, ownership generation, x and z, its tracker and what tells the map in
+  an item frame from another, as `Valimc.Session.EntitySight` reads them.
+  """
+  def sights(table, chunk), do: :ets.lookup_element(table, {:sights, chunk}, 2, <<>>)
+
+  @ranges %{
+    item: Valimc.Data.EntityTypes.tracking_range("item"),
+    orb: Valimc.Data.EntityTypes.tracking_range("experience_orb"),
+    player: Valimc.Data.EntityTypes.tracking_range("player")
+  }
+
+  defp pack(row) do
+    for {id, %{kind: kind, at: {x, _, z}} = view} <- row, into: <<>> do
+      <<id::32-signed, flags(view), Map.get(view, :range) || Map.get(@ranges, kind, 0)::16,
+        Map.get(view, :ownership_generation, 0)::64, x::float-64, z::float-64,
+        Map.get(view, :tracker, 0)::64-signed, Observer.framed(view)::32>>
+    end
+  end
+
+  @doc false
+  def flags(%{kind: :player} = view),
+    do: 1 + if(view.spectator, do: 2, else: 0) + if(view.away, do: 4, else: 0)
+
+  def flags(_view), do: 0
+
   # Physics reads only solid boxes, without copying item or mob metadata.
   defp publish_colliders(table, chunk, stamp, views) do
     colliders =
@@ -101,6 +153,26 @@ defmodule Valimc.Entity.Publication do
       _ when colliders == %{} -> :ets.delete(table, key)
       _ -> :ets.insert(table, {key, stamp, colliders})
     end
+  end
+
+  defp publish_touches(table, chunk, views) do
+    key = {:touches, chunk}
+
+    case for({_, view} = entry <- views, touched?(view), into: %{}, do: entry) do
+      touches when touches == %{} -> :ets.delete(table, key)
+      touches -> :ets.insert(table, {key, touches})
+    end
+  end
+
+  defp touched?(%{kind: kind}) when kind in [:item, :orb], do: true
+  defp touched?(%{takeable: true}), do: true
+  defp touched?(_view), do: false
+
+  @doc "The views in `chunk` that a player's touch can take, by id."
+  def touches(table, chunk) do
+    :ets.lookup_element(table, {:touches, chunk}, 2, %{})
+  rescue
+    ArgumentError -> %{}
   end
 
   @doc "Solid collider observations in one chunk, with their publication stamp."

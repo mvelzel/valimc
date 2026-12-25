@@ -135,6 +135,7 @@ read = fn
 end
 
 base = Path.join(System.tmp_dir!(), "valimc-pack-recipes-#{System.unique_integer([:positive])}")
+System.at_exit(fn _ -> File.rm_rf(base) end)
 vanilla = %DataPack{id: "vanilla", name: "vanilla"}
 
 counts =

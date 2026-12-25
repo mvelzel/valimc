@@ -279,13 +279,14 @@ defmodule Valimc.ServerSettingsTest do
   end
 
   test "entities are seen from a share of their distance" do
-    state = %{view: {{0, 0}, 10}, player: %{x: 0.0, z: 0.0}}
+    alias Valimc.Session.EntitySight
+    state = %{view: {{0, 0}, 10}, player: %{entity_id: 1, x: 0.0, z: 0.0}}
     on_exit(fn -> Replication.scale_entities(100) end)
 
     for {share, seen, unseen} <- [{100, 80.0, 81.0}, {50, 40.0, 41.0}, {1000, 160.0, 161.0}] do
       Replication.scale_entities(share)
-      assert Replication.sees?(state, {seen, 0.0}, 5)
-      refute Replication.sees?(state, {unseen, 0.0}, 5)
+      assert EntitySight.near?(EntitySight.me(state), seen, 0.0, 5)
+      refute EntitySight.near?(EntitySight.me(state), unseen, 0.0, 5)
     end
   end
 

@@ -62,6 +62,8 @@ pub struct World<'a> {
     /// The world border's `[min x, min z, max x, max z]`.
     pub border: [f64; 4],
     pub players: Vec<Player>,
+    /// The chunks they stand in (`spawner::stands`).
+    pub stands: Vec<(i32, i32)>,
     /// Boxes of the living entities (`blocksBuilding`) a new mob must not
     /// overlap, the tick's new mobs added as they spawn; none at generation.
     pub bodies: std::cell::RefCell<Vec<Aabb>>,

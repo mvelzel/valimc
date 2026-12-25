@@ -73,7 +73,10 @@ defmodule Valimc.PlayerKineticsTest do
     assert tick.paths == [] and length(result.motion.paths) == 1
     candidate = %{target | motion: result.motion}
     refute Kinetics.signature(target) == Kinetics.signature(candidate)
-    {:ok, query} = Valimc.Player.Kinetics.player_query(candidate, nil)
+
+    {:ok, query} =
+      Valimc.Player.Kinetics.player_query(Valimc.Player.Kinetics.player(candidate), nil)
+
     assert elem(query, 0) <= 2.2 and elem(query, 3) >= 5.8
     incomplete = %{f | supplied: Map.delete(f.supplied, {3, 64, 4})}
     assert {:error, {:missing_block, _}} = MotionQuery.run(p, target, 1, incomplete)

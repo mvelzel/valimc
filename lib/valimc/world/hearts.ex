@@ -13,7 +13,7 @@ defmodule Valimc.World.Hearts do
   (`rules/heart.rs`), how its creaking thinks `brains/creaking.rs`'s.
   """
   alias Valimc.Blocks.BlockEntityTypes, as: Types
-  alias Valimc.Data.{Blocks, Grid, NBT, PlayerPose}
+  alias Valimc.Data.{Blocks, Grid, NBT}
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Native
   alias Valimc.Protocol.Particles
@@ -409,7 +409,7 @@ defmodule Valimc.World.Hearts do
 
     Enum.any?(players(state), fn player ->
       {:ok, %{eye: {x, y, z}}} =
-        PlayerPose.geometry(player.pose, {player.x, player.y, player.z})
+        Valimc.Living.PlayerBody.geometry(player)
 
       x >= x0 and x < x1 and y >= y0 and y < y1 and z >= z0 and z < z1
     end)

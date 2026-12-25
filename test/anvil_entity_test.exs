@@ -529,6 +529,15 @@ defmodule Valimc.AnvilEntityTest do
           %{"Passengers" => NBT.list([item()])}
         ],
         do: assert(Entity.convert(cart.("minecraft:minecart", extra)) == :preserve)
+
+    # A boat it carries (VMC-046g), which nothing else does.
+    {:compound, boat} = cart.("minecraft:oak_boat", %{"UUID" => {:int_array, <<8::128>>}})
+    riding = %{"Passengers" => NBT.list([{:compound, boat}])}
+    assert {:live, [record, held] = both} = Entity.convert(cart.("minecraft:minecart", riding))
+    assert held.mount == record.uuid and {held.x, held.z} == {record.x, record.z}
+    assert [{_, written}] = Entity.tags(both)
+    assert Entity.convert(written) == {:live, both}
+    assert Entity.convert({:compound, Map.merge(boat, riding)}) == :preserve
   end
 
   defp drop_nil({:compound, fields}),

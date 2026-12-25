@@ -348,8 +348,8 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
             .encode(env))
     } else if op == atoms::pose_geometry() {
         let facts = need()?;
-        let catalog = &facts.player.poses;
-        let (pose_id, p): (u8, Vec3) = args.decode()?;
+        let (pose_id, p, scale): (u8, Vec3, f64) = args.decode()?;
+        let catalog = &pose::scaled(&facts.player.poses, scale as f32);
         reply!(pose::geometry(catalog, pose_id, v3(p)).map(|g| (
             box_t(&g.body),
             box_t(&g.fit),
@@ -411,8 +411,8 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
         ok(rules::food_jump(sprinting).encode(env))
     } else if op == atoms::kinetic_query() {
         let facts = need()?;
-        let catalog = &facts.player.poses;
         let (p, b, jumping): (PlayerT, BoxT, bool) = args.decode()?;
+        let catalog = &pose::scaled(&facts.player.poses, p.scale as f32);
         let p = player(&p)?;
         reply!(p.query_box(catalog, &aabb(b), jumping).map(|b| box_t(&b)))
     } else if op == atoms::material() {

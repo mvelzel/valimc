@@ -341,7 +341,7 @@ defmodule Valimc.Player.Enchantments do
 
   defp tick_action(state, {:particles, spec}) do
     player = state.player
-    {width, height} = {0.6, 1.8}
+    {:ok, %{"width" => width, "height" => height}} = Valimc.Living.PlayerBody.dimensions(player)
     {mx, my, mz} = player.motion.known_movement
 
     coordinate = fn {in_box, offset, scale}, position, center, span ->

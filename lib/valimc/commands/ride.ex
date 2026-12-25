@@ -6,7 +6,7 @@ defmodule Valimc.Commands.Ride do
   """
   alias Valimc.Commands.{EntityData, Feedback, Relations, Remote, Source, Targets}
   alias Valimc.Data.EntityTypes
-  alias Valimc.Entity.Vehicle
+  alias Valimc.Entity.{Boat, Cart, Vehicle}
   alias Valimc.Text
   alias Valimc.Text.Error
   alias Valimc.World.Region
@@ -73,7 +73,9 @@ defmodule Valimc.Commands.Ride do
 
         Remote.run!(target, {:ride, at})
 
-      not EntityTypes.living?(target.type) ->
+      # A boat gets into a minecart (VMC-046g).
+      not (EntityTypes.living?(target.type) or
+               (Boat.boat?(target.type) and Cart.cart?(vehicle.type))) ->
         Error.refuse!("#{target.type} as a rider is not supported yet")
 
       true ->

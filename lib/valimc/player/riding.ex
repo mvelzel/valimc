@@ -33,6 +33,7 @@ defmodule Valimc.Player.Riding do
   import Valimc.Protocol.Codec, only: [send_packets: 2]
   alias Valimc.Data.{EntityTypes, Float32, Grid, Mth}
   alias Valimc.Entity.{Boat, Cart, Vehicle}
+  alias Valimc.Living.PlayerBody
   alias Valimc.Physics.Kernel
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Advancements, Input, Movement, Noise, Placement, PlayerList, Portals}
@@ -51,9 +52,8 @@ defmodule Valimc.Player.Riding do
   @patience 100
   # Ticks between resets of a vehicle its passenger wrongly moves.
   @reset 20
-  # `Player.getDismountPoses`, with their heights.
-  @poses [standing: 1.8, crouching: 1.5, swimming: 0.6]
-  @width 0.6
+  # `Player.getDismountPoses`.
+  @poses [:standing, :crouching, :swimming]
   @still {0.0, 0.0, 0.0}
   # `FoodOnAStickItem`: whom an item steers, and what spurring it on costs.
   @sticks %{
@@ -146,7 +146,7 @@ defmodule Valimc.Player.Riding do
   defp sit(state, player, ride) do
     Noise.make_near(player, :entity_mount, ride.position)
     # Its ground flag stays as it was, as nothing moves a passenger.
-    player = seated(%{player | pose: :standing}, Map.put(ride, :silent, 0))
+    player = seated(%{player | pose: :standing}, Map.put(scaled(player, ride), :silent, 0))
     if player.pose != state.player.pose, do: send_packets(state, [pose(player)])
     state = Movement.place(state, player, :keep)
     effects(state, ride.id, [], Map.get(ride, :effects, []))
@@ -156,6 +156,8 @@ defmodule Valimc.Player.Riding do
 
   @doc "The vehicle's section tells where the player sits, once a tick."
   def follow(%{player: %{vehicle: %{uuid: uuid} = old} = player} = state, %{uuid: uuid} = ride) do
+    ride = scaled(player, ride)
+
     cond do
       player.living.health.death_ticks >= 20 ->
         elem(leave(state, player), 0)
@@ -232,6 +234,9 @@ defmodule Valimc.Player.Riding do
       true -> nil
     end
   end
+
+  # A larger player sits lower, with its legs further down.
+  defp scaled(player, ride), do: Map.update!(ride, :seat, &PlayerBody.seated(player, &1))
 
   defp seated(player, %{seat: {x, y, z}, type: type} = ride) do
     # A boat keeps the water from its riders; what others wade into is not known.
@@ -461,11 +466,16 @@ defmodule Valimc.Player.Riding do
     way = with {:beside, yaw} <- way, do: {:beside, yaw, not state.player.left_handed}
 
     heights =
-      if way == :gone, do: [Keyword.fetch!(@poses, :standing)], else: Keyword.values(@poses)
+      for pose <- if(way == :gone, do: [:standing], else: @poses) do
+        {:ok, size} = PlayerBody.dimensions(player, pose)
+        size["height"]
+      end
+
+    {:ok, %{"width" => width}} = PlayerBody.dimensions(player, :standing)
 
     rider = %{
       position: {player.x, player.y, player.z},
-      width: @width,
+      width: width,
       heights: heights,
       yaw: player.yaw * 1.0
     }
@@ -474,7 +484,7 @@ defmodule Valimc.Player.Riding do
 
     {{x, y, z}, pose} =
       case Kernel.get_off(view, at, size, rider, way, Clock.border_snapshot(player.dimension)) do
-        {:ok, {place, index}} when index != nil -> {place, elem(Enum.at(@poses, index), 0)}
+        {:ok, {place, index}} when index != nil -> {place, Enum.at(@poses, index)}
         {:ok, {place, nil}} -> {place, player.pose}
         _ -> {rider.position, player.pose}
       end

@@ -6,9 +6,9 @@
 #     mix run bench/tick_budget.exs run TEMPLATE OUTPUT explore
 #
 # It builds the working tree as copied (uncommitted changes included).
-ARG ELIXIR_VERSION=1.20.4
-ARG OTP_VERSION=29.1.1
-ARG DEBIAN_VERSION=trixie-20261005-slim
+ARG ELIXIR_VERSION=1.20.5
+ARG OTP_VERSION=29.2.1
+ARG DEBIAN_VERSION=trixie-20261218-slim
 
 FROM docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}
 

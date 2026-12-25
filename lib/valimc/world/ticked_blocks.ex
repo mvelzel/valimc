@@ -12,7 +12,7 @@ defmodule Valimc.World.TickedBlocks do
   has to survive a restart or a section's move to another group. A section
   without them costs a comparison a tick.
   """
-  alias Valimc.Data.{Grid, JavaRandom, NBT, PlayerPose}
+  alias Valimc.Data.{Grid, JavaRandom, NBT}
   alias Valimc.World.{BlockEntities, RegionData, RegionGeneration, Tickets}
   alias Valimc.World.Blocks, as: Cells
   alias Valimc.World.Section.Rules
@@ -139,7 +139,7 @@ defmodule Valimc.World.TickedBlocks do
       for {uuid, %{session: %{player: player} = session}} <- state.players,
           player.dimension == state.dimension do
         position = {player.x * 1.0, player.y * 1.0, player.z * 1.0}
-        {:ok, %{eye: eye, box: {_, y0, _, _, y1, _}}} = PlayerPose.geometry(player.pose, position)
+        {:ok, %{eye: eye, box: {_, y0, _, _, y1, _}}} = Valimc.Living.PlayerBody.geometry(player)
         mode = player.game_mode.current
 
         {player.entity_id,

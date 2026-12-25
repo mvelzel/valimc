@@ -19,12 +19,10 @@ defmodule Valimc.World.EntityViews do
     end
   end
 
-  @doc """
-  The published rows of `chunks` in `regions`, `%{chunk => {stamp, views}}`
-  (each row's views sorted by id), with `cache`: `{rows, cache}`. Unchanged
-  sections and chunks keep their terms, so a reader compares stamps.
-  """
-  def rows(regions, chunks, cache, lookup \\ &Directory.lookup/1) do
+  # The published rows of `chunks` in `regions`, `%{chunk => {stamp, views}}`
+  # (each row's views sorted by id), with `cache`: `{rows, cache}`. Unchanged
+  # sections and chunks keep their terms.
+  defp rows(regions, chunks, cache, lookup) do
     routes =
       regions
       |> Enum.sort()
@@ -114,12 +112,9 @@ defmodule Valimc.World.EntityViews do
     ArgumentError -> %{table: nil, revision: nil, chunks: %{}}
   end
 
-  @doc """
-  The views of `rows` an observer may see: at most `Observer.max_visible/0`,
-  in chunk order, the newer ownership generation where two sections publish
-  one entity (a handoff).
-  """
-  def select(rows) do
+  # At most `Observer.max_visible/0`, in chunk order, the newer ownership
+  # generation where two sections publish one entity (a handoff).
+  defp select(rows) do
     limit = Observer.max_visible()
 
     rows

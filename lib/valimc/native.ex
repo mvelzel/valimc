@@ -15,6 +15,9 @@ defmodule Valimc.Native do
   generation jobs through their low-priority background twins (VMC-081c); a NIF
   with a dirty twin is called through `dispatch/3`.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   use Rustler,
     otp_app: :valimc,
     crate: "valimc_nif",

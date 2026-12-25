@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Boats do
   alias Valimc.Entity.{Boat, Body, Vehicle}
   alias Valimc.Physics.Kernel
   alias Valimc.World.{RainQuery, View}
-  alias Valimc.World.Section.{BoatLeads, Riding, Rules, Vehicles}
+  alias Valimc.World.Section.{BoatLeads, CarriedBoats, Riding, Rules, Vehicles}
 
   @doc """
   One tick of `boats` (`[{id, entry}]`): `{state, boarding}`, the mobs that
@@ -24,6 +24,7 @@ defmodule Valimc.World.Section.Boats do
     view = View.new(state.dimension)
     near = Vehicles.near(state, boats, &boards?/1)
     was = Map.new(boats)
+    boats = for {id, entry} <- boats, do: {id, %{entry | body: CarriedBoats.rest(entry.body)}}
     {state, boats, leads} = BoatLeads.hold(state, boats)
 
     {:ok, results} =
@@ -93,9 +94,17 @@ defmodule Valimc.World.Section.Boats do
   defp led({other, _}, state, _leads), do: {other, state}
 
   defp input(body, at, lead) do
-    driven = Riding.driver(body.passengers) != nil
-    moves = if body.ride, do: body.ride.moves, else: []
-    Boat.input(body, at, length(body.passengers), driven, moves, lead)
+    player = Riding.driver(body.passengers) != nil
+    riders = length(body.passengers)
+
+    if Body.carried?(body) do
+      # Nobody steers it, and one with a player in front takes no mob in.
+      boat = Boat.input(body, at, riders, false, [], nil)
+      if player, do: %{boat | seats: 0}, else: boat
+    else
+      moves = if body.ride, do: body.ride.moves, else: []
+      Boat.input(body, at, riders, player, moves, lead)
+    end
   end
 
   # The strokes of paddles that move (`AbstractBoat.tick`), as they pass the
@@ -130,8 +139,11 @@ defmodule Valimc.World.Section.Boats do
     rain = fn -> RainQuery.sample(at, top, view) == {:ok, true} end
 
     case Boat.tick(body, boat, outcome, rain) do
-      {:ok, body, heard} -> {:moved, id, entry, at, body, Map.put(outcome, :heard, heard)}
-      {:broken, heard} -> {:broken, id, entry, at, heard}
+      {:ok, body, heard} ->
+        {:moved, id, entry, held(entry, at), body, Map.put(outcome, :heard, heard)}
+
+      {:broken, heard} ->
+        {:broken, id, entry, at, heard}
     end
   end
 
@@ -140,6 +152,10 @@ defmodule Valimc.World.Section.Boats do
     body = %{body | data: Vehicle.wear(body.data), ride: ride}
     {:moved, id, entry, {e.x, e.y, e.z}, body, nil}
   end
+
+  # One in a minecart stays there until that has moved (`CarriedBoats.settle/2`).
+  defp held(%{entity: e, body: body}, at),
+    do: if(Body.carried?(body), do: {e.x * 1.0, e.y * 1.0, e.z * 1.0}, else: at)
 
   # A mob a boat may pick up (`AbstractBoat.tick`), all boats being as wide.
   @wide EntityTypes.fetch("minecraft:oak_boat").width

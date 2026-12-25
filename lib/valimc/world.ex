@@ -177,11 +177,24 @@ defmodule Valimc.World do
     do: Valimc.World.EntityViews.read(regions, chunks, cache)
 
   @doc """
-  The published entity rows of `chunks` in `regions` (`EntityViews.rows/4`):
-  `{%{chunk => {stamp, views}}, cache}`.
+  The published views in `chunks` of `dimension` that a player's touch can
+  take (`Valimc.Entity.Publication.touches/2`), by id.
   """
-  def entity_rows(regions, chunks, cache \\ %{}),
-    do: Valimc.World.EntityViews.rows(regions, chunks, cache)
+  def touches(dimension, chunks) do
+    for {section, chunks} <- Enum.group_by(chunks, &Grid.region_key/1),
+        {_, _, %{publication: table}} <- [
+          Directory.lookup(Grid.section(dimension, section, :section))
+        ],
+        chunk <- chunks,
+        reduce: %{} do
+      acc ->
+        case Valimc.Entity.Publication.touches(table, chunk) do
+          views when views == %{} -> acc
+          views when acc == %{} -> views
+          views -> Map.merge(acc, views, &Valimc.World.EntityViews.newer/3)
+        end
+    end
+  end
 
   @doc """
   The entity frames of section `key` after tick `last`
@@ -258,9 +271,7 @@ defmodule Valimc.World do
     # player that just left it drops them; the overworld's stay as they were.
     event = if dimension == :overworld, do: event, else: {:in_dimension, dimension, event}
 
-    Registry.dispatch(Valimc.VisibilityRegistry, key, fn entries ->
-      for {pid, _} <- entries, do: Valimc.Player.PlayerList.deliver(pid, event)
-    end)
+    Valimc.World.Outbox.publish(key, event)
   end
 
   def subscribe(keys, previous) do

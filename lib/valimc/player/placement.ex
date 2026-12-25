@@ -21,6 +21,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
+  alias Valimc.Player.DebugStick
   alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Noise, Signs, Swing}
   alias Valimc.Player.Statistics
   alias Valimc.Menus.Inventory
@@ -123,6 +124,10 @@ defmodule Valimc.Player.Placement do
     slot = if request.hand == :off, do: 45, else: 36 + state.inventory.selected
 
     cond do
+      # A debug stick (VMC-054d).
+      DebugStick.stick?(stack) ->
+        %{kind: :debug, request: request, stack: stack, body: body(state, request)}
+
       stack != nil and stack.item_id == @end_crystal ->
         %{
           kind: :crystal,
@@ -364,7 +369,10 @@ defmodule Valimc.Player.Placement do
          (Map.get(request, :on_water, false) or
             (Mining.reachable?(state, request.position) and
                Valimc.Living.Interaction.valid_hit?(request.position, request.cursor))) do
-      %{boxes: [box(state.player) | peer_boxes(state)], chunks: near_chunks(state.player)}
+      %{
+        boxes: [box(state.player) | peer_boxes(state, request.position)],
+        chunks: near_chunks(state.player)
+      }
     end
   end
 
@@ -376,18 +384,30 @@ defmodule Valimc.Player.Placement do
   end
 
   # Placement is obstructed by every nearby living player that is not a
-  # spectator (vanilla's `isUnobstructed`), the placing player included.
-  defp peer_boxes(state) do
-    for pid <- Valimc.Player.PlayerList.around(state.player),
-        pid != state.connection,
-        {:ok, peer} <- [Valimc.Player.PlayerList.get(pid)],
-        peer.game_mode.current != :spectator and peer.living.health.value > 0,
-        do: box(peer)
+  # spectator (vanilla's `isUnobstructed`), the placing player included: the
+  # group hosts all who stand there. What is placed is at most two blocks from
+  # the block clicked, and an unscaled player not a block wide or two high.
+  defp peer_boxes(%{player: %{uuid: own, dimension: dimension}}, {x, y, z}) do
+    boxes = fn group ->
+      {for(
+         {uuid, %{session: %{player: peer}}} <- group.players,
+         uuid != own and peer.dimension == dimension,
+         (abs(peer.x - x) < 5 and abs(peer.y - y) < 5 and abs(peer.z - z) < 5) or
+           peer.living.attributes != %{},
+         peer.game_mode.current != :spectator and peer.living.health.value > 0,
+         do: box(peer)
+       ), group}
+    end
+
+    case Valimc.Player.Host.inline(boxes) do
+      {:ok, boxes} -> boxes
+      :none -> []
+    end
   end
 
   defp box(player) do
     {:ok, geometry} =
-      Valimc.Data.PlayerPose.geometry(player.pose, {player.x, player.y, player.z})
+      Valimc.Living.PlayerBody.geometry(player)
 
     geometry.box
   end
@@ -466,6 +486,16 @@ defmodule Valimc.Player.Placement do
       end
 
     acknowledge(state, request)
+  end
+
+  defp run(state, %{kind: :debug, request: request} = command) do
+    with %{} <- command.body,
+         {:ok, owner} <- owner(request.position),
+         true <- DebugStick.cycle(state, owner, request.position, command.stack) do
+      state |> counted(command) |> acknowledge(request)
+    else
+      _ -> state |> CreativeInventory.resync_inventory() |> acknowledge(request)
+    end
   end
 
   defp run(state, %{kind: :correction, request: request}) do
@@ -967,6 +997,25 @@ defmodule Valimc.Player.Placement do
   block goes at once, then both are resent before the acknowledgement.
   """
   def destroy(state, position, sequence, eye) do
+    held = Inventory.held(state.inventory, :main)
+
+    cond do
+      DebugStick.stick?(held) ->
+        state |> DebugStick.select(position, held) |> untouched(position, sequence)
+
+      # A sword, a mace or a trident (`Item.canDestroyBlock`).
+      not Valimc.Blocks.MiningTools.can_destroy?(held, true) ->
+        untouched(state, position, sequence)
+
+      true ->
+        remove(state, position, sequence, eye)
+    end
+  end
+
+  defp untouched(state, position, sequence),
+    do: acknowledge(state, %{position: position, sequence: sequence}, [position])
+
+  defp remove(state, position, sequence, eye) do
     with {:ok, owner} <- owner(position),
          {:ok, observed} <- Region.observe_blocks(owner, [position]),
          true <- Valimc.Living.Interaction.within_block?(:creative, eye, position),

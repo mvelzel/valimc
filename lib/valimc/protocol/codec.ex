@@ -85,6 +85,21 @@ defmodule Valimc.Protocol.Codec do
     :ok
   end
 
+  @doc """
+  Run `fun`, a callback's (`{:noreply, state}` or a stop), and send all it
+  sends as one write; what `hold/1` holds back stays so.
+  """
+  def gather(fun) do
+    if Process.get(@held) != nil do
+      fun.()
+    else
+      Process.put(@held, {0, []})
+      result = fun.()
+      release(if elem(result, 0) == :stop, do: elem(result, 2), else: elem(result, 1))
+      result
+    end
+  end
+
   @doc "Send what is held back."
   def release(state) do
     case Process.delete(@held) do

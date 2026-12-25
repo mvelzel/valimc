@@ -143,12 +143,12 @@ defmodule Valimc.World.Portal.Access do
   end
 
   @doc """
-  Portal blocks (`{position, state}`) in `chunks` of the caller's dimension
+  Blocks of `states` (`{position, state}`) in `chunks` of the caller's dimension
   that are stored: of loaded regions and of regions on disk (which this
   loads). Chunks never generated hold none, as vanilla's POIs only exist for
   saved chunks; that includes a stored region's chunks not generated yet.
   """
-  def portal_blocks(chunks, states) do
+  def stored_blocks(chunks, states) do
     chunks
     |> Enum.group_by(&Grid.region_key/1)
     |> Enum.filter(fn {key, _} -> stored?(key) end)

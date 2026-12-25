@@ -18,6 +18,12 @@ defmodule Valimc.EntityReplicationTest do
     |> Map.new(fn {id, view} -> {id, Map.put(view, :tick, tick)} end)
   end
 
+  # The observer over the views a connection's sights name.
+  defp reconcile(state, views, frames) do
+    sights = Map.new(views, fn {id, view} -> {id, Observer.sight({:overworld, 0, 0}, view)} end)
+    Observer.reconcile(state, sights, :all, frames, &Map.take(views, &1))
+  end
+
   # A region's frame ring, as `EntityPublication.frames/2` reads it.
   defp ring(frames) do
     newest = frames |> Enum.map(&elem(&1, 0)) |> Enum.max(fn -> 0 end)
@@ -37,7 +43,7 @@ defmodule Valimc.EntityReplicationTest do
     {packet_id, payload} = EntityPackets.move(id, {4096, 0, 0}, false)
     move = {packet_id, IO.iodata_to_binary(payload)}
     sent = fn -> IO.iodata_to_binary(Tracking.encode(id, [move])) end
-    {state, packets} = Observer.reconcile(Observer.new(), desired, ring([]))
+    {state, packets} = reconcile(Observer.new(), desired, ring([]))
 
     assert names(packets) ==
              ["bundle_delimiter", "add_entity", "set_entity_data", "bundle_delimiter"]
@@ -45,11 +51,11 @@ defmodule Valimc.EntityReplicationTest do
     # Tick 5 is already in the spawn; tick 6 is forwarded, once.
     frames = ring([{5, sent.()}, {6, sent.()}])
     state = %{state | regions: %{{0, 0} => 4}}
-    {state, packets} = Observer.reconcile(state, desired, frames)
+    {state, packets} = reconcile(state, desired, frames)
     assert packets == [move]
-    assert {^state, []} = Observer.reconcile(state, desired, frames)
+    assert {^state, []} = reconcile(state, desired, frames)
 
-    {state, packets} = Observer.reconcile(state, %{}, frames)
+    {state, packets} = reconcile(state, %{}, frames)
     assert names(packets) == ["remove_entities"] and state.tracked == %{}
     {1, rest} = Wire.take_varint(elem(hd(packets), 1))
     assert {^id, <<>>} = Wire.take_varint(rest)
@@ -58,14 +64,14 @@ defmodule Valimc.EntityReplicationTest do
   test "an entity under another owner or tracker, or behind a gap, resyncs and is never respawned" do
     desired = views(1)
     [{id, view}] = Map.to_list(desired)
-    {state, _} = Observer.reconcile(Observer.new(), desired, ring([]))
+    {state, _} = reconcile(Observer.new(), desired, ring([]))
 
     # Handed back to its section: same owner, a new tracker.
     returned = %{id => %{view | tracker: view.tracker + 1}}
-    {_, packets} = Observer.reconcile(state, returned, ring([]))
+    {_, packets} = reconcile(state, returned, ring([]))
     assert names(packets) == ["entity_position_sync", "set_entity_motion", "set_entity_data"]
     handed = %{id => %{view | epoch: make_ref(), base: {3.5, 64.0, 0.5}, tick: 9}}
-    {state, packets} = Observer.reconcile(state, handed, ring([]))
+    {state, packets} = reconcile(state, handed, ring([]))
     assert names(packets) == ["entity_position_sync", "set_entity_motion", "set_entity_data"]
     assert state.tracked[id].since == 9
 
@@ -73,12 +79,12 @@ defmodule Valimc.EntityReplicationTest do
     # the same owner and tracker, but now the frames of the other section.
     [{_, moved}] = Map.to_list(handed)
     moved = %{id => %{moved | chunk: {40, 0}, tick: 10}}
-    {across, packets} = Observer.reconcile(state, moved, ring([]))
+    {across, packets} = reconcile(state, moved, ring([]))
     assert names(packets) == ["entity_position_sync", "set_entity_motion", "set_entity_data"]
     assert across.tracked[id].region == Valimc.Data.Grid.region_key({40, 0})
 
     gap = fn _, _ -> {:gap, 100} end
-    {state, packets} = Observer.reconcile(state, handed, gap)
+    {state, packets} = reconcile(state, handed, gap)
     assert names(packets) == ["entity_position_sync", "set_entity_motion", "set_entity_data"]
     assert state.regions == %{{0, 0} => 100}
   end
@@ -89,13 +95,13 @@ defmodule Valimc.EntityReplicationTest do
 
     state =
       Enum.reduce(1..16, Observer.new(), fn _, state ->
-        {next, packets} = Observer.reconcile(state, desired, ring([]))
+        {next, packets} = reconcile(state, desired, ring([]))
         assert length(packets) == 130
         next
       end)
 
     assert map_size(state.tracked) == 1024
-    {cleared, [packet]} = Observer.reconcile(state, %{}, ring([]))
+    {cleared, [packet]} = reconcile(state, %{}, ring([]))
     assert cleared.tracked == %{}
     assert Valimc.Entity.View.packet_bytes(packet) < 262_144
     assert {1024, _} = Wire.take_varint(elem(packet, 1))

@@ -23,6 +23,9 @@ defmodule Valimc.World.Directory do
   costs no backoff. A section that ran longer, or stopped normally, starts a
   new record. Admission errors are values.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   @table Valimc.RegionRoutes
   @first_backoff_ms 50
   @poison_after 5
@@ -52,6 +55,9 @@ defmodule Valimc.World.Directory do
   end
 
   def epoch_owner(_epoch), do: nil
+
+  @doc "Every group with a section, one on its way to it too."
+  def groups, do: Enum.uniq(:ets.select(@table, [{{:_, :"$1", :_, :_, :_}, [], [:"$1"]}]))
 
   @doc "`{:ok, pid}` of the key's owner, started if needed, or `{:error, reason}`."
   def admit({_, _, _} = key) do

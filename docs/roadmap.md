@@ -1,7 +1,7 @@
 # Current work
 
-Target: full vanilla Java 26.3 player experience (protocol 777) on Elixir 1.20.4 /
-OTP 29.1.1, with Rust NIFs where native code measurably wins. This page holds the
+Target: full vanilla Java 26.3 player experience (protocol 777) on Elixir 1.20.5 /
+OTP 29.2.1, with Rust NIFs where native code measurably wins. This page holds the
 goal and the order of work. A ticket's status is only in the ticket:
 `python3 scripts/tickets.py` lists the open ones. The [backlog](backlog.md) lists
 features without a ticket and [compatibility](compatibility.md) what is missing.

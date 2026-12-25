@@ -5,6 +5,8 @@ defmodule Valimc.Net.Auth.DiscoveryDocument do
   # Our name of a route => its service and endpoint in the document.
   @routes %{
     verify: {"session", "verify"},
+    profile: {"session", "getProfileById"},
+    name: {"profiles", "getByName"},
     public_keys: {"authentication", "getPublicKeys"}
   }
 

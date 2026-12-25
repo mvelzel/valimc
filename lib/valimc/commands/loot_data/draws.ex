@@ -42,7 +42,9 @@ defmodule Valimc.Commands.LootData.Draws do
   @doc "`Mth.nextInt`: from `min` to `max`, both included, or `min` without a draw."
   def between(min, max) when min >= max, do: min
   # A range past an int has no bound to draw from.
-  def between(min, max) when max - min + 1 > 0x7FFFFFFF, do: throw(:arithmetic)
+  def between(min, max) when max - min + 1 > 0x7FFFFFFF,
+    do: throw({:arithmetic, "Bound must be positive"})
+
   def between(min, max), do: int(max - min + 1) + min
 
   @doc "One of `list` (`Util.getRandomSafe`), nil without a draw for an empty one."

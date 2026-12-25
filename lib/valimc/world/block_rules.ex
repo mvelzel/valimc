@@ -138,9 +138,9 @@ defmodule Valimc.World.BlockRules do
     VMC-039c), `{:edit, position, from, to, event}` (a mob
     eating a block, VMC-043c: `from` becomes `to`, or nil destroys it, after
     a break event of data `event`, or nil; `{:edit, ..., options}` with
-    `:updates`, `:survives`, `:drops` and `:unobstructed`, no living body in
-    the cell, VMC-037q), `{:ignite, position}` (fire set in an empty cell, or the
-    campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
+    `:updates`, `:survives`, `:drops`, `:known_shape`, no update around it at
+    all (VMC-054d), and `:unobstructed`, no living body in the cell,
+    VMC-037q), `{:ignite, position}` (fire set in an empty cell, or the campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
     not explode), `{:spark, position}` and `{:conduct, position}` (a
     lightning bolt's fire, and its strike on the block there, VMC-039d), and
     redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
@@ -395,7 +395,8 @@ defmodule Valimc.World.BlockRules do
     flags =
       if(:updates in options, do: 1, else: 0) + if(:survives in options, do: 2, else: 0) +
         if(:drops in options, do: 4, else: 0) + if(:unobstructed in options, do: 8, else: 0) +
-        if(:golem in options, do: 16, else: 0) + if(:wither in options, do: 32, else: 0)
+        if(:golem in options, do: 16, else: 0) + if(:wither in options, do: 32, else: 0) +
+        if(:known_shape in options, do: 64, else: 0)
 
     <<16, pos(position)::binary, 0, 0, from::16, to::16, event::32-signed, flags, 0::24>>
   end
@@ -494,11 +495,12 @@ defmodule Valimc.World.BlockRules do
   `zoom_seed` (`BiomeManager`'s), `fire_radius` (the
   `fire_spread_radius_around_player` game rule: fire spreads that near a
   player, anywhere at -1), `spread_vines` (that game rule) and the
-  `players`' positions.
+  `players`' positions, or those as `positions/1` packs them.
   """
   def level(level) do
     dimension = Map.get(level, :dimension, :overworld)
     players = Map.get(level, :players, [])
+    players = if is_list(players), do: positions(players), else: players
 
     flags =
       if(Map.get(level, :raining, false), do: 1, else: 0) |||
@@ -510,9 +512,13 @@ defmodule Valimc.World.BlockRules do
       min(Map.get(level, :snow_height, 1), 8), Dimension.sea_level(dimension)::32,
       Map.get(level, :zoom_seed, 0)::64-signed, @plains::16,
       Map.get(level, :fire_radius, 128)::32-signed,
-      Valimc.config(:max_chained_updates)::32-signed, length(players)::32,
-      for({x, y, z} <- players, into: <<>>, do: <<x::float-64, y::float-64, z::float-64>>)::binary>>
+      Valimc.config(:max_chained_updates)::32-signed, div(byte_size(players), 24)::32,
+      players::binary>>
   end
+
+  @doc "Positions as `level/1` takes them."
+  def positions(list),
+    do: for({x, y, z} <- list, into: <<>>, do: <<x::float-64, y::float-64, z::float-64>>)
 
   # A random phase's work: a unit per 200 draws a chunk may take (24
   # sections), at least one per chunk.

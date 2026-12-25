@@ -15,7 +15,6 @@ defmodule Valimc.Player.Items do
   alias Valimc.Player.{Drops, Experience, Input, Progression, Statistics}
   alias Valimc.World
   alias Valimc.Entity.ItemPickup
-  alias Valimc.Data.PlayerPose
   alias Valimc.Player.Movement
   alias Valimc.Protocol.Packets
   alias Valimc.Entity.ExperienceOrbs
@@ -148,7 +147,7 @@ defmodule Valimc.Player.Items do
 
   @doc "The player as the pickup rules see it."
   def actor(player) do
-    with {:ok, body} <- PlayerPose.geometry(player.pose, {player.x, player.y, player.z}) do
+    with {:ok, body} <- Valimc.Living.PlayerBody.geometry(player) do
       {:ok,
        %{
          uuid: player.uuid,

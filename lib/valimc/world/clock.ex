@@ -15,6 +15,9 @@ defmodule Valimc.World.Clock do
   }
 
   @moduledoc "World clock ownership and immutable time replication, independent of region gameplay."
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
   end

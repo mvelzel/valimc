@@ -476,7 +476,7 @@ pub fn powder_snow(source: &dyn BlockSource, facts: &Facts, b: &Aabb) -> Result<
     let a = lo.map(|v| v.floor() as i32);
     let z = hi.map(|v| v.floor() as i32);
     let count: i64 = (0..3).map(|i| (z[i] - a[i] + 1) as i64).product();
-    if !(1..=512).contains(&count) {
+    if !(1..=crate::physics::sweep::MAX_CELLS).contains(&count) {
         return Err(Fault::Limit("environment_body_limit"));
     }
     let mut found = false;

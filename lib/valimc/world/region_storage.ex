@@ -63,6 +63,9 @@ defmodule Valimc.World.RegionStorage do
   frame count, moved counters, `/save-all` and unload; `/save-off` pauses
   them, not the log. A world without a path keeps everything in memory.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   require Logger
   alias Valimc.Storage.{Checkpoint, Log}
   alias Valimc.World.{BlockEntities, Blocks, Containers, ScheduledTicks}

@@ -116,9 +116,13 @@ defmodule Valimc.Application do
 
     players = [
       Valimc.Player.PlayerList,
+      Valimc.Player.Backlog,
       {Valimc.Net.LoginJobs, :key},
       {Valimc.Net.Auth.DiscoverySupervisor, []},
       {Valimc.Net.LoginJobs, :session},
+      Valimc.Net.Auth.Profiles,
+      {Task.Supervisor,
+       name: Valimc.ProfileWorkers, max_children: Valimc.config(:profile_workers)},
       # Connections not yet in play, by address (`Valimc.Net.Listener`).
       {Registry, keys: :duplicate, name: Valimc.PendingLogins},
       # Players' command jobs: at most one per connection (VMC-077a), and one

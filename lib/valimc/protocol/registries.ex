@@ -4,6 +4,7 @@ defmodule Valimc.Protocol.Registries do
   generated block, item, entity, effect, attribute and synchronized registry facts.
   """
   use Valimc.Data.Facts, "protocol/attributes.json"
+  alias Valimc.Data.VillageFacts
   alias Valimc.Protocol.Data
 
   @attributes MapSet.new(Map.keys(@facts))
@@ -28,6 +29,7 @@ defmodule Valimc.Protocol.Registries do
 
   def entry?("minecraft:game_event", _), do: false
   def entry?("minecraft:fluid", id), do: id in Tuple.to_list(@fluids)
+  def entry?("minecraft:point_of_interest_type", id), do: is_map_key(VillageFacts.pois(), id)
   def entry?(registry, id), do: Data.find_registry_id(registry, id) != nil
 
   def component?(id), do: Valimc.Data.ComponentTypes.id(id) != nil
@@ -38,7 +40,12 @@ defmodule Valimc.Protocol.Registries do
     _ -> nil
   end
 
-  @doc "The member ids of tag `id` in `registry`, or nil when no such tag exists."
+  @doc """
+  The member ids of tag `id` in `registry`, or nil when no such tag exists. Points
+  of interest are members by name.
+  """
+  def tag("minecraft:point_of_interest_type", id), do: VillageFacts.poi_tag(id)
+
   def tag(registry, id), do: get_in(Data.tags(), [registry, id])
 
   @doc "`tags`, `%{tag => entries}` of `registry`, with the entries' names for their ids."

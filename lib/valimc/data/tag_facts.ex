@@ -49,11 +49,12 @@ defmodule Valimc.Data.TagFacts do
     end
   end
 
-  defp name(_tags, "minecraft:block", id), do: "minecraft:" <> Blocks.name(id)
-  defp name(_tags, "minecraft:entity_type", id), do: EntityTypes.name(id)
-  defp name(_tags, _registry, name) when is_binary(name), do: name
+  @doc "The name of entry `id` of `registry`."
+  def name(_tags, "minecraft:block", id), do: "minecraft:" <> Blocks.name(id)
+  def name(_tags, "minecraft:entity_type", id), do: EntityTypes.name(id)
+  def name(_tags, _registry, name) when is_binary(name), do: name
 
-  defp name(tags, registry, id),
+  def name(tags, registry, id),
     do: Registries.name(tags, registry, id) || elem(entries(registry), id)
 
   # The names of a registry in the order of their ids, kept for the process that asks.

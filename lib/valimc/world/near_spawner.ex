@@ -5,7 +5,7 @@ defmodule Valimc.World.NearSpawner do
   full top in a random column around it, where nothing is in its way.
   """
   use Valimc.Data.Tags
-  alias Valimc.Data.{BlockFacts, Box, EntityTypes, Grid, PlayerPose}
+  alias Valimc.Data.{BlockFacts, Box, EntityTypes, Grid}
   alias Valimc.Entity.{Boat, Body, Spatial, Store}
   alias Valimc.Physics.{BorderSnapshot, CollisionContext, Kernel}
   alias Valimc.World.{Clock, View}
@@ -149,7 +149,7 @@ defmodule Valimc.World.NearSpawner do
   end
 
   defp box(player) do
-    {:ok, %{box: box}} = PlayerPose.geometry(player.pose, {player.x, player.y, player.z})
+    {:ok, %{box: box}} = Valimc.Living.PlayerBody.geometry(player)
     box
   end
 

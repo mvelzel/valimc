@@ -30,7 +30,7 @@ defmodule Valimc.Player.Projectiles do
   bows and crossbows (Power, Punch, Flame, Infinity, Multishot, Piercing,
   Quick Charge) are VMC-037's.
   """
-  alias Valimc.Data.{Float32, Grid, PlayerPose}
+  alias Valimc.Data.{Float32, Grid}
   alias Valimc.Entity.{FireworkRocket, Projectile, Store}
   alias Valimc.Living.{DamageSource, Durability, Enchant}
   alias Valimc.Menus.Inventory
@@ -142,7 +142,7 @@ defmodule Valimc.Player.Projectiles do
 
     with %ItemStack{} = stack <- Inventory.held(state.inventory, hand),
          @eye_item <- name(stack),
-         {:ok, dimensions} <- PlayerPose.dimensions(Map.get(player, :pose, :standing)) do
+         {:ok, dimensions} <- Valimc.Living.PlayerBody.dimensions(player) do
       at = {player.x, player.y + Float32.round(dimensions["height"]) * 0.5, player.z}
 
       body =
@@ -826,7 +826,7 @@ defmodule Valimc.Player.Projectiles do
 
   # `getEyeY() - 0.1F` above the feet.
   defp launch_point(player, below \\ 0.1) do
-    {:ok, dimensions} = PlayerPose.dimensions(Map.get(player, :pose, :standing))
+    {:ok, dimensions} = Valimc.Living.PlayerBody.dimensions(player)
     eye = Float32.round(dimensions["eye_height"])
     {player.x, player.y + eye - Float32.round(below), player.z}
   end

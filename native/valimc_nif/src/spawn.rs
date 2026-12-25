@@ -124,6 +124,7 @@ pub(crate) fn world<'a>(
         seed: env.seed,
         slime_chance: env.slime_chance as f32,
         border: [env.border.0, env.border.1, env.border.2, env.border.3],
+        stands: valimc_core::spawning::spawner::stands(&players),
         players,
         bodies: std::cell::RefCell::new(bodies),
         resident,

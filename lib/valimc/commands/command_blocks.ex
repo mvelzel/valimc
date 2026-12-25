@@ -6,6 +6,9 @@ defmodule Valimc.Commands.CommandBlocks do
   minecart's last output, stamped with the time, and shown to operators while
   the `command_block_output` rule is on.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   @behaviour Valimc.World.Section.CommandCarts
   alias Valimc.Commands
   alias Valimc.Commands.{Source, Targets}

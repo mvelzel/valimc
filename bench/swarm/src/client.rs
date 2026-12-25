@@ -43,6 +43,12 @@ pub struct Report {
     pub late_ticks: u64,
     /// Why sessions ended that should not have.
     pub ends: Vec<String>,
+    /// Where the server had this player as it joined, before any command.
+    pub came: Option<[f64; 3]>,
+    /// Where it was last by its own word, and the block it built with whether it stands;
+    /// none while the server has not answered for it.
+    pub left: Option<[f64; 3]>,
+    pub block: Option<([i32; 3], bool)>,
 }
 
 pub struct Client<'a> {
@@ -428,6 +434,10 @@ impl<'a> Client<'a> {
                 self.send("client_command", &[0]);
             }
             "ping" => self.send("pong", body),
+            // What the server answers to the workload's commands.
+            "system_chat" if self.index == 0 && std::env::var_os("SWARM_TRACE").is_some() => {
+                eprintln!("told {}", readable(body));
+            }
             _ => {}
         }
     }
@@ -471,6 +481,7 @@ impl<'a> Client<'a> {
         }
         self.placed += 1;
         self.placed_at = now;
+        self.report.came.get_or_insert(to);
         // The walk goes on around where the server wants the player.
         self.base = to;
         self.tick = 0;
@@ -485,7 +496,8 @@ impl<'a> Client<'a> {
             && now - self.placed_at > Duration::from_secs(1)
     }
 
-    /// `{x}` and `{z}` in a command: this client's place on a square of `spacing`.
+    /// `{x}` and `{z}` in a command: this client's place on a square of `spacing`; `{count}`
+    /// differs from its neighbours'.
     fn fill(&self, command: &str) -> String {
         let work = &self.shared.work;
         let side = (work.players as f64).sqrt().ceil() as usize;
@@ -494,6 +506,7 @@ impl<'a> Client<'a> {
         command
             .replace("{x}", &format!("{:.1}", x.floor() + 0.5))
             .replace("{z}", &format!("{:.1}", z.floor() + 0.5))
+            .replace("{count}", &(self.index % 64 + 1).to_string())
     }
 
     /// The same for the same client and `salt`, from 0 to 1.
@@ -506,7 +519,9 @@ impl<'a> Client<'a> {
 
     /// One tick of a client.
     fn act(&mut self, now: Instant) {
-        for answer in std::mem::take(&mut self.accept) {
+        // Vanilla and ValiMC wait for the last one only, and Pumpkin ends a connection that
+        // answers an earlier one.
+        if let Some(answer) = std::mem::take(&mut self.accept).pop() {
             self.send("accept_teleportation", &answer);
         }
         if !self.viewed {
@@ -644,6 +659,10 @@ impl<'a> Client<'a> {
     /// Close the socket: as a client does, or all at once as one that broke.
     fn leave(&mut self, _end: &End) {
         self.report.unanswered += self.waiting.len() as u64;
+        self.report.left = self.joined.map(|_| self.position);
+        let [x, y, z] = self.base.map(|at| at.floor() as i32);
+        self.report.block = (self.shared.work.build_every > 0 && self.waiting.is_empty())
+            .then_some(([x + 2, y, z], self.built));
         self.shared.left(self.joined.is_some());
         if self.shared.work.reset {
             // Unread bytes in the socket make the close a reset.

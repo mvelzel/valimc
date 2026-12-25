@@ -44,8 +44,8 @@ defmodule Valimc.Session.Commands do
 
   @doc """
   Run `input` (a command without `/`, one with the messages its player signed as
-  `{:signed, command, messages}`, a game rule screen request or a clicked sign's
-  command) now, or after the commands before it.
+  `{:signed, command, messages}`, a game rule screen request, a question for
+  data (F3+I) or a clicked sign's command) now, or after the commands before it.
   """
   def command(state, input) do
     case Jobs.get(state.jobs, :command) do
@@ -98,6 +98,9 @@ defmodule Valimc.Session.Commands do
   defp run(source, {:set_game_rules, entries}),
     do: Valimc.Commands.World.set_game_rules(source, entries)
 
+  defp run(source, {:tag_query, id, target}),
+    do: Valimc.Commands.TagQuery.answer(source, id, target)
+
   defp run(source, {:sign, _position, command}),
     do: Valimc.Commands.run(source, String.replace_prefix(command, "/", ""))
 
@@ -108,6 +111,7 @@ defmodule Valimc.Session.Commands do
   defp label({:signed, command, _messages}), do: "/" <> command
   defp label({:sign, position, command}), do: "sign at #{inspect(position)}: #{command}"
   defp label(:game_rule_values), do: "game rule values"
+  defp label({:tag_query, _id, target}), do: "data of #{inspect(target)}"
   defp label({:set_game_rules, _entries}), do: "set game rules"
 
   @doc "Answer the suggestion request `id` for `text`, now or after the one running."

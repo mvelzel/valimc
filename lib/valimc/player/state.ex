@@ -367,6 +367,13 @@ defmodule Valimc.Player.State do
 
   def root_vehicle?(_), do: false
 
+  @doc """
+  The uuid of what the player sits in among `records`, the vehicle it left in
+  first: that one, or the boat in that minecart (VMC-046g).
+  """
+  def attached([%{uuid: root} | riders]),
+    do: Enum.find_value(riders, root, &if(&1[:mount] == root, do: &1.uuid))
+
   @doc "Whether a player's file may hold `record` as its pearl `uuid`."
   def pearl?(uuid, record) do
     match?(%{type: "minecraft:ender_pearl", uuid: ^uuid, data: %{owner: %{}}}, record) and

@@ -18,6 +18,9 @@ defmodule Valimc.Commands.Source do
   `display`, and hears of successes and tells operators by its own game rules
   (`Valimc.Commands.Feedback`).
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   alias Valimc.Data.{Float32, Grid, Mth}
   alias Valimc.Commands.Parser.Coordinates
   alias Valimc.Text.Error
@@ -139,8 +142,11 @@ defmodule Valimc.Commands.Source do
   def anchored({x, y, z}, entity, :eyes), do: {x, y + eye_height(entity), z}
 
   defp eye_height(%{kind: :body, eye_height: height}), do: height
-  defp eye_height(%{pose: :crouching}), do: 1.27
-  defp eye_height(_player), do: 1.62
+
+  defp eye_height(player) do
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(player)
+    size["eye_height"]
+  end
 
   @doc "The rotation from `from` to `to` (`CommandSourceStack.facing`), `{yaw, pitch}`."
   def facing({x, y, z}, {tx, ty, tz}) do

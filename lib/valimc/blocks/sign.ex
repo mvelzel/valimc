@@ -190,7 +190,7 @@ defmodule Valimc.Blocks.Sign do
 
   @doc """
   What a use of a side does by its lines' click events, in order:
-  `{:command, text}`, `:dialog` and `:custom`.
+  `{:command, text}`, `{:dialog, dialog}` and `:custom`, which does nothing.
   """
   def clicks(side) do
     for {:compound, %{"click_event" => {:compound, event}}} <- side.messages,
@@ -201,7 +201,7 @@ defmodule Valimc.Blocks.Sign do
   defp click(%{"action" => {:string, "run_command"}, "command" => {:string, command}}),
     do: [{:command, command}]
 
-  defp click(%{"action" => {:string, "show_dialog"}}), do: [:dialog]
+  defp click(%{"action" => {:string, "show_dialog"}, "dialog" => dialog}), do: [{:dialog, dialog}]
   defp click(%{"action" => {:string, "custom"}}), do: [:custom]
   defp click(_), do: []
 

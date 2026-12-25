@@ -169,6 +169,62 @@ defmodule Valimc.MinecartTest do
     until(ctx, 40, fn -> not powered?(ctx.owner, detector) end)
   end
 
+  test "a minecart takes a boat with its cow, through a crash, to an activator rail", ctx do
+    track(ctx, -2, 16, %{12 => rail("activator_rail")})
+    set(ctx.owner, [{{ctx.x + 12, @y - 1, ctx.z}, Blocks.default_state("redstone_block")}])
+    put(ctx, "minecraft:oak_boat", 3, &%{&1 | yaw: 30.0}, @other)
+    cow(ctx, 3)
+    until(ctx, 10, fn -> match?([{@cow, _, :mob}], entry(ctx.owner, @other).body.passengers) end)
+    # A tick ends within its reach; one that ends further off runs it into the boat.
+    put(ctx, "minecraft:minecart", 0, &%{&1 | velocity: {0.38, 0.0, 0.0}})
+
+    # The boat is in the minecart, the cow in the boat.
+    aboard = fn owner ->
+      assert [{@other, boat, :boat}] = entry(owner).body.passengers
+      assert {[cow], cart} = Body.riding(entry(owner, @other).body)
+      assert cart == entry(owner).entity.entity_id
+      assert boat == riding(owner)
+      assert cow == entry(owner, @cow).entity.entity_id
+      {cart, boat} = {entry(owner).entity, entry(owner, @other).entity}
+      assert {boat.x, boat.z} == {cart.x, cart.z}
+      assert_in_delta boat.y, cart.y + 0.1875, 1.0e-6
+      assert_in_delta entry(owner, @cow).entity.y, boat.y + 0.1875, 1.0e-6
+      cart.x
+    end
+
+    until(ctx, 30, fn -> entry(ctx.owner).body.passengers != [] end)
+    from = aboard.(ctx.owner)
+    step(ctx, 5)
+    assert aboard.(ctx.owner) > from + 0.5
+    assert entry(ctx.owner, @other).body.yaw == 30.0
+
+    :ok = Region.flush(elem(ctx.owner, 0))
+    TestScope.kill(elem(ctx.owner, 0))
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    :ok = TestScope.simulate(owner, ctx.key)
+    ctx = %{ctx | owner: owner}
+    step(ctx, 2)
+    aboard.(owner)
+
+    # Thrown out, it stays there with its cow, and no minecart takes it for a while.
+    until(ctx, 80, fn -> entry(owner).body.passengers == [] end)
+    assert {[_], nil} = Body.riding(entry(owner, @other).body)
+    out = entry(owner, @other).entity
+    assert_in_delta out.x, ctx.x + 12.5, 0.6
+    step(ctx, 20)
+    assert entry(owner).body.passengers == []
+    assert riding(owner) == out.entity_id
+
+    # `/ride` puts it in again at once, and a minecart that breaks leaves it.
+    :ok = Region.ride(owner, @cart, {:mount, @other})
+    step(ctx, 1)
+    aboard.(owner)
+    {:ok, _} = Region.hurt_entity(owner, @cart, %{source: :player_attack, amount: 5.0})
+    step(ctx, 1)
+    assert entry(owner) == nil
+    assert {[_], nil} = Body.riding(entry(owner, @other).body)
+  end
+
   test "a comparator reads the chest minecart on a detector rail, which comes back from its log",
        ctx do
     track(ctx, -2, 2, %{0 => rail("detector_rail")})

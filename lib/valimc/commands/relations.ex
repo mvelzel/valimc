@@ -87,6 +87,8 @@ defmodule Valimc.Commands.Relations do
   defp related("passengers", entity, index), do: riders(entity, index)
 
   defp related("vehicle", %{row: %{pid: pid}}, _index), do: List.wrap(Targets.vehicle(pid))
+  # A boat's minecart.
+  defp related("vehicle", %{view: %{body: %{mount: {uuid, _}}}}, _index), do: [uuid]
   defp related("vehicle", %{view: view}, index), do: by_id(shown(view, 5), index)
 
   defp related("controller", entity, index) do
@@ -158,6 +160,8 @@ defmodule Valimc.Commands.Relations do
 
     cond do
       Boat.boat?(vehicle) -> type == nil or EntityTypes.living?(type)
+      # A minecart and a cushion have no controller.
+      not is_map_key(view.body, :no_ai) -> false
       type == nil or view.body.no_ai -> false
       true -> EntityTypes.id(type) not in non_controlling()
     end

@@ -55,7 +55,8 @@ config :valimc,
   generate_structures: true,
   motd: "ValiMC · Elixir/OTP · 26.3 development server",
   max_packet_bytes: 2_097_152,
-  max_mailbox: 256,
+  # What may wait for a connection at two looks in a row (`Player.Backlog`).
+  max_mailbox: 4096,
   # Overloaded connections stop gracefully; a stuck one is killed after this delay.
   overload_kill_ms: 5_000,
   # The minimum heap in words of a region group hosting players (VMC-081b:
@@ -141,6 +142,9 @@ config :valimc,
   # VMC-010c: minutes without a player action before the idle kick; 0 is off.
   player_idle_timeout: 0,
   session_service: Valimc.Net.Auth.SessionService,
+  # Who `/fetchprofile` asks, and how many it asks at once (VMC-053r5).
+  profile_service: Valimc.Net.Auth.Profiles,
+  profile_workers: 8,
   discovery_service: Valimc.Net.Auth.DiscoveryFetch,
   authentication_workers: 32,
   authentication_timeout_ms: 5000,

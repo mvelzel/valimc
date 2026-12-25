@@ -26,7 +26,7 @@ defmodule Valimc.World.LightHalo do
   alias Valimc.Data.Grid
   alias Valimc.Native
   alias Valimc.Protocol.Packets
-  alias Valimc.World.{Blocks, RegionGeneration}
+  alias Valimc.World.{Blocks, Directory, RegionGeneration}
 
   def neighbours({rx, rz}),
     do: for(dx <- -1..1, dz <- -1..1, {dx, dz} != {0, 0}, do: {rx + dx, rz + dz})
@@ -58,10 +58,13 @@ defmodule Valimc.World.LightHalo do
     end
   end
 
+  # By the Directory's route, as the registry has nobody for a section that its
+  # group gave away and the next has not adopted yet. A group passes on what
+  # comes for a section it no longer holds.
   defp owner(state, {sx, sz}) do
-    case Registry.lookup(Valimc.RegionRegistry, {state.dimension, sx, sz}) do
-      [{pid, _}] -> pid
-      _ -> nil
+    case Directory.lookup({state.dimension, sx, sz}) do
+      {pid, _token, _publication} -> pid
+      nil -> nil
     end
   end
 

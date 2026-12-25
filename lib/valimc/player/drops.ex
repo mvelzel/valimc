@@ -3,11 +3,10 @@ defmodule Valimc.Player.Drops do
   alias Valimc.Data.Grid
   alias Valimc.Entity.ItemMotionState
   alias Valimc.Entity.ItemDrop
-  alias Valimc.Data.PlayerPose
   alias Valimc.Protocol.ItemStack
 
   def records(player, stacks, kind) when is_list(stacks) and kind in [:directed, :scattered] do
-    with {:ok, dimensions} <- PlayerPose.dimensions(Map.get(player, :pose, :standing)),
+    with {:ok, dimensions} <- Valimc.Living.PlayerBody.dimensions(player),
          {:ok, records} <- build(player, dimensions["eye_height"], stacks, kind) do
       {:ok, Grid.region_key(Grid.chunk_key(player.x, player.z)), records}
     else
