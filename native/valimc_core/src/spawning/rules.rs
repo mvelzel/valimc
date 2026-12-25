@@ -3,9 +3,7 @@
 //! `Animal`'s brightness, the walk target's light cost) and a fresh mob's own
 //! `checkSpawnRules` and `checkSpawnObstruction`.
 
-use super::facts::{
-    bits, Count, DimensionFacts, Facts, Obstruction, Placement, Rule, TypeFacts, Walk,
-};
+use super::facts::{bits, DimensionFacts, Facts, Obstruction, Placement, Rule, TypeFacts, Walk};
 use super::level::{Level, Source, WORLD_SURFACE};
 use crate::facts::StateFacts;
 use crate::physics::collide::{no_collision, Extra};
@@ -48,7 +46,7 @@ pub struct World<'a> {
     pub facts: &'a Facts,
     pub states: &'a StateFacts,
     pub table: &'a ShapeTable,
-    pub dimension: DimensionFacts,
+    pub dimension: &'a DimensionFacts,
     pub sea_level: i32,
     /// The highest block y (`getMaxY`).
     pub max_y: i32,
@@ -228,13 +226,6 @@ impl World<'_> {
         }
     }
 
-    fn sample(count: Count, random: &mut Random) -> i32 {
-        match count {
-            Count::Constant(v) => v,
-            Count::Uniform(min, max) => random.next_int_bounded(max - min + 1) + min,
-        }
-    }
-
     /// `Monster.isDarkEnoughToSpawn`.
     fn dark(&self, p: [i32; 3], random: &mut Random) -> bool {
         if self.sky(p) > random.next_int_bounded(32) {
@@ -249,7 +240,7 @@ impl World<'_> {
         } else {
             self.raw(p, self.darken)
         };
-        brightness <= Self::sample(self.dimension.monster_light, random)
+        brightness <= self.dimension.monster_light.sample(random)
     }
 
     /// `Animal.isBrightEnoughToSpawn`.

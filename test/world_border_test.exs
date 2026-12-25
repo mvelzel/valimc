@@ -1,5 +1,6 @@
 defmodule Valimc.WorldBorderTest do
   use ExUnit.Case, async: true
+  alias Valimc.ClockFiles
   alias Valimc.World.{Border, Clock, ClockRecord}
   alias Valimc.Physics.BorderSnapshot
 
@@ -37,12 +38,10 @@ defmodule Valimc.WorldBorderTest do
     assert Border.lerp_time(loaded.borders["minecraft:overworld"]) == 100
     assert Border.lerp_target(loaded.borders["minecraft:overworld"]) == 10.0
 
-    # A version 4 record is the same body without the border entries.
-    body_size = byte_size(bytes) - 32
-    <<body::binary-size(^body_size), _::binary>> = bytes
+    # A version 4 record is version 5's body without the border entries.
+    body = ClockFiles.version_5(bytes)
     <<"VMCLOCK", 5, rest::binary>> = binary_part(body, 0, byte_size(body) - 1 - 1 - 19 - 64)
-    old = <<"VMCLOCK", 4, rest::binary>>
-    {:ok, loaded} = ClockRecord.decode(old <> :crypto.hash(:sha256, old))
+    {:ok, loaded} = ClockRecord.decode(ClockFiles.signed(<<"VMCLOCK", 4, rest::binary>>))
     assert loaded.borders == %{"minecraft:overworld" => Border.new()}
   end
 

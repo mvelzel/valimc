@@ -6,10 +6,10 @@ defmodule Valimc.PackRegistriesTest do
   # The registries in force are the whole server's.
   use ExUnit.Case, async: false
   alias Valimc.Commands.{Datapacks, Source}
-  alias Valimc.Data.Tags
+  alias Valimc.Data.{Environment, Tags}
   alias Valimc.Protocol.Packets
   alias Valimc.TestPlayer
-  alias Valimc.World.TagSwap
+  alias Valimc.World.{Clock, ClockRecord, Dimension, TagSwap}
 
   defp pack!(base, files) do
     meta = %{"pack" => %{"description" => "", "min_format" => 121, "max_format" => 121}}
@@ -50,6 +50,22 @@ defmodule Valimc.PackRegistriesTest do
 
     assert message =~ "t:huge: Failed to parse t:huge from pack file/own: Value must be within"
     refute message =~ "fine"
+  end
+
+  @tag :tmp_dir
+  test "two timelines that mark the same time of a clock stop the start", %{tmp_dir: dir} do
+    timeline = &%{"clock" => "minecraft:overworld", "time_markers" => %{&1 => 5}}
+
+    pack!(dir, [
+      {"data/t/timeline/lunch.json", timeline.("t:noon")},
+      {"data/t/timeline/second.json", timeline.("t:noon")},
+      {"data/t/timeline/tea.json", timeline.("t:tea")}
+    ])
+
+    %{message: message} = assert_raise RuntimeError, fn -> Datapacks.tags_at_start!(dir) end
+    assert message =~ "Errors in registry minecraft:timeline:\n>> t:second: "
+    refute message =~ "t:lunch:"
+    refute message =~ "t:tea:"
   end
 
   describe "in play" do
@@ -122,6 +138,47 @@ defmodule Valimc.PackRegistriesTest do
       )
 
       assert command(ctx, "data get block ~5 ~3 ~ RecordItem") =~ "a:short"
+    end
+
+    @tag :capture_log
+    test "a pack's clock runs, its timeline marks times and a dimension takes its type", ctx do
+      nether = Environment.dimension_type("minecraft:the_nether")
+
+      pack!(ctx.base, [
+        {"data/t/world_clock/tide.json", %{}},
+        {"data/t/timeline/tides.json",
+         %{
+           "clock" => "t:tide",
+           "period_ticks" => 1000,
+           "time_markers" => %{"t:high" => %{"ticks" => 250, "show_in_commands" => true}}
+         }},
+        {"data/minecraft/dimension_type/the_nether.json", %{nether | "coordinate_scale" => 2.0}}
+      ])
+
+      # What a start does with them; the clock's owner runs already.
+      swap = fn tags ->
+        TagSwap.commit(TagSwap.prepare(tags), fn -> :ok end)
+        Dimension.load!()
+        :sys.replace_state(Clock, &%{&1 | data: ClockRecord.known(&1.data)})
+      end
+
+      swap.(Datapacks.tags_at_start!(ctx.base))
+      on_exit(fn -> swap.(Tags.vanilla()) end)
+
+      {_client, _pid} = TestPlayer.login(ctx)
+      told = Enum.map_join(Packets.configuration(), fn {_, body} -> IO.iodata_to_binary(body) end)
+      assert told =~ "t:tide" and told =~ "t:tides"
+
+      command(ctx, "time of t:tide pause")
+      command(ctx, "time of t:tide set 1300")
+      assert command(ctx, "time of t:tide query time") =~ "1300"
+      assert command(ctx, "time of t:tide set t:high") =~ "t:high"
+      assert command(ctx, "time of t:tide query time") =~ "2250"
+      assert command(ctx, "time of t:tide query t:tides") =~ "250"
+      assert command(ctx, "time of overworld set t:high") =~ "t:high"
+      refute command(ctx, "time query time") =~ "250"
+
+      assert Dimension.facts(:the_nether).coordinate_scale == 2.0
     end
 
     @tag :capture_log

@@ -33,6 +33,7 @@ defmodule Valimc.Application do
     tags = Valimc.Commands.Datapacks.tags_at_start!(Valimc.config(:world_path))
     Valimc.Data.Tags.publish(Valimc.Data.Tags.prepare(tags))
     Valimc.Protocol.Data.load!()
+    Valimc.World.Dimension.load!()
     Valimc.World.Chunk.load!()
     Valimc.Data.BlockFacts.install!()
     Valimc.World.Spawning.install!()

@@ -24,7 +24,7 @@ defmodule Valimc.World.BlockRules do
   """
   import Bitwise
   alias Valimc.{Native, Worldgen}
-  alias Valimc.Data.{BlockFacts, TagFacts, Tags}
+  alias Valimc.Data.{BlockFacts, Environment, TagFacts, Tags}
   alias Valimc.World.Dimension
 
   # What the rules build (`golem::Golem`): golems with their data, a wither
@@ -90,20 +90,20 @@ defmodule Valimc.World.BlockRules do
       "frosted_ice_dampening" => dampening("frosted_ice"),
       "ice_dampening" => dampening("ice"),
       "copper" => Valimc.Data.Facts.read!("physics/copper.json"),
-      "fire" => fire_facts(),
+      "fire" => fire_facts(tags),
       "biomes" => biomes()
     }
   end
 
   # What burns, and what each dimension type's fires never go out on, in
   # `Dimension.code/1`'s order.
-  defp fire_facts do
-    dimensions = Worldgen.fact("dimensions")
-
+  defp fire_facts(tags) do
     infiniburn =
       for dimension <- Dimension.ids() do
-        %{"type" => type, "infiniburn" => "#" <> tag} = dimensions[Dimension.name(dimension)]
-        [type, tag]
+        case Environment.dimension_type(Dimension.facts(dimension).type)["infiniburn"] do
+          "#" <> tag -> tags["minecraft:block"][tag] || []
+          names -> for "minecraft:" <> name <- List.wrap(names), do: Valimc.Data.Blocks.id(name)
+        end
       end
 
     Map.put(Valimc.Data.Facts.read!("physics/fire.json"), "infiniburn", infiniburn)

@@ -103,6 +103,8 @@ facts = %{
   "variants" => ["registry/animal_facts.json", "variants"],
   "sound_variants" => ["registry/animal_facts.json", "sound_variants"],
   "enchantments" => ["loot/registries.json", "enchantments"],
+  "timelines" => ["registry/environment.json", "timelines"],
+  "dimension_types" => ["registry/environment.json", "dimension_types"],
   "archetypes" => ["registry/ai_facts.json", "sulfur_cube_archetypes", "archetypes"]
 }
 

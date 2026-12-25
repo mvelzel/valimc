@@ -348,6 +348,40 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
     {pick.(~w(min_inclusive min)), pick.(~w(max_exclusive max))}
   end
 
+  @doc "`IntProviders.codec`, of at least `least` and at most `most`."
+  def int_provider(json, least, most) do
+    provider = int_provider(json)
+    {low, high} = reach(provider)
+
+    cond do
+      low < least -> refuse("Value provider too low: #{least} [#{low}-#{high}]")
+      high > most -> refuse("Value provider too high: #{most} [#{low}-#{high}]")
+      true -> provider
+    end
+  end
+
+  # The least and the most an integer provider gives.
+  defp reach({:int, one}), do: {one, one}
+
+  defp reach({:compound, %{"distribution" => entries}}) do
+    ends = for {:compound, %{"data" => data}} <- compounds(entries), do: reach(data)
+    {ends |> Enum.map(&elem(&1, 0)) |> Enum.min(), ends |> Enum.map(&elem(&1, 1)) |> Enum.max()}
+  end
+
+  defp reach({:compound, %{"source" => source} = fields}) do
+    {low, high} = reach(source)
+    {{:int, least}, {:int, most}} = {fields["min_inclusive"], fields["max_inclusive"]}
+    {max(least, low), min(most, high)}
+  end
+
+  defp reach({:compound, fields}) do
+    pick = fn keys -> keys |> Enum.find_value(&fields[&1]) |> elem(1) end
+    {pick.(~w(min_inclusive min)), pick.(~w(max_inclusive max))}
+  end
+
+  defp compounds(list),
+    do: for(entry <- NBT.items(list), do: with(%{} = one <- entry, do: {:compound, one}))
+
   @doc "`IntProviders.CODEC`"
   def int_provider(json) when is_number(json), do: int(json)
 

@@ -3,7 +3,7 @@ defmodule Valimc.DifficultyTest do
   alias Valimc.World.{Clock, ClockRecord, ClockStore, Difficulty}
   alias Valimc.Protocol.Packets
 
-  defp signed(body), do: body <> :crypto.hash(:sha256, body)
+  import Valimc.ClockFiles, only: [signed: 1, version_5: 1]
 
   test "v4 records load with the default border; v1–v3 (before M1) and invalid fields reject" do
     data = %{
@@ -18,8 +18,10 @@ defmodule Valimc.DifficultyTest do
     assert {:ok, ^data} = ClockRecord.decode(bytes)
 
     # Version 5 appends the world borders (one overworld entry: 85 bytes) to version 4.
-    <<"VMCLOCK", 5, prior::binary-size(71), 3, 1, 0, _borders::binary-size(85),
-      _checksum::binary-size(32)>> = bytes
+    <<"VMCLOCK", 5, prior::binary-size(71), 3, 1, 0, _borders::binary-size(85)>> =
+      version_5(bytes)
+
+    assert {:ok, ^data} = ClockRecord.decode(signed(version_5(bytes)))
 
     assert {:ok, ^data} = ClockRecord.decode(signed(<<"VMCLOCK", 4, prior::binary, 3, 1, 0>>))
 

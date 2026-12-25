@@ -165,10 +165,6 @@ public class NaturalSpawnOracle {
     for (var h : registries.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().toList()) {
       DimensionType d = h.value();
       var o = new JsonObject();
-      o.add("monster_light", count(d.monsterSpawnLightTest()));
-      o.addProperty("block_light_limit", d.monsterSpawnBlockLightLimit());
-      o.addProperty("ambient_light", (double) d.ambientLight());
-      o.addProperty("ceiling", d.hasCeiling());
       // VMC-044e1: `can_start_raid` (`Raids.createOrExtendRaid`).
       o.addProperty("can_start_raid", d.attributes().applyModifier(EnvironmentAttributes.CAN_START_RAID,
           EnvironmentAttributes.CAN_START_RAID.defaultValue()));

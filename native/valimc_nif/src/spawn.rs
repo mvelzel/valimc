@@ -106,7 +106,7 @@ pub(crate) fn world<'a>(
     let physics = crate::facts::PHYSICS
         .get()
         .ok_or("physics facts not installed")?;
-    let dimension = *facts
+    let dimension = facts
         .dimensions
         .get(&env.dimension)
         .ok_or_else(|| format!("no spawn facts for {}", env.dimension))?;

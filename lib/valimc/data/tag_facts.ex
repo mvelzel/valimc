@@ -591,7 +591,8 @@ defmodule Valimc.Data.TagFacts do
   # What only elements decide.
   def patch(file, facts, _tags)
       when file in ~w(physics/jukebox_songs.json registry/combat_facts.json
-                      registry/enchantments.json registry/hanging_facts.json),
+                      registry/enchantments.json registry/environment.json
+                      registry/hanging_facts.json),
       do: facts
 
   # What an item without a behaviour of its own does; a spawn egg's comes after the tag's.

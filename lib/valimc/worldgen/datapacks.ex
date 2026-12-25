@@ -11,8 +11,8 @@ defmodule Valimc.Worldgen.Datapacks do
   never runs that extraction: a world whose packs have no facts, or whose facts
   ValiMC cannot generate, is refused with the reason.
 
-  A pack without worldgen, such as one of functions (VMC-053r1), counts for
-  nothing here.
+  A pack without worldgen, such as one of functions (VMC-053r1) or of dimension
+  types (`Valimc.Data.Environment`), counts for nothing here.
 
   What a pack may not change: the biomes (clients know vanilla's registry only).
   """
@@ -20,7 +20,7 @@ defmodule Valimc.Worldgen.Datapacks do
   @facts_version 2
 
   # The files that change a world's generation, a pack's own or an overlay's.
-  @worldgen ~r{^(?:[^/]+/)?data/[^/]+/(?:worldgen|dimension|dimension_type|structure|tags/worldgen)/}
+  @worldgen ~r{^(?:[^/]+/)?data/[^/]+/(?:worldgen|dimension|structure|tags/worldgen)/}
 
   @doc "The world's data packs with worldgen (paths), in the order they apply."
   def packs(nil), do: []

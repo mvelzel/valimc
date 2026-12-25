@@ -9,7 +9,7 @@ defmodule Valimc.Protocol.RegistryFormats do
   """
   import Valimc.Protocol.RegistryFormats.Reader
   alias Valimc.Data.Facts
-  alias Valimc.Protocol.RegistryFormats.Enchantment
+  alias Valimc.Protocol.RegistryFormats.{Enchantment, Environment}
 
   @sounds %{
     "wolf_sound_variant" => ~w(ambient death growl hurt pant whine step),
@@ -27,7 +27,8 @@ defmodule Valimc.Protocol.RegistryFormats do
   @registries ~w(chat_type trim_pattern trim_material wolf_variant frog_variant cat_variant
                  cow_sound_variant painting_variant sulfur_cube_archetype damage_type
                  banner_pattern enchantment jukebox_song instrument test_environment test_instance
-                 decorated_pot_pattern) ++ Map.keys(@sounds) ++ Map.keys(@models)
+                 decorated_pot_pattern world_clock timeline dimension_type) ++
+                Map.keys(@sounds) ++ Map.keys(@models)
   @selected ~w(minecraft:wolf_variant minecraft:pig_variant minecraft:frog_variant
                minecraft:cat_variant minecraft:cow_variant minecraft:chicken_variant
                minecraft:zombie_nautilus_variant)
@@ -63,7 +64,35 @@ defmodule Valimc.Protocol.RegistryFormats do
   def network(registry, {:compound, fields}) when registry in @selected,
     do: {:compound, Map.delete(fields, "spawn_conditions")}
 
+  def network("minecraft:timeline", {:compound, fields}),
+    do: {:compound, Environment.synced(fields, "tracks")}
+
+  def network("minecraft:dimension_type", {:compound, fields}),
+    do: {:compound, Environment.synced(fields, "attributes")}
+
   def network(_registry, tag), do: tag
+
+  @doc "Vanilla's elements of a registry that `together/2` looks at."
+  def vanilla("minecraft:timeline"), do: Facts.read!("registry/environment.json")["timelines"]
+  def vanilla(_registry), do: %{}
+
+  @doc """
+  What the elements of a registry are refused for together: `[{name, reason}]` of `facts`,
+  all there are by name.
+  """
+  def together("minecraft:timeline", facts) do
+    for {name, marker, clock} <- Valimc.Data.Environment.marked_twice(facts),
+        do: {name, "#{marker} was defined multiple times in #{clock}"}
+  end
+
+  def together(_registry, _facts), do: []
+
+  # ## Time and place
+
+  # `WorldClock` has no fields.
+  defp element("world_clock", json), do: object(json, [])
+  defp element("timeline", json), do: Environment.timeline(json)
+  defp element("dimension_type", json), do: Environment.dimension_type(json)
 
   # ## Animals
 

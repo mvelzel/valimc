@@ -14,7 +14,7 @@ defmodule Valimc.Data.ElementFacts do
   def files,
     do: ~w(loot/registries.json physics/jukebox_songs.json protocol/instruments.json
            registry/ai_facts.json registry/animal_facts.json registry/combat_facts.json
-           registry/enchantments.json registry/hanging_facts.json)
+           registry/enchantments.json registry/environment.json registry/hanging_facts.json)
 
   @doc false
   def patch(file, facts, tags)
@@ -52,6 +52,13 @@ defmodule Valimc.Data.ElementFacts do
         "ticks" => floor(Float32.round(instrument["use_duration"] * 20.0)),
         "damage" => instrument["durability_damage"] || 0
       }
+    end)
+  end
+
+  # In the form of their files, here and there.
+  def patch("registry/environment.json", facts, tags) do
+    Enum.reduce(~w(timeline dimension_type), facts, fn registry, facts ->
+      map(facts, registry <> "s", tags, "minecraft:" <> registry, & &1)
     end)
   end
 

@@ -1,23 +1,35 @@
 defmodule Valimc.World.ClockRecord do
-  @moduledoc "Small checksummed world clock snapshots; private preview format, not vanilla saved-data NBT."
-  alias Valimc.Data.Registries
+  @moduledoc """
+  Small checksummed world clock snapshots; private preview format, not vanilla saved-data NBT.
+
+  Clocks are kept by name: which there are is up to the world's packs (VMC-008c3), and
+  `known/1` leaves those that are there.
+  """
+  alias Valimc.Data.{Registries, Tags}
   alias Valimc.World.{Border, ClockState, Difficulty, Weather}
-  @names Registries.vanilla("minecraft:world_clock")
+  # The clocks of versions 4 and 5, which wrote no names.
+  @named_before ~w(minecraft:overworld minecraft:the_end)
   @dimensions ~w(minecraft:overworld minecraft:the_nether minecraft:the_end)
-  @max_bytes 1024
-  def names, do: @names
+  @max_bytes 1_048_576
+
+  @doc "The names of the clocks there are."
+  def names, do: Registries.names(Tags.current(), "minecraft:world_clock")
   def max_bytes, do: @max_bytes
 
   def new,
     do: %{
       game_time: 0,
       advance_time: true,
-      clocks: Map.new(@names, &{&1, %ClockState{}}),
+      clocks: Map.new(names(), &{&1, %ClockState{}}),
       weather: Weather.new(),
       difficulty: %Difficulty{},
       natural_regeneration: true,
       borders: %{"minecraft:overworld" => Border.new()}
     }
+
+  @doc "`data` with the clocks there are: one a pack brought starts, one of a pack that is gone goes."
+  def known(data),
+    do: %{data | clocks: Map.new(names(), &{&1, data.clocks[&1] || %ClockState{}})}
 
   @doc "Dimensions that can hold a world border."
   def dimensions, do: @dimensions
@@ -32,8 +44,10 @@ defmodule Valimc.World.ClockRecord do
         borders: borders
       }) do
     is_integer(time) and time in -9_223_372_036_854_775_808..9_223_372_036_854_775_807 and
-      is_boolean(advance) and is_map(clocks) and Enum.sort(Map.keys(clocks)) == Enum.sort(@names) and
-      Enum.all?(clocks, fn {_, clock} -> ClockState.valid?(clock) end) and Weather.valid?(weather) and
+      is_boolean(advance) and is_map(clocks) and map_size(clocks) < 65_536 and
+      Enum.all?(clocks, fn {name, clock} ->
+        is_binary(name) and byte_size(name) < 65_536 and ClockState.valid?(clock)
+      end) and Weather.valid?(weather) and
       Difficulty.valid?(difficulty) and is_boolean(regeneration) and is_map(borders) and
       Enum.all?(borders, fn {name, border} -> name in @dimensions and Border.valid?(border) end)
   end
@@ -58,17 +72,15 @@ defmodule Valimc.World.ClockRecord do
   def encode(data) do
     if valid?(data) do
       entries =
-        Enum.map(@names, fn name ->
-          clock = data.clocks[name]
-
-          <<clock.total_ticks::signed-64, clock.partial_tick::float-32, clock.rate::float-32,
-            if(clock.paused, do: 1, else: 0)>>
+        Enum.map(Enum.sort(data.clocks), fn {name, clock} ->
+          <<byte_size(name)::16, name::binary, clock.total_ticks::signed-64,
+            clock.partial_tick::float-32, clock.rate::float-32, if(clock.paused, do: 1, else: 0)>>
         end)
 
       body =
         IO.iodata_to_binary([
-          <<"VMCLOCK", 5, 5023::32, data.game_time::signed-64,
-            if(data.advance_time, do: 1, else: 0), length(@names)>>,
+          <<"VMCLOCK", 6, 5023::32, data.game_time::signed-64,
+            if(data.advance_time, do: 1, else: 0), map_size(data.clocks)::16>>,
           entries,
           weather_bytes(data.weather),
           <<data.difficulty.level, if(data.difficulty.locked, do: 1, else: 0),
@@ -90,12 +102,14 @@ defmodule Valimc.World.ClockRecord do
     body_size = byte_size(bytes) - 32
     <<body::binary-size(^body_size), checksum::binary-size(32)>> = bytes
     true = checksum == :crypto.hash(:sha256, body)
-    <<"VMCLOCK", version, 5023::32, time::signed-64, advance, count, entries::binary>> = body
-    true = version in [4, 5]
-    true = advance in [0, 1] and count == length(@names)
+    <<"VMCLOCK", version, 5023::32, time::signed-64, advance, entries::binary>> = body
+    true = version in [4, 5, 6]
+    true = advance in [0, 1]
+    {names, entries} = named(version, entries)
 
     {clocks, weather_bytes} =
-      Enum.reduce(@names, {%{}, entries}, fn name, {acc, rest} ->
+      Enum.reduce(names, {%{}, entries}, fn name, {acc, rest} ->
+        {name, rest} = named(name, rest)
         <<total::signed-64, partial::float-32, rate::float-32, paused, tail::binary>> = rest
         true = paused in [0, 1]
 
@@ -137,6 +151,13 @@ defmodule Valimc.World.ClockRecord do
   end
 
   def decode(_), do: {:error, :invalid_clock_file}
+
+  # What names come, and then each before its clock where the file has them.
+  defp named(6, <<count::16, entries::binary>>), do: {List.duplicate(nil, count), entries}
+  defp named(version, <<2, entries::binary>>) when version in [4, 5], do: {@named_before, entries}
+
+  defp named(nil, <<size::16, name::binary-size(size), rest::binary>>), do: {name, rest}
+  defp named(name, rest) when is_binary(name), do: {name, rest}
 
   defp borders_bytes(borders) do
     entries =

@@ -53,6 +53,7 @@ defmodule Valimc.Storage.PackRegistries do
       end)
 
     failed = for {registry, name, {:error, reason}} <- read, do: {registry, name, reason}
+    failed = if failed == [], do: together(read, names), else: failed
     empty = for {registry, []} <- names, RegistryFormats.filled?(registry), do: registry
 
     if failed != [] or empty != [] or unbound != [],
@@ -108,6 +109,20 @@ defmodule Valimc.Storage.PackRegistries do
       {:error, reason} ->
         {:error, "Failed to parse #{name} from pack #{pack}: Not JSON: #{inspect(reason)}"}
     end
+  end
+
+  # `RegistryValidator`: what elements that each load are refused for together.
+  defp together(read, names) do
+    own = Enum.group_by(read, &elem(&1, 0), fn {_, name, {:ok, e}} -> {name, e.facts} end)
+
+    for {registry, names} <- names,
+        facts =
+          registry
+          |> RegistryFormats.vanilla()
+          |> Map.take(names)
+          |> Map.merge(Map.new(own[registry] || [])),
+        {name, reason} <- RegistryFormats.together(registry, facts),
+        do: {registry, name, reason}
   end
 
   # `RegistryDataLoader.logErrors`.

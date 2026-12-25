@@ -176,7 +176,10 @@ defmodule Valimc.Storage.Anvil.WorldData do
   end
 
   defp clocks(data) do
-    Map.new(ClockRecord.new().clocks, fn {name, none} ->
+    # Also those of packs, which only the server's start knows (`ClockRecord.known/1`).
+    given = for {name, {:compound, _}} <- data, into: %{}, do: {name, %ClockState{}}
+
+    Map.new(Map.merge(ClockRecord.new().clocks, given), fn {name, none} ->
       with {:compound, clock} <- data[name],
            state = %ClockState{
              total_ticks: long(clock["total_ticks"], 0),

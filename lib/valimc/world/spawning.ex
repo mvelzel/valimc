@@ -43,7 +43,7 @@ defmodule Valimc.World.Spawning do
   give the counts toward the caps, and the owner pushes a section's inputs
   only when they change.
   """
-  alias Valimc.Data.{Float32, Grid, JavaRandom, SpawnFacts}
+  alias Valimc.Data.{Environment, Float32, Grid, JavaRandom, SpawnFacts}
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Native
   alias Valimc.Protocol.Data
@@ -64,7 +64,14 @@ defmodule Valimc.World.Spawning do
   def install!(tags) do
     biomes = Data.registries()["minecraft:worldgen/biome"]
     ids = Map.new(biomes, &{&1, Data.registry_id("minecraft:worldgen/biome", &1)})
-    native = SpawnFacts.native(ids, tags)
+
+    types =
+      Map.new(
+        Dimension.ids(),
+        &{Dimension.name(&1), Environment.dimension_type(Dimension.facts(&1).type)}
+      )
+
+    native = SpawnFacts.native(ids, types, tags)
     {:ok, _} = Native.spawn_facts_install(Map.put(native, "structures", overrides()))
     :ok
   end

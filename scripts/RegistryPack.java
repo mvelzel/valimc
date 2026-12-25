@@ -26,7 +26,7 @@ public class RegistryPack {
       "wolf_sound_variant", "pig_variant", "pig_sound_variant", "frog_variant", "cat_variant", "cat_sound_variant",
       "cow_variant", "cow_sound_variant", "chicken_variant", "chicken_sound_variant", "zombie_nautilus_variant",
       "painting_variant", "sulfur_cube_archetype", "damage_type", "banner_pattern", "jukebox_song", "instrument",
-      "test_environment", "test_instance", "decorated_pot_pattern", "enchantment");
+      "test_environment", "test_instance", "decorated_pot_pattern", "enchantment", "world_clock", "timeline", "dimension_type");
   // Names whose order tells the file's from the element's.
   static final List<String> NAMES = List.of("t:a-b", "t:a_b", "t:a/b", "t:a.b", "t:a", "minecraft:0", "minecraft:zz", "a:zz");
 
@@ -64,6 +64,14 @@ public class RegistryPack {
       {"test_instance", "{'type':'block_based','environment':{'type':'weather','weather':'clear'},'dimension':'the_nether','structure':'t:s','max_ticks':9,'rotation':'180','manual_only':true,'max_attempts':2,'required_successes':2,'sky_access':true,'padding':128}"},
       {"test_instance", "{'type':'block_based','environment':'default','structure':'t:s','max_ticks':9,'setup_ticks':0,'required':true,'rotation':'none','max_attempts':1,'padding':0}"},
       {"decorated_pot_pattern", "{'asset_id':'t:pot'}"},
+      {"world_clock", "{'any':1}"},
+      {"timeline", "{'clock':'the_end','tracks':{'gameplay/fast_lava':{'keyframes':[{'ticks':0,'value':true}]},'minecraft:gameplay/sky_light_level':{'modifier':'alpha_blend','ease':{'cubic_bezier':[0.25,-1,0.75,2]},'keyframes':[{'ticks':0,'value':3},{'ticks':40,'value':{'value':9,'alpha':0.5}},{'ticks':40,'value':{'value':9,'alpha':1}},{'ticks':90,'value':{'value':1}}]},'visual/sky_color':{'modifier':'blend_to_gray','ease':'in_out_elastic','keyframes':[{'ticks':1,'value':{'brightness':0.5,'factor':1}},{'ticks':1,'value':{'brightness':0,'factor':0.1}}]},'visual/fog_color':{'modifier':'alpha_blend','keyframes':[{'ticks':3,'value':'#80AbcDef'}]},'visual/cloud_color':{'modifier':'multiply','ease':'constant','keyframes':[{'ticks':3,'value':[0.1,0.5,1,0.25]},{'ticks':4,'value':-2}]}},'time_markers':{'t:late':90000}}"},
+      {"timeline", "{'clock':'overworld','period_ticks':100,'tracks':{'gameplay/villager_activity':{'keyframes':[{'ticks':0,'value':'panic'},{'ticks':100,'value':'minecraft:ride'}]},'visual/moon_phase':{'modifier':'override','keyframes':[{'ticks':50,'value':'new_moon'}]},'gameplay/eyeblossom_open':{'keyframes':[{'ticks':5,'value':'default'},{'ticks':6,'value':'true'},{'ticks':7,'value':false}]},'visual/sky_light_color':{'modifier':'add','keyframes':[{'ticks':5,'value':16777215},{'ticks':6,'value':[0.2,0.3,0.4]}]},'visual/cloud_color':{'modifier':'subtract','keyframes':[{'ticks':5,'value':'#000001'}]},'visual/sun_angle':{'modifier':'minimum','ease':'out_bounce','keyframes':[{'ticks':0,'value':-300.5}]},'gameplay/monsters_burn':{'modifier':'xnor','keyframes':[{'ticks':0,'value':true},{'ticks':10,'value':false}]}},'time_markers':{'t:noon':{'ticks':50,'show_in_commands':true},'t:zero':{'ticks':0},'t:end':{'ticks':99,'show_in_commands':false}}}"},
+      {"timeline", "{'clock':'minecraft:overworld','period_ticks':7,'tracks':{},'time_markers':{}}"},
+      {"timeline", "{'clock':'overworld','period_ticks':24000,'tracks':{'visual/ambient_particles':{'modifier':'append','keyframes':[{'ticks':0,'value':[{'particle':{'type':'ash'},'probability':0.5},{'particle':{'type':'dust','color':255,'scale':1},'probability':0}]}]},'visual/default_dripstone_particle':{'keyframes':[{'ticks':0,'value':{'type':'flame'}}]},'audio/background_music':{'keyframes':[{'ticks':0,'value':{'default':{'sound':'music.end','min_delay':0,'max_delay':1,'replace_current_music':false}}},{'ticks':9,'value':{}}]},'audio/ambient_sounds':{'keyframes':[{'ticks':0,'value':{'loop':'ambient.cave','additions':[{'sound':{'sound_id':'t:x','range':3},'tick_chance':0.1}]}},{'ticks':3,'value':{'mood':{'sound':'ambient.cave','tick_delay':-1,'block_search_extent':0,'offset':2},'additions':[]}}]},'gameplay/bed_rule':{'keyframes':[{'ticks':0,'value':{'can_sleep':'always','can_set_spawn':'never','destroy_on_use':false,'destroy_on_leave':true,'error_message':'No'}}]},'gameplay/natural_mob_spawns':{'modifier':'overlay','keyframes':[{'ticks':0,'value':{'spawns_by_category':{'monster':[{'type':'zombie','weight':3,'count':2},{'type':'arrow','weight':1,'count':{'type':'uniform','min_inclusive':1,'max_inclusive':3}},{'type':'nothing','weight':1,'count':1}],'misc':[]},'spawn_costs':{'minecraft:ghast':{'energy_budget':0.5,'charge':1}}}}]}}}"},
+      {"dimension_type", "{'has_skylight':true,'has_ceiling':false,'has_ender_dragon_fight':false,'coordinate_scale':0.5,'min_y':-2032,'height':4064,'logical_height':0,'infiniburn':['stone','minecraft:dirt'],'ambient_light':-3,'monster_spawn_light_level':{'type':'weighted_list','distribution':[{'data':3,'weight':1},{'data':{'type':'clamped','source':{'type':'uniform','min_inclusive':-5,'max_inclusive':90},'min_inclusive':1,'max_inclusive':15},'weight':2}]},'monster_spawn_block_light_limit':15,'skybox':'overworld','cardinal_light':'default','attributes':{},'timelines':[]}"},
+      {"dimension_type", "{'has_fixed_time':false,'has_skylight':false,'has_ceiling':true,'has_ender_dragon_fight':true,'coordinate_scale':30000000,'min_y':16,'height':16,'logical_height':16,'infiniburn':[],'ambient_light':1,'monster_spawn_light_level':0,'monster_spawn_block_light_limit':0,'skybox':'end','cardinal_light':'nether','attributes':{'gameplay/turtle_egg_hatch_chance':{'modifier':'override','argument':1},'gameplay/creature_world_gen_spawn_probability':0.9999999,'visual/fog_end_distance':0,'visual/star_brightness':{'modifier':'add','argument':-7},'gameplay/can_start_raid':{'modifier':'nor','argument':false}},'timelines':['day','minecraft:moon'],'default_clock':'the_end'}"},
+      {"dimension_type", "{'has_fixed_time':true,'has_skylight':true,'has_ceiling':true,'has_ender_dragon_fight':false,'coordinate_scale':1,'min_y':0,'height':256,'logical_height':128,'infiniburn':'bedrock','ambient_light':0,'monster_spawn_light_level':{'type':'trapezoid','min':0,'max':9,'plateau':3},'monster_spawn_block_light_limit':3,'attributes':{'gameplay/creaking_active':true,'gameplay/bees_stay_in_hive':true,'visual/sky_light_factor':{'modifier':'maximum','argument':4}},'timelines':'early_game'}"},
       // A number that is no kind of its own here.
       {"enchantment", "{'description':'I','supported_items':'stick','weight':1,'max_level':1,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['head'],'effects':{'damage':[{'effect':{'type':'add','value':{'type':'constant','value':0.75}}}]}}"},
       {"enchantment", "{'description':'A','supported_items':'#enchantable/armor','primary_items':['iron_chestplate','minecraft:diamond_boots'],'weight':1024,'max_level':255,'min_cost':{'base':-3,'per_level_above_first':0},'max_cost':{'base':5,'per_level_above_first':7},'anvil_cost':0,'slots':['any'],'exclusive_set':'#exclusive_set/armor','effects':{'damage_protection':[{'effect':{'type':'add','value':{'type':'lookup','values':[1,2.5],'fallback':{'type':'exponent','base':1.5,'power':{'type':'levels_squared','added':-6}}}}},{'effect':{'type':'multiply','factor':{'type':'clamped','value':{'type':'linear','base':0.5,'per_level_above_first':0.4},'min':0.1,'max':1.2}},'requirements':{'type':'damage_source_properties','predicate':{'is_direct':true}}}],'damage_immunity':[{'effect':{},'requirements':{'type':'any_of','terms':[{'type':'damage_source_properties','predicate':{'tags':[{'id':'#is_fire','expected':true}]}},{'type':'inverted','term':{'type':'entity_properties','entity':'this','predicate':{'flags':{'is_on_ground':false}}}}]}}],'armor_effectiveness':[{'effect':{'type':'set','value':0.75}}]}}"},
@@ -115,13 +123,18 @@ public class RegistryPack {
         var spoilt = JsonParser.parseString(spoil(seeds, random).toString());
         if (codec.parse(ops, spoilt).result().isPresent()) texts.add(spoilt);
       }
+      // No two timelines may mark the same time of a clock.
+      if (registry.equals("timeline")) for (int i = 0; i < texts.size(); i++) if (texts.get(i).getAsJsonObject().get("time_markers") instanceof JsonObject marks) {
+        var own = new JsonObject(); for (var mark : marks.entrySet()) own.add(mark.getKey().replaceAll("^(.*:)?", "t" + i + ":"), mark.getValue());
+        texts.get(i).getAsJsonObject().add("time_markers", own);
+      }
       for (int i = 0; i < NAMES.size(); i++) write(pack, registry, NAMES.get(i), texts.get(i));
       var vanilla = new ArrayList<>(files(registry).keySet());
       if (vanilla.size() > 1) write(pack, registry, "minecraft:" + vanilla.get(random.nextInt(vanilla.size())), texts.get(NAMES.size()));
       tags.put(registry, NAMES);
     }
     for (var row : List.of("painting_variant/placeable", "instrument/goat_horns", "instrument/regular_goat_horns", "banner_pattern/no_item_required",
-        "damage_type/bypasses_armor", "damage_type/is_fire", "damage_type/no_knockback", "damage_type/t_own", "enchantment/in_enchanting_table", "enchantment/exclusive_set/armor")) {
+        "damage_type/bypasses_armor", "damage_type/is_fire", "damage_type/no_knockback", "damage_type/t_own", "timeline/in_overworld", "enchantment/in_enchanting_table", "enchantment/exclusive_set/armor")) {
       var values = new JsonArray(); var own = new ArrayList<>(NAMES); Collections.shuffle(own, random);
       own.subList(0, 4).forEach(values::add);
       var tag = new JsonObject(); tag.add("values", values);
@@ -294,6 +307,9 @@ public class RegistryPack {
     var enchantments = new JsonArray();
     access.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(h -> enchantments.add(LootOracle.enchantment(h)));
     out.add("enchantments", enchantments);
+    var json = access.createSerializationContext(JsonOps.INSTANCE);
+    out.add("timelines", EnvironmentOracle.elements(access, json, Registries.TIMELINE, net.minecraft.world.timeline.Timeline.DIRECT_CODEC));
+    out.add("dimension_types", EnvironmentOracle.elements(access, json, Registries.DIMENSION_TYPE, net.minecraft.world.level.dimension.DimensionType.DIRECT_CODEC));
     return out;
   }
   static String name(Holder.Reference<?> h) { return h.key().identifier().toString(); }

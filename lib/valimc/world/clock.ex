@@ -1,5 +1,5 @@
 defmodule Valimc.World.Clock do
-  alias Valimc.Data.Float32
+  alias Valimc.Data.{Environment, Float32}
   use GenServer
   alias Valimc.Protocol.Packets
 
@@ -9,6 +9,7 @@ defmodule Valimc.World.Clock do
     ClockState,
     ClockStore,
     Difficulty,
+    Dimension,
     SleepStatus,
     Weather,
     WeatherReplication
@@ -135,7 +136,7 @@ defmodule Valimc.World.Clock do
         table = :ets.new(__MODULE__, table_opts)
 
         state = %{
-          data: configured(data),
+          data: data |> ClockRecord.known() |> configured(),
           table: table,
           store: store,
           revision: 0,
@@ -451,13 +452,18 @@ defmodule Valimc.World.Clock do
 
   defp skip(data, dimension) do
     data =
-      case {data.advance_time, sleep_clock(dimension)} do
+      case {data.advance_time, Dimension.facts(dimension).default_clock} do
         {true, name} when is_map_key(data.clocks, name) ->
           clock = data.clocks[name]
           ticks = clock.total_ticks
-          # `wake_up_from_sleep`: tick 0 of the 24000-tick day.
-          next = if rem(ticks, 24_000) == 0, do: ticks, else: ticks + 24_000 - rem(ticks, 24_000)
-          %{data | clocks: Map.put(data.clocks, name, ClockState.set_ticks(clock, next))}
+          marker = Environment.marker(name, "minecraft:wake_up_from_sleep")
+
+          if marker == nil or Environment.at?(marker, ticks) do
+            data
+          else
+            clock = ClockState.set_ticks(clock, Environment.next(marker, ticks))
+            %{data | clocks: Map.put(data.clocks, name, clock)}
+          end
 
         _ ->
           data
@@ -467,11 +473,6 @@ defmodule Valimc.World.Clock do
       do: %{data | weather: Weather.reset_cycle(data.weather)},
       else: data
   end
-
-  # The clock a dimension's day follows (`DimensionType.defaultClock`); only
-  # the overworld's beds sleep.
-  defp sleep_clock(:overworld), do: "minecraft:overworld"
-  defp sleep_clock(_dimension), do: nil
 
   defp schedule_tick(%{tick_interval: nil} = state), do: state
 

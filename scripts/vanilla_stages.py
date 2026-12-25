@@ -1929,6 +1929,11 @@ STAGES += [('tag_facts_mining_tools', [
 ])]
 
 # VMC-008c1: the registries a client is told of, out of a data pack.
+# VMC-008c3: environment attributes, what weather makes of them, timelines and dimension types.
+STAGES += [('environment_facts', [
+    ('regen', 'EnvironmentOracle', 'facts', '@environment.json'),
+    ('same', '@environment.json', 'priv/registry/environment.json'),
+])]
 STAGES += [('registry_pack', [
     ('java', 'RegistryPack', 'cases', '@cases.json', '11', '400'),
     ('java', 'RegistryPack', 'make', '@world/datapacks/registries', '11'),

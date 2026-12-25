@@ -63,12 +63,12 @@ impl Flames {
             .as_array()?
             .iter()
             .map(|row| {
-                let [_, tag] = row.as_array()? else {
-                    return Err("infiniburn row".to_string());
-                };
-                Ok(table.tag(tag.as_str()?)?.clone())
+                let blocks = row.as_array()?.iter().map(|b| Ok(b.as_i32()? as u16));
+                Ok(BlockSet::from_blocks(
+                    blocks.collect::<Result<Vec<_>, String>>()?,
+                ))
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<_, String>>()?;
         let mut lights = HashMap::new();
         for tag in ["campfires", "candles", "candle_cakes"] {
             let blocks = table.tag_blocks(&format!("minecraft:{tag}"))?;
