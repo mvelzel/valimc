@@ -486,18 +486,19 @@ fn armour_resistance_and_protection() {
         ),
     );
     equipment.set(Slot::Chest, Some(chest));
+    let hit = enchantments::Parties::alone(player);
     assert_eq!(
-        enchantments::protection(&fx.living, &fx.mob, &equipment, player),
+        enchantments::protection(&fx.living, &fx.mob, &equipment, &hit),
         4.0
     );
     let (protected, resisted) = damage::protect(
         &fx.living,
         &fx.mob,
         &equipment,
-        player,
+        &hit,
         10.0,
         &Effects::default(),
-        (0.0, 0.0, 0.0),
+        (0.0, 0.0, &|share| share),
     );
     assert_eq!(protected, f(10.0 * f(1.0 - f(4.0 / 25.0))));
     assert_eq!(resisted, 0.0);

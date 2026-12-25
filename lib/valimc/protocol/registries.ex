@@ -12,6 +12,9 @@ defmodule Valimc.Protocol.Registries do
                into: MapSet.new(),
                do: Valimc.Data.EffectTypes.name(id)
 
+  @fluids {"minecraft:empty", "minecraft:flowing_water", "minecraft:water",
+           "minecraft:flowing_lava", "minecraft:lava"}
+
   @doc "Whether `id` (`namespace:path`) names an entry of `registry`."
   def entry?("minecraft:block", "minecraft:" <> name), do: Valimc.Data.Blocks.id(name) != nil
   def entry?("minecraft:block", _), do: false
@@ -19,6 +22,12 @@ defmodule Valimc.Protocol.Registries do
   def entry?("minecraft:entity_type", id), do: MapSet.member?(@entity_types, id)
   def entry?("minecraft:mob_effect", id), do: MapSet.member?(@effects, id)
   def entry?("minecraft:attribute", id), do: MapSet.member?(@attributes, id)
+
+  def entry?("minecraft:game_event", "minecraft:" <> name),
+    do: Enum.any?(Valimc.Data.GameEvents.names(), &(Atom.to_string(&1) == name))
+
+  def entry?("minecraft:game_event", _), do: false
+  def entry?("minecraft:fluid", id), do: id in Tuple.to_list(@fluids)
   def entry?(registry, id), do: Data.find_registry_id(registry, id) != nil
 
   def component?(id), do: Valimc.Data.ComponentTypes.id(id) != nil
@@ -44,13 +53,7 @@ defmodule Valimc.Protocol.Registries do
   defp name("minecraft:entity_type", id), do: Valimc.Data.EntityTypes.name(id)
   defp name("minecraft:potion", id), do: Valimc.Data.PotionTypes.name(id)
 
-  defp name("minecraft:fluid", id),
-    do:
-      elem(
-        {"minecraft:empty", "minecraft:flowing_water", "minecraft:water",
-         "minecraft:flowing_lava", "minecraft:lava"},
-        id
-      )
+  defp name("minecraft:fluid", id), do: elem(@fluids, id)
 
   defp name(registry, id), do: Data.registry_name(registry, id)
 

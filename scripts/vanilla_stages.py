@@ -1928,5 +1928,8 @@ STAGES += [('registry_pack', [
     ('java', 'RegistryPack', 'cases', '@cases.json', '11', '400'),
     ('java', 'RegistryPack', 'make', '@world/datapacks/registries', '11'),
     ('java', 'RegistryPack', 'load', '@world/datapacks/registries', '@loaded.json'),
-    ('check', 'check_registry_pack.exs', '@cases.json', '@world', '@loaded.json'),
+    ('check', 'check_registry_pack.exs', '@cases.json', '@world', '@loaded.json', '@enchantments.json'),
+    ('java', 'RegistryPack', 'verify', '@cases.json', '@enchantments.json'),
+    ('java', 'EnchantmentEffectOracle', '@effects.json', '@world/datapacks/registries'),
+    ('check', 'check_enchantment_effects.exs', '@effects.json', '@world'),
 ])]

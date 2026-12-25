@@ -3,12 +3,13 @@ defmodule Valimc.Protocol.RegistryFormats do
   The forms of the elements of registries a client is told of
   (`RegistryDataLoader.SYNCHRONIZED_REGISTRIES`, VMC-008c1).
 
-  `read/2` gives a file's JSON as the tag vanilla's codec writes of it, which is what a
+  `read/3` gives a file's JSON as the tag vanilla's codec writes of it, which is what a
   client without the pack is sent; one that a client could not read either is refused,
   as such a client leaves the server. `network/2` leaves out what only the server uses.
   """
   import Valimc.Protocol.RegistryFormats.Reader
   alias Valimc.Data.Facts
+  alias Valimc.Protocol.RegistryFormats.Enchantment
 
   @sounds %{
     "wolf_sound_variant" => ~w(ambient death growl hurt pant whine step),
@@ -25,7 +26,7 @@ defmodule Valimc.Protocol.RegistryFormats do
   }
   @registries ~w(chat_type trim_pattern trim_material wolf_variant frog_variant cat_variant
                  cow_sound_variant painting_variant sulfur_cube_archetype damage_type
-                 banner_pattern jukebox_song instrument test_environment test_instance
+                 banner_pattern enchantment jukebox_song instrument test_environment test_instance
                  decorated_pot_pattern) ++ Map.keys(@sounds) ++ Map.keys(@models)
   @selected ~w(minecraft:wolf_variant minecraft:pig_variant minecraft:frog_variant
                minecraft:cat_variant minecraft:cow_variant minecraft:chicken_variant
@@ -40,8 +41,19 @@ defmodule Valimc.Protocol.RegistryFormats do
   def filled?(registry),
     do: String.ends_with?(registry, "_variant")
 
-  @doc "`{:ok, tag}` of an element's decoded JSON, or `{:error, reason}`."
-  def read("minecraft:" <> registry, json) do
+  @doc """
+  `{:ok, tag}` of an element's decoded JSON, or `{:error, reason}`. `requirement` tells of
+  what an enchantment's effect asks whether it may (`RegistryFormats.Enchantment`).
+  """
+  def read(registry, json, requirement \\ fn _asked, _condition -> :ok end)
+
+  def read("minecraft:enchantment", json, requirement) do
+    {:ok, Enchantment.read(json, requirement)}
+  catch
+    {:refused, reason} -> {:error, reason}
+  end
+
+  def read("minecraft:" <> registry, json, _requirement) do
     {:ok, element(registry, json)}
   catch
     {:refused, reason} -> {:error, reason}

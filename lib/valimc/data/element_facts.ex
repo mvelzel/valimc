@@ -8,12 +8,13 @@ defmodule Valimc.Data.ElementFacts do
   wrote it, a pack's made of its form (`Valimc.Protocol.RegistryFormats`) the way that
   oracle makes it. `Valimc.Data.TagFacts` does what tags decide after it.
   """
-  alias Valimc.Data.{Float32, Registries, Tags}
+  alias Valimc.Data.{Float32, Registries, TagFacts, Tags}
 
   @doc "The files that hold such rows."
   def files,
-    do: ~w(physics/jukebox_songs.json protocol/instruments.json registry/ai_facts.json
-           registry/animal_facts.json registry/combat_facts.json registry/hanging_facts.json)
+    do: ~w(loot/registries.json physics/jukebox_songs.json protocol/instruments.json
+           registry/ai_facts.json registry/animal_facts.json registry/combat_facts.json
+           registry/enchantments.json registry/hanging_facts.json)
 
   @doc false
   def patch(file, facts, tags)
@@ -109,6 +110,36 @@ defmodule Valimc.Data.ElementFacts do
     %{facts | "sulfur_cube_archetypes" => cubes}
   end
 
+  # What an enchantment goes on and costs, and what goes with it.
+  def patch("loot/registries.json", facts, tags) do
+    list(facts, "enchantments", "id", tags, "minecraft:enchantment", fn name, enchantment ->
+      sets =
+        for {set, registry} <- [
+              {"supported_items", "item"},
+              {"primary_items", "item"},
+              {"exclusive_set", "enchantment"}
+            ],
+            is_map_key(enchantment, set) or set == "exclusive_set",
+            into: %{"id" => name},
+            do: {set, members(tags, registry, enchantment[set] || [])}
+
+      enchantment
+      |> Map.take(~w(weight max_level anvil_cost min_cost max_cost))
+      |> Map.merge(sets)
+    end)
+  end
+
+  # What it does.
+  def patch("registry/enchantments.json", facts, tags) do
+    map(facts, "enchantments", tags, "minecraft:enchantment", fn enchantment ->
+      %{
+        "slots" => enchantment["slots"],
+        "max_level" => enchantment["max_level"],
+        "effects" => effects(enchantment["effects"] || %{}, tags)
+      }
+    end)
+  end
+
   def patch(_file, facts, _tags), do: facts
 
   # ## Rows
@@ -130,6 +161,30 @@ defmodule Valimc.Data.ElementFacts do
 
     %{"name" => name, "selectors" => selectors}
   end
+
+  # The sets that an enchantment's effect draws one of, as their members.
+  @drawn %{
+    "minecraft:apply_mob_effect" => {"to_apply", "mob_effect"},
+    "minecraft:summon_entity" => {"entity", "entity_type"}
+  }
+
+  defp effects(%{"type" => type} = effect, tags) when is_map_key(@drawn, type) do
+    {key, registry} = @drawn[type]
+    Map.update!(effect, key, &members(tags, registry, &1))
+  end
+
+  defp effects(%{"sound_id" => _} = sound, _tags), do: Registries.sound(sound)
+
+  defp effects(%{"type" => "minecraft:matching_fluids"} = test, tags),
+    do: Map.update!(test, "fluids", &members(tags, "fluid", &1))
+
+  defp effects(%{} = map, tags), do: Map.new(map, fn {k, v} -> {k, effects(v, tags)} end)
+  defp effects(list, tags) when is_list(list), do: Enum.map(list, &effects(&1, tags))
+  defp effects(other, _tags), do: other
+
+  # The names of a set, in the order its tag has them.
+  defp members(tags, registry, "#" <> tag), do: TagFacts.members(tags, registry, tag)
+  defp members(_tags, _registry, names), do: List.wrap(names)
 
   # A tag by its name, or a list of names.
   defp set("#" <> tag), do: tag

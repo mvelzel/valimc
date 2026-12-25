@@ -83,7 +83,8 @@ defmodule Valimc.Commands.Datapacks do
   """
   def tags_at_start!(base) do
     state = begin(base)
-    PackRegistries.load!(chosen(state, state.selected ++ unknown(state)))
+    packs = chosen(state, state.selected ++ unknown(state))
+    PackRegistries.load!(packs, &LootData.Requirements.check/2)
   end
 
   defp begin(base) do

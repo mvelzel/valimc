@@ -1,12 +1,16 @@
 # Registries out of data packs (VMC-008c1) against `RegistryPack`: which elements load
 # and what clients are sent of them, then a whole pack's registries, tags and facts.
 #
-#   mix run --no-start scripts/check_registry_pack.exs CASES WORLD LOADED
+#   mix run --no-start scripts/check_registry_pack.exs CASES WORLD LOADED ENCHANTMENTS
+#
+# What an enchantment asks for is sent as its file has it, so `RegistryPack verify` tells
+# whether a client reads of ENCHANTMENTS what it reads of vanilla's.
 alias Valimc.Commands.Datapacks
+alias Valimc.Commands.LootData.Requirements
 alias Valimc.Data.{NBT, Registries, TagFacts, Tags}
 alias Valimc.Protocol.{Data, Packets, RegistryFormats}
 
-[cases, world, loaded] = System.argv()
+[cases, world, loaded, enchantments] = System.argv()
 :ok = Application.ensure_loaded(:valimc)
 json = &(&1 |> File.read!() |> JSON.decode!())
 
@@ -18,10 +22,13 @@ end
 wrong =
   for {registry, rows} <- json.(cases), [element, sent] <- rows, reduce: [] do
     wrong ->
-      ours = RegistryFormats.read(registry, element)
+      ours = RegistryFormats.read(registry, element, &Requirements.check/2)
 
       case {sent, ours} do
         {nil, {:error, _}} ->
+          wrong
+
+        {hex, {:ok, _}} when hex != nil and registry == "minecraft:enchantment" ->
           wrong
 
         {hex, {:ok, tag}} when hex != nil ->
@@ -44,6 +51,16 @@ end
 
 if wrong != [], do: raise("#{length(wrong)} elements differ from vanilla's")
 
+sent =
+  for [element, _] <- json.(cases)["minecraft:enchantment"] do
+    case RegistryFormats.read("minecraft:enchantment", element, &Requirements.check/2) do
+      {:ok, tag} -> tag |> NBT.encode() |> IO.iodata_to_binary() |> Base.encode16(case: :lower)
+      _ -> nil
+    end
+  end
+
+File.write!(enchantments, JSON.encode!(sent))
+
 tags = Datapacks.tags_at_start!(world)
 Tags.publish(Tags.prepare(tags))
 Data.publish_tags(Data.update_tags(tags))
@@ -62,7 +79,14 @@ for {registry, rows} <- vanilla["sent"] do
 
   for [name, hex] <- rows do
     ours = elements[name] && RegistryFormats.network(registry, elements[name].tag)
-    if ours != (hex && decoded.(hex)), do: raise("#{registry} #{name}: #{inspect(ours)}")
+    vanilla = hex && decoded.(hex)
+
+    same =
+      if registry == "minecraft:enchantment",
+        do: ours == nil == (hex == nil),
+        else: ours == vanilla
+
+    if not same, do: raise("#{registry} #{name}: #{inspect(ours)}")
   end
 
   # A tag that holds nothing says as little as none.
@@ -78,6 +102,7 @@ facts = %{
   "damage_types" => ["registry/combat_facts.json", "damage_types"],
   "variants" => ["registry/animal_facts.json", "variants"],
   "sound_variants" => ["registry/animal_facts.json", "sound_variants"],
+  "enchantments" => ["loot/registries.json", "enchantments"],
   "archetypes" => ["registry/ai_facts.json", "sulfur_cube_archetypes", "archetypes"]
 }
 
@@ -123,6 +148,9 @@ end
 
 # The packets of the configuration take what is in force.
 true = Enum.all?(Packets.configuration(), fn {_, body} -> IO.iodata_length(body) > 0 end)
+# Other checks may follow in this VM.
+Tags.publish(Tags.prepare(Tags.vanilla()))
+Data.publish_tags(Data.update_tags(Tags.vanilla()))
 count = cases |> json.() |> Enum.map(fn {_, rows} -> length(rows) end) |> Enum.sum()
 
 IO.puts(

@@ -13,6 +13,7 @@ use super::cue::{self, Cue, Grain, Noise, Particles};
 use super::level::Level;
 use super::living::burning::{self, Operation};
 use super::living::durability::{self, Wear};
+use super::living::enchant::Legacy;
 use super::living::facts::entity_tag;
 use super::living::mob::{self as living_mob, Type};
 use super::living::{air, attributes, effects, f, fall, health, items};
@@ -777,10 +778,17 @@ pub fn daylight(
         }
         Some(helmet) => {
             let n = combat::random(&mut mob.body.mob, &uuid).int(2);
-            let wear =
-                durability::hurt_and_break(rules.living, rules.facts, &helmet, n as i64, || {
-                    sky.random().float() as f64
-                });
+            let mut draws = Legacy {
+                random: sky.random(),
+                held: None,
+            };
+            let wear = durability::hurt_and_break(
+                rules.living,
+                rules.facts,
+                &helmet,
+                n as i64,
+                &mut draws,
+            );
             match wear {
                 Wear::Broken(_) => {
                     mob.body.mob.equipment.set(slot, None);

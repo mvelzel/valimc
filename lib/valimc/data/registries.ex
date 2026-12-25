@@ -17,11 +17,15 @@ defmodule Valimc.Data.Registries do
   """
   use Valimc.Data.Facts, file: "protocol/registries.json", as: :vanilla
   use Valimc.Data.Facts, file: "worldgen/structures.json", as: :structures_file
+  use Valimc.Data.Facts, file: "worldgen/block_state_providers.json", as: :providers_file
   alias Valimc.Data.{BuiltinRegistries, Tags}
 
-  # No client is told of the structures, but elements name them.
-  @structures "minecraft:worldgen/structure"
-  @known Map.put(@vanilla, @structures, @structures_file |> Map.keys() |> Enum.sort())
+  # No client is told of these, but elements name them.
+  @unsent %{
+    "minecraft:worldgen/structure" => @structures_file |> Map.keys() |> Enum.sort(),
+    "minecraft:worldgen/block_state_provider" => @providers_file |> Map.keys() |> Enum.sort()
+  }
+  @known Map.merge(@vanilla, @unsent)
   @ids Map.new(@known, fn {registry, names} ->
          {registry, names |> Enum.with_index() |> Map.new()}
        end)
@@ -31,6 +35,9 @@ defmodule Valimc.Data.Registries do
 
   @doc "The registries sent to a client, by name."
   def sent, do: @sent
+
+  @doc "Those of the server's own that elements of others name."
+  def unsent, do: Map.keys(@unsent)
 
   @doc "Vanilla's names of `registry` in the order of their ids; nil for one that is not here."
   def vanilla(registry), do: @known[registry]

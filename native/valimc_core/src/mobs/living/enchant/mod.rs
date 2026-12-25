@@ -1,17 +1,17 @@
-//! The enchantment engine (VMC-037q): every enchantment's effect components
-//! from the pinned data pack (`registry/enchantments.json`), compiled once
+//! The enchantment engine (VMC-037q): every enchantment's effect components,
+//! vanilla's (`registry/enchantments.json`) or a data pack's, compiled once
 //! into typed effects, and vanilla's `EnchantmentHelper` hooks over them.
 //!
 //! - **Value hooks** (`value`, `unconditioned`) fold an effect component's
-//!   value effects (`add`, `set`, `multiply`, `remove_binomial`, `all_of`)
-//!   over a stack's enchantments, each where its requirements hold.
+//!   value effects over a stack's enchantments, each where its requirements hold.
 //! - **Entity hooks** (`post_attack`, `entity`, `location`) answer the
 //!   [`Action`]s vanilla's entity and location effects take, in order. The
 //!   engine never touches a world: the owner of the entity applies them, so
 //!   one plan serves a player (by NIF) and a mob.
 //!
-//! A form the pinned pack does not use fails the parse, so a data change
-//! cannot be ignored silently. Values are Java floats (`f32`), as vanilla's.
+//! An effect or requirement this does not know is left out and named in
+//! [`Engine::unsupported`], which is empty for vanilla's. Values are Java
+//! floats (`f32`), as vanilla's.
 
 mod eval;
 mod parse;
@@ -82,6 +82,8 @@ pub enum ValueEffect {
     Set(Level),
     Multiply(Level),
     RemoveBinomial(Level),
+    /// The base raised to the exponent, times the value.
+    Exponential(Level, Level),
     AllOf(Vec<ValueEffect>),
 }
 
@@ -304,4 +306,6 @@ pub type ChargingSounds = (Option<String>, Option<String>, Option<String>);
 #[derive(Clone, Debug, Default)]
 pub struct Engine {
     pub definitions: CellMap<String, Definition>,
+    /// What was left out: which enchantment's, and why.
+    pub unsupported: Vec<(String, String)>,
 }

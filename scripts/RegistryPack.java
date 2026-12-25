@@ -26,7 +26,7 @@ public class RegistryPack {
       "wolf_sound_variant", "pig_variant", "pig_sound_variant", "frog_variant", "cat_variant", "cat_sound_variant",
       "cow_variant", "cow_sound_variant", "chicken_variant", "chicken_sound_variant", "zombie_nautilus_variant",
       "painting_variant", "sulfur_cube_archetype", "damage_type", "banner_pattern", "jukebox_song", "instrument",
-      "test_environment", "test_instance", "decorated_pot_pattern");
+      "test_environment", "test_instance", "decorated_pot_pattern", "enchantment");
   // Names whose order tells the file's from the element's.
   static final List<String> NAMES = List.of("t:a-b", "t:a_b", "t:a/b", "t:a.b", "t:a", "minecraft:0", "minecraft:zz", "a:zz");
 
@@ -64,6 +64,16 @@ public class RegistryPack {
       {"test_instance", "{'type':'block_based','environment':{'type':'weather','weather':'clear'},'dimension':'the_nether','structure':'t:s','max_ticks':9,'rotation':'180','manual_only':true,'max_attempts':2,'required_successes':2,'sky_access':true,'padding':128}"},
       {"test_instance", "{'type':'block_based','environment':'default','structure':'t:s','max_ticks':9,'setup_ticks':0,'required':true,'rotation':'none','max_attempts':1,'padding':0}"},
       {"decorated_pot_pattern", "{'asset_id':'t:pot'}"},
+      // A number that is no kind of its own here.
+      {"enchantment", "{'description':'I','supported_items':'stick','weight':1,'max_level':1,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['head'],'effects':{'damage':[{'effect':{'type':'add','value':{'type':'constant','value':0.75}}}]}}"},
+      {"enchantment", "{'description':'A','supported_items':'#enchantable/armor','primary_items':['iron_chestplate','minecraft:diamond_boots'],'weight':1024,'max_level':255,'min_cost':{'base':-3,'per_level_above_first':0},'max_cost':{'base':5,'per_level_above_first':7},'anvil_cost':0,'slots':['any'],'exclusive_set':'#exclusive_set/armor','effects':{'damage_protection':[{'effect':{'type':'add','value':{'type':'lookup','values':[1,2.5],'fallback':{'type':'exponent','base':1.5,'power':{'type':'levels_squared','added':-6}}}}},{'effect':{'type':'multiply','factor':{'type':'clamped','value':{'type':'linear','base':0.5,'per_level_above_first':0.4},'min':0.1,'max':1.2}},'requirements':{'type':'damage_source_properties','predicate':{'is_direct':true}}}],'damage_immunity':[{'effect':{},'requirements':{'type':'any_of','terms':[{'type':'damage_source_properties','predicate':{'tags':[{'id':'#is_fire','expected':true}]}},{'type':'inverted','term':{'type':'entity_properties','entity':'this','predicate':{'flags':{'is_on_ground':false}}}}]}}],'armor_effectiveness':[{'effect':{'type':'set','value':0.75}}]}}"},
+      {"enchantment", "{'description':{'text':'B','color':'red'},'supported_items':'mace','weight':3,'max_level':4,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['mainhand','offhand'],'effects':{'damage':[{'effect':{'type':'all_of','effects':[{'type':'multiply','factor':1.25},{'type':'add','value':{'type':'fraction','numerator':{'type':'linear','base':3,'per_level_above_first':1},'denominator':2}},{'type':'exponential','base':{'type':'linear','base':1.1,'per_level_above_first':0.1},'exponent':0.5}]}}],'knockback':[{'effect':{'type':'add','value':1.5},'requirements':{'type':'random_chance','chance':0.5}},{'effect':{'type':'remove_binomial','chance':0.4},'requirements':{'type':'random_chance','chance':{'type':'enchantment_level','amount':{'type':'linear','base':0.2,'per_level_above_first':0.3}}}}],'smash_damage_per_fallen_block':[{'effect':{'type':'set','value':2}}],'mob_experience':[{'effect':{'type':'multiply','factor':3}}],'block_experience':[{'effect':{'type':'add','value':2},'requirements':{'type':'match_tool','predicate':{'items':'mace'}}}],'item_damage':[{'effect':{'type':'multiply','factor':2}},{'effect':{'type':'remove_binomial','chance':{'type':'linear','base':0.1,'per_level_above_first':0.2}}}]}}"},
+      {"enchantment", "{'description':'C','supported_items':['bow','crossbow','trident','fishing_rod'],'weight':3,'max_level':2,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['hand'],'exclusive_set':['power','minecraft:punch'],'effects':{'ammo_use':[{'effect':{'type':'multiply','factor':2}}],'projectile_piercing':[{'effect':{'type':'add','value':2}}],'projectile_spread':[{'effect':{'type':'add','value':4.5}}],'projectile_count':[{'effect':{'type':'add','value':1}}],'trident_return_acceleration':[{'effect':{'type':'add','value':1}}],'fishing_time_reduction':[{'effect':{'type':'add','value':3}}],'fishing_luck_bonus':[{'effect':{'type':'add','value':3}}],'repair_with_xp':[{'effect':{'type':'multiply','factor':3}}],'crossbow_charge_time':{'type':'multiply','factor':0.5},'trident_spin_attack_strength':{'type':'add','value':{'type':'linear','base':2,'per_level_above_first':1}},'crossbow_charging_sounds':[{'start':'item.crossbow.quick_charge_1'},{'start':{'sound_id':'t:s','range':3},'mid':'item.crossbow.quick_charge_1','end':'item.crossbow.quick_charge_1'}],'trident_sound':['item.trident.riptide_1',{'sound_id':'t:x'}],'equipment_drops':[{'enchanted':'victim','effect':{'type':'set','value':1}}],'prevent_equipment_drop':{},'prevent_armor_change':{}}}"},
+      {"enchantment", "{'description':'D','supported_items':[],'weight':1,'max_level':3,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['armor','body','saddle'],'effects':{'attributes':[{'id':'t:a','attribute':'max_health','amount':{'type':'linear','base':2,'per_level_above_first':2},'operation':'add_value'},{'id':'b','attribute':'minecraft:scale','amount':-0.5,'operation':'add_multiplied_total'}],'location_changed':[{'effect':{'type':'attribute','id':'t:l','attribute':'movement_speed','amount':0.5,'operation':'add_multiplied_base'},'requirements':{'type':'enchantment_active_check','active':false}},{'effect':{'type':'replace_block','block_state':'flower_plain','offset':[0,-1,0],'trigger_game_event':'block_place'}},{'effect':{'type':'set_block_properties','properties':{'lit':'true'},'offset':[0,1,0]}}],'tick':[{'effect':{'type':'spawn_particles','particle':{'type':'dust','color':[1,0,0.5],'scale':1},'horizontal_position':{'type':'in_bounding_box','scale':0.5},'vertical_position':{'type':'entity_position','offset':0.1},'horizontal_velocity':{'movement_scale':-0.2},'vertical_velocity':{'base':{'type':'uniform','min_inclusive':0,'max_exclusive':0.1}},'speed':{'type':'trapezoid','min':0,'max':3,'plateau':1}}},{'effect':{'type':'run_function','function':'t:f'},'requirements':{'type':'entity_properties','entity':'this','predicate':{'periodic_tick':20}}}]}}"},
+      {"enchantment", "{'description':'E','supported_items':'#swords','weight':1,'max_level':3,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['mainhand'],'effects':{'post_attack':[{'enchanted':'attacker','affected':'victim','effect':{'type':'all_of','effects':[{'type':'apply_mob_effect','to_apply':['poison','minecraft:wither'],'min_duration':2,'max_duration':4,'min_amplifier':0,'max_amplifier':2},{'type':'damage_entity','min_damage':1,'max_damage':3,'damage_type':'magic'},{'type':'ignite','duration':{'type':'linear','base':1,'per_level_above_first':2}},{'type':'play_sound','sound':['block.anvil.land',{'sound_id':'t:y'}],'volume':{'type':'uniform','min_inclusive':0.5,'max_exclusive':1},'pitch':{'type':'clamped_normal','mean':1,'deviation':0.1,'min':0.5,'max':1.5}},{'type':'summon_entity','entity':'lightning_bolt','join_team':true}]}},{'enchanted':'victim','affected':'damaging_entity','effect':{'type':'explode','radius':2,'block_interaction':'none','small_particle':{'type':'explosion'},'large_particle':{'type':'explosion_emitter'},'sound':'entity.generic.explode','damage_type':'explosion','attribute_to_user':true,'create_fire':true,'offset':[0,0.5,0],'block_particles':[{'particle':{'type':'poof'},'weight':2},{'particle':{'type':'smoke'},'scaling':0.5,'speed':2,'weight':1}]}},{'enchanted':'victim','affected':'attacker','effect':{'type':'change_item_damage','amount':2}}],'post_piercing_attack':[{'effect':{'type':'apply_impulse','direction':[0,0.5,1],'coordinate_scale':[1,0,1],'magnitude':{'type':'linear','base':1,'per_level_above_first':1}}},{'effect':{'type':'apply_exhaustion','amount':2}}],'hit_block':[{'effect':{'type':'replace_disk','radius':2,'height':1,'block_state':{'type':'weighted','entries':[{'data':{'id':'stone'},'weight':1},{'data':{'id':'minecraft:oak_log','properties':{'axis':'x'}},'weight':2}]},'predicate':{'type':'all_of','predicates':[{'type':'replaceable'},{'type':'not','predicate':{'type':'has_sturdy_face','direction':'up'}}]}},'requirements':{'type':'match_block','block':'stone'}}],'projectile_spawned':[{'effect':{'type':'ignite','duration':3}}]}}"},
+      {"enchantment", "{'description':'F','supported_items':'#t_none','weight':1,'max_level':3,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':[]}"},
+      {"enchantment", "{'description':'G','supported_items':'stick','weight':1,'max_level':1,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['head'],'effects':{'damage_protection':[{'effect':{'type':'add','value':4},'requirements':{'type':'match_tool','predicate':{}}}]}}"},
+      {"enchantment", "{'description':'H','supported_items':'stick','weight':1,'max_level':1,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['head'],'effects':{'damage_protection':[{'effect':{'type':'add','value':4},'requirements':{'type':'all_of','terms':[{'type':'entity_properties','entity':'attacker','predicate':{'entity_type':'zombie','equipment':{'mainhand':{'items':'iron_sword','count':{'min':1}}}}},{'type':'location_check','offsetY':-1,'predicate':{'block':{'blocks':['stone','dirt']},'position':{'y':{'min':0}}}},{'type':'weather_check','raining':true}]}}]}}"},
   };
 
   static JsonObject json(String text) { return JsonParser.parseString(text.replace('\'', '"')).getAsJsonObject(); }
@@ -97,9 +107,10 @@ public class RegistryPack {
     var ops = access(List.of()).createSerializationContext(JsonOps.INSTANCE);
     for (var registry : FORMS) {
       var texts = new ArrayList<JsonElement>();
-      for (var row : OWN) if (row[0].equals(registry) && !row[1].contains("t:nowhere")) texts.add(json(row[1]));
-      // Vanilla's, changed in ways that vanilla still loads.
       var seeds = seeds(registry); var codec = codec(registry);
+      for (var row : OWN) if (row[0].equals(registry) && !row[1].contains("t:nowhere")
+          && (!registry.equals("enchantment") || codec.parse(ops, json(row[1])).result().isPresent())) texts.add(json(row[1]));
+      // Vanilla's, changed in ways that vanilla still loads.
       while (texts.size() < NAMES.size() + 1) {
         var spoilt = JsonParser.parseString(spoil(seeds, random).toString());
         if (codec.parse(ops, spoilt).result().isPresent()) texts.add(spoilt);
@@ -110,7 +121,7 @@ public class RegistryPack {
       tags.put(registry, NAMES);
     }
     for (var row : List.of("painting_variant/placeable", "instrument/goat_horns", "instrument/regular_goat_horns", "banner_pattern/no_item_required",
-        "damage_type/bypasses_armor", "damage_type/is_fire", "damage_type/no_knockback", "damage_type/t_own")) {
+        "damage_type/bypasses_armor", "damage_type/is_fire", "damage_type/no_knockback", "damage_type/t_own", "enchantment/in_enchanting_table", "enchantment/exclusive_set/armor")) {
       var values = new JsonArray(); var own = new ArrayList<>(NAMES); Collections.shuffle(own, random);
       own.subList(0, 4).forEach(values::add);
       var tag = new JsonObject(); tag.add("values", values);
@@ -180,6 +191,27 @@ public class RegistryPack {
     }
     Files.writeString(out, new GsonBuilder().serializeNulls().create().toJson(all));
     System.out.println("PASS: " + count * FORMS.size() + " elements, vanilla loads " + loaded);
+  }
+
+  // ---- verify ----
+
+  /** What a client reads of the enchantments `ours`, in the order of the cases, is what it reads of vanilla's. */
+  static void verify(Path cases, Path ours) throws Exception {
+    var ops = access(List.of()).createSerializationContext(NbtOps.INSTANCE); var codec = network("enchantment"); int wrong = 0, n = 0;
+    var rows = JsonParser.parseString(Files.readString(cases)).getAsJsonObject().getAsJsonArray("minecraft:enchantment");
+    var sent = JsonParser.parseString(Files.readString(ours)).getAsJsonArray();
+    for (int i = 0; i < rows.size(); i++) {
+      if (sent.get(i).isJsonNull()) continue;
+      n++;
+      var theirs = tag(rows.get(i).getAsJsonArray().get(1).getAsString());
+      var read = codec.parse(ops, tag(sent.get(i).getAsString())).flatMap(value -> codec.encodeStart(ops, value));
+      if (read.result().filter(theirs::equals).isEmpty() && wrong++ < 9) System.out.println(rows.get(i).getAsJsonArray().get(0) + "\n  vanilla " + theirs + "\n  ours    " + read);
+    }
+    if (wrong > 0) throw new AssertionError(wrong + " enchantments differ");
+    System.out.println("PASS: " + n + " enchantments as a client reads them");
+  }
+  static Tag tag(String hex) {
+    return new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(HexFormat.of().parseHex(hex))).readNbt(NbtAccounter.unlimitedHeap());
   }
 
   // ---- load ----
@@ -259,6 +291,9 @@ public class RegistryPack {
       cubes.add(o);
     });
     out.add("archetypes", cubes);
+    var enchantments = new JsonArray();
+    access.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(h -> enchantments.add(LootOracle.enchantment(h)));
+    out.add("enchantments", enchantments);
     return out;
   }
   static String name(Holder.Reference<?> h) { return h.key().identifier().toString(); }
@@ -325,6 +360,7 @@ public class RegistryPack {
     switch (a[0]) {
       case "make" -> make(Path.of(a[1]), Long.parseLong(a[2]));
       case "cases" -> cases(Path.of(a[1]), Long.parseLong(a[2]), Integer.parseInt(a[3]));
+      case "verify" -> verify(Path.of(a[1]), Path.of(a[2]));
       default -> load(Path.of(a[1]), Path.of(a[2]));
     }
     // The game's worker threads keep a program alive.

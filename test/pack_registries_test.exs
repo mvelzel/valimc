@@ -1,6 +1,6 @@
 defmodule Valimc.PackRegistriesTest do
   @moduledoc """
-  Registries out of data packs (VMC-008c1): what stops the start, and the elements of a
+  Registries out of data packs (VMC-008c1, VMC-008c2): what stops the start, and the elements of a
   pack in play. What vanilla makes of the same files is stage `registry_pack`.
   """
   # The registries in force are the whole server's.
@@ -122,6 +122,69 @@ defmodule Valimc.PackRegistriesTest do
       )
 
       assert command(ctx, "data get block ~5 ~3 ~ RecordItem") =~ "a:short"
+    end
+
+    @tag :capture_log
+    test "a pack's enchantment works on a mob, a player and in `/enchant`", ctx do
+      always = &%{"effect" => &1}
+      cost = %{"base" => 1, "per_level_above_first" => 1}
+
+      pack!(ctx.base, [
+        {"data/t/enchantment/ward.json",
+         %{
+           "description" => %{"text" => "Ward", "color" => "blue"},
+           "supported_items" => ["minecraft:iron_boots"],
+           "weight" => 1,
+           "max_level" => 3,
+           "min_cost" => cost,
+           "max_cost" => cost,
+           "anvil_cost" => 1,
+           "slots" => ["feet"],
+           "effects" => %{
+             "minecraft:damage_immunity" => [
+               %{
+                 "effect" => %{},
+                 "requirements" => %{
+                   "type" => "damage_source_properties",
+                   "predicate" => %{"tags" => [%{"id" => "#is_fall", "expected" => true}]}
+                 }
+               }
+             ],
+             "minecraft:damage_protection" => [
+               always.(%{
+                 "type" => "add",
+                 "value" => %{"type" => "linear", "base" => 5, "per_level_above_first" => 5}
+               })
+             ]
+           }
+         }}
+      ])
+
+      swap = &TagSwap.commit(TagSwap.prepare(&1), fn -> :ok end)
+      swap.(Datapacks.tags_at_start!(ctx.base))
+      on_exit(fn -> swap.(Tags.vanilla()) end)
+
+      {client, _pid} = TestPlayer.login(ctx)
+      Valimc.TestClient.send_packet(client, :play, "player_loaded", <<>>)
+      command(ctx, "gamemode survival @p")
+      command(ctx, "summon husk ~ ~2 ~2 {NoAI:1b,Tags:[warded],Health:20f}")
+      husk = "@e[tag=warded,limit=1,distance=..9]"
+
+      for target <- [husk, "@p"] do
+        command(ctx, "item replace entity #{target} weapon.mainhand with iron_boots")
+        assert command(ctx, "enchant #{target} t:ward 4") =~ "4 is higher than the maximum"
+        assert command(ctx, "enchant #{target} t:ward 2") =~ "Applied enchantment Ward II"
+
+        command(
+          ctx,
+          "item replace entity #{target} armor.feet from entity #{target} weapon.mainhand"
+        )
+
+        refute command(ctx, "damage #{target} 5 fall") =~ "Applied"
+        assert command(ctx, "damage #{target} 5 magic") =~ "Applied"
+        # Two levels: ten points of 25 are held off.
+        assert command(ctx, "data get entity #{target} Health") =~ "17.0f"
+      end
     end
   end
 end

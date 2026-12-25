@@ -64,6 +64,42 @@ defmodule Valimc.Living.Enchant do
   @doc "A context: `fields` over the defaults."
   def context(fields \\ %{}), do: Map.merge(@context, Map.new(fields))
 
+  @doc "The slots enchantment `name` works in (`Enchantment.getSlotItems`)."
+  def slots(name) do
+    {:ok, slots} = Native.enchant_slots(name)
+    Enum.map(slots, &String.to_existing_atom/1)
+  end
+
+  @doc """
+  `getDamageProtection`: the protection points of `equipment`, `[{slot,
+  enchantments}]` (`Living.Armor.enchantments/1`), in the hit of `ctx`.
+  """
+  def protection([], _ctx), do: 0.0
+
+  def protection(equipment, ctx) do
+    {:ok, points} = Native.enchant_protection(named(equipment), context(ctx), seed())
+    points
+  end
+
+  @doc "`isImmuneToDamage`: whether `equipment` spares its wearer the hit of `ctx`."
+  def immune?([], _ctx), do: false
+
+  def immune?(equipment, ctx) do
+    {:ok, immune} = Native.enchant_immune(named(equipment), context(ctx), seed())
+    immune
+  end
+
+  defp named(equipment),
+    do: for({slot, enchantments} <- equipment, do: {Atom.to_string(slot), enchantments})
+
+  @doc "`processDurabilityChange`: what is left of `cost` points of wear on item `item_id`."
+  def wear([], _item_id, cost), do: cost
+
+  def wear(enchantments, item_id, cost) do
+    {:ok, left} = Native.enchant_wear(enchantments, item_id, cost, seed())
+    left
+  end
+
   @doc "A value hook (`:item_damage`, `:ammo_use`, `:block_experience`...) on `value`."
   def value(hook, enchantments, ctx, value) do
     {:ok, {out, _}} =

@@ -1,5 +1,8 @@
 alias Valimc.Living.Durability
 alias Valimc.Protocol.{ItemStack, ItemTypes}
+
+# The enchantment engine reads the living facts (VMC-037q).
+Valimc.Entity.MobFacts.install!()
 [path] = System.argv()
 facts = path |> File.read!() |> JSON.decode!()
 
@@ -9,7 +12,9 @@ for row <- facts["cases"] do
   components =
     if Map.has_key?(row, "level") do
       name = if row["stored"], do: "minecraft:stored_enchantments", else: "minecraft:enchantments"
-      Map.put(components, name, %{"minecraft:unbreaking" => row["level"]})
+      # Level 0 takes the enchantment away (`ItemEnchantments.Mutable.set`).
+      levels = if row["level"] > 0, do: %{"minecraft:unbreaking" => row["level"]}, else: %{}
+      Map.put(components, name, levels)
     else
       components
     end
@@ -42,13 +47,15 @@ for row <- facts["cases"] do
 
   Process.put(:durability_draws, row["random"])
 
-  random = fn ->
-    [value | rest] = Process.get(:durability_draws)
-    Process.put(:durability_draws, rest)
-    value * 1.0
+  # Unbreaking draws the case's numbers.
+  wear = fn enchantments, item, cost ->
+    floats = Enum.map(row["random"], &(&1 * 1.0))
+    {:ok, {left, draws}} = Valimc.Native.enchant_wear_drawn(enchantments, item, cost, floats)
+    Process.put(:durability_draws, Enum.drop(row["random"], draws))
+    left
   end
 
-  {next, broken} = Durability.mine(stack, row["state"], false, random)
+  {next, broken} = Durability.mine(stack, row["state"], false, wear)
 
   count = if next, do: next.count, else: 0
   breaks = if broken, do: 1, else: 0
@@ -78,7 +85,7 @@ for row <- facts["cases"] do
            )
 
   # Immunity must not sample randomness, including an already damaged/final-use tool.
-  unless Durability.mine(stack, row["state"], true, fn -> raise "Immune RNG" end) ==
+  unless Durability.mine(stack, row["state"], true, fn _, _, _ -> raise "Immune RNG" end) ==
            {stack, nil},
          do: raise("Infinite-material mining changed the stack")
 end

@@ -1,6 +1,6 @@
 //! Compiling the definitions' JSON (as `EnchantmentMetadata` writes it) into
-//! the engine's types. Every form outside those the pinned pack uses is an
-//! error.
+//! the engine's types. An effect or requirement in a form it does not know is
+//! left out and said; anything else about a definition is an error.
 
 use super::*;
 use crate::mobs::facts::MobFacts;
@@ -70,6 +70,9 @@ fn value_effect(json: &Json) -> R<ValueEffect> {
         "minecraft:set" => ValueEffect::Set(level(json.field("value")?)?),
         "minecraft:multiply" => ValueEffect::Multiply(level(json.field("factor")?)?),
         "minecraft:remove_binomial" => ValueEffect::RemoveBinomial(level(json.field("chance")?)?),
+        "minecraft:exponential" => {
+            ValueEffect::Exponential(level(json.field("base")?)?, level(json.field("exponent")?)?)
+        }
         "minecraft:all_of" => ValueEffect::AllOf(
             json.field("effects")?
                 .as_array()?
@@ -89,9 +92,18 @@ fn names(json: &Json) -> R<Vec<String>> {
     }
 }
 
+/// An identifier with its namespace, which requirements keep as they are written.
+fn whole(name: &str) -> String {
+    if name.contains(':') {
+        name.to_owned()
+    } else {
+        format!("minecraft:{name}")
+    }
+}
+
 fn tag_name(s: &str) -> R<String> {
     s.strip_prefix('#')
-        .map(str::to_owned)
+        .map(whole)
         .ok_or_else(|| format!("expected a tag, got {s}"))
 }
 
@@ -132,7 +144,7 @@ fn entity_predicate(mob: &MobFacts, json: &Json) -> R<EntityPredicate> {
                     Ok(mob
                         .entities
                         .ids
-                        .get(name)
+                        .get(&whole(name))
                         .copied()
                         .ok_or_else(|| format!("unknown entity type {name}"))?)
                 });
@@ -251,7 +263,7 @@ pub(super) fn condition(mob: &MobFacts, json: &Json) -> R<Condition> {
             } else {
                 Ok(mob
                     .items
-                    .id(items)
+                    .id(&whole(items))
                     .ok_or_else(|| format!("unknown item {items}"))?)
             })
         }
@@ -309,9 +321,12 @@ fn block_predicate(json: &Json) -> R<BlockPredicate> {
         "minecraft:matching_block_tag" => {
             BlockPredicate::Tag(offset(json)?, json.field("tag")?.as_str()?.to_owned())
         }
-        "minecraft:matching_blocks" => {
-            BlockPredicate::Blocks(offset(json)?, names(json.field("blocks")?)?)
-        }
+        "minecraft:matching_blocks" => match json.field("blocks")? {
+            Json::String(tag) if tag.starts_with('#') => {
+                BlockPredicate::Tag(offset(json)?, tag_name(tag)?)
+            }
+            blocks => BlockPredicate::Blocks(offset(json)?, names(blocks)?),
+        },
         "minecraft:matching_fluids" => {
             BlockPredicate::Fluids(offset(json)?, names(json.field("fluids")?)?)
         }
@@ -541,7 +556,19 @@ fn requirements(mob: &MobFacts, entry: &Json) -> R<Option<Condition>> {
         .transpose()
 }
 
-fn definition(mob: &MobFacts, name: &str, json: &Json) -> R<Definition> {
+/// Each of the list `json` as `read` makes it, but those it does not know.
+fn known_of<T>(json: &Json, left_out: &mut Vec<String>, read: impl Fn(&Json) -> R<T>) -> R<Vec<T>> {
+    let mut out = Vec::new();
+    for entry in json.as_array()? {
+        match read(entry) {
+            Ok(value) => out.push(value),
+            Err(reason) => left_out.push(reason),
+        }
+    }
+    Ok(out)
+}
+
+fn definition(mob: &MobFacts, name: &str, json: &Json, out: &mut Vec<String>) -> R<Definition> {
     let mut d = Definition {
         name: name.to_owned(),
         max_level: json.get("max_level").map(Json::as_i32).unwrap_or(Ok(1))?,
@@ -551,18 +578,16 @@ fn definition(mob: &MobFacts, name: &str, json: &Json) -> R<Definition> {
         d.slots |= slot_group(group.as_str()?)?;
     }
     for (key, value) in json.field("effects")?.entries()? {
-        let list = || value.as_array();
+        let before = out.len();
         if let Some((_, hook)) = VALUES.iter().find(|(k, _)| k == key) {
-            let effects = list()?
-                .iter()
-                .map(|e| Ok((value_effect(e.field("effect")?)?, requirements(mob, e)?)))
-                .collect::<R<_>>()?;
+            let effects = known_of(value, out, |e| {
+                Ok((value_effect(e.field("effect")?)?, requirements(mob, e)?))
+            })?;
             d.values.insert(*hook, effects);
         } else if let Some((_, hook)) = ENTITY.iter().find(|(k, _)| k == key) {
-            let effects = list()?
-                .iter()
-                .map(|e| Ok((effect(e.field("effect")?)?, requirements(mob, e)?)))
-                .collect::<R<_>>()?;
+            let effects = known_of(value, out, |e| {
+                Ok((effect(e.field("effect")?)?, requirements(mob, e)?))
+            })?;
             d.entity.insert(*hook, effects);
         } else {
             match key.as_str() {
@@ -577,9 +602,9 @@ fn definition(mob: &MobFacts, name: &str, json: &Json) -> R<Definition> {
                     );
                 }
                 "minecraft:equipment_drops" => {
-                    for e in list()? {
+                    d.equipment_drops = known_of(value, out, |e| {
                         // `equipmentDropsCodec`: the victim is always the affected.
-                        d.equipment_drops.push((
+                        Ok((
                             target(e.field("enchanted")?.as_str()?)?,
                             match e.get("affected") {
                                 Some(a) => target(a.as_str()?)?,
@@ -587,27 +612,26 @@ fn definition(mob: &MobFacts, name: &str, json: &Json) -> R<Definition> {
                             },
                             value_effect(e.field("effect")?)?,
                             requirements(mob, e)?,
-                        ));
-                    }
+                        ))
+                    })?;
                 }
                 "minecraft:post_attack" => {
-                    for e in list()? {
-                        d.post_attack.push(Targeted {
+                    d.post_attack = known_of(value, out, |e| {
+                        Ok(Targeted {
                             enchanted: target(e.field("enchanted")?.as_str()?)?,
                             affected: target(e.field("affected")?.as_str()?)?,
                             effect: effect(e.field("effect")?)?,
                             condition: requirements(mob, e)?,
-                        });
-                    }
+                        })
+                    })?;
                 }
                 "minecraft:location_changed" => {
-                    for e in list()? {
-                        d.location_changed
-                            .push((effect(e.field("effect")?)?, requirements(mob, e)?));
-                    }
+                    d.location_changed = known_of(value, out, |e| {
+                        Ok((effect(e.field("effect")?)?, requirements(mob, e)?))
+                    })?;
                 }
                 "minecraft:attributes" => {
-                    for e in list()? {
+                    for e in value.as_array()? {
                         d.attributes.push(AttributeEffect {
                             attribute: e.field("attribute")?.as_str()?.to_owned(),
                             id: e.field("id")?.as_str()?.to_owned(),
@@ -617,17 +641,12 @@ fn definition(mob: &MobFacts, name: &str, json: &Json) -> R<Definition> {
                     }
                 }
                 "minecraft:damage_immunity" => {
-                    for e in list()? {
-                        if !e.field("effect")?.entries()?.is_empty() {
-                            return Err("unsupported damage immunity".into());
-                        }
-                        d.immunity.push(requirements(mob, e)?);
-                    }
+                    d.immunity = known_of(value, out, |e| requirements(mob, e))?;
                 }
                 "minecraft:prevent_armor_change" => d.prevent_armor_change = true,
                 "minecraft:prevent_equipment_drop" => d.prevent_equipment_drop = true,
                 "minecraft:crossbow_charging_sounds" => {
-                    for e in list()? {
+                    for e in value.as_array()? {
                         let get = |k: &str| -> R<Option<String>> {
                             e.get(k).map(|s| s.as_str().map(str::to_owned)).transpose()
                         };
@@ -639,6 +658,9 @@ fn definition(mob: &MobFacts, name: &str, json: &Json) -> R<Definition> {
                 other => return Err(format!("unsupported effect component {other}")),
             }
         }
+        for reason in &mut out[before..] {
+            *reason = format!("{key}: {reason}");
+        }
     }
     Ok(d)
 }
@@ -647,13 +669,16 @@ impl Engine {
     /// The engine from the definitions (`enchantments` of
     /// `registry/enchantments.json`), resolving names through `mob`.
     pub fn parse(json: &Json, mob: &MobFacts) -> Result<Engine, String> {
-        let mut definitions = CellMap::default();
+        let mut engine = Engine::default();
         for (name, def) in json.entries()? {
-            definitions.insert(
-                name.clone(),
-                definition(mob, name, def).map_err(|e| format!("{name}: {e}"))?,
-            );
+            let mut left_out = Vec::new();
+            let read = definition(mob, name, def, &mut left_out);
+            engine
+                .definitions
+                .insert(name.clone(), read.map_err(|e| format!("{name}: {e}"))?);
+            let left_out = left_out.into_iter().map(|reason| (name.clone(), reason));
+            engine.unsupported.extend(left_out);
         }
-        Ok(Engine { definitions })
+        Ok(engine)
     }
 }

@@ -7,9 +7,8 @@ defmodule Valimc.Living.Damage do
   damage source's tags. Pure: the owner commits, replicates and runs death.
   """
   alias Valimc.Data.Float32
-  alias Valimc.Living.{Armor, DamageSource, Health}
+  alias Valimc.Living.{Armor, DamageSource, Enchant, Health}
   alias Valimc.Data.EffectTypes
-  alias Valimc.Protocol.EnchantmentEffects
   @float_max 3.4028234663852886e38
   @resistance EffectTypes.id("resistance")
   @fire_resistance EffectTypes.id("fire_resistance")
@@ -19,7 +18,8 @@ defmodule Valimc.Living.Damage do
   (health, absorption and effects) wearing `equipment`. Options: `:effects`
   for the defenses (default the living's), `:invulnerable`, `:immune` (a
   caller's own immunity, such as a player's flight against falls),
-  `:infinite` (no armor wear) and `:armor` (`%{armor, toughness}`, the
+  `:infinite` (no armor wear), `:parties` (whom the hit is between, as
+  enchantments ask it: a `Living.Enchant` context) and `:armor` (`%{armor, toughness}`, the
   wearer's attribute values; by default the equipment's stock armor). Returns `:ignored`, `:immune` or `{:ok, %{living,
   equipment, broken, exhaustion, shares}}`; `exhaustion` is the food a player
   spends, or nil when no damage got through absorption, and `shares` what
@@ -48,6 +48,7 @@ defmodule Valimc.Living.Damage do
 
   def resolve(living, equipment, selected, source, opts) do
     invulnerable = Keyword.get(opts, :invulnerable, false)
+    parties = Keyword.get(opts, :parties, %{})
 
     cond do
       living.health.value <= 0 or not selected.accepted ->
@@ -55,7 +56,7 @@ defmodule Valimc.Living.Damage do
 
       Keyword.get(opts, :immune, false) or
         (invulnerable and not DamageSource.is?(source, :bypasses_invulnerability)) or
-        enchantment_immune?(equipment, source) or status_immune?(living.effects, source) ->
+        enchantment_immune?(equipment, source, parties) or status_immune?(living.effects, source) ->
         :immune
 
       true ->
@@ -68,7 +69,7 @@ defmodule Valimc.Living.Damage do
         effects = Keyword.get(opts, :effects, living.effects)
 
         {:ok, damage, resisted} =
-          shares(equipment, source, selected.damage, effects, Keyword.get(opts, :armor))
+          shares(equipment, source, selected.damage, effects, Keyword.get(opts, :armor), parties)
 
         {:ok, absorbed} =
           Health.spend_absorption(Map.get(living, :absorption, 0.0), damage)
@@ -96,12 +97,12 @@ defmodule Valimc.Living.Damage do
   enchantment protection unless bypassed. Wear belongs to the caller.
   """
   def protect(equipment, source, amount, effects \\ %{}, armor \\ nil) do
-    with {:ok, damage, _resisted} <- shares(equipment, source, amount, effects, armor),
+    with {:ok, damage, _resisted} <- shares(equipment, source, amount, effects, armor, %{}),
          do: {:ok, damage}
   end
 
   # The damage left, and what Resistance took.
-  defp shares(equipment, source, amount, effects, armor)
+  defp shares(equipment, source, amount, effects, armor, parties)
        when is_map(equipment) and is_number(amount) and amount >= 0 and amount <= @float_max do
     if DamageSource.known?(source) do
       armored =
@@ -122,7 +123,7 @@ defmodule Valimc.Living.Damage do
           if left <= 0 or DamageSource.is?(source, :bypasses_enchantments) do
             {:ok, left, resisted}
           else
-            fraction = Float32.round(min(protection(equipment, source), 20) / 25.0)
+            fraction = Float32.round(points(equipment, source, parties) / 25.0)
             {:ok, Float32.round(left * Float32.round(1.0 - fraction)), resisted}
           end
         end
@@ -132,11 +133,17 @@ defmodule Valimc.Living.Damage do
     end
   end
 
-  defp shares(_, _, _, _, _), do: {:error, :invalid_damage_protection}
+  defp shares(_, _, _, _, _, _), do: {:error, :invalid_damage_protection}
 
   @doc "Enchantment protection points of the equipment against `source`."
-  def protection(equipment, source),
-    do: EnchantmentEffects.protection(Armor.enchantments(equipment), DamageSource.type(source))
+  def protection(equipment, source, parties \\ %{}),
+    do: Enchant.protection(Armor.enchantments(equipment), hit(source, parties))
+
+  # What of them counts (`CombatRules.getDamageAfterMagicAbsorb`).
+  defp points(equipment, source, parties),
+    do: equipment |> protection(source, parties) |> max(0.0) |> min(20.0)
+
+  defp hit(source, parties), do: Map.put_new(parties, :damage, {DamageSource.id(source), false})
 
   @doc "Native armor and toughness reduction, without weapon-dependent effects."
   def armor_absorb(amount, armor, toughness)
@@ -210,8 +217,8 @@ defmodule Valimc.Living.Damage do
     do: Map.has_key?(effects, @fire_resistance) and DamageSource.is?(source, :is_fire)
 
   @doc "Whether equipment enchantments make the wearer immune to `source` (Frost Walker and hot floors)."
-  def enchantment_immune?(equipment, source),
-    do: EnchantmentEffects.immune?(Armor.enchantments(equipment), DamageSource.type(source))
+  def enchantment_immune?(equipment, source, parties \\ %{}),
+    do: Enchant.immune?(Armor.enchantments(equipment), hit(source, parties))
 
   @doc "Below-world damage at height `y` in a dimension whose floor is `minimum`."
   def void(y, minimum)

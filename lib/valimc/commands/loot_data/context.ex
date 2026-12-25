@@ -16,7 +16,7 @@ defmodule Valimc.Commands.LootData.Context do
   alias Valimc.Commands.{EntityData, Slots, Targets}
   alias Valimc.Commands.LootData.Fields
   alias Valimc.Data.{ComponentTypes, EntityTypes, NBT, UUID}
-  alias Valimc.Protocol.{EnchantmentEffects, ItemData, ItemStack}
+  alias Valimc.Protocol.{ItemData, ItemStack}
 
   @data {__MODULE__, :data}
   @targets ~w(this attacker direct_attacker attacking_player target_entity interacting_entity)
@@ -213,7 +213,7 @@ defmodule Valimc.Commands.LootData.Context do
   @doc "The highest level of `enchantment` in the slots of `entity` it works in."
   def enchantment_level(entity, enchantment) do
     if EntityTypes.living?(type(entity)) do
-      slots = for slot <- EnchantmentEffects.slots(enchantment), do: @hands[slot]
+      slots = for slot <- Valimc.Living.Enchant.slots(enchantment), do: @hands[slot]
 
       entity
       |> slots(slots)

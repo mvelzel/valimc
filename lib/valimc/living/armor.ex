@@ -134,11 +134,12 @@ defmodule Valimc.Living.Armor do
       end
   end
 
-  @doc "Enchantment levels by slot in vanilla's slot order, for `EnchantmentEffects`."
+  @doc "The enchantments of each piece in vanilla's slot order, for `Living.Enchant`."
   def enchantments(equipment) do
     for slot <- [:mainhand, :offhand, :feet, :legs, :chest, :head],
-        %ItemStack{components: components} <- [equipment[slot]],
-        do: {slot, Map.get(components, "minecraft:enchantments", %{})}
+        levels = Enchant.levels(equipment[slot]),
+        levels != [],
+        do: {slot, levels}
   end
 
   @doc "The `oxygen_bonus` attribute the equipment's enchantments give (Respiration)."
@@ -166,27 +167,27 @@ defmodule Valimc.Living.Armor do
         source,
         amount,
         infinite,
-        random \\ &next_float/0,
+        wear \\ &Enchant.wear/3,
         slots \\ [:feet, :legs, :chest, :head]
       )
 
-  def wear(equipment, source, amount, infinite, random, slots)
+  def wear(equipment, source, amount, infinite, wear, slots)
       when is_map(equipment) and is_number(amount) and amount >= 0 and
              amount <= 3.4028234663852886e38 and is_boolean(infinite) and
-             is_function(random, 0) do
+             is_function(wear, 3) do
     if DamageSource.known?(source) do
       amount = Float32.round(amount)
 
       if infinite or amount == 0 or not DamageSource.wears_armor?(source) do
         {:ok, equipment, []}
       else
-        cost = trunc(max(Float32.round(amount / 4.0), 1.0))
+        cost = trunc(min(max(Float32.round(amount / 4.0), 1.0), 2_147_483_647))
 
         {equipment, broken} =
           Enum.reduce(slots, {equipment, []}, fn slot, {equipment, broken} ->
             stack = equipment[slot]
 
-            case wear_piece(stack, source, cost, random) do
+            case wear_piece(stack, source, cost, wear) do
               {^stack, nil} -> {equipment, broken}
               {next, nil} -> {Map.put(equipment, slot, next), broken}
               {next, event} -> {Map.put(equipment, slot, next), [{slot, event} | broken]}
@@ -202,9 +203,9 @@ defmodule Valimc.Living.Armor do
 
   def wear(_, _, _, _, _, _), do: {:error, :invalid_armor_wear}
 
-  defp wear_piece(nil, _source, _cost, _random), do: {nil, nil}
+  defp wear_piece(nil, _source, _cost, _wear), do: {nil, nil}
 
-  defp wear_piece(%ItemStack{} = stack, source, cost, random) do
+  defp wear_piece(%ItemStack{} = stack, source, cost, wear) do
     allowed =
       MapSet.member?(@hurt, stack.item_id) and
         not MapSet.member?(stack.removed, "minecraft:equippable") and
@@ -212,7 +213,7 @@ defmodule Valimc.Living.Armor do
                MapSet.member?(@fire_resistant, stack.item_id) and
                not MapSet.member?(stack.removed, "minecraft:damage_resistant"))
 
-    if allowed, do: Durability.hurt_and_break(stack, cost, false, random), else: {stack, nil}
+    if allowed, do: Durability.hurt_and_break(stack, cost, false, wear), else: {stack, nil}
   end
 
   @doc """
@@ -232,6 +233,4 @@ defmodule Valimc.Living.Armor do
     do:
       MapSet.member?(@fire_resistant, stack.item_id) and
         not MapSet.member?(stack.removed, "minecraft:damage_resistant")
-
-  defp next_float, do: (:rand.uniform(16_777_216) - 1) / 16_777_216
 end

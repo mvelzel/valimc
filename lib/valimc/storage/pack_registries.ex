@@ -13,17 +13,18 @@ defmodule Valimc.Storage.PackRegistries do
   alias Valimc.Protocol.RegistryFormats.Reader
   alias Valimc.Storage.{DataPack, PackTags}
 
-  @structures "minecraft:worldgen/structure"
-
   @doc """
   The tags of a world that starts with `packs` (the lowest first, vanilla's among
-  them), with what the packs make of the registries.
+  them), with what the packs make of the registries. `requirement` reads the loot
+  conditions in them (`RegistryFormats.read/3`).
   """
-  def load!(packs) do
-    if Enum.any?(packs, &(&1.path != nil)), do: read!(packs), else: Tags.vanilla()
+  def load!(packs, requirement) do
+    if Enum.any?(packs, &(&1.path != nil)),
+      do: read!(packs, requirement),
+      else: Tags.vanilla()
   end
 
-  defp read!(packs) do
+  defp read!(packs, requirement) do
     files =
       for registry <- RegistryFormats.registries(),
           files = files(packs, registry),
@@ -38,14 +39,16 @@ defmodule Valimc.Storage.PackRegistries do
 
     {tags, unbound} = PackTags.load_first(packs, registries)
 
-    # Elements name structures, which stay the server's own.
-    structures = Registries.registry(Map.keys(files(packs, @structures)))
-    known = Map.put(tags, :registries, Map.put(registries, @structures, structures))
+    # Elements also name what stays the server's own.
+    unsent =
+      Map.new(Registries.unsent(), &{&1, Registries.registry(Map.keys(files(packs, &1)))})
+
+    known = Map.put(tags, :registries, Map.merge(registries, unsent))
 
     read =
       Tags.reading(known, fn ->
         for {registry, files} <- files, {name, {pack, bytes}} when bytes != nil <- files do
-          {registry, name, element(registry, name, pack, bytes)}
+          {registry, name, element(registry, name, pack, bytes, requirement)}
         end
       end)
 
@@ -94,9 +97,9 @@ defmodule Valimc.Storage.PackRegistries do
     end)
   end
 
-  defp element(registry, name, pack, bytes) do
+  defp element(registry, name, pack, bytes, requirement) do
     with {:ok, json} <- JSON.decode(bytes),
-         {:ok, tag} <- RegistryFormats.read(registry, json) do
+         {:ok, tag} <- RegistryFormats.read(registry, json, requirement) do
       {:ok, %{tag: tag, facts: Reader.plain(tag)}}
     else
       {:error, reason} when is_binary(reason) ->

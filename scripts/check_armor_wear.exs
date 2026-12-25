@@ -1,6 +1,9 @@
 alias Valimc.Living.{Armor, DamageSource}
 alias Valimc.Menus.Inventory
 alias Valimc.Protocol.{ItemStack, Packets}
+
+# The enchantment engine reads the living facts (VMC-037q).
+Valimc.Entity.MobFacts.install!()
 [facts_path, cases_path] = System.argv()
 facts = facts_path |> File.read!() |> JSON.decode!()
 
@@ -55,9 +58,12 @@ for c <- cases do
   stack = %ItemStack{item_id: c["item"], components: components, removed: removed}
   Process.put(:wear_draws, 0)
 
-  random = fn ->
-    Process.put(:wear_draws, Process.get(:wear_draws) + 1)
-    c["random"]
+  # Unbreaking draws the case's number for each point.
+  wear = fn enchantments, item, cost ->
+    floats = List.duplicate(c["random"] * 1.0, cost)
+    {:ok, {left, draws}} = Valimc.Native.enchant_wear_drawn(enchantments, item, cost, floats)
+    Process.put(:wear_draws, draws)
+    left
   end
 
   before = %Inventory{slots: %{c["slot"] => stack}}
@@ -68,7 +74,7 @@ for c <- cases do
       String.to_existing_atom(c["source"]),
       c["amount"],
       false,
-      random
+      wear
     )
 
   inventory = Armor.put_equipment(before, equipment)

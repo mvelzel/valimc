@@ -20,6 +20,7 @@ defmodule Valimc.Entity.MobFacts do
   ominous banner (`Valimc.Entity.Raiders`), installed as an item term, and
   each item's default death protection.
   """
+  require Logger
   alias Valimc.Data.{EffectTypes, EntityTypes, Facts, Registries, TagFacts, Tags}
   alias Valimc.Entity.Raiders
   alias Valimc.Living.Attributes
@@ -57,7 +58,11 @@ defmodule Valimc.Entity.MobFacts do
         death_protection: death_protection()
       })
 
-    {:ok, _} = Native.mob_living_facts_init(living_facts(tags))
+    {:ok, {_, left_out}} = Native.mob_living_facts_init(living_facts(tags))
+
+    for {enchantment, reason} <- left_out,
+        do: Logger.warning("Enchantment #{enchantment} does without an effect: #{reason}")
+
     ai = TagFacts.read!("registry/ai_facts.json", tags)
 
     :ok =
@@ -161,7 +166,7 @@ defmodule Valimc.Entity.MobFacts do
     end
 
     %{
-      "enchantments" => Facts.read!("registry/enchantments.json")["enchantments"],
+      "enchantments" => TagFacts.read!("registry/enchantments.json", tags)["enchantments"],
       "items" => Facts.read!("protocol/items.json")["items"],
       "damage_defaults" => present.("minecraft:damage"),
       "kinetic_defaults" => present.("minecraft:kinetic_weapon"),

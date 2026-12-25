@@ -22,10 +22,11 @@
 use super::cue::Cue;
 use super::facts::MobFacts;
 use super::living::damage::Spared;
+use super::living::enchantments::{self, Parties};
 use super::living::facts::{tag, LivingFacts};
 use super::living::melee::{self, DEFAULT_KNOCKBACK};
 use super::living::mob::{self as living_mob, Type};
-use super::living::{enchant, enchantments, f, items};
+use super::living::{enchant, f, items};
 use super::model::{Body, FamilyData, Mind, MobMotion, NativeMob, Slot};
 use super::random::LegacyRandom;
 use super::sensing::{Kind, Ref};
@@ -859,21 +860,6 @@ fn stab(
 /// wear as the piece's own.
 pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant::Action> {
     let engine = &rules.living.enchant;
-    let motion = hit.attacker_motion.unwrap_or((0.0, false, false));
-    let view = |a: &Attacker| enchant::EntityView {
-        type_id: rules
-            .facts
-            .entities
-            .ids
-            .get(&a.entity_type)
-            .copied()
-            .unwrap_or(0),
-        player: a.player.then(|| ("survival".to_owned(), 20)),
-        fall_distance: motion.0,
-        on_ground: motion.1,
-        flying: motion.2,
-        ..Default::default()
-    };
     let this = enchant::EntityView {
         type_id: rules
             .facts
@@ -886,19 +872,8 @@ pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant
         fall_distance: mob.body.mob.motion.fall_distance,
         ..Default::default()
     };
-    let attacker = hit.attacker.as_ref().map(view);
-    let direct = hit.direct.as_ref().map(view);
-    let is_direct = match (&hit.attacker, &hit.direct) {
-        (Some(a), Some(d)) => a.uuid == d.uuid,
-        _ => false,
-    };
-    let ctx = enchant::Context {
-        this: Some(&this),
-        attacker: attacker.as_ref(),
-        direct: direct.as_ref(),
-        damage: Some((hit.source, is_direct)),
-        ..Default::default()
-    };
+    let parties = Parties::new(rules.facts, this, hit);
+    let ctx = parties.context();
     let uuid = mob.uuid;
     let enchanted =
         |stack: Option<&Value>| stack.is_some_and(|s| !items::enchantments(s).is_empty());
@@ -922,11 +897,8 @@ pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant
             let Some(stack) = equipment.get(slot) else {
                 continue;
             };
-            let levels: Vec<(&str, i32)> = items::enchantments(stack)
-                .into_iter()
-                .filter(|(name, _)| engine.in_slot(name, slot))
-                .map(|(n, l)| (n, l as i32))
-                .collect();
+            let mut levels = enchantments::levels(stack);
+            levels.retain(|(name, _)| engine.in_slot(name, slot));
             for (target, action) in engine.post_attack(
                 rules.facts,
                 enchant::Target::Victim,
@@ -942,11 +914,8 @@ pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant
             }
         }
         if let Some(weapon) = hit.attacker.as_ref().and_then(|a| a.mainhand.as_ref()) {
-            let levels: Vec<(&str, i32)> = items::enchantments(weapon)
-                .into_iter()
-                .filter(|(name, _)| engine.in_slot(name, Slot::Mainhand))
-                .map(|(n, l)| (n, l as i32))
-                .collect();
+            let mut levels = enchantments::levels(weapon);
+            levels.retain(|(name, _)| engine.in_slot(name, Slot::Mainhand));
             for (target, action) in engine.post_attack(
                 rules.facts,
                 enchant::Target::Attacker,
@@ -983,7 +952,7 @@ fn wear_piece(rules: &Rules, mob: &mut NativeMob, slot: Slot, n: i32) {
             rules.facts,
             &stack,
             n as i64,
-            || random.float() as f64,
+            &mut enchant::Legacy { random, held: None },
         )
     };
     match wear {
@@ -1598,7 +1567,7 @@ pub fn mob_blow(
     }
     let ty = rules.of(&body.entity_type)?;
     let weapon = body.mob.equipment.get(Slot::Mainhand);
-    let levels = weapon.map(items::enchantments).unwrap_or_default();
+    let levels = weapon.map(enchantments::levels).unwrap_or_default();
     let a = &rules.living.attributes;
     let value = |name| {
         f(living_mob::value(
@@ -1617,15 +1586,6 @@ pub fn mob_blow(
         &body.mob,
         a.attack_knockback,
     ));
-    let knockback = f(enchantments::attack(
-        rules.living,
-        rules.facts,
-        enchantments::AttackKind::Knockback,
-        &levels,
-        target,
-        ty.id,
-        base_knockback,
-    ) / 2.0);
     let source = weapon
         .and_then(items::item_id)
         .and_then(|id| rules.living.item(id).damage_type)
@@ -1641,15 +1601,23 @@ pub fn mob_blow(
         owner: rules.family(ty).credit(body),
         properties: rules.family(ty).loot_properties(body),
     };
-    let amount = enchantments::attack(
-        rules.living,
-        rules.facts,
-        enchantments::AttackKind::Damage,
-        &levels,
-        target,
-        ty.id,
-        damage,
-    );
+    let view = |type_id| {
+        Some(enchant::EntityView {
+            type_id,
+            ..Default::default()
+        })
+    };
+    let parties = Parties {
+        this: view(target),
+        attacker: view(ty.id),
+        direct: view(ty.id),
+        damage: Some((source, true)),
+    };
+    let enchanted = |hook, value| {
+        enchantments::weapon(rules.living, rules.facts, hook, &levels, &parties, value)
+    };
+    let amount = enchanted(enchant::ValueHook::Damage, damage);
+    let knockback = f(enchanted(enchant::ValueHook::Knockback, base_knockback) / 2.0);
     let killer = Value::tuple([
         Value::atom("compound"),
         Value::Map(

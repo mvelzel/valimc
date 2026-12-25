@@ -39,6 +39,16 @@ defmodule Valimc.Data.TagFacts do
   def names(tags, registry, tag),
     do: tags |> Tags.ids(registry, tag) |> Enum.map(&name(tags, "minecraft:" <> registry, &1))
 
+  @doc "The names in any tag, by its whole name; none in one there is not."
+  def members(tags, registry, tag) do
+    registry = "minecraft:" <> registry
+
+    case tags do
+      %{^registry => %{^tag => ids}} -> Enum.map(ids, &name(tags, registry, &1))
+      _ -> []
+    end
+  end
+
   defp name(_tags, "minecraft:block", id), do: "minecraft:" <> Blocks.name(id)
   defp name(_tags, "minecraft:entity_type", id), do: EntityTypes.name(id)
   defp name(_tags, _registry, name) when is_binary(name), do: name
@@ -427,12 +437,18 @@ defmodule Valimc.Data.TagFacts do
   def patch("loot/registries.json", facts, tags) do
     sources = sources()["enchantments"]
     registry = %{"exclusive_set" => "enchantment"}
+    own = Registries.elements(tags, "minecraft:enchantment")
 
     enchantments =
-      Enum.map(facts["enchantments"], fn enchantment ->
-        Enum.reduce(sources[enchantment["id"]] || %{}, enchantment, fn {set, tag}, enchantment ->
-          %{enchantment | set => named(tags, Map.get(registry, set, "item"), tag)}
-        end)
+      Enum.map(facts["enchantments"], fn
+        %{"id" => id} = enchantment when is_map_key(own, id) ->
+          enchantment
+
+        enchantment ->
+          Enum.reduce(sources[enchantment["id"]] || %{}, enchantment, fn {set, tag},
+                                                                         enchantment ->
+            %{enchantment | set => named(tags, Map.get(registry, set, "item"), tag)}
+          end)
       end)
 
     %{facts | "enchantments" => enchantments}
@@ -573,8 +589,8 @@ defmodule Valimc.Data.TagFacts do
 
   # What only elements decide.
   def patch(file, facts, _tags)
-      when file in ~w(physics/jukebox_songs.json
-                                                 registry/combat_facts.json registry/hanging_facts.json),
+      when file in ~w(physics/jukebox_songs.json registry/combat_facts.json
+                      registry/enchantments.json registry/hanging_facts.json),
       do: facts
 
   # What an item without a behaviour of its own does; a spawn egg's comes after the tag's.

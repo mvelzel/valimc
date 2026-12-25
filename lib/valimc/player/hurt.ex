@@ -227,7 +227,8 @@ defmodule Valimc.Player.Hurt do
             killer: hit[:killer] || attacker_name(attacker),
             weapon: attacker[:mainhand],
             living: living?(attacker),
-            by_player: attacker[:player] == true
+            by_player: attacker[:player] == true,
+            parties: Valimc.Player.Enchantments.parties(state, hit)
           )
 
         # A totem's save (VMC-044d6) is a hit that took, without a hurt or a
@@ -378,7 +379,7 @@ defmodule Valimc.Player.Hurt do
       infinite = state.player.abilities.infinite_materials
 
       {:ok, worn, broken} =
-        Armor.wear(equipment, source, damage, infinite, &:rand.uniform/0, [:head])
+        Armor.wear(equipment, source, damage, infinite, &Valimc.Living.Enchant.wear/3, [:head])
 
       {Vitals.worn(state, worn, broken), Float32.round(damage * 0.75)}
     else

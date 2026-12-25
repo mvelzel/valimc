@@ -15,7 +15,7 @@ defmodule Valimc.Player.Enchantments do
   the hurt path of the group that owns it.
   """
   alias Valimc.Data.{EffectTypes, EntityTypes, Grid}
-  alias Valimc.Living.{Burning, Durability, Enchant}
+  alias Valimc.Living.{Burning, DamageSource, Durability, Enchant}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{CreativeInventory, Vitals}
   alias Valimc.Protocol.DamageTypes
@@ -37,6 +37,34 @@ defmodule Valimc.Player.Enchantments do
       fall_distance: player.motion.fall_distance * 1.0,
       player: {Atom.to_string(player.game_mode.current), player.food.level}
     )
+  end
+
+  @doc "`hit` (`Player.Hurt`'s) on the player as requirements read it, if an entity dealt it."
+  def parties(state, %{attacker: %{type: _} = attacker, source: source} = hit) do
+    direct = hit[:direct] || attacker
+
+    %{
+      this: view(state),
+      attacker: attacker_view(attacker),
+      direct: attacker_view(direct),
+      damage: {DamageSource.id(source), direct.uuid == attacker.uuid}
+    }
+  end
+
+  def parties(state, _hit), do: %{this: view(state)}
+
+  @doc """
+  A blow of the player at a body of type `target`: `source` is the damage's.
+  """
+  def blow(state, target, source) do
+    player = view(state)
+
+    %{
+      this: Enchant.entity(type_id: EntityTypes.id(target)),
+      attacker: player,
+      direct: player,
+      damage: {DamageSource.id(source), true}
+    }
   end
 
   defp attacker_view(%{type: type}),
@@ -354,6 +382,15 @@ defmodule Valimc.Player.Enchantments do
 
   defp tick_action(state, _action), do: state
 
+  # `ClampedNormalFloat` and `TrapezoidFloat`.
+  defp sample({:clamped_normal, [mean, deviation, min, max]}),
+    do: (mean + :rand.normal() * deviation) |> max(min) |> min(max)
+
+  defp sample({:trapezoid, [min, max, plateau]}) do
+    side = (max - min - plateau) / 2.0
+    min + :rand.uniform() * (max - min - side) + :rand.uniform() * side
+  end
+
   defp sample({min, max}), do: min + :rand.uniform() * (max - min)
   defp sample(value), do: value
 
@@ -361,15 +398,7 @@ defmodule Valimc.Player.Enchantments do
   def struck(state, %{attacker: %{type: _} = attacker} = hit, result)
       when result in [:hurt, :dead] do
     direct = hit[:direct] || attacker
-    source = hit.source
-
-    ctx = %{
-      this: view(state),
-      attacker: attacker_view(attacker),
-      direct: attacker_view(direct),
-      damage:
-        {DamageTypes.id(Valimc.Living.DamageSource.type(source)), direct.uuid == attacker.uuid}
-    }
+    ctx = parties(state, hit)
 
     state =
       Enum.reduce(@slots, state, fn {slot, index}, state ->

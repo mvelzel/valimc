@@ -31,7 +31,7 @@ defmodule Valimc.Player.Spear do
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
   alias Valimc.Player.{Attack, Input, Kinetics, Movement, Use, Vitals}
-  alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets}
+  alias Valimc.Protocol.{CombatPackets, EntityPackets}
   alias Valimc.World
   alias Valimc.World.Region
   import Valimc.Protocol.Codec, only: [send_packets: 2]
@@ -249,17 +249,18 @@ defmodule Valimc.Player.Spear do
   defp stab(state, hand, view, owner, base, strength, using, dealt, knocks) do
     weapon = Inventory.held(state.inventory, hand)
     player = state.player
-    levels = Attack.enchantments(weapon)
-    target = EntityTypes.id(view.type)
-    enchanted = EnchantmentEffects.damage(levels, target, @player, Float32.round(base))
+    levels = Enchant.levels(weapon)
+    source = DamageSource.new(Weapons.damage_type(weapon, :player_attack))
+    met = Valimc.Player.Enchantments.blow(state, view.type, source)
+    enchanted = Enchant.value(:damage, levels, met, Float32.round(base))
     {amount, magic} = Rules.stab(Float32.round(base), enchanted, strength, using, dealt)
 
     knockback =
       Float32.round(
-        EnchantmentEffects.knockback(
+        Enchant.value(
+          :knockback,
           levels,
-          target,
-          @player,
+          met,
           Float32.round(Attack.attribute(weapon, "minecraft:attack_knockback", player.living))
         ) / 2.0
       )
@@ -270,7 +271,7 @@ defmodule Valimc.Player.Spear do
     blow = %{stab: hand, using: using, view: view, weapon: weapon, magic: magic, knocks: knocks}
 
     request = %{
-      source: DamageSource.new(Weapons.damage_type(weapon, :player_attack)),
+      source: source,
       amount: amount,
       attacker: me,
       direct: me,

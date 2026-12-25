@@ -6,9 +6,10 @@
 
 use super::super::facts::MobFacts;
 use super::super::model::{Effects, Equipment, Health, Living};
+use super::enchantments::{self, Parties};
 use super::facts::{tag, LivingFacts};
 use super::health::{self, Selected};
-use super::{emax, emin, enchantments, f, FLOAT_MAX};
+use super::{emax, emin, f, FLOAT_MAX};
 
 /// How a resolved hit ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,8 +30,11 @@ pub struct Spared {
     pub absorbed: f64,
 }
 
-/// `Damage.resolve/5` with `infinite: true` and the wearer's armour
-/// (armour, toughness and the weapon's change to the armour's share, Breach's):
+/// A wearer's armour and toughness, and what the weapon makes of the share
+/// that they take (Breach).
+pub type Armour<'a> = (f64, f64, &'a dyn Fn(f64) -> f64);
+
+/// `Damage.resolve/5` with `infinite: true` and the wearer's armour:
 /// `window` and `selected` are `Health.hurt_window/3`'s.
 #[allow(clippy::too_many_arguments)]
 pub fn resolve(
@@ -40,17 +44,17 @@ pub fn resolve(
     equipment: &Equipment,
     window: Health,
     selected: Selected,
-    source: u16,
-    armor: (f64, f64, f64),
+    hit: &Parties,
+    armor: Armour,
 ) -> Resolved {
-    if let Some(refused) = refused(facts, mob, living, equipment, selected, source) {
+    if let Some(refused) = refused(facts, mob, living, equipment, selected, hit) {
         return refused;
     }
     let (damage, resisted) = protect(
         facts,
         mob,
         equipment,
-        source,
+        hit,
         selected.damage,
         &living.effects,
         armor,
@@ -72,12 +76,12 @@ fn refused(
     living: &Living,
     equipment: &Equipment,
     selected: Selected,
-    source: u16,
+    hit: &Parties,
 ) -> Option<Resolved> {
     if living.health.value <= 0.0 || !selected.accepted {
         Some(Resolved::Ignored)
-    } else if enchantments::immune(facts, mob, equipment, source)
-        || status_immune(facts, &living.effects, source)
+    } else if enchantments::immune(facts, mob, equipment, hit)
+        || status_immune(facts, &living.effects, hit.source())
     {
         Some(Resolved::Immune)
     } else {
@@ -94,9 +98,9 @@ pub fn absorb(
     equipment: &Equipment,
     window: Health,
     selected: Selected,
-    source: u16,
+    hit: &Parties,
 ) -> Resolved {
-    if let Some(refused) = refused(facts, mob, living, equipment, selected, source) {
+    if let Some(refused) = refused(facts, mob, living, equipment, selected, hit) {
         return refused;
     }
     living.health = window;
@@ -123,13 +127,14 @@ pub fn protect(
     facts: &LivingFacts,
     mob: &MobFacts,
     equipment: &Equipment,
-    source: u16,
+    hit: &Parties,
     amount: f64,
     effects: &Effects,
-    armor: (f64, f64, f64),
+    armor: Armour,
 ) -> (f64, f64) {
+    let source = hit.source();
     let armored = if !facts.is(source, tag::BYPASSES_ARMOR) {
-        armor_absorb_with(amount, armor.0, armor.1, armor.2)
+        armor_absorb_with(amount, armor)
     } else {
         f(amount)
     };
@@ -141,32 +146,18 @@ pub fn protect(
     if left <= 0.0 || facts.is(source, tag::BYPASSES_ENCHANTMENTS) {
         return (left, resisted);
     }
-    let points = enchantments::protection(facts, mob, equipment, source);
-    let fraction = f(emin(points, 20.0) / 25.0);
+    let points = enchantments::protection(facts, mob, equipment, hit);
+    let fraction = f(points.clamp(0.0, 20.0) / 25.0);
     (f(left * f(1.0 - fraction)), resisted)
 }
 
 /// `Damage.armor_absorb/3` (`CombatRules.getDamageAfterAbsorb`).
 pub fn armor_absorb(amount: f64, armor: f64, toughness: f64) -> f64 {
-    armor_absorb_with(amount, armor, toughness, 0.0)
+    armor_absorb_with(amount, (armor, toughness, &|share| share))
 }
 
-/// `CombatRules.getDamageAfterAbsorb` with the weapon's
-/// `armor_effectiveness` effects adding `effectiveness` to the armour's
-/// share (Breach, VMC-037q), clamped to 0..1.
-pub fn armor_absorb_with(amount: f64, armor: f64, toughness: f64, effectiveness: f64) -> f64 {
-    if effectiveness != 0.0 {
-        let amount = f(amount);
-        let armor = f(armor);
-        let divisor = f(2.0 + f(f(toughness) / 4.0));
-        let effective = emin(
-            20.0,
-            emax(f(armor * f(0.2)), f(armor - f(amount / divisor))),
-        );
-        let share = f(effective / 25.0);
-        let share = f(share + effectiveness).clamp(0.0, 1.0);
-        return f(amount * f(1.0 - share));
-    }
+/// `CombatRules.getDamageAfterAbsorb`.
+fn armor_absorb_with(amount: f64, (armor, toughness, weapon): Armour) -> f64 {
     let amount = f(amount);
     let armor = f(armor);
     let divisor = f(2.0 + f(f(toughness) / 4.0));
@@ -174,7 +165,8 @@ pub fn armor_absorb_with(amount: f64, armor: f64, toughness: f64, effectiveness:
         20.0,
         emax(f(armor * f(0.2)), f(armor - f(amount / divisor))),
     );
-    f(amount * f(1.0 - f(effective / 25.0)))
+    let share = weapon(f(effective / 25.0)).clamp(0.0, 1.0);
+    f(amount * f(1.0 - share))
 }
 
 /// `Damage.resistance/3`: Resistance's reduction by its active amplifier.

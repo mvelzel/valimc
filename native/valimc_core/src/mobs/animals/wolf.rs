@@ -34,6 +34,7 @@ use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction,
 use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::level::Level;
 use crate::mobs::living::durability::{hurt_and_break, Wear};
+use crate::mobs::living::enchant::Legacy;
 use crate::mobs::living::{items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, Slot};
 use crate::mobs::sensing::{Entity, Kind, Ref, Uuid};
@@ -761,9 +762,8 @@ impl Species for Wolf {
         let before = cracks(&armor);
         let random = combat::random(&mut body.mob, uuid);
         let cost = damage.ceil() as i64;
-        let worn = hurt_and_break(rules.living, rules.facts, &armor, cost, || {
-            f64::from(random.float())
-        });
+        let mut draws = Legacy { random, held: None };
+        let worn = hurt_and_break(rules.living, rules.facts, &armor, cost, &mut draws);
         let after = match worn {
             Wear::Unchanged => before,
             Wear::Worn(next) => {

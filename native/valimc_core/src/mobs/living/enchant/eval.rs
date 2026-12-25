@@ -4,6 +4,8 @@ use super::*;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::model::Slot;
 use crate::mobs::random::LegacyRandom;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The random draws effects take (an entity's or the level's random).
 pub trait Draws {
@@ -27,6 +29,37 @@ impl Draws for Legacy<'_> {
     }
     fn int(&mut self, bound: i32) -> i32 {
         self.random.int(bound)
+    }
+}
+
+/// A random of its own for what draws none in vanilla's enchantments and has
+/// none at hand: seeded when something does draw.
+#[derive(Default)]
+pub struct Own(Option<(LegacyRandom, Option<f64>)>);
+
+impl Own {
+    fn drawn(&mut self) -> &mut (LegacyRandom, Option<f64>) {
+        static SEEDS: AtomicU64 = AtomicU64::new(8682522807148012);
+        self.0.get_or_insert_with(|| {
+            let step = |seed: u64| Some(seed.wrapping_mul(1181783497276652981));
+            let seed = SEEDS.try_update(Relaxed, Relaxed, step).unwrap_or(0);
+            let now = SystemTime::now().duration_since(UNIX_EPOCH);
+            let now = now.map_or(0, |time| time.as_nanos() as u64);
+            (LegacyRandom::new((seed ^ now) as i64), None)
+        })
+    }
+}
+
+impl Draws for Own {
+    fn float(&mut self) -> f32 {
+        self.drawn().0.float()
+    }
+    fn gaussian(&mut self) -> f64 {
+        let (random, held) = self.drawn();
+        random.gaussian(held)
+    }
+    fn int(&mut self, bound: i32) -> i32 {
+        self.drawn().0.int(bound)
     }
 }
 
@@ -59,6 +92,10 @@ impl ValueEffect {
             ValueEffect::Add(v) => value + v.at(level),
             ValueEffect::Set(v) => v.at(level),
             ValueEffect::Multiply(v) => value * v.at(level),
+            ValueEffect::Exponential(base, exponent) => {
+                let factor = (base.at(level) as f64).powf(exponent.at(level) as f64);
+                (value as f64 * factor) as f32
+            }
             ValueEffect::AllOf(effects) => effects
                 .iter()
                 .fold(value, |v, e| e.process(level, draws, v)),

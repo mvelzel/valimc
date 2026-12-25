@@ -15,6 +15,13 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
 
   def refuse(reason), do: throw({:refused, reason})
 
+  @doc "`{:ok, value}` of `read`, or `{:refused, reason}`."
+  def attempt(read) do
+    {:ok, read.()}
+  catch
+    {:refused, _} = refused -> refused
+  end
+
   @doc """
   An object's fields: `kinds` is a list of `{key, need, read}`, the need being
   `:required`, `:optional`, `{:default, tag}`, which is left out when it is that, or
@@ -53,6 +60,35 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
 
   def list(json, read) when is_list(json), do: json |> Enum.map(read) |> NBT.list()
   def list(json, _read), do: refuse("Not a json array: #{shown(json)}")
+
+  @doc "What `read` gives of each of a list's `count` parts."
+  def fixed(json, count, read) when is_list(json) do
+    if length(json) == count,
+      do: Enum.map(json, read),
+      else: refuse("Input is not a list of #{count} elements")
+  end
+
+  def fixed(json, _count, _read), do: refuse("Not a list: #{shown(json)}")
+
+  @doc """
+  A `WeightedList` that may not be empty: `{data, weight}`; or, of `kinds`, one that may
+  and has the weight beside each's own fields.
+  """
+  def weighted(json, read) when is_function(read) do
+    list = weighted(json, [{"data", :required, read}])
+
+    if Enum.all?(json, &(&1["weight"] == 0)),
+      do: refuse("Weighted list must contain at least one entry with non-zero weight"),
+      else: list
+  end
+
+  def weighted(json, kinds) do
+    list = list(json, &object(&1, [{"weight", :required, fn n -> natural(n) end} | kinds]))
+    # Vanilla does not start for such weights either.
+    if json |> Enum.map(& &1["weight"]) |> Enum.sum() > @most,
+      do: refuse("Sum of weights must be <= #{@most}"),
+      else: list
+  end
 
   @doc "One alone or a list (`ExtraCodecs.compactListCodec`)."
   def compact([one], read), do: read.(one)
@@ -113,6 +149,16 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
   def double(json) when is_number(json), do: NBT.double(json * 1.0)
   def double(json), do: refuse("Not a number: #{shown(json)}")
 
+  def long(json) when is_number(json) do
+    <<value::signed-64>> = <<trunc(json)::64>>
+    {:long, value}
+  end
+
+  def long(json), do: refuse("Not a number: #{shown(json)}")
+
+  @doc "`Vec3`"
+  def vector(json), do: json |> fixed(3, &double/1) |> NBT.list()
+
   # A number too large for a float is infinite for Java; no element has use for one.
   def float(json) when is_number(json) and abs(json) <= @largest,
     do: json |> Kernel.*(1.0) |> Float32.round() |> NBT.float()
@@ -128,6 +174,15 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
   defp float(json, fits, reason) do
     tag = float(json)
     if fits.(number(tag)), do: tag, else: refuse("#{reason}#{number(tag)}")
+  end
+
+  def float_in(json, low, high), do: within(float(json), Float32.round(low), Float32.round(high))
+  def double_in(json, low, high), do: within(double(json), low, high)
+
+  defp within(tag, low, high) do
+    if number(tag) < low or number(tag) > high,
+      do: refuse("Value must be within range [#{low};#{high}]: #{number(tag)}"),
+      else: tag
   end
 
   def number(tag), do: NBT.to_double(tag)
@@ -227,14 +282,21 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
 
   # ## Numbers drawn at random
 
-  @doc "`FloatProviders.codec`, of at least `least`."
-  def float_provider(json, least) do
+  @doc "`FloatProviders.codec`, of at least `least` and at most `most`."
+  def float_provider(json, least \\ nil, most \\ nil) do
     provider = provided(json)
     {low, high} = bounds(provider)
 
-    if low < least,
-      do: refuse("Value provider too low: #{least} [#{low}-#{high}]"),
-      else: provider
+    cond do
+      least && low < Float32.round(least) ->
+        refuse("Value provider too low: #{least} [#{low}-#{high}]")
+
+      most && high > Float32.round(most) ->
+        refuse("Value provider too high: #{most} [#{low}-#{high}]")
+
+      true ->
+        provider
+    end
   end
 
   defp provided(json) when is_number(json), do: float(json)
@@ -258,16 +320,20 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
 
       "trapezoid" ->
         shape = fields.(~w(min max plateau))
-        ordered(shape["min"], shape["max"], &<=/2)
-        [low, high, plateau] = Enum.map(~w(min max plateau), &number(shape[&1]))
-
-        if plateau > high - low,
-          do: refuse("Plateau can at most be the full span: [#{low}, #{high}]"),
-          else: typed("trapezoid", shape)
+        trapezoid(shape)
+        typed("trapezoid", shape)
 
       other ->
         refuse("Unknown registry key in minecraft:float_provider_type: minecraft:#{other}")
     end
+  end
+
+  defp trapezoid(shape) do
+    ordered(shape["min"], shape["max"], &<=/2)
+    [low, high, plateau] = Enum.map(~w(min max plateau), &number(shape[&1]))
+
+    if plateau > high - low,
+      do: refuse("Plateau can at most be the full span: [#{low}, #{high}]")
   end
 
   defp ordered(low, high, fits?) do
@@ -280,6 +346,46 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
   defp bounds({:compound, fields}) do
     pick = fn keys -> keys |> Enum.find_value(&fields[&1]) |> number() end
     {pick.(~w(min_inclusive min)), pick.(~w(max_exclusive max))}
+  end
+
+  @doc "`IntProviders.CODEC`"
+  def int_provider(json) when is_number(json), do: int(json)
+
+  def int_provider(json) do
+    kind = type(json)
+    fields = &take(json, for({key, read} <- &1, do: {key, :required, read}))
+    inclusive = [{"min_inclusive", &int/1}, {"max_inclusive", &int/1}]
+
+    case kind do
+      "constant" ->
+        fields.([{"value", &int/1}])["value"]
+
+      kind when kind in ~w(uniform biased_to_bottom very_biased_to_bottom) ->
+        range = fields.(inclusive)
+        ordered(range["min_inclusive"], range["max_inclusive"], &<=/2)
+        typed(kind, range)
+
+      "clamped" ->
+        range = fields.([{"source", &int_provider/1} | inclusive])
+        ordered(range["min_inclusive"], range["max_inclusive"], &<=/2)
+        typed(kind, range)
+
+      "weighted_list" ->
+        typed(kind, fields.([{"distribution", &weighted(&1, fn n -> int_provider(n) end)}]))
+
+      "clamped_normal" ->
+        normal = fields.([{"mean", &float/1}, {"deviation", &float/1} | inclusive])
+        ordered(normal["min_inclusive"], normal["max_inclusive"], &<=/2)
+        typed(kind, normal)
+
+      "trapezoid" ->
+        shape = fields.(for key <- ~w(min max plateau), do: {key, &int/1})
+        trapezoid(shape)
+        typed(kind, shape)
+
+      other ->
+        refuse("Unknown registry key in minecraft:int_provider_type: minecraft:#{other}")
+    end
   end
 
   @doc "`MinMaxBounds.Doubles`: a number or its least and most."
@@ -316,6 +422,7 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
   def plain({:list, _} = list), do: list |> NBT.items() |> Enum.map(&plain/1)
   def plain({:string, text}), do: text
   def plain({:byte, flag}), do: flag == 1
+  def plain({:int_array, numbers}), do: for(<<n::signed-32 <- numbers>>, do: n)
   def plain({type, _} = tag) when type in [:float, :double], do: number(tag)
   def plain({_, number}), do: number
 end

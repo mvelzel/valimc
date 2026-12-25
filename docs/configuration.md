@@ -79,11 +79,12 @@ toolchain) with the server stopped, after every change of such a pack. A world
 whose worldgen packs have no facts, or add or remove biomes, is refused with the
 reason. A file that cannot be read is named in the log and passed over.
 
-Damage types, paintings, jukebox songs, instruments, trims, banner and pot patterns,
+Enchantments, damage types, paintings, jukebox songs, instruments, trims, banner and pot patterns,
 chat types, sulfur cube archetypes and the variants and sounds of animals are read
 once, when the server starts, and `/reload` leaves them. One that is broken, or that a
 tag names without its being there, stops the start with a list of all of them. What
-else a pack holds (enchantments, dialogs and timelines among them) is ignored.
+else a pack holds (dialogs and timelines among them) is ignored. The log names each effect
+of an enchantment that ValiMC does not know.
 
 Operators get their `ops.json` level (4, `operator_level`, for `/op`) and the
 commands of that level; other players get level 0. The world directory holds

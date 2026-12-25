@@ -1,14 +1,52 @@
 # VMC-037q: every `EnchantmentEffectOracle` case through the enchantment engine
 # (`Valimc.Living.Enchant`, `valimc_core::mobs::living::enchant`).
-alias Valimc.Data.EntityTypes
+alias Valimc.Data.{EntityTypes, Tags}
+alias Valimc.Entity.MobFacts
 alias Valimc.Living.Enchant
 alias Valimc.Native
 alias Valimc.Protocol.{DamageTypes, ItemTypes}
 import Bitwise
 
-Valimc.Entity.MobFacts.install!()
-[path] = System.argv()
-cases = :json.decode(File.read!(path))
+# With the directory of a world, those of its data pack (VMC-008c2).
+[path | world] = System.argv()
+
+# Puts `tags` in force and gives what the engine leaves out of their enchantments.
+in_force = fn tags ->
+  Tags.publish(Tags.prepare(tags))
+  facts = Tags.complete(tags)
+  MobFacts.install!(facts)
+  {:ok, {_, left_out}} = Native.mob_living_facts_init(MobFacts.living_facts(facts))
+  Native.facts_commit()
+  left_out
+end
+
+MobFacts.install!()
+
+left_out =
+  in_force.(
+    if world == [],
+      do: Tags.current(),
+      else: Valimc.Commands.Datapacks.tags_at_start!(hd(world))
+  )
+
+if world == [] and left_out != [], do: raise("Vanilla's effects left out: #{inspect(left_out)}")
+
+# What is not in the engine yet is not asked of it.
+left_out =
+  MapSet.new(left_out, fn {name, reason} ->
+    ["minecraft", component | _] = String.split(reason, ":")
+    {name, component}
+  end)
+
+component = &if(&1 == "immune", do: "damage_immunity", else: &1)
+all = :json.decode(File.read!(path))
+
+cases =
+  Enum.reject(all, fn c ->
+    Enum.any?(c["enchantments"] || [], fn [name, _] ->
+      {name, component.(c["hook"])} in left_out
+    end)
+  end)
 
 entity = fn
   :null ->
@@ -136,8 +174,16 @@ failures =
 
           case hook do
             "immune" ->
-              {:ok, immune} = Native.enchant_immune(enchantments, ctx)
+              {:ok, immune} =
+                Native.enchant_immune([{"feet", enchantments}], ctx, state.(c["seed"]))
+
               if immune, do: 1.0, else: 0.0
+
+            "damage_protection" ->
+              {:ok, points} =
+                Native.enchant_protection([{"feet", enchantments}], ctx, state.(c["seed"]))
+
+              points
 
             "equipment_drops" ->
               {:ok, {chance, _}} =
@@ -185,6 +231,9 @@ failures =
     if same, do: [], else: [{c, got}]
   end)
 
+# Other checks may follow in this VM.
+if world != [], do: in_force.(Tags.vanilla())
+
 case failures do
   [] ->
     acting =
@@ -193,7 +242,9 @@ case failures do
         &(&1["hook"] == "post_attack" and &1["victim_took"] ++ &1["attacker_took"] != [])
       )
 
-    IO.puts("PASS: #{length(cases)} enchantment effect cases (#{acting} post-attack cases act)")
+    IO.puts(
+      "PASS: #{length(cases)} of #{length(all)} enchantment effect cases (#{acting} post-attack cases act)"
+    )
 
   _ ->
     for {c, got} <- Enum.take(failures, 15),

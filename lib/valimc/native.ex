@@ -613,7 +613,16 @@ defmodule Valimc.Native do
   def enchant_equipment_drops(_enchanted, _enchantments, _ctx, _random, _chance),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def enchant_immune(_enchantments, _ctx), do: :erlang.nif_error(:nif_not_loaded)
+  def enchant_protection(_equipment, _ctx, _random), do: :erlang.nif_error(:nif_not_loaded)
+  def enchant_immune(_equipment, _ctx, _random), do: :erlang.nif_error(:nif_not_loaded)
+
+  def enchant_wear(_enchantments, _item, _cost, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def enchant_wear_drawn(_enchantments, _item, _cost, _floats),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def enchant_slots(_name), do: :erlang.nif_error(:nif_not_loaded)
   def enchant_modifiers(_enchantments, _slot), do: :erlang.nif_error(:nif_not_loaded)
 
   def enchant_post_attack(_enchanted, _enchantments, _slot, _ctx, _random),

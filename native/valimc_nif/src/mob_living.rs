@@ -12,17 +12,22 @@ mod atoms {
 
 pub(crate) static LIVING_FACTS: Cell<LivingFacts> = Cell::new();
 
+/// What of each enchantment is left out, as ValiMC does not know it.
+type LeftOut = Vec<(String, String)>;
+
 /// Install the living facts (a map of the files' decoded JSON) over the
-/// newest mob facts; later ones wait for `facts_commit`. `{:ok, in force}`;
-/// facts that do not parse raise with the reason.
+/// newest mob facts; later ones wait for `facts_commit`. `{:ok, {in force,
+/// left out}}`; facts that do not parse raise with the reason.
 #[rustler::nif(schedule = "DirtyCpu")]
-fn mob_living_facts_init(facts: Term) -> NifResult<(Atom, bool)> {
+fn mob_living_facts_init(facts: Term) -> NifResult<(Atom, (bool, LeftOut))> {
     crate::reply((|| {
         let mob = crate::mob_facts::MOB_FACTS
             .newest()
             .ok_or("mob facts are not installed")?;
         let json = crate::worldgen::json_of(facts)?;
-        Ok(LIVING_FACTS.install(LivingFacts::parse(&json, &mob)?))
+        let facts = LivingFacts::parse(&json, &mob)?;
+        let left_out = facts.enchant.unsupported.clone();
+        Ok((LIVING_FACTS.install(facts), left_out))
     })())
 }
 

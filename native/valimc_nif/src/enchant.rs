@@ -8,6 +8,8 @@ use rustler::{Encoder, Env, NifMap, NifResult, Term};
 use valimc_core::mobs::living::enchant::{
     self, Action, Context, EntityHook, EntityView, Legacy, Target, Unconditioned, ValueHook,
 };
+use valimc_core::mobs::living::enchantments::wear;
+use valimc_core::mobs::living::facts::LivingFacts;
 use valimc_core::mobs::model::Slot;
 use valimc_core::mobs::random::LegacyRandom;
 
@@ -94,6 +96,10 @@ fn levels(enchantments: &[(String, i32)]) -> Vec<(&str, i32)> {
 
 fn random(state: u64) -> NifResult<LegacyRandom> {
     LegacyRandom::from_state(state).ok_or(rustler::Error::BadArg)
+}
+
+fn legacy(random: &mut LegacyRandom) -> Legacy<'_> {
+    Legacy { random, held: None }
 }
 
 fn slot(name: &str) -> NifResult<Slot> {
@@ -413,25 +419,112 @@ fn enchant_equipment_drops(
     Ok((crate::atoms::ok(), (out as f64, r.seed)))
 }
 
-/// `isImmuneToDamage` for one piece.
-#[cfg(feature = "parity")]
+/// Every worn or held piece's enchantments, `[{slot, [{name, level}]}]`,
+/// those that work where it is.
+fn working<'a>(
+    facts: &LivingFacts,
+    equipment: &'a [(String, Vec<(String, i32)>)],
+) -> NifResult<Vec<Vec<(&'a str, i32)>>> {
+    let pieces = equipment.iter().map(|(name, enchantments)| {
+        let (slot, mut levels) = (slot(name)?, levels(enchantments));
+        levels.retain(|(name, _)| facts.enchant.in_slot(name, slot));
+        Ok(levels)
+    });
+    pieces.collect()
+}
+
+/// `getDamageProtection` of the equipment.
 #[rustler::nif]
-fn enchant_immune(enchantments: Vec<(String, i32)>, ctx: Ctx) -> NifResult<(Atom, bool)> {
+fn enchant_protection(
+    equipment: Vec<(String, Vec<(String, i32)>)>,
+    ctx: Ctx,
+    state: u64,
+) -> NifResult<(Atom, f64)> {
     let facts = crate::mob_living::facts()?;
     let mob = crate::mob_facts::facts()?;
-    let views = ctx.views();
-    let mut r = LegacyRandom::new(0);
-    let mut draws = Legacy {
-        random: &mut r,
-        held: None,
-    };
-    let out = facts.enchant.immune(
-        mob,
-        &levels(&enchantments),
-        &ctx.context(&views),
-        &mut draws,
-    );
-    Ok((crate::atoms::ok(), out))
+    let (views, mut r) = (ctx.views(), random(state)?);
+    let (ctx, mut draws) = (ctx.context(&views), legacy(&mut r));
+    let hook = ValueHook::DamageProtection;
+    let points = working(facts, &equipment)?.iter().fold(0.0, |points, l| {
+        facts.enchant.value(mob, hook, l, &ctx, &mut draws, points)
+    });
+    Ok((crate::atoms::ok(), points as f64))
+}
+
+/// `isImmuneToDamage` of the equipment.
+#[rustler::nif]
+fn enchant_immune(
+    equipment: Vec<(String, Vec<(String, i32)>)>,
+    ctx: Ctx,
+    state: u64,
+) -> NifResult<(Atom, bool)> {
+    let facts = crate::mob_living::facts()?;
+    let mob = crate::mob_facts::facts()?;
+    let (views, mut r) = (ctx.views(), random(state)?);
+    let (ctx, mut draws) = (ctx.context(&views), legacy(&mut r));
+    let immune = working(facts, &equipment)?
+        .iter()
+        .any(|l| facts.enchant.immune(mob, l, &ctx, &mut draws));
+    Ok((crate::atoms::ok(), immune))
+}
+
+/// `processDurabilityChange`: what is left of `cost` points of wear.
+#[rustler::nif]
+fn enchant_wear(
+    enchantments: Vec<(String, i32)>,
+    item: i32,
+    cost: i32,
+    state: u64,
+) -> NifResult<(Atom, i32)> {
+    let facts = crate::mob_living::facts()?;
+    let mob = crate::mob_facts::facts()?;
+    let mut r = random(state)?;
+    let levels = levels(&enchantments);
+    let left = wear(facts, mob, &levels, item, cost, &mut legacy(&mut r));
+    Ok((crate::atoms::ok(), left))
+}
+
+/// Floats drawn beforehand.
+#[cfg(feature = "parity")]
+struct Given(std::vec::IntoIter<f64>);
+
+#[cfg(feature = "parity")]
+impl enchant::Draws for Given {
+    fn float(&mut self) -> f32 {
+        self.0.next().expect("a float") as f32
+    }
+    fn gaussian(&mut self) -> f64 {
+        panic!("a gaussian")
+    }
+    fn int(&mut self, _bound: i32) -> i32 {
+        panic!("an int")
+    }
+}
+
+/// `enchant_wear/4` that draws `floats`: what is left and how many it drew.
+#[cfg(feature = "parity")]
+#[rustler::nif]
+fn enchant_wear_drawn(
+    enchantments: Vec<(String, i32)>,
+    item: i32,
+    cost: i32,
+    floats: Vec<f64>,
+) -> NifResult<(Atom, (i32, usize))> {
+    let facts = crate::mob_living::facts()?;
+    let mob = crate::mob_facts::facts()?;
+    let (count, mut draws) = (floats.len(), Given(floats.into_iter()));
+    let left = wear(facts, mob, &levels(&enchantments), item, cost, &mut draws);
+    Ok((crate::atoms::ok(), (left, count - draws.0.len())))
+}
+
+/// The slots enchantment `name` works in.
+#[rustler::nif]
+fn enchant_slots(name: String) -> NifResult<(Atom, Vec<&'static str>)> {
+    let facts = crate::mob_living::facts()?;
+    let slots = Slot::ALL
+        .into_iter()
+        .filter(|slot| facts.enchant.in_slot(&name, *slot));
+    Ok((crate::atoms::ok(), slots.map(Slot::name).collect()))
 }
 
 /// `forEachModifier(stack, slot)`: `[{attribute, id, amount, operation}]`.

@@ -193,10 +193,11 @@ defmodule Valimc.PackTagsTest do
 
   # What is right to be vanilla's: generation, whose packs have a path of their own
   # (`mix valimc.worldgen_packs`), the tests for "no pack changed them", the names of
-  # vanilla's damage tags and the ids in its items' own components.
+  # vanilla's damage tags, the ids in its items' own components and the kinds of
+  # particles, which no pack adds to.
   @vanilla_meant ~w(blocks/loot commands/datapacks commands/loot_data data/tag_classes
                      data/tag_facts protocol/damage_types protocol/item_defaults
-                     storage/pack_registries storage/pack_tags worldgen)
+                     protocol/registry_formats/particle storage/pack_registries storage/pack_tags worldgen)
 
   test "`Tags.vanilla/0` is asked for where it is meant" do
     asking =

@@ -13,7 +13,7 @@ alias Valimc.Data.{EntityTypes, Float32}
 alias Valimc.Entity.{Body, Combat, Store}
 alias Valimc.Living.{Attributes, Enchant, Health, Melee, Spear, Weapons}
 alias Valimc.Physics.Clip
-alias Valimc.Protocol.{EnchantmentEffects, ItemStack, ItemTypes}
+alias Valimc.Protocol.{ItemStack, ItemTypes}
 [path] = System.argv()
 cases = path |> File.read!() |> JSON.decode!() |> Map.fetch!("spears")
 
@@ -66,15 +66,27 @@ defmodule CheckSpears do
     do: abs(a - x) < e and abs(b - y) < e and abs(c - z) < e
 end
 
-zombie = EntityTypes.id("minecraft:zombie")
-player = EntityTypes.id("minecraft:player")
+# A blow of a player with `weapon` at a zombie.
+met = fn weapon ->
+  me = Enchant.entity(type_id: EntityTypes.id("minecraft:player"))
+  source = Valimc.Living.DamageSource.new(Weapons.damage_type(weapon, :player_attack))
+
+  %{
+    this: Enchant.entity(type_id: EntityTypes.id("minecraft:zombie")),
+    attacker: me,
+    direct: me,
+    damage: {Valimc.Living.DamageSource.id(source), true}
+  }
+end
+
 eye = {0.5, 64.0 + Float32.round(1.62), 0.5}
 
 failures =
   for row <- cases, reduce: [] do
     failures ->
       weapon = CheckSpears.stack(row["weapon"])
-      enchantments = weapon.components["minecraft:enchantments"] || %{}
+      enchantments = Enchant.levels(weapon)
+      met = met.(weapon)
       mode = if row["creative"], do: :creative, else: :survival
       [kx, ky, kz] = row["known"]
       known = {kx, ky, kz}
@@ -156,17 +168,17 @@ failures =
 
       knockback =
         Float32.round(
-          EnchantmentEffects.knockback(
+          Enchant.value(
+            :knockback,
             enchantments,
-            zombie,
-            player,
+            met,
             Float32.round(CheckSpears.attribute(weapon, "minecraft:attack_knockback"))
           ) / 2.0
         )
 
       {store, affected} =
         Enum.reduce(stabs, {store, []}, fn {i, base, using, dealt, knocks}, {store, affected} ->
-          enchanted = EnchantmentEffects.damage(enchantments, zombie, player, Float32.round(base))
+          enchanted = Enchant.value(:damage, enchantments, met, Float32.round(base))
           {amount, magic} = Spear.stab(Float32.round(base), enchanted, strength, using, dealt)
 
           request = %{
@@ -204,10 +216,10 @@ failures =
         if charge or cannot do
           {{0.0, 0.0, 0.0}, exhaustion, wear, []}
         else
-          view = Enchant.entity(type_id: player)
+          view = Enchant.entity(type_id: EntityTypes.id("minecraft:player"))
 
           actions =
-            Enchant.entity_hook(:post_piercing_attack, Enum.sort(enchantments), %{this: view})
+            Enchant.entity_hook(:post_piercing_attack, enchantments, %{this: view})
 
           Enum.reduce(actions, {{0.0, 0.0, 0.0}, exhaustion, wear, []}, fn
             {:impulse, d, s, m}, {_, e, w, l} ->

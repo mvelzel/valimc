@@ -15,6 +15,8 @@ use super::super::model::{
 };
 use super::super::term::Value;
 use super::damage::{self, Resolved};
+use super::enchant::{EntityView, ValueHook};
+use super::enchantments::{self, Parties};
 use super::facts::{entity_tag, tag, LivingFacts};
 use super::{effects, emax, f, health, items, FLOAT_MAX};
 
@@ -169,10 +171,21 @@ pub fn hurt(
     if facts.is(source, tag::DAMAGES_HELMET) && mob.equipment.get(Slot::Head).is_some() {
         amount = f(amount * 0.75);
     }
+    let this = EntityView {
+        type_id: ty.id,
+        fall_distance: mob.motion.fall_distance,
+        ..Default::default()
+    };
+    let parties = Parties::new(mob_facts, this, hit);
+    let weapon = breaching(hit);
+    let breach = |share| {
+        let hook = ValueHook::ArmorEffectiveness;
+        enchantments::weapon(facts, mob_facts, hook, &weapon, &parties, share)
+    };
     let armor = (
         value(facts, mob_facts, ty, mob, facts.attributes.armor),
         value(facts, mob_facts, ty, mob, facts.attributes.armor_toughness),
-        breach(facts, mob_facts, ty, hit),
+        &breach as &dyn Fn(f64) -> f64,
     );
     let (window, selected) = health::hurt_window(
         &mob.living.health,
@@ -187,7 +200,7 @@ pub fn hurt(
             &mob.equipment,
             window,
             selected,
-            source,
+            &parties,
         )
     } else {
         damage::resolve(
@@ -197,7 +210,7 @@ pub fn hurt(
             &mob.equipment,
             window,
             selected,
-            source,
+            &parties,
             armor,
         )
     };
@@ -360,45 +373,17 @@ pub fn spend_protection(
     }
 }
 
-/// A melee weapon's `armor_effectiveness` effects on the mob's armour share
-/// (`EnchantmentHelper.modifyArmorEffectiveness` from 0: Breach, VMC-037q).
-fn breach(facts: &LivingFacts, mob_facts: &MobFacts, ty: Type, hit: &Hit) -> f64 {
-    let Some(attacker) = hit.attacker.as_ref() else {
-        return 0.0;
+/// The enchantments of a melee hit's weapon, whose `armor_effectiveness`
+/// goes against the mob's armour (Breach, VMC-037q).
+fn breaching(hit: &Hit) -> Vec<(&str, i32)> {
+    let Some(attacker) = &hit.attacker else {
+        return Vec::new();
     };
     let melee = hit.post_attack && hit.direct.as_ref().is_some_and(|d| d.uuid == attacker.uuid);
-    let Some(weapon) = attacker.mainhand.as_ref().filter(|_| melee) else {
-        return 0.0;
-    };
-    let levels: Vec<(&str, i32)> = super::items::enchantments(weapon)
-        .into_iter()
-        .map(|(n, l)| (n, l as i32))
-        .collect();
-    if levels.is_empty() {
-        return 0.0;
+    match attacker.mainhand.as_ref().filter(|_| melee) {
+        Some(weapon) => enchantments::levels(weapon),
+        None => Vec::new(),
     }
-    let this = super::enchant::EntityView {
-        type_id: ty.id,
-        ..Default::default()
-    };
-    let ctx = super::enchant::Context {
-        this: Some(&this),
-        damage: Some((hit.source, true)),
-        ..Default::default()
-    };
-    let mut random = crate::mobs::random::LegacyRandom::new(0);
-    let mut draws = super::enchant::Legacy {
-        random: &mut random,
-        held: None,
-    };
-    facts.enchant.value(
-        mob_facts,
-        super::enchant::ValueHook::ArmorEffectiveness,
-        &levels,
-        &ctx,
-        &mut draws,
-        0.0,
-    ) as f64
 }
 
 /// `Mob.base/3`: attribute `attribute`'s base (the override's, else the
