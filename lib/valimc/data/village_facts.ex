@@ -21,7 +21,8 @@ defmodule Valimc.Data.VillageFacts do
   tagged(poi_tags(tags),
     do:
       Map.new(Map.get(tags, "minecraft:point_of_interest_type", %{}), fn {tag, ids} ->
-        names = Enum.map(ids, &Valimc.Data.TagFacts.name("minecraft:point_of_interest_type", &1))
+        registry = "minecraft:point_of_interest_type"
+        names = Enum.map(ids, &Valimc.Data.TagFacts.name(tags, registry, &1))
         {tag, Enum.sort(names)}
       end)
   )

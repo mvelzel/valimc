@@ -845,23 +845,6 @@ public class HostileOracle {
     }
     var sensitiveList = new JsonArray(); sensitive.forEach(sensitiveList::add);
     out.add("water_sensitive", sensitiveList);
-    // Where a snow golem melts: the biomes and dimensions that say so.
-    var melts = new JsonObject(); var melting = net.minecraft.world.attribute.EnvironmentAttributes.SNOW_GOLEM_MELTS;
-    var warm = new JsonArray(); var hot = new JsonArray();
-    lookup.lookupOrThrow(Registries.BIOME).listElements().filter(b -> b.value().getAttributes().applyModifier(melting, false))
-        .map(b -> b.key().identifier().toString()).sorted().forEach(warm::add);
-    lookup.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().filter(d -> d.value().attributes().applyModifier(melting, false))
-        .map(d -> d.key().identifier().toString()).sorted().forEach(hot::add);
-    melts.add("biomes", warm); melts.add("dimensions", hot); out.add("snow_golem_melts", melts);
-    // Where piglins, brutes and hoglins do not turn (VMC-043n1): the
-    // dimensions that say so; no biome says otherwise.
-    var zombify = net.minecraft.world.attribute.EnvironmentAttributes.PIGLINS_ZOMBIFY;
-    if (lookup.lookupOrThrow(Registries.BIOME).listElements().anyMatch(b -> b.value().getAttributes().contains(zombify)))
-      throw new IllegalStateException("a biome with piglins of its own mind");
-    var safe = new JsonArray();
-    lookup.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().filter(d -> !d.value().attributes().applyModifier(zombify, true))
-        .map(d -> d.key().identifier().toString()).sorted().forEach(safe::add);
-    out.add("piglins_safe", safe);
     // The effects each living type refuses (`canBeAffected`: its type tags and
     // the spiders', withers', nautiluses' and parched's own rules), by type.
     var immunities = new JsonObject();
@@ -878,15 +861,6 @@ public class HostileOracle {
     }
     refusing.forEach(immunities::add);
     out.add("effect_immunities", immunities);
-    // When monsters burn (`EnvironmentAttributes.MONSTERS_BURN`): the overworld
-    // day timeline's track (its keyframes over the day's period; the
-    // dimension's own value is false).
-    try (var reader = resources.getResourceOrThrow(Identifier.parse("minecraft:timeline/day.json")).openAsReader()) {
-      var day = JsonParser.parseReader(reader).getAsJsonObject();
-      var burn = new JsonObject(); burn.addProperty("period", day.get("period_ticks").getAsInt());
-      burn.add("keyframes", day.getAsJsonObject("tracks").getAsJsonObject("minecraft:gameplay/monsters_burn").get("keyframes"));
-      out.add("monsters_burn", burn);
-    }
     // `VillagerType.byBiome`: the biomes whose villagers are not plains'.
     var byBiome = (Map<?, ?>)MobAiOracle.field(net.minecraft.world.entity.npc.villager.VillagerType.class, "BY_BIOME").get(null);
     var types = new TreeMap<String, String>();

@@ -14,35 +14,6 @@ defmodule Valimc.Commands.LootData.Fields do
   @doc "Stops the reading with `reason`."
   def refuse!(reason), do: throw({:refused, reason})
 
-  @doc """
-  JSON as a tag (`JsonOps.convertTo`): a whole number as the smallest type that
-  holds it, another as a float if that loses nothing.
-  """
-  def tag(text) when is_binary(text), do: {:string, text}
-  def tag(flag) when is_boolean(flag), do: {:byte, if(flag, do: 1, else: 0)}
-  def tag(list) when is_list(list), do: list |> Enum.map(&tag/1) |> NBT.list()
-
-  def tag(%{} = map),
-    do: {:compound, for({key, value} <- map, value != nil, into: %{}, do: {key, tag(value)})}
-
-  def tag(n) when n in -128..127, do: {:byte, n}
-  def tag(n) when n in -32_768..32_767, do: {:short, n}
-  def tag(n) when n in -2_147_483_648..2_147_483_647, do: {:int, n}
-
-  def tag(n) when n in -9_223_372_036_854_775_808..9_223_372_036_854_775_807,
-    do: {:long, n}
-
-  def tag(n) when is_integer(n), do: NBT.double(n * 1.0)
-
-  def tag(n) when is_float(n) do
-    case <<n::float-32>> do
-      <<^n::float-32>> = bits -> {:float, bits}
-      _ -> NBT.double(n)
-    end
-  end
-
-  def tag(nil), do: {:string, ""}
-
   @doc "The fields of a compound."
   def fields!({:compound, fields}), do: fields
   def fields!(_tag), do: refuse!("it is not a compound")

@@ -123,13 +123,6 @@ pub struct Redstone {
     pub due: Vec<([i32; 3], u16)>,
     /// The entities contacts and checks see.
     pub entities: Vec<EntityBox>,
-    /// `Level.skyDarken` and `SUN_ANGLE` (degrees) for daylight detectors.
-    pub sky_darken: i32,
-    pub sun_angle: f32,
-    /// `EYEBLOSSOM_OPEN`, where the dimension's day sets it.
-    pub blossoms_open: Option<bool>,
-    /// `CREAKING_ACTIVE`: creaking hearts are awake.
-    pub creakings: bool,
     /// The `tnt_explodes` game rule.
     pub tnt_explodes: bool,
 }
@@ -1246,9 +1239,9 @@ impl<W: World> Engine<'_, W> {
     fn daylight_update(&mut self, pos: [i32; 3], state: u16) {
         let table = self.rules.table.clone();
         let sky = self.world.sky_light(pos);
-        let brightness = (sky - self.redstone.sky_darken).max(0);
+        let brightness = (sky - self.level.attributes.sky_darken).max(0);
         let inverted = flag(&table, state, "inverted");
-        let target = daylight_power(brightness, self.redstone.sun_angle, inverted);
+        let target = daylight_power(brightness, self.here(|a| &a.sun_angle, pos), inverted);
         if int(&table, state, "power") != target {
             self.set_block(
                 pos,

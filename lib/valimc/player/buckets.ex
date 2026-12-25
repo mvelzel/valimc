@@ -149,7 +149,7 @@ defmodule Valimc.Player.Buckets do
   defp poured(%{player: player} = state, stack, {x, y, z} = target) do
     at = {x + 0.5, y + 0.5, z + 0.5}
     content = content(stack.item_id)
-    boils = player.dimension == :the_nether and content == 2
+    boils = content == 2 and Valimc.World.Attributes.evaporates?(player.dimension, target)
     if boils, do: evaporated(state, target)
 
     if Bucketable.type(stack.item_id) do

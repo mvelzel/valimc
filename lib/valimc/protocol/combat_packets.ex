@@ -6,7 +6,7 @@ defmodule Valimc.Protocol.CombatPackets do
   extracts.
   """
   use Valimc.Data.Facts, "registry/combat_facts.json"
-  alias Valimc.Protocol.{Packets, Wire}
+  alias Valimc.Protocol.{Packets, SoundEvents, Wire}
 
   @sounds @facts["sounds"]
   @sources @facts["sound_sources"]
@@ -29,14 +29,12 @@ defmodule Valimc.Protocol.CombatPackets do
   """
   def sound(name, source, {x, y, z}, volume, pitch, seed) do
     Packets.packet("sound", [
-      Wire.varint(if(is_integer(name), do: name, else: sound_id(name)) + 1),
+      SoundEvents.holder(name),
       Wire.varint(if(is_integer(source), do: source, else: Map.fetch!(@sources, source))),
       <<trunc(x * 8.0)::signed-32, trunc(y * 8.0)::signed-32, trunc(z * 8.0)::signed-32,
         volume::float-32, pitch::float-32, seed::signed-64>>
     ])
   end
-
-  defp sound_id(name), do: Map.fetch!(@sounds, name)
 
   # The sounds of mobs that vanilla always plays from the mob itself, not
   # from where it stood (`Level.playSound(except, entity, ...)`).
@@ -61,7 +59,7 @@ defmodule Valimc.Protocol.CombatPackets do
   vanilla's follows it, else from where it is.
   """
   def mob_sound(id, name, source, position, volume, pitch, seed) do
-    sound = if is_integer(name), do: name, else: sound_id(name)
+    sound = if is_integer(name), do: name, else: SoundEvents.id(name)
 
     if carried?(sound, volume),
       do: sound_from(id, sound, source, volume, pitch, seed),
@@ -70,14 +68,14 @@ defmodule Valimc.Protocol.CombatPackets do
 
   @doc "Whether vanilla plays the sound `name` at `volume` from the mob itself."
   def carried?(name, volume) do
-    sound = if is_integer(name), do: name, else: sound_id(name)
+    sound = if is_integer(name), do: name, else: SoundEvents.id(name)
     sound in @carried or (volume == 2.0 and sound in @landings)
   end
 
   @doc "A sound that follows entity `id` (`ClientboundSoundEntityPacket`)."
   def sound_from(id, name, source, volume, pitch, seed) do
     Packets.packet("sound_entity", [
-      Wire.varint(if(is_integer(name), do: name, else: sound_id(name)) + 1),
+      SoundEvents.holder(name),
       Wire.varint(if(is_integer(source), do: source, else: Map.fetch!(@sources, source))),
       Wire.varint(id),
       <<volume::float-32, pitch::float-32, seed::signed-64>>

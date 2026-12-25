@@ -5,7 +5,10 @@ defmodule Valimc.DatapacksTest do
   `worldgen_datapack`.
   """
   use ExUnit.Case, async: true
+  alias Valimc.Storage.DataPack
   alias Valimc.Worldgen.{Datapacks, Generator}
+
+  @meta ~s({"pack": {"description": "", "min_format": 1, "max_format": 9999}})
 
   setup do
     base = Path.join(System.tmp_dir!(), "valimc-packs-#{System.unique_integer([:positive])}")
@@ -38,10 +41,10 @@ defmodule Valimc.DatapacksTest do
   end
 
   test "the digest follows every pack's name and bytes", %{base: base} do
-    pack!(base, "b", %{"pack.mcmeta" => "{}", "data/x/worldgen/biome/a.json" => "{}"})
-    pack!(base, "a", %{"pack.mcmeta" => "{}", "data/x/dimension/a.json" => "{}"})
+    pack!(base, "b", %{"pack.mcmeta" => @meta, "data/x/worldgen/biome/a.json" => "{}"})
+    pack!(base, "a", %{"pack.mcmeta" => @meta, "data/x/dimension/a.json" => "{}"})
     # Functions change no worldgen.
-    pack!(base, "c", %{"pack.mcmeta" => "{}", "data/x/function/a.mcfunction" => "say a"})
+    pack!(base, "c", %{"pack.mcmeta" => @meta, "data/x/function/a.mcfunction" => "say a"})
     File.write!(Path.join([base, "datapacks", "notes.txt"]), "not a pack")
     assert Enum.map(Datapacks.packs(base), &Path.basename/1) == ["a", "b"]
 
@@ -51,6 +54,11 @@ defmodule Valimc.DatapacksTest do
 
     pack!(base, "b", %{"data/x/worldgen/biome/a.json" => "{ }"})
     refute Datapacks.digest(base) == digest
+
+    # One that is not chosen changes nothing.
+    :ok = DataPack.choose(base, {["vanilla", "file/a"], ["file/b"]})
+    assert Enum.map(Datapacks.packs(base), &Path.basename/1) == ["a"]
+    File.rm!(Path.join(base, "datapacks.json"))
 
     # A zip of the same files is the same pack.
     pack!(base, "b", %{"data/x/worldgen/biome/a.json" => "{}"})
@@ -74,7 +82,7 @@ defmodule Valimc.DatapacksTest do
   end
 
   test "packs without facts, or facts that change the biomes, are refused", %{base: base} do
-    pack!(base, "sample", %{"pack.mcmeta" => "{}", "o/data/x/worldgen/a.json" => "{}"})
+    pack!(base, "sample", %{"pack.mcmeta" => @meta, "o/data/x/worldgen/a.json" => "{}"})
     assert {:error, {:datapack_facts_missing, hint}} = Datapacks.facts(base)
     assert hint =~ "mix valimc.worldgen_packs"
     assert {:error, {:datapack_facts_missing, _}} = Generator.create(base, 1)
@@ -84,11 +92,13 @@ defmodule Valimc.DatapacksTest do
     assert Datapacks.facts(base) == {:ok, dir}
 
     facts!(base, ["minecraft:plains", "sample:new"])
-    assert Datapacks.facts(base) == {:error, {:unsupported_datapack, :biomes_added_or_removed}}
+
+    assert Datapacks.facts(base) ==
+             {:error, {:unsupported_datapack, :other_biomes_than_the_registry}}
 
     # Facts of other packs (a stale digest) are not these packs' facts.
     facts!(base, Valimc.Worldgen.biome_names())
-    pack!(base, "sample", %{"pack.mcmeta" => "{ }"})
+    pack!(base, "sample", %{"pack.mcmeta" => @meta <> " "})
     assert {:error, {:datapack_facts_missing, _}} = Datapacks.facts(base)
   end
 end

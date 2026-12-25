@@ -24,8 +24,9 @@ use super::facts::MobFacts;
 use super::kinds::Registry;
 use super::level::Difficulty;
 use super::living::body as living_body;
+use super::living::enchant::{FloatProvider, Legacy};
+use super::living::enchanted;
 use super::living::f;
-use super::living::location;
 use super::living::mob::{self as living_mob, Type};
 use super::model::{
     Control, Eye, FloatControl, Hop, HopOutcome, Impulse, LeashHolder, MotionSet, NativeMob,
@@ -1746,8 +1747,9 @@ impl Tick {
             out.events
                 .extend(vitals::suffocate(rules, ty, mob, ai.level));
         }
-        let ice = location::changed(rules, ty, mob, ai.level, false);
-        out.effects.extend(ice.into_iter().map(Effect::Ai));
+        out.events.extend(enchanted::tick(rules, ty, mob, ai.level));
+        out.events
+            .extend(enchanted::moved(rules, ty, mob, ai.level, false));
         let cooldown = &mut mob.body.mob.riding.boarding_cooldown;
         *cooldown = (*cooldown - 1).max(0);
         let riding = &mut mob.body.mob.riding;
@@ -1972,8 +1974,8 @@ impl Tick {
         out.effects.extend(doused.into_iter().map(Effect::Douse));
         // (`checkFallDamage` runs its boots' enchantments where it lands.)
         if t.landing.is_some() {
-            let ice = location::changed(rules, ty, mob, ai.level, true);
-            out.effects.extend(ice.into_iter().map(Effect::Ai));
+            out.events
+                .extend(enchanted::moved(rules, ty, mob, ai.level, true));
         }
         ai.moved(mob);
         if turned {
@@ -2209,7 +2211,7 @@ impl Tick {
         i: usize,
         contacts: &[super::facts::ai::CubeContact],
         id: i32,
-        mob: &NativeMob,
+        mob: &mut NativeMob,
     ) {
         let touched = ticker.touching(i);
         if touched.is_empty() {
@@ -2241,7 +2243,7 @@ impl Tick {
                     position: me.as_ref().map(|_| mob.position),
                     attacker: me.clone(),
                     direct: me,
-                    ..combat::Hit::new(contact.kind, contact.amount)
+                    ..combat::Hit::new(contact.kind, drawn(mob, &contact.amount))
                 };
                 let early = state.waits();
                 let (events, _) = before_its_tick(&mut slot.mob, early, |mob| {
@@ -2357,7 +2359,12 @@ impl Tick {
             let hit = match ram {
                 Some((amount, ..)) => combat::ram_hit(rules, mob, id, amount),
                 None => combat::mob_hit(rules, mob, id, tty.id).map(|h| with_extras(h, &all, r)),
-            };
+            }
+            .map(|hit| {
+                let cell = slot.mob.position.map(|v| v.floor() as i32);
+                let weather = (ai.level.thundering, ai.level.sees_sky(cell));
+                combat::Hit { weather, ..hit }
+            });
             let Some(hit) = hit else {
                 kept.push(e);
                 continue;
@@ -2365,13 +2372,21 @@ impl Tick {
             let state = self.turns.get_mut(&tid).expect("turn");
             slot.mob.body.velocity = ticker.current[state.index].velocity;
             let early = state.waits();
-            let (events, hurt) = before_its_tick(&mut slot.mob, early, |mob| {
+            let (mut events, hurt) = before_its_tick(&mut slot.mob, early, |mob| {
                 combat::hit_body(rules, mob, &hit)
             });
-            // Its weapon's and the target's post-attack effects on the
-            // target (VMC-037q); those on an attacking mob are not run.
+            // Its weapon's and the target's post-attack effects on both (VMC-037q).
             if hurt {
-                combat::post_attack(rules, &mut slot.mob, &hit);
+                let back = combat::post_attack(rules, &mut slot.mob, &hit, &mut events);
+                if !back.is_empty() {
+                    let mut own = Vec::new();
+                    let by = combat::Attacker::of(&slot.mob, tid as i32);
+                    for action in back {
+                        let held = Some(super::model::Slot::Mainhand);
+                        combat::act(rules, mob, held, Some(&by), action, &mut own);
+                    }
+                    kept.extend(own.into_iter().map(AiEffect::Living));
+                }
                 if let Some(ty) = rules.of(&mob.body.entity_type) {
                     let mut own = Vec::new();
                     rules.family(ty).hit_taken(mob, &mut own);
@@ -2591,7 +2606,13 @@ pub fn finish(
         section.relocate(id);
         // What its hurts released this tick or since the last (Infested).
         let mut effects = state.out.effects;
-        let spawns = std::mem::take(&mut section.get_mut(id).expect("slot").mob.body.mob.spawns);
+        let mob = &mut section.get_mut(id).expect("slot").mob.body.mob;
+        let (spawns, enchanted) = (
+            std::mem::take(&mut mob.spawns),
+            std::mem::take(&mut mob.enchanted),
+        );
+        let enchanted = enchanted.into_iter().map(AiEffect::Enchanted);
+        effects.extend(enchanted.map(Effect::Ai));
         effects.extend(
             spawns
                 .into_iter()
@@ -2890,6 +2911,23 @@ pub fn portal_touch(
 /// Whether slot `slot` is a mob a store would see as alive.
 pub fn alive(slot: &Slot) -> bool {
     living_mob::alive(&slot.mob.body.mob)
+}
+
+/// A number drawn from the random of `mob`, whose mind is in it.
+fn drawn(mob: &mut NativeMob, number: &FloatProvider) -> f64 {
+    let Some(mind) = mob.body.mob.ai.as_mut() else {
+        return 0.0;
+    };
+    let mut draws = Legacy {
+        random: &mut mind.random,
+        held: mind.state.as_ref().and_then(|s| s.gaussian),
+    };
+    let value = number.sample(&mut draws);
+    let held = draws.held;
+    if let Some(state) = mind.state.as_mut() {
+        state.gaussian = held;
+    }
+    value as f64
 }
 
 #[cfg(test)]

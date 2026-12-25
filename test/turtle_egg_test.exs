@@ -7,10 +7,14 @@ defmodule Valimc.TurtleEggTest do
   @sand Blocks.default_state("sand")
 
   test "the overworld hatches all through its dawn and seldom otherwise" do
-    assert Valimc.World.Spawning.turtle_hatch_chance("minecraft:overworld", 21_500) == 1.0
+    chance = fn ticks ->
+      moment = %{clocks: %{"minecraft:overworld" => ticks}, rain: 0.0, thunder: 0.0}
+      name = "minecraft:gameplay/turtle_egg_hatch_chance"
+      Valimc.World.Attributes.value_in("minecraft:overworld", name, nil, moment)
+    end
 
-    assert Valimc.World.Spawning.turtle_hatch_chance("minecraft:overworld", 6000) ==
-             Valimc.Data.Float32.round(0.002)
+    assert chance.(21_500) == 1.0
+    assert chance.(6000) == Valimc.Data.Float32.round(0.002)
   end
 
   test "eggs on sand crack, then hatch one baby turtle each at home" do

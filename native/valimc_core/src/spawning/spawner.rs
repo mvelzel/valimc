@@ -3,10 +3,11 @@
 //! each spawning chunk's attempts with their packs, and the creatures a chunk
 //! gets when it generates.
 
-use super::facts::{Category, Count, Spawner, TypeFacts, CATEGORIES};
+use super::facts::{Category, Spawner, TypeFacts, CATEGORIES};
 use super::level::WORLD_SURFACE;
 use super::rules::{Player, World};
 use crate::column::MIN_Y;
+use crate::worldgen::providers::IntProvider;
 use crate::worldgen::random::Random;
 
 /// A mob the spawner made: its type, position and yaw (bits), and whether a
@@ -238,15 +239,8 @@ pub fn shuffle<T>(items: &mut [T], random: &mut Random) {
     }
 }
 
-fn sample(count: Count, random: &mut Random) -> i32 {
-    match count {
-        Count::Constant(v) => v,
-        Count::Uniform(min, max) => random.next_int_bounded(max - min + 1) + min,
-    }
-}
-
 /// `WeightedList.getRandom`: no draw from an empty list.
-fn pick(list: &[Spawner], total: i32, random: &mut Random) -> Option<Spawner> {
+fn pick<'a>(list: &'a [Spawner], total: i32, random: &mut Random) -> Option<&'a Spawner> {
     if total == 0 {
         return None;
     }
@@ -254,7 +248,7 @@ fn pick(list: &[Spawner], total: i32, random: &mut Random) -> Option<Spawner> {
     for s in list {
         at -= s.weight;
         if at < 0 {
-            return Some(*s);
+            return Some(s);
         }
     }
     None
@@ -377,7 +371,7 @@ impl<'w> Tick<'w, '_> {
         for _ in 0..3 {
             let pack = self.spawned.len();
             let (mut x, mut z) = (start[0], start[2]);
-            let mut current: Option<Spawner> = None;
+            let mut current: Option<&Spawner> = None;
             let mut max = ceil(self.random.next_float() * 4.0);
             let mut group = 0;
             let mut ll = 0;
@@ -406,7 +400,7 @@ impl<'w> Tick<'w, '_> {
                         None => break,
                         Some(s) => {
                             current = Some(s);
-                            max = sample(s.count, &mut self.random);
+                            max = s.count.sample(&mut self.random);
                         }
                     }
                 }
@@ -470,7 +464,8 @@ impl<'w> Tick<'w, '_> {
         }
         // `canSpawnMobAt`: the list there holds an equal `SpawnerData` (type
         // and counts; weights are the list's), a structure's or the biome's.
-        let same = |s: &Spawner| s.kind == spawner.kind && counts(s.count) == counts(spawner.count);
+        let same =
+            |s: &Spawner| s.kind == spawner.kind && counts(&s.count) == counts(&spawner.count);
         if !kind.summonable || !self.list(category, pos).0.iter().any(same) {
             return false;
         }
@@ -529,11 +524,8 @@ fn fresh_removal(kind: &TypeFacts) -> bool {
 }
 
 /// A count provider's bounds (`SpawnerData`'s `minCount` and `maxCount`).
-fn counts(count: Count) -> (i32, i32) {
-    match count {
-        Count::Constant(v) => (v, v),
-        Count::Uniform(min, max) => (min, max),
-    }
+fn counts(count: &IntProvider) -> (i32, i32) {
+    (count.min_inclusive(), count.max_inclusive())
 }
 
 /// `Mth.ceil(float)`.
@@ -569,7 +561,7 @@ pub fn generate(
         let Some(spawner) = pick(list, total, random) else {
             continue;
         };
-        let count = sample(spawner.count, random);
+        let count = spawner.count.sample(random);
         let Some(kind) = world.facts.kind(spawner.kind) else {
             continue;
         };
@@ -731,29 +723,30 @@ mod tests {
         let a = Spawner {
             kind: 1,
             weight: 3,
-            count: Count::Constant(1),
+            count: IntProvider::Constant(1),
         };
         let b = Spawner {
             kind: 2,
             weight: 1,
-            count: Count::Uniform(1, 2),
+            count: IntProvider::Uniform(1, 2),
         };
+        let list = [a, b];
         let mut random = Random::legacy(7);
         let mut seen = [0; 3];
         for _ in 0..4000 {
-            seen[pick(&[a, b], 4, &mut random).unwrap().kind as usize] += 1;
+            seen[pick(&list, 4, &mut random).unwrap().kind as usize] += 1;
         }
         assert!(seen[1] > 2700 && seen[2] > 800);
         let mut empty = Random::legacy(7);
         let before = empty.legacy_state();
-        assert_eq!(pick(&[], 0, &mut empty), None);
+        assert!(pick(&[], 0, &mut empty).is_none());
         assert_eq!(empty.legacy_state(), before);
         // A constant count draws nothing; a uniform one always draws.
         let mut r = Random::legacy(1);
         let s = r.legacy_state();
-        assert_eq!(sample(Count::Constant(4), &mut r), 4);
+        assert_eq!(IntProvider::Constant(4).sample(&mut r), 4);
         assert_eq!(r.legacy_state(), s);
-        assert!((1..=1).contains(&sample(Count::Uniform(1, 1), &mut r)));
+        assert!((1..=1).contains(&IntProvider::Uniform(1, 1).sample(&mut r)));
         assert_ne!(r.legacy_state(), s);
     }
 

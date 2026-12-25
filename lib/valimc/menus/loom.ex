@@ -9,19 +9,19 @@ defmodule Valimc.Menus.Loom do
   none), as the client counts its buttons.
   """
   use Valimc.Data.Tags
-  alias Valimc.Data.Blocks
-  alias Valimc.Protocol.{Data, ItemStack}
+  alias Valimc.Data.{Blocks, Registries}
+  alias Valimc.Protocol.ItemStack
 
   @most 6
   @patterns "minecraft:banner_patterns"
   @provides "minecraft:provides_banner_patterns"
   tagged(dyes(tags), do: MapSet.new(ids(tags, "item", "loom_dyes")))
   tagged(items(tags), do: MapSet.new(ids(tags, "item", "loom_patterns")))
-  @names List.to_tuple(Data.registries()["minecraft:banner_pattern"])
+
   tagged(patterns(tags),
     do:
       Map.new(Map.get(tags, "minecraft:banner_pattern", %{}), fn {tag, ids} ->
-        {tag, Enum.map(ids, &elem(@names, &1))}
+        {tag, Enum.map(ids, &Registries.name(tags, "minecraft:banner_pattern", &1))}
       end)
   )
 

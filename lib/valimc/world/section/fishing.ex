@@ -11,7 +11,7 @@ defmodule Valimc.World.Section.Fishing do
   alias Valimc.Entity.{Body, ExperienceOrbs, FishingHook, ItemMotionState, Store}
   alias Valimc.Physics.Kernel
   alias Valimc.Protocol.{Data, Particles}
-  alias Valimc.World.{Clock, Explosion, GameEvents, Lightning, View}
+  alias Valimc.World.{Attributes, Clock, Explosion, GameEvents, Lightning, View}
   alias Valimc.World.Section.{Hangings, Plans, Shots, Vehicles}
 
   # What a hook sticks to beside what any projectile hits (`isPickable`).
@@ -29,7 +29,7 @@ defmodule Valimc.World.Section.Fishing do
     flying = for {_, %{body: %{data: %{state: :flying}}}} = hook <- hooks, do: hook
     targets = if flying == [], do: [], else: targets(state, flying)
     view = View.new(state.dimension)
-    rain = state.dimension == :overworld and Clock.weather().rain_level > @raining
+    rain = Attributes.moment(state.dimension).rain > @raining
 
     inputs =
       for {_, %{entity: e, body: body}} = hook <- hooks do
@@ -48,7 +48,7 @@ defmodule Valimc.World.Section.Fishing do
           do: id
         ),
         Clock.border_snapshot(),
-        state.dimension == :the_nether
+        Attributes.fast_lava?(state.dimension)
       )
 
     by_id = Map.new(targets, &{&1.id, &1})

@@ -9,6 +9,7 @@ defmodule Valimc.Commands.Damage do
   alias Valimc.Data.EntityTypes
   alias Valimc.Entity.NativeBody
   alias Valimc.Living.DamageSource
+  alias Valimc.Protocol.DamageTypes
   alias Valimc.Text
   alias Valimc.Text.Error
   alias Valimc.World.Region
@@ -34,8 +35,8 @@ defmodule Valimc.Commands.Damage do
     end
   end
 
-  defp hit(arguments, "minecraft:" <> type, amount, source) do
-    hit = %{source: DamageSource.new(String.to_existing_atom(type)), amount: amount}
+  defp hit(arguments, type, amount, source) do
+    hit = %{source: DamageSource.new(DamageTypes.named(type)), amount: amount}
 
     case arguments do
       %{"location" => location} ->

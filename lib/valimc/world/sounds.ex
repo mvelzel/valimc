@@ -7,7 +7,7 @@ defmodule Valimc.World.Sounds do
   """
   import Bitwise
   alias Valimc.Data.Grid
-  alias Valimc.Protocol.{Packets, Wire}
+  alias Valimc.Protocol.{Packets, SoundEvents, Wire}
 
   @sources ~w(master music record weather block hostile neutral player ambient voice ui)a
 
@@ -28,9 +28,7 @@ defmodule Valimc.World.Sounds do
   @doc "The sound packet of `id` at `{x, y, z}` (volume 1, pitch `pitch`)."
   def packet(id, source, {x, y, z}, seed, pitch \\ 1.0, volume \\ 1.0) do
     Packets.packet("sound", [
-      Wire.varint(0),
-      Wire.string(id),
-      <<0>>,
+      SoundEvents.direct(id),
       Wire.varint(Enum.find_index(@sources, &(&1 == source))),
       <<trunc(x * 8)::signed-32, trunc(y * 8)::signed-32, trunc(z * 8)::signed-32>>,
       <<volume * 1.0::float-32, pitch * 1.0::float-32, seed::signed-64>>
@@ -40,9 +38,7 @@ defmodule Valimc.World.Sounds do
   @doc "`packet/6` that follows entity `entity_id` (`ClientboundSoundEntityPacket`)."
   def packet_from(id, source, entity_id, seed, pitch \\ 1.0, volume \\ 1.0) do
     Packets.packet("sound_entity", [
-      Wire.varint(0),
-      Wire.string(id),
-      <<0>>,
+      SoundEvents.direct(id),
       Wire.varint(Enum.find_index(@sources, &(&1 == source))),
       Wire.varint(entity_id),
       <<volume * 1.0::float-32, pitch * 1.0::float-32, seed::signed-64>>

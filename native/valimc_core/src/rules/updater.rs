@@ -23,6 +23,7 @@
 
 use super::{at, BlockAccess, Rules};
 use crate::worldgen::blocks::{BlockTable, LIQUID_BLOCK};
+use crate::worldgen::random::Random;
 
 /// `NeighborUpdater.UPDATE_ORDER`: west, east, down, up, north, south.
 pub const UPDATE_ORDER: [usize; 6] = [4, 5, 0, 1, 2, 3];
@@ -49,6 +50,8 @@ pub const MAX_CHAINED: u64 = 1_000_000;
 pub trait World: BlockAccess {
     /// Whether the owner holds `pos`; nothing else is read or written.
     fn owns(&self, pos: [i32; 3]) -> bool;
+    /// The level's random.
+    fn random(&mut self) -> &mut Random;
     fn set(&mut self, pos: [i32; 3], state: u16);
     /// Start a rule call: returns a mark for `crossed`.
     fn begin(&mut self) -> usize;

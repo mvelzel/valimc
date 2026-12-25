@@ -20,6 +20,9 @@ defmodule Valimc.Data.Tags do
   expression may use the module's attributes and other modules, not the
   module's own functions.
 
+  What packs make of the registries whose entries tags hold is in there too, under
+  `:registries` (`Valimc.Data.Registries`).
+
   A module attribute made from tags would keep vanilla's; `test/pack_tags_test.exs`
   refuses it.
   """
@@ -117,7 +120,7 @@ defmodule Valimc.Data.Tags do
   end
 
   @doc "The part of `tags` whose entries are network ids: every registry a client is told of."
-  def networked(tags), do: Map.drop(tags, unquote(Map.keys(@server["tags"])))
+  def networked(tags), do: Map.drop(tags, [:registries | unquote(Map.keys(@server["tags"]))])
 
   @doc """
   Every tag of `registry` as a set, under what `key` makes of its name;

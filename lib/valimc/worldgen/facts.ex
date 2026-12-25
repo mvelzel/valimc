@@ -1,7 +1,7 @@
 defmodule Valimc.Worldgen.Facts do
   @moduledoc """
   What Elixir reads of vanilla's worldgen facts (`priv/worldgen`), decoded at
-  compile time: the biome names and climates and the ids of the registries
+  compile time: the biome names and the ids of the registries
   commands name (configured features, structures, structure sets, template
   pools and templates). The native registry gets the files themselves at run
   time (`Valimc.Worldgen`), so these terms stay small.
@@ -14,20 +14,9 @@ defmodule Valimc.Worldgen.Facts do
   use Valimc.Data.Facts, file: "worldgen/structure_templates.json", as: :templates
 
   @biome_names @facts |> Map.keys() |> Enum.sort()
-  @climates for name <- @biome_names,
-                biome = @facts[name],
-                do:
-                  {name, biome["temperature"] * 1.0, biome["temperature_modifier"] == "frozen",
-                   biome["has_precipitation"]}
 
   @doc "Biome names in the native registry's order (registry ids index this list)."
   def biome_names, do: @biome_names
-
-  @doc """
-  Each biome's climate in `biome_names/0` order: `{name, base temperature,
-  frozen temperature modifier?, has precipitation?}`.
-  """
-  def biome_climates, do: @climates
 
   @doc "Configured feature ids."
   def features, do: unquote(Macro.escape(@features |> Map.keys() |> MapSet.new()))

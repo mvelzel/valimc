@@ -5,42 +5,50 @@
     "minecraft:admire_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.4",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     },
     "minecraft:call_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.5",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     },
     "minecraft:dream_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.7",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     },
     "minecraft:feel_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.3",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     },
     "minecraft:ponder_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.0",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     },
     "minecraft:seek_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.2",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     },
     "minecraft:sing_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.1",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     },
     "minecraft:yearn_goat_horn": {
       "sound": "minecraft:item.goat_horn.sound.6",
       "range": 256.0,
-      "ticks": 140
+      "ticks": 140,
+      "damage": 0
     }
   },
   "regular": [

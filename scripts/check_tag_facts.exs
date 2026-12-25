@@ -2,9 +2,6 @@
 # (`Valimc.Data.TagFacts`, VMC-008b2): what each file's oracle writes on a server
 # whose tags are the pack's against what `read!/2` makes of the committed file.
 #
-# What timelines make of their tags (the tracks and schedules of a dimension) is
-# VMC-008c's.
-#
 #   mix run --no-start scripts/check_tag_facts.exs WORLD FILE OUT [FILE OUT]...
 alias Valimc.Data.{Facts, TagFacts, Tags}
 alias Valimc.Storage.{DataPack, PackTags}
@@ -37,14 +34,6 @@ differ = fn differ, vanilla, ours, path ->
   end
 end
 
-timeless = fn
-  %{"dimensions" => %{} = dimensions} = facts ->
-    %{facts | "dimensions" => Map.new(dimensions, fn {k, v} -> {k, Map.delete(v, "tracks")} end)}
-
-  facts ->
-    Map.delete(facts, "schedules")
-end
-
 results =
   pairs
   |> Enum.chunk_every(2)
@@ -52,7 +41,6 @@ results =
     fn [file, out] ->
       [vanilla, ours, before] =
         [out |> File.read!() |> JSON.decode!(), TagFacts.read!(file, tags), Facts.read!(file)]
-        |> Enum.map(timeless)
 
       {file, vanilla != before, differ.(differ, vanilla, ours, [])}
     end,

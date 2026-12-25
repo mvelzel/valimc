@@ -139,7 +139,10 @@ defmodule Valimc.Text do
   def plain({:string, text}), do: text
   def plain(_), do: ""
 
-  @doc "Decoded JSON as the tag it would be in NBT, for `Valimc.Text.Codec.decode/1`."
+  @doc """
+  Decoded JSON as a tag (`JsonOps.convertTo`): a whole number as the smallest type that
+  holds it, another as a float if that loses nothing.
+  """
   def from_json(text) when is_binary(text), do: {:string, text}
   def from_json(flag) when is_boolean(flag), do: {:byte, if(flag, do: 1, else: 0)}
   def from_json(list) when is_list(list), do: NBT.list(Enum.map(list, &from_json/1))
@@ -148,9 +151,22 @@ defmodule Valimc.Text do
     do:
       {:compound, for({key, value} <- map, value != nil, into: %{}, do: {key, from_json(value)})}
 
-  def from_json(number) when number in -2_147_483_648..2_147_483_647, do: {:int, number}
-  def from_json(number) when is_integer(number), do: {:long, number}
-  def from_json(number) when is_float(number), do: NBT.double(number)
+  def from_json(n) when n in -128..127, do: {:byte, n}
+  def from_json(n) when n in -32_768..32_767, do: {:short, n}
+  def from_json(n) when n in -2_147_483_648..2_147_483_647, do: {:int, n}
+
+  def from_json(n) when n in -9_223_372_036_854_775_808..9_223_372_036_854_775_807,
+    do: {:long, n}
+
+  def from_json(n) when is_integer(n), do: NBT.double(n * 1.0)
+
+  def from_json(n) when is_float(n) do
+    case <<n::float-32>> do
+      <<^n::float-32>> = bits -> {:float, bits}
+      _ -> NBT.double(n)
+    end
+  end
+
   def from_json(nil), do: {:string, ""}
 
   @doc "The component as JSON terms, for the login phase, which sends text as JSON."

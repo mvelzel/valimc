@@ -843,6 +843,7 @@ struct Scene {
     air: u16,
     writes: Vec<(i32, i32, i32, u16)>,
     ticks: Vec<(i32, i32, i32, u16, i32)>,
+    random: valimc_core::worldgen::random::Random,
 }
 
 impl valimc_core::rules::BlockAccess for Scene {
@@ -866,6 +867,9 @@ impl valimc_core::rules::BlockAccess for Scene {
 impl valimc_core::rules::updater::World for Scene {
     fn owns(&self, pos: [i32; 3]) -> bool {
         (-64..320).contains(&pos[1])
+    }
+    fn random(&mut self) -> &mut valimc_core::worldgen::random::Random {
+        &mut self.random
     }
     fn set(&mut self, pos: [i32; 3], state: u16) {
         self.cells.insert(pos, state);
@@ -899,6 +903,7 @@ fn rules_scene(
         air,
         writes: Vec::new(),
         ticks: Vec::new(),
+        random: valimc_core::worldgen::random::Random::legacy(0),
     };
     let mut engine = Engine::new(rules, scene);
     let mut steps = Vec::with_capacity(sets.len());
@@ -944,6 +949,7 @@ fn rules_placement_cases(
                 air,
                 writes: Vec::new(),
                 ticks: Vec::new(),
+                random: valimc_core::worldgen::random::Random::legacy(0),
             };
             let writes = rules
                 .place(&mut scene, item, &values, [x, y, z])

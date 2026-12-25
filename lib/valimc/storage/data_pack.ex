@@ -189,6 +189,42 @@ defmodule Valimc.Storage.DataPack do
     end
   end
 
+  @doc """
+  The packs the world at `base` starts with, the lowest first and vanilla's own among
+  them: those chosen, then those that are new.
+  """
+  def at_start(base) do
+    {enabled, disabled} = first_choice(base)
+    enabled = if "vanilla" in enabled, do: enabled, else: ["vanilla" | enabled]
+    available = Map.new(built_in() ++ discover(base), &{&1.id, &1})
+
+    new =
+      for {id, %{features: []}} <- Enum.sort(available),
+          id not in enabled and id not in disabled,
+          do: id
+
+    for id <- enabled ++ new, pack = available[id], do: pack
+  end
+
+  @doc """
+  The choice of `choice!/1`; a world that never chose starts with
+  `initial-enabled-packs` and without `initial-disabled-packs`.
+  """
+  def first_choice(base) do
+    with {[], []} <- choice!(base),
+         do: {Valimc.config(:initial_enabled_packs), Valimc.config(:initial_disabled_packs)}
+  end
+
+  @features ~w(minecart_improvements redstone_experiments trade_rebalance)
+
+  @doc "Vanilla's own packs: `vanilla`, and those that need a world made for them."
+  def built_in do
+    for name <- ["vanilla" | @features] do
+      features = if name in @features, do: ["minecraft:" <> name], else: []
+      %__MODULE__{id: name, name: name, features: features}
+    end
+  end
+
   def choose(base, {enabled, disabled}),
     do:
       DurableFile.write(

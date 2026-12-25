@@ -14,40 +14,53 @@ defmodule Valimc.Data.TagFacts do
   (`TagSourcesOracle`); the rules vanilla has in code are here.
   """
   import Bitwise
-  alias Valimc.Data.{Blocks, EntityTypes, Facts, TagClasses, Tags}
+  alias Valimc.Data.{Blocks, ElementFacts, EntityTypes, Facts, Registries, TagClasses, Tags}
 
   @doc "The files `read!/2` works out again for other tags."
   def files,
-    do: ~w(loot/registries.json loot/trades.json physics/block_transformers.json
-           physics/dispensers.json physics/growth.json physics/mining_tools.json physics/sleep.json
-           protocol/instruments.json registry/ai_facts.json registry/animal_facts.json
+    do:
+      ~w(loot/registries.json loot/trades.json physics/dispensers.json physics/growth.json physics/mining_tools.json physics/sleep.json
            registry/block_facts.json registry/hostile_facts.json registry/spawn_facts.json
-           registry/village_facts.json) ++ TagClasses.files()
+           registry/village_facts.json) ++ Enum.uniq(ElementFacts.files() ++ TagClasses.files())
 
   @doc "The facts of `file` under `tags`; also while a module compiles."
   def read!(file, tags) do
     facts = raw(file)
-    if tags == Tags.vanilla(), do: facts, else: patch(file, facts, Tags.complete(tags))
+
+    if tags == Tags.vanilla() do
+      facts
+    else
+      tags = Tags.complete(tags)
+      patch(file, ElementFacts.patch(file, facts, tags), tags)
+    end
   end
 
   @doc "The names in vanilla's tag `tag` of `registry`, in the tag's order."
   def names(tags, registry, tag),
-    do: tags |> Tags.ids(registry, tag) |> Enum.map(&name("minecraft:" <> registry, &1))
+    do: tags |> Tags.ids(registry, tag) |> Enum.map(&name(tags, "minecraft:" <> registry, &1))
+
+  @doc "The names in any tag, by its whole name; none in one there is not."
+  def members(tags, registry, tag) do
+    registry = "minecraft:" <> registry
+
+    case tags do
+      %{^registry => %{^tag => ids}} -> Enum.map(ids, &name(tags, registry, &1))
+      _ -> []
+    end
+  end
 
   @doc "The name of entry `id` of `registry`."
-  def name("minecraft:block", id), do: "minecraft:" <> Blocks.name(id)
-  def name("minecraft:entity_type", id), do: EntityTypes.name(id)
-  def name(_registry, name) when is_binary(name), do: name
-  def name(registry, id), do: elem(entries(registry), id)
+  def name(_tags, "minecraft:block", id), do: "minecraft:" <> Blocks.name(id)
+  def name(_tags, "minecraft:entity_type", id), do: EntityTypes.name(id)
+  def name(_tags, _registry, name) when is_binary(name), do: name
+
+  def name(tags, registry, id),
+    do: Registries.name(tags, registry, id) || elem(entries(registry), id)
 
   # The names of a registry in the order of their ids, kept for the process that asks.
   defp entries(registry) do
     with nil <- Process.get({__MODULE__, registry}) do
-      names =
-        raw("registry/tag_files.json")["entries"][registry] ||
-          Map.fetch!(raw("protocol/registries.json"), registry)
-
-      names = List.to_tuple(names)
+      names = List.to_tuple(raw("registry/tag_files.json")["entries"][registry])
       Process.put({__MODULE__, registry}, names)
       names
     end
@@ -349,7 +362,12 @@ defmodule Valimc.Data.TagFacts do
     held =
       for {tag, ids} <- Enum.sort(poi_tags), id <- ids, reduce: %{} do
         held ->
-          Map.update(held, name("minecraft:point_of_interest_type", id), [tag], &(&1 ++ [tag]))
+          Map.update(
+            held,
+            name(tags, "minecraft:point_of_interest_type", id),
+            [tag],
+            &(&1 ++ [tag])
+          )
       end
 
     acquirable = Enum.sort(names(tags, "point_of_interest_type", "acquirable_job_site"))
@@ -370,7 +388,7 @@ defmodule Valimc.Data.TagFacts do
       for id <- Tags.ids(tags, "item", "villager_plantable_seeds"),
           state = placed[id],
           into: %{},
-          do: {name("minecraft:item", id), state}
+          do: {name(tags, "minecraft:item", id), state}
 
     %{
       facts
@@ -420,12 +438,18 @@ defmodule Valimc.Data.TagFacts do
   def patch("loot/registries.json", facts, tags) do
     sources = sources()["enchantments"]
     registry = %{"exclusive_set" => "enchantment"}
+    own = Registries.elements(tags, "minecraft:enchantment")
 
     enchantments =
-      Enum.map(facts["enchantments"], fn enchantment ->
-        Enum.reduce(sources[enchantment["id"]] || %{}, enchantment, fn {set, tag}, enchantment ->
-          %{enchantment | set => named(tags, Map.get(registry, set, "item"), tag)}
-        end)
+      Enum.map(facts["enchantments"], fn
+        %{"id" => id} = enchantment when is_map_key(own, id) ->
+          enchantment
+
+        enchantment ->
+          Enum.reduce(sources[enchantment["id"]] || %{}, enchantment, fn {set, tag},
+                                                                         enchantment ->
+            %{enchantment | set => named(tags, Map.get(registry, set, "item"), tag)}
+          end)
       end)
 
     %{facts | "enchantments" => enchantments}
@@ -445,7 +469,7 @@ defmodule Valimc.Data.TagFacts do
     potions =
       for {tag, ids} <- Map.fetch!(tags, "minecraft:potion"),
           into: %{},
-          do: {tag, Enum.map(ids, &name("minecraft:potion", &1))}
+          do: {tag, Enum.map(ids, &name(tags, "minecraft:potion", &1))}
 
     %{facts | "sets" => sets, "tags" => %{"minecraft:potion" => potions}}
   end
@@ -504,7 +528,7 @@ defmodule Valimc.Data.TagFacts do
     grown = MapSet.new(names(tags, "worldgen/feature", "can_spawn_from_bone_meal"))
 
     features =
-      for {biome, %{"features" => steps}} <- raw("worldgen/biomes.json"),
+      for {biome, %{"features" => steps}} <- read!("worldgen/biomes.json", tags),
           features =
             for(
               step <- steps,
@@ -518,35 +542,6 @@ defmodule Valimc.Data.TagFacts do
           do: {biome, features}
 
     %{facts | "bone_meal_features" => features}
-  end
-
-  # The first entry of shovels and hoes; a hoe's makes dirt of coarse dirt after it.
-  def patch("physics/block_transformers.json", facts, tags) do
-    first = fn transformers, tool, results ->
-      Map.update!(transformers, tool, fn [first | rest] ->
-        [%{first | "results" => results} | rest]
-      end)
-    end
-
-    turned = fn tag, block ->
-      for state <- Enum.sort(Tags.block_states(tags, tag)),
-          do: [state, Blocks.default_state(block), -1]
-    end
-
-    tilled = turned.("turns_into_farmland", "farmland")
-    coarse = Blocks.default_state("coarse_dirt")
-
-    tilled =
-      if Enum.any?(tilled, &(hd(&1) == coarse)),
-        do: tilled,
-        else: Enum.sort([[coarse, Blocks.default_state("dirt"), -1] | tilled])
-
-    transformers =
-      facts["transformers"]
-      |> first.("hoe", tilled)
-      |> first.("shovel", turned.("turns_into_dirt_path", "dirt_path"))
-
-    %{facts | "transformers" => transformers}
   end
 
   @classes TagClasses.files()
@@ -563,6 +558,13 @@ defmodule Valimc.Data.TagFacts do
 
     TagClasses.patch(file, facts, tags, raw("physics/tag_classes.json"), List.to_tuple(fluids))
   end
+
+  # What only elements decide.
+  def patch(file, facts, _tags)
+      when file in ~w(physics/block_transformers.json physics/jukebox_songs.json registry/combat_facts.json
+                      registry/biome_attributes.json registry/enchantments.json registry/environment.json
+                      registry/hanging_facts.json worldgen/biomes.json),
+      do: facts
 
   # What an item without a behaviour of its own does; a spawn egg's comes after the tag's.
   defp default?(nil), do: true

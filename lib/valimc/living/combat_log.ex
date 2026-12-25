@@ -27,7 +27,6 @@ defmodule Valimc.Living.CombatLog do
   @far 5.0
   @endless 3.4028234663852886e38
   # `DeathMessageType.FALL_VARIANTS`.
-  @falls [:fall, :ender_pearl]
   tagged(trapdoors(tags), do: MapSet.new(ids(tags, "block", "trapdoors")))
 
   @doc "`recordDamage` at `tick` of an `entry` to a player who was `alive`."
@@ -78,13 +77,14 @@ defmodule Valimc.Living.CombatLog do
     do: translated("death.attack.generic", [name])
 
   def message(%__MODULE__{entries: [blow | _] = entries}, name, credit) do
-    knocked = if blow.source in @falls, do: significant(Enum.reverse(entries))
+    kind = DamageSource.death_message_kind(blow.source)
+    knocked = if kind == :fall_variants, do: significant(Enum.reverse(entries))
 
     cond do
       knocked != nil ->
         fell(knocked, name, blow.by)
 
-      blow.source == :bad_respawn_point ->
+      kind == :intentional_game_design ->
         DamageSource.death_message(name, blow.source)
 
       blow.by != nil ->

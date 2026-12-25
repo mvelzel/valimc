@@ -8,6 +8,7 @@ defmodule Valimc.ProjectileTest do
   use ExUnit.Case, async: true
   alias Valimc.Commands.Source
   alias Valimc.Entity.{Body, EffectCloud, Projectile, Store}
+  alias Valimc.Living.Enchant
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.{Projectiles, Region}
 
@@ -174,27 +175,41 @@ defmodule Valimc.ProjectileTest do
     rod = Valimc.Data.Blocks.default_state("lightning_rod")
     storm = %{thundering: true, sees_sky: fn _ -> true end, read: fn _ -> rod end}
 
-    bolts = fn context ->
-      context = Map.merge(@context, context)
-      hit = {:entities, [{70, {5.2, 65.0, 0.5}}]}
-      result = result(trident, {5.2, 65.0, 0.5}, hit)
-      targets = %{70 => zombie_target()}
-      {:hurt, _, _, next} = Projectiles.plan(entry(trident), result, targets, context)
-      {:keep, _, _, struck} = next.(true)
-      {:keep, _, _, missed} = next.(false)
-      block = {:block, {3.0, 64.5, 0.5}, 4, {3, 64, 0}, false, false}
-      at_rod = result(trident, {2.95, 64.5, 0.5}, block)
-      {:keep, _, _, hit_rod} = Projectiles.plan(entry(trident), at_rod, %{}, context)
-
-      for effects <- [struck, missed, hit_rod],
-          do: for({kind, at} = _ <- effects, kind == :bolt, do: at)
+    summons = fn actions ->
+      for {:summon, ["minecraft:lightning_bolt"], _} <- actions, do: :bolt
     end
 
-    assert [[{5.5, 64.0, 0.5}], [], [{x, 64.5, 0.5}]] = bolts.(storm)
+    # Of its hit the section it hurts in asks, with the weather there (`Enchanted.weathered/3`).
+    struck = fn weather ->
+      hit = {:entities, [{70, {5.2, 65.0, 0.5}}]}
+      result = result(trident, {5.2, 65.0, 0.5}, hit)
+
+      {:hurt, _, %{post_attack: true, attacker: %{mainhand: ^item}}, _} =
+        Projectiles.plan(entry(trident), result, %{70 => zombie_target()}, @context)
+
+      levels = Enchant.levels(item)
+      this = Enchant.entity(type_id: 1, can_see_sky: weather.sees_sky.(nil))
+      direct = Enchant.entity(type_id: Valimc.Data.EntityTypes.id("minecraft:trident"))
+      ctx = %{this: this, direct: direct, thundering: weather.thundering}
+      for {:victim, action} <- Enchant.post_attack(:attacker, levels, :mainhand, ctx), do: action
+    end
+
+    at_rod = fn context ->
+      block = {:block, {3.0, 64.5, 0.5}, 4, {3, 64, 0}, false, false}
+      at_rod = result(trident, {2.95, 64.5, 0.5}, block)
+      context = Map.merge(@context, context)
+      {:keep, _, _, effects} = Projectiles.plan(entry(trident), at_rod, %{}, context)
+      for {:enchanted, actions, at} <- effects, :bolt <- summons.(actions), do: at
+    end
+
+    assert summons.(struck.(storm)) == [:bolt]
+    assert [{x, 64.5, 0.5}] = at_rod.(storm)
     assert_in_delta x, 3.0, 1.0e-4
-    assert bolts.(%{storm | thundering: false}) == [[], [], []]
-    assert bolts.(%{storm | sees_sky: fn _ -> false end}) == [[], [], []]
-    assert [[_], [], []] = bolts.(%{storm | read: fn _ -> 1 end})
+
+    for calm <- [%{storm | thundering: false}, %{storm | sees_sky: fn _ -> false end}],
+        do: assert({summons.(struck.(calm)), at_rod.(calm)} == {[], []})
+
+    assert at_rod.(%{storm | read: fn _ -> 1 end}) == []
   end
 
   test "a stuck arrow sticks with its sound and despawns after 1200 ticks" do

@@ -1,27 +1,28 @@
 defmodule Valimc.Living.Durability do
   @moduledoc """
   Item wear (vanilla `ItemStack.hurtAndBreak`), shared by tools and armor: the
-  stack's damage grows by the cost minus the points Unbreaking removes (from
-  the data pack's `item_damage` effects), clamped to its maximum; at the
+  stack's damage grows by what its enchantments leave of the cost
+  (`Living.Enchant.wear/3`: Unbreaking), clamped to its maximum; at the
   maximum the item breaks.
   """
   alias Valimc.Blocks.MiningTools
+  alias Valimc.Living.Enchant
   alias Valimc.Protocol.{ItemStack, ItemTypes}
-  alias Valimc.Protocol.EnchantmentEffects
 
   @doc "Wear `stack` by `cost`: `{remaining stack or nil, broken stack or nil}`."
-  def hurt_and_break(stack, cost, infinite, random \\ &next_float/0)
+  def hurt_and_break(stack, cost, infinite, wear \\ &Enchant.wear/3)
 
-  def hurt_and_break(nil, _cost, infinite, _random) when is_boolean(infinite), do: {nil, nil}
+  def hurt_and_break(nil, _cost, infinite, _wear) when is_boolean(infinite), do: {nil, nil}
 
-  def hurt_and_break(%ItemStack{} = stack, cost, infinite, random)
-      when is_boolean(infinite) and is_function(random, 0) do
+  def hurt_and_break(%ItemStack{} = stack, cost, infinite, wear)
+      when is_boolean(infinite) and is_function(wear, 3) do
     case context(stack, cost, infinite) do
       :unchanged ->
         {stack, nil}
 
-      {cost, maximum, damage, chance} ->
-        apply_wear(stack, maximum, damage, wear(cost, chance, random))
+      {maximum, damage} ->
+        left = wear.(Enchant.levels(stack), stack.item_id, cost)
+        apply_wear(stack, maximum, damage, left)
     end
   end
 
@@ -38,11 +39,11 @@ defmodule Valimc.Living.Durability do
   end
 
   @doc "Stock mining wear of the tool that broke `state`."
-  def mine(stack, state, infinite, random \\ &next_float/0)
-  def mine(nil, _state, infinite, _random) when is_boolean(infinite), do: {nil, nil}
+  def mine(stack, state, infinite, wear \\ &Enchant.wear/3)
+  def mine(nil, _state, infinite, _wear) when is_boolean(infinite), do: {nil, nil}
 
-  def mine(%ItemStack{} = stack, state, infinite, random),
-    do: hurt_and_break(stack, MiningTools.damage_per_block(stack, state), infinite, random)
+  def mine(%ItemStack{} = stack, state, infinite, wear),
+    do: hurt_and_break(stack, MiningTools.damage_per_block(stack, state), infinite, wear)
 
   defp context(stack, cost, infinite) do
     maximum =
@@ -57,8 +58,7 @@ defmodule Valimc.Living.Durability do
          component(stack, "minecraft:unbreakable", nil) != nil do
       :unchanged
     else
-      enchantments = Map.get(stack.components, "minecraft:enchantments", %{})
-      {cost, maximum, damage, EnchantmentEffects.item_damage_chance(enchantments, stack.item_id)}
+      {maximum, damage}
     end
   end
 
@@ -73,24 +73,10 @@ defmodule Valimc.Living.Durability do
     if value >= maximum, do: {nil, next}, else: {next, nil}
   end
 
-  # vanilla `RemoveBinomial`: one draw per point, removed below the chance.
-  defp wear(cost, +0.0, _random), do: cost
-
-  defp wear(cost, chance, random) do
-    Enum.count(1..cost, fn _ ->
-      value = random.()
-      true = is_float(value) and value >= 0.0 and value < 1.0
-      value >= chance
-    end)
-  end
-
   defp component(stack, name, default),
     do:
       if(MapSet.member?(stack.removed, name),
         do: nil,
         else: Map.get(stack.components, name, default)
       )
-
-  # Match the native 24-bit float domain using the owner's process-local PRNG.
-  defp next_float, do: (:rand.uniform(16_777_216) - 1) / 16_777_216
 end

@@ -129,7 +129,7 @@ public class CommandTreeOracle {
     return out;
   }
 
-  // ---- facts: game rules, timelines and time markers ----
+  // ---- facts: game rules and what else arguments name ----
 
   static <T> String serialize(net.minecraft.world.level.gamerules.GameRule<T> rule) {
     return rule.serialize(rule.defaultValue());
@@ -156,25 +156,6 @@ public class CommandTreeOracle {
       rules.add(row);
     }
     out.add("game_rules", rules);
-    var timelines = new JsonObject();
-    var markers = new JsonObject();
-    var registry = lookup.lookupOrThrow(net.minecraft.core.registries.Registries.TIMELINE);
-    registry.listElements().sorted(Comparator.comparing(h -> h.key().identifier().toString())).forEach(holder -> {
-      var timeline = holder.value();
-      var row = new JsonObject();
-      row.addProperty("clock", timeline.clock().unwrapKey().orElseThrow().identifier().toString());
-      timeline.periodTicks().ifPresent(p -> row.addProperty("period", p));
-      timelines.add(holder.key().identifier().toString(), row);
-      timeline.registerTimeMarkers((key, marker) -> {
-        var m = new JsonObject();
-        m.addProperty("clock", marker.clock().unwrapKey().orElseThrow().identifier().toString());
-        m.addProperty("ticks", marker.ticks());
-        marker.periodTicks().ifPresent(p -> m.addProperty("period", p));
-        m.addProperty("suggested", marker.showInCommands());
-        markers.add(key.identifier().toString(), m);
-      });
-    });
-    out.add("timelines", timelines);
     var info = new JsonObject();
     info.addProperty("id", version.id());
     info.addProperty("name", version.name());
@@ -186,7 +167,6 @@ public class CommandTreeOracle {
     info.addProperty("data_pack", version.packVersion(net.minecraft.server.packs.PackType.SERVER_DATA).toString());
     info.addProperty("stable", version.stable());
     out.add("server_version", info);
-    out.add("time_markers", markers);
     // Item component types a command may name (`ItemParser.readComponentType`).
     var components = new JsonArray();
     BuiltInRegistries.DATA_COMPONENT_TYPE.keySet().stream().map(Object::toString).sorted().forEach(id -> {

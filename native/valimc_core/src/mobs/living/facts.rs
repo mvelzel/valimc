@@ -253,34 +253,6 @@ impl Spear {
     }
 }
 
-/// Damage type tags a source must have (true) or lack (false).
-pub type Requirement = Vec<(String, bool)>;
-
-/// An attack effect's entity condition: the target's (`this`) or the
-/// direct attacker's type in an entity type tag.
-#[derive(Clone, Debug, PartialEq)]
-pub struct EntityRequirement {
-    pub this: bool,
-    pub tag: String,
-}
-
-/// `LevelBasedValue.Linear`: `(base, per level above the first)`.
-pub type Linear = (f64, f64);
-
-/// One enchantment's effects the rules read.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Enchantment {
-    /// Bits by `Slot as usize` of its slot groups.
-    pub slots: u8,
-    pub protection: Vec<(Linear, Requirement)>,
-    pub immunity: Vec<Requirement>,
-    pub damage: Vec<(Linear, Option<EntityRequirement>)>,
-    pub knockback: Vec<(Linear, Option<EntityRequirement>)>,
-    /// `RemoveBinomial`'s fraction and the item tag the tool must be in
-    /// (or not).
-    pub item_damage: Vec<((Linear, Linear), (String, bool))>,
-}
-
 /// `Block.fallOn`'s damage call (`BlockFacts.landing/1`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LandingRule {
@@ -311,9 +283,7 @@ pub struct LivingFacts {
     /// `damageSources().windCharge`.
     wind_charge: Option<u16>,
     items: CellMap<i32, ItemFacts>,
-    /// By name.
-    pub enchantments: CellMap<String, Enchantment>,
-    /// The enchantment engine over the same definitions (VMC-037q).
+    /// The enchantment engine (VMC-037q).
     pub enchant: super::enchant::Engine,
     landing_states: Vec<u16>,
     landing: Vec<LandingPair>,
@@ -534,7 +504,6 @@ impl LivingFacts {
             }
         }
 
-        let enchantments = parse_enchantments(at("enchantments")?)?;
         let enchant = super::enchant::Engine::parse(at("enchantments")?, mob)?;
         let (landing_states, landing) = parse_landing(at("landing")?, mob)?;
 
@@ -548,7 +517,6 @@ impl LivingFacts {
             entity_tags,
             wind_charge: mob.damage_types.id("minecraft:wind_charge"),
             items,
-            enchantments,
             enchant,
             landing_states,
             landing,
@@ -599,180 +567,6 @@ impl LivingFacts {
     }
 }
 
-fn linear(json: &Json) -> Result<Linear, String> {
-    match json.field("type")?.as_str()? {
-        "minecraft:linear" => Ok((
-            json.field("base")?.as_f64()?,
-            json.field("per_level_above_first")?.as_f64()?,
-        )),
-        other => Err(format!("unsupported enchantment level value {other}")),
-    }
-}
-
-fn requirement(json: Option<&Json>) -> Result<Requirement, String> {
-    let Some(json) = json else {
-        return Ok(Vec::new());
-    };
-    if json.field("type")?.as_str()? != "minecraft:damage_source_properties" {
-        return Err("unsupported enchantment requirement".into());
-    }
-    let predicate = json.field("predicate")?;
-    if predicate.entries()?.len() != 1 {
-        return Err("unsupported enchantment requirement predicate".into());
-    }
-    predicate
-        .field("tags")?
-        .as_array()?
-        .iter()
-        .map(|t| {
-            let id = t.field("id")?.as_str()?;
-            let tag = id
-                .strip_prefix('#')
-                .ok_or_else(|| format!("expected a tag, got {id}"))?;
-            Ok((tag.to_owned(), t.field("expected")?.as_bool()?))
-        })
-        .collect()
-}
-
-fn entity_requirement(json: Option<&Json>) -> Result<Option<EntityRequirement>, String> {
-    let Some(json) = json else {
-        return Ok(None);
-    };
-    if json.field("type")?.as_str()? != "minecraft:entity_properties" {
-        return Err("unsupported attack effect requirement".into());
-    }
-    let this = match json.field("entity")?.as_str()? {
-        "this" => true,
-        "direct_attacker" => false,
-        other => return Err(format!("unsupported attack effect entity {other}")),
-    };
-    let predicate = json.field("predicate")?;
-    if predicate.entries()?.len() != 1 {
-        return Err("unsupported attack effect predicate".into());
-    }
-    let tag = predicate.field("minecraft:entity_type")?.as_str()?;
-    let tag = tag
-        .strip_prefix('#')
-        .ok_or_else(|| format!("expected an entity tag, got {tag}"))?;
-    Ok(Some(EntityRequirement {
-        this,
-        tag: tag.to_owned(),
-    }))
-}
-
-fn match_tool(json: &Json) -> Result<(String, bool), String> {
-    let (json, expected) = match json.field("type")?.as_str()? {
-        "minecraft:inverted" => (json.field("term")?, false),
-        _ => (json, true),
-    };
-    if json.field("type")?.as_str()? != "minecraft:match_tool" {
-        return Err("unsupported item damage requirement".into());
-    }
-    let items = json.field("predicate")?.field("items")?.as_str()?;
-    let tag = items
-        .strip_prefix('#')
-        .ok_or_else(|| format!("expected an item tag, got {items}"))?;
-    Ok((tag.to_owned(), expected))
-}
-
-fn parse_enchantments(json: &Json) -> Result<CellMap<String, Enchantment>, String> {
-    let mut out = CellMap::default();
-    for (name, definition) in json.entries()? {
-        let effects = definition.field("effects")?;
-        let list = |key: &str| -> Result<&[Json], String> {
-            match effects.get(key) {
-                None => Ok(&[]),
-                Some(j) => j.as_array(),
-            }
-        };
-        let mut slots = 0u8;
-        for group in definition.field("slots")?.as_array()? {
-            slots |= slot_group(group.as_str()?)?;
-        }
-        let protection = list("minecraft:damage_protection")?
-            .iter()
-            .map(|entry| {
-                let effect = entry.field("effect")?;
-                if effect.field("type")?.as_str()? != "minecraft:add" {
-                    return Err(format!("{name}: unsupported damage protection"));
-                }
-                Ok((
-                    linear(effect.field("value")?)?,
-                    requirement(entry.get("requirements"))?,
-                ))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        let immunity = list("minecraft:damage_immunity")?
-            .iter()
-            .map(|entry| {
-                if !entry.field("effect")?.entries()?.is_empty() {
-                    return Err(format!("{name}: unsupported damage immunity"));
-                }
-                requirement(entry.get("requirements"))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        let attack = |key: &str| -> Result<Vec<(Linear, Option<EntityRequirement>)>, String> {
-            list(key)?
-                .iter()
-                .map(|entry| {
-                    let effect = entry.field("effect")?;
-                    if effect.field("type")?.as_str()? != "minecraft:add" {
-                        return Err(format!("{name}: unsupported attack effect"));
-                    }
-                    Ok((
-                        linear(effect.field("value")?)?,
-                        entity_requirement(entry.get("requirements"))?,
-                    ))
-                })
-                .collect()
-        };
-        let damage = attack("minecraft:damage")?;
-        let knockback = attack("minecraft:knockback")?;
-        let item_damage = list("minecraft:item_damage")?
-            .iter()
-            .map(|entry| {
-                let effect = entry.field("effect")?;
-                if effect.field("type")?.as_str()? != "minecraft:remove_binomial" {
-                    return Err(format!("{name}: unsupported item damage"));
-                }
-                let chance = effect.field("chance")?;
-                if chance.field("type")?.as_str()? != "minecraft:fraction" {
-                    return Err(format!("{name}: unsupported item damage chance"));
-                }
-                Ok((
-                    (
-                        linear(chance.field("numerator")?)?,
-                        linear(chance.field("denominator")?)?,
-                    ),
-                    match_tool(entry.field("requirements")?)?,
-                ))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        if protection.is_empty()
-            && immunity.is_empty()
-            && damage.is_empty()
-            && knockback.is_empty()
-            && item_damage.is_empty()
-        {
-            continue;
-        }
-        out.insert(
-            name.clone(),
-            Enchantment {
-                slots,
-                protection,
-                immunity,
-                damage,
-                knockback,
-                item_damage,
-            },
-        );
-    }
-    Ok(out)
-}
-
-/// The landing column: each state's palette index (one or two bytes per
-/// state, as hex) and the palette of `[without, with sneaking]` rules.
 fn parse_landing(json: &Json, mob: &MobFacts) -> Result<(Vec<u16>, Vec<LandingPair>), String> {
     let hex = json.field("states")?.as_str()?;
     if !hex.len().is_multiple_of(2) {

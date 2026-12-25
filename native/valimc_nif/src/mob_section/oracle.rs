@@ -102,7 +102,7 @@ fn mob_section_oracle_brain(
 /// `mob_section_oracle_prepare`): its brain built with the oracle's
 /// gates (`[{key, random state}]`) and activity order (`[{priority,
 /// [activity]}]`), its sensors' countdowns, the gates each remade brain
-/// takes, started by its schedule at day time `day` and game time
+/// takes, at the `scheduled` activity from game time
 /// `time`; then its mind's random the state `random` and, where given,
 /// when it last slept.
 #[rustler::nif]
@@ -115,12 +115,12 @@ fn mob_section_oracle_villager(
     order: Vec<(i32, Vec<String>)>,
     sensors: Vec<i32>,
     refresh: Vec<Vec<(String, u64)>>,
-    timing: (i64, i64, u64, Option<i64>),
+    timing: (String, i64, u64, Option<i64>),
 ) -> NifResult<Atom> {
     use valimc_core::mobs::ai::brain::{Activity, Mem, MemValue};
     use valimc_core::mobs::brains::villager::Villager;
     use valimc_core::mobs::random::LegacyRandom;
-    let (day, time, random, slept) = timing;
+    let (scheduled, time, random, slept) = timing;
     let rules = rules()?;
     let kinds = crate::mob_facts::kinds()?;
     let state = |s: u64| LegacyRandom::from_state(s).ok_or(rustler::Error::BadArg);
@@ -157,7 +157,7 @@ fn mob_section_oracle_villager(
         s.time = t;
     }
     brain.refresh = refresh;
-    Villager::start(rules.facts, &mut brain, &data, day, time);
+    Villager::start(&mut brain, &scheduled, time);
     if let Some(slept) = slept {
         brain
             .memories

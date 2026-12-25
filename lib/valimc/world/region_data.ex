@@ -6,6 +6,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.Data.Grid
 
   alias Valimc.World.{
+    Attributes,
     BlockBodies,
     BlockEntities,
     Clock,
@@ -61,6 +62,7 @@ defmodule Valimc.World.RegionData do
     CommandBlocks,
     Composters,
     Cubes,
+    Enchanted,
     Fishing,
     Hands,
     Hangings,
@@ -1107,7 +1109,7 @@ defmodule Valimc.World.RegionData do
     inputs =
       Enum.map(items, fn {id, entry} ->
         step_input(id, entry)
-        |> Map.put(:fire_immune, Valimc.Living.Armor.resists_fire?(entry.stack))
+        |> Map.put(:fire_immune, Valimc.Living.Armor.resists?(entry.stack, :in_fire))
       end)
 
     # An orb follows the nearest playing player within eight blocks
@@ -2745,8 +2747,8 @@ defmodule Valimc.World.RegionData do
   def handle_call({:abort_box, _epoch, token}, _from, state),
     do: {:reply, :ok, %{state | permits: Permits.release(state.permits, token)}}
 
-  # A player's enchantment's block edits (VMC-037q, `Region.edit_blocks/2`):
-  # one rule run, with the bodies an `:unobstructed` edit must miss.
+  # The block edits of a command, a debug stick or a portal
+  # (`Region.edit_blocks/2`), in one rule run.
   def handle_call({:edit_blocks, epoch, edits}, _from, state) do
     cond do
       epoch != state.epoch ->
@@ -2760,12 +2762,7 @@ defmodule Valimc.World.RegionData do
         {:reply, {:error, busy}, state}
 
       true ->
-        entities =
-          if Enum.any?(edits, &(:unobstructed in elem(&1, 5))),
-            do: contact_entities(state),
-            else: []
-
-        input = %{actions: edits, redstone: Rules.redstone_context(state, [], entities)}
+        input = %{actions: edits, redstone: Rules.redstone_context(state, [], [])}
 
         case Rules.rule_run(state, input) do
           {state, %{results: results}} -> {:reply, {:ok, results}, state}
@@ -3424,7 +3421,7 @@ defmodule Valimc.World.RegionData do
     # at their ticks.
     entities =
       if Enum.any?(rule_due, fn {_, block} -> Redstone.checks?(block) end),
-        do: contact_entities(state) ++ Carts.contacts(state, :beside),
+        do: Rules.contact_entities(state) ++ Carts.contacts(state, :beside),
         else: []
 
     # The block rules run the due ticks, then the fluid ticks, then the
@@ -3570,7 +3567,7 @@ defmodule Valimc.World.RegionData do
         state
 
       chunks ->
-        case contact_entities(state, if(chunks == :all, do: :all, else: MapSet.new(chunks))) do
+        case Rules.contact_entities(state, if(chunks == :all, do: :all, else: MapSet.new(chunks))) do
           [] ->
             state
 
@@ -3579,77 +3576,6 @@ defmodule Valimc.World.RegionData do
             elem(Rules.rule_run(state, input), 0)
         end
     end
-  end
-
-  # What redstone sees of the section's entities and the players standing in
-  # it: their boxes and kinds, in that order.
-  # Spectators are not among the targets. `chunks`: `:all`, or the chunks
-  # an entity's cells must reach to be seen.
-  defp contact_entities(state, chunks \\ :all) do
-    players =
-      for %{position: {x, _, z}, box: {x0, y0, z0, x1, y1, z1}} <- state.player_bodies,
-          Grid.region_key(Grid.chunk_key(floor(x), floor(z))) == state.key,
-          box = {{x0, y0, z0}, {x1, y1, z1}, :living},
-          reaches?(box, chunks),
-          do: box
-
-    store = state.entities.store
-
-    # What hangs or stands still never enters a block (VMC-051c).
-    passing =
-      if chunks == :all do
-        for {_, entry} <- store.entries,
-            not Store.native_entry?(entry),
-            not (entry.kind == :object and Body.still?(entry.body.type)),
-            do: entry
-      else
-        around? = fn {cx, cz} ->
-          Enum.any?(-1..1, fn dx ->
-            Enum.any?(-1..1, &MapSet.member?(chunks, {cx + dx, cz + &1}))
-          end)
-        end
-
-        for id <- Valimc.Entity.Spatial.loose(store.spatial, around?),
-            do: Map.fetch!(store.entries, id)
-      end
-
-    others =
-      for entry <- passing,
-          box = Redstone.entity_box(entry),
-          reaches?(box, chunks),
-          do: box
-
-    # Minecarts press detector rails too, and say what they carry (VMC-046b2).
-    carts = for box <- Carts.contacts(state, :own), reaches?(box, chunks), do: box
-
-    # The native mobs' boxes, packed by their section (VMC-081d).
-    natives =
-      case store.native do
-        %{ref: ref} ->
-          case Native.mob_section_contacts(
-                 ref,
-                 if(chunks == :all, do: :all, else: MapSet.to_list(chunks))
-               ) do
-            {0, _} -> []
-            {n, packed} -> [{:packed, n, packed}]
-          end
-
-        nil ->
-          []
-      end
-
-    players ++ carts ++ others ++ natives
-  end
-
-  # Whether the cells a box touches (less 1e-5 each way, as the contacts
-  # read them) reach one of `chunks`.
-  defp reaches?(_box, :all), do: true
-
-  defp reaches?({{x0, _, z0}, {x1, _, z1}, _}, chunks) do
-    chunk = fn v -> Bitwise.bsr(floor(v), 4) end
-    {cx0, cx1} = {chunk.(x0 + 1.0e-5), chunk.(x1 - 1.0e-5)}
-    {cz0, cz1} = {chunk.(z0 + 1.0e-5), chunk.(z1 - 1.0e-5)}
-    Enum.any?(cx0..cx1//1, fn cx -> Enum.any?(cz0..cz1//1, &MapSet.member?(chunks, {cx, &1})) end)
   end
 
   # Generated chunks' post-processing marks (`LevelChunk.postProcessGeneration`,
@@ -3741,30 +3667,27 @@ defmodule Valimc.World.RegionData do
   # What behaviours' random ticks read of the world (VMC-043e: the turtle
   # egg hatch chance of this dimension's clock now; VMC-032c4: open containers).
   defp tick_context(state) do
-    dimension = Valimc.World.Dimension.name(state.dimension)
-
     viewers = state.container_viewers
 
     %{
       hatch_chance:
-        Valimc.World.Spawning.turtle_hatch_chance(dimension, Valimc.World.Clock.day_ticks()),
+        &Attributes.at(state.dimension, "minecraft:gameplay/turtle_egg_hatch_chance", &1),
       # Whether anyone has the container at a position open (VMC-032c4: a
       # copper chest weathers only when nobody does).
       viewed?: &ContainerViewers.viewed?(viewers, &1),
       # In 2000, that a nether portal's tick lets a zombified piglin out
       # (VMC-031d), with a player within 128 blocks of the chunk's centre.
-      piglin_chance: piglin_chance(dimension),
+      piglin_chance: &piglin_chance(state.dimension, &1),
       spawns_near?: &spawns_near?(state.player_targets, &1)
     }
   end
 
-  defp piglin_chance("minecraft:overworld") do
-    if Valimc.World.GameRules.get(:spawn_mobs) and Valimc.World.GameRules.get(:spawn_monsters),
-      do: elem(Valimc.World.Clock.difficulty(), 0).level,
-      else: 0
+  defp piglin_chance(dimension, position) do
+    if Valimc.World.GameRules.get(:spawn_mobs) and Valimc.World.GameRules.get(:spawn_monsters) and
+         Attributes.at(dimension, "minecraft:gameplay/nether_portal_spawns_piglin", position),
+       do: elem(Valimc.World.Clock.difficulty(), 0).level,
+       else: 0
   end
-
-  defp piglin_chance(_dimension), do: 0
 
   # `ChunkMap.anyPlayerCloseEnoughForSpawning`.
   defp spawns_near?(players, {x, _, z}) do
@@ -3987,7 +3910,7 @@ defmodule Valimc.World.RegionData do
     GameEvents.emit_at(:jukebox_play, position, nil, Blocks.get(state.blocks, position))
     color = Valimc.Blocks.Jukebox.note_color(:rand.uniform(4) - 1)
     at = {x + 0.5, y + 1.2, z + 0.5}
-    packet = Valimc.Protocol.Particles.moving("minecraft:note", at, {color, 0.0, 0.0}, 1.0)
+    packet = Valimc.Protocol.Particles.spread("minecraft:note", at, {color, 0.0, 0.0}, 1.0, 0)
     Valimc.World.publish(route_key(state), {:sound, at, 32.0, packet})
   end
 
@@ -5076,6 +4999,14 @@ defmodule Valimc.World.RegionData do
   # players (the user too) are hit through their sessions as by TNT.
   def handle_info({:explode, %Explosion{} = explosion}, state),
     do: {:noreply, Shots.explode(state, explosion)}
+
+  # What a player's enchantment does in the world or to another (VMC-008c4), sent by its
+  # session to the section it happens in after its callback.
+  def handle_info({:enchanted, who, at, action, by}, state),
+    do: {:noreply, Enchanted.act(state, who, at, action, by)}
+
+  def handle_info({:enchanted, whom, action, by}, state),
+    do: {:noreply, Enchanted.on(state, whom, action, by)}
 
   # A mace's smash knockback (VMC-037q), sent by the attacking player's
   # session to the target's section after its callback: the group's bodies

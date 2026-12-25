@@ -34,7 +34,6 @@ Reference: 26.3 `LootItemConditions`, `ContextIntProviders`, `ContextFloatProvid
 
 | | |
 | --- | --- |
-| `environment_attribute_check`, `environment_attribute` | ValiMC has no environment attributes: refused with that reason, VMC-053r8 in [VMC-098](VMC-098.md) |
 | `type_specific/lightning` | a bolt is not kept after it struck: refused |
 | `structures` of a place | only those a region keeps: with spawns of their own, bastions, end cities and strongholds; another is refused by name |
 

@@ -1,23 +1,26 @@
-//! The enchantment engine (VMC-037q): every enchantment's effect components
-//! from the pinned data pack (`registry/enchantments.json`), compiled once
+//! The enchantment engine (VMC-037q): every enchantment's effect components,
+//! vanilla's (`registry/enchantments.json`) or a data pack's, compiled once
 //! into typed effects, and vanilla's `EnchantmentHelper` hooks over them.
 //!
 //! - **Value hooks** (`value`, `unconditioned`) fold an effect component's
-//!   value effects (`add`, `set`, `multiply`, `remove_binomial`, `all_of`)
-//!   over a stack's enchantments, each where its requirements hold.
+//!   value effects over a stack's enchantments, each where its requirements hold.
 //! - **Entity hooks** (`post_attack`, `entity`, `location`) answer the
 //!   [`Action`]s vanilla's entity and location effects take, in order. The
 //!   engine never touches a world: the owner of the entity applies them, so
 //!   one plan serves a player (by NIF) and a mob.
 //!
-//! A form the pinned pack does not use fails the parse, so a data change
-//! cannot be ignored silently. Values are Java floats (`f32`), as vanilla's.
+//! An effect or requirement this does not know is left out and named in
+//! [`Engine::unsupported`], which is empty for vanilla's. Values are Java
+//! floats (`f32`), as vanilla's.
 
 mod eval;
 mod parse;
+mod value;
 
 pub use eval::*;
+pub use parse::float_provider;
 
+use crate::mobs::model::Slot;
 use crate::physics::cells::CellMap;
 
 /// `LevelBasedValue`.
@@ -63,11 +66,15 @@ impl Level {
 }
 
 /// `FloatProvider` (a sound's volume and pitch, a particle's speed).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FloatProvider {
     Constant(f32),
     /// `[min, max)`.
     Uniform(f32, f32),
+    /// Mean and deviation, kept within the least and the most.
+    ClampedNormal([f32; 4]),
+    /// Least, most and the width of the even middle.
+    Trapezoid([f32; 3]),
 }
 
 /// `EnchantmentValueEffect`.
@@ -77,6 +84,8 @@ pub enum ValueEffect {
     Set(Level),
     Multiply(Level),
     RemoveBinomial(Level),
+    /// The base raised to the exponent, times the value.
+    Exponential(Level, Level),
     AllOf(Vec<ValueEffect>),
 }
 
@@ -106,6 +115,12 @@ pub struct EntityPredicate {
     pub min_horizontal_speed: Option<f64>,
     pub min_fall_distance: Option<f64>,
     pub periodic_tick: Option<i32>,
+    /// Which of `EntityView::state` it asks for, and how they must be.
+    pub state: (u8, u8),
+    /// Effects by registry id it must have, each with the least and most amplifier.
+    pub effects: Vec<(i32, i32, i32)>,
+    /// What it must wear or hold: any of these items, or of the tag.
+    pub equipment: Vec<(Slot, Result<Vec<i32>, String>)>,
     /// `type_specific/player`: its game modes (empty: any) and least food.
     pub player: Option<(Vec<String>, Option<i32>)>,
 }
@@ -119,8 +134,8 @@ pub enum Condition {
     Entity(Who, EntityPredicate),
     /// `damage_source_properties`: tags (namespaced) and `is_direct`.
     Damage(Vec<(String, bool)>, Option<bool>),
-    /// `match_tool`: an item (`Ok`) or item tag (`Err`).
-    MatchTool(Result<i32, String>),
+    /// `match_tool`: items (`Ok`) or an item tag (`Err`).
+    MatchTool(Result<Vec<i32>, String>),
     /// `random_chance`.
     Chance(Level),
     Active(bool),
@@ -129,23 +144,11 @@ pub enum Condition {
     Location(Option<String>, Option<bool>),
 }
 
-/// A block predicate (`replace_disk`'s).
-#[derive(Clone, Debug, PartialEq)]
-pub enum BlockPredicate {
-    AllOf(Vec<BlockPredicate>),
-    /// `matching_block_tag`: offset and tag (namespaced).
-    Tag([i32; 3], String),
-    /// `matching_blocks`: offset and block names.
-    Blocks([i32; 3], Vec<String>),
-    /// `matching_fluids`: offset and fluid names.
-    Fluids([i32; 3], Vec<String>),
-    Unobstructed,
-}
-
 /// `SpawnParticlesEffect`'s position and velocity sources.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Particles {
-    pub particle: String,
+    /// Its number in `Valimc.Data.EnchantmentParts`.
+    pub particle: usize,
     /// `(in bounding box, offset, scale)` for x/z and for y.
     pub horizontal: (bool, f32, f32),
     pub vertical: (bool, f32, f32),
@@ -153,22 +156,6 @@ pub struct Particles {
     pub horizontal_velocity: (f32, FloatProvider),
     pub vertical_velocity: (f32, FloatProvider),
     pub speed: FloatProvider,
-}
-
-/// `ExplodeEffect`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Explode {
-    pub attribute_to_user: bool,
-    pub damage_type: Option<String>,
-    pub knockback_multiplier: Option<Level>,
-    pub immune_blocks: Option<String>,
-    pub offset: [f64; 3],
-    pub radius: Level,
-    pub create_fire: bool,
-    pub block_interaction: String,
-    pub small_particle: String,
-    pub large_particle: String,
-    pub sound: String,
 }
 
 /// `EnchantmentEntityEffect` and the location effects.
@@ -191,15 +178,19 @@ pub enum Effect {
     Sound(Vec<String>, FloatProvider, FloatProvider),
     Particles(Box<Particles>),
     Summon(Vec<String>, bool),
-    Explode(Box<Explode>),
-    ReplaceDisk {
-        radius: Level,
-        height: Level,
+    /// `explode`: its number in `Valimc.Data.EnchantmentParts`, radius and knockback multiplier.
+    Explode(usize, Level, Option<Level>),
+    /// `replace_block`, `set_block_properties` and, with its radius and height,
+    /// `replace_disk`: what the block rules do there (`rules::transform::Placer`, by its
+    /// number) and the game event of each block changed.
+    Place {
+        placer: usize,
         offset: [i32; 3],
-        predicate: Option<BlockPredicate>,
-        state: (String, Vec<(String, String)>),
+        disk: Option<(Level, Level)>,
         event: Option<String>,
     },
+    /// `run_function`
+    Function(String),
     /// A location effect's attribute modifier: attribute, id, amount,
     /// operation (0 add, 1 multiplied base, 2 multiplied total).
     Attribute(String, String, Level, u8),
@@ -299,4 +290,6 @@ pub type ChargingSounds = (Option<String>, Option<String>, Option<String>);
 #[derive(Clone, Debug, Default)]
 pub struct Engine {
     pub definitions: CellMap<String, Definition>,
+    /// What was left out: which enchantment's, and why.
+    pub unsupported: Vec<(String, String)>,
 }

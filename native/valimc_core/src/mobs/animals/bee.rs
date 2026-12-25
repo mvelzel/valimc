@@ -239,8 +239,9 @@ fn wants_in(t: &mut Turn) -> bool {
     if int(t.data(), "stay_out") > 0 || pollinating(t) || stung(t) || t.target().is_some() {
         return false;
     }
-    let wants =
-        flag(t.data(), "nectar") || int(t.data(), "since_pollination") > 3600 || t.level.bees_stay;
+    let wants = flag(t.data(), "nectar")
+        || int(t.data(), "since_pollination") > 3600
+        || t.level.here(|a| &a.bees_stay, t.pos());
     wants && !valid_hive(t).is_some_and(|h| fire_near(t.level, h))
 }
 
@@ -341,6 +342,8 @@ impl Bee {
     fn hurt(&self, t: &mut Turn, source: u16, amount: f64) {
         let Some(ctx) = t.ctx else { return };
         let rules = ctx.rules;
+        // `aiStep` has dropped the last of its speed by then, which a push would add to.
+        t.mob.body.velocity = t.velocity().map(|v| if v.abs() < 0.003 { 0.0 } else { v });
         let (events, _) = t.attached(|mob| combat::hurt_mob(rules, mob, source, amount));
         t.effects.extend(events.into_iter().map(Effect::Living));
     }

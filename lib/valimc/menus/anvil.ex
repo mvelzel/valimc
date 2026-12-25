@@ -19,7 +19,7 @@ defmodule Valimc.Menus.Anvil do
   """
   @external_resource Valimc.Data.Facts.path("loot/registries.json")
   use Valimc.Data.Tags
-  alias Valimc.Protocol.{Data, ItemStack, ItemTypes, Registries}
+  alias Valimc.Protocol.{ItemStack, ItemTypes, Registries}
   alias Valimc.Text.Render
 
   tagged(enchantments(tags),
@@ -40,7 +40,7 @@ defmodule Valimc.Menus.Anvil do
     do:
       MapSet.new(
         ids(tags, "enchantment", "curse"),
-        &Data.registry_name("minecraft:enchantment", &1)
+        &Valimc.Data.Registries.name(tags, "minecraft:enchantment", &1)
       )
   )
 

@@ -661,7 +661,6 @@ checked =
                 darken: 0,
                 bright: c["bright"],
                 thundering: c["thundering"],
-                monsters_burn: false,
                 halloween: false,
                 mob_griefing: true,
                 mob_drops: true,
@@ -677,7 +676,7 @@ checked =
                 wet: false,
                 zoom_seed: 0,
                 open: Enum.map(c["open"], &List.to_tuple/1),
-                cat_gift: c["gift"],
+                attributes: %{cat_gift: c["gift"] * 1.0},
                 tops: tops
               },
               players: players,

@@ -11,16 +11,17 @@ defmodule Valimc.Player.Enchantments do
   - `attacked/2`: what the player's own hit on a mob left for the player
     (the mob's Thorns), from the hurt mob's outcome.
 
-  Actions on the player apply in its session; a hurt to a mob goes through
-  the hurt path of the group that owns it.
+  What they do to the player applies in its session (`act/4`). What they do to
+  another or in the world the group it happens in does, once the session's
+  callback has ended (`Valimc.World.Section.Enchanted`).
   """
+  import Bitwise, only: [&&&: 2]
   alias Valimc.Data.{EffectTypes, EntityTypes, Grid}
-  alias Valimc.Living.{Burning, Durability, Enchant}
+  alias Valimc.Living.{Burning, DamageSource, Durability, Enchant, Spear}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, Vitals}
+  alias Valimc.Player.{Attack, CreativeInventory, Gliding, Impulse, Kinetics, Vitals}
   alias Valimc.Protocol.DamageTypes
   alias Valimc.World
-  alias Valimc.World.Region
 
   # Worn and held slots in `EquipmentSlot.VALUES` order, with their
   # inventory slots (the main hand's is the selected hotbar slot).
@@ -28,19 +29,91 @@ defmodule Valimc.Player.Enchantments do
   @player EntityTypes.id("minecraft:player")
 
   @doc "The player as requirements read it."
-  def view(state) do
-    player = state.player
+  def view(state), do: view(state.player, Valimc.Living.Armor.equipment(state.inventory))
 
-    Enchant.entity(
+  @doc "`view/1` of a `player` with that `equipment`."
+  def view(player, equipment) do
+    flags = get_in(player, [Access.key(:input, %{}), Access.key(:shared_flags, 0)]) || 0
+
+    states =
+      for {state, true} <- [
+            on_fire: player.living.fire_ticks > 0,
+            sneaking: (flags &&& 0x02) != 0,
+            sprinting: (flags &&& 0x08) != 0,
+            swimming: (flags &&& 0x10) != 0
+          ],
+          do: state
+
+    equipment
+    |> Enchant.condition(player.living.effects, states)
+    |> Map.merge(%{
       type_id: @player,
       on_ground: player.motion.on_ground,
+      in_water: Map.get(player, :in_water, false),
+      fall_flying: Gliding.gliding?(player),
+      vehicle: Map.get(player, :vehicle) != nil,
       fall_distance: player.motion.fall_distance * 1.0,
+      flying: player.abilities.flying,
       player: {Atom.to_string(player.game_mode.current), player.food.level}
-    )
+    })
+    |> Enchant.entity()
   end
 
-  defp attacker_view(%{type: type}),
+  @doc """
+  The player as a hit's attacker and as `Valimc.World.Section.Enchanted.act/5` takes whom an
+  action affects.
+  """
+  def who(state) do
+    player = state.player
+    {:ok, %{"width" => width, "height" => height}} = Valimc.Living.PlayerBody.dimensions(player)
+
+    state
+    |> Attack.attacker(Inventory.held(state.inventory, :main))
+    |> Map.merge(%{
+      source: "player",
+      silent: false,
+      size: {width, height},
+      position: {player.x, player.y, player.z},
+      movement: player.motion.known_movement,
+      rotation: {player.yaw, player.pitch}
+    })
+  end
+
+  @doc "`hit` (`Player.Hurt`'s) on the player as requirements read it, if an entity dealt it."
+  def parties(state, %{attacker: %{type: _} = attacker, source: source} = hit) do
+    direct = hit[:direct] || attacker
+
+    %{
+      this: view(state),
+      attacker: attacker_view(attacker, hit[:seen]),
+      direct: attacker_view(direct, hit[:seen]),
+      damage: {DamageSource.id(source), direct.uuid == attacker.uuid}
+    }
+  end
+
+  def parties(state, _hit), do: %{this: view(state)}
+
+  @doc """
+  A blow of the player at a body of type `target`: `source` is the damage's.
+  """
+  def blow(state, target, source) do
+    player = view(state)
+
+    %{
+      this: Enchant.entity(type_id: EntityTypes.id(target)),
+      attacker: player,
+      direct: player,
+      damage: {DamageSource.id(source), true}
+    }
+  end
+
+  defp attacker_view(_attacker, %{} = seen), do: seen
+
+  defp attacker_view(%{type: type}, _seen),
     do: Enchant.entity(type_id: if(type, do: EntityTypes.id(type)))
+
+  defp thundering?(%{player: player}),
+    do: World.Attributes.moment(player.dimension).thunder > 0.9
 
   @doc """
   The enchantments' per-tick effects on the player (VMC-037q,
@@ -58,9 +131,11 @@ defmodule Valimc.Player.Enchantments do
     location =
       Map.get(state, :enchant_location, %{block: nil, active: [], modifiers: %{}, items: %{}})
 
-    view = moving_view(state)
     before = location.modifiers
     items = Map.new(@slots, fn {slot, _} -> {slot, Enchant.levels(piece(state, slot))} end)
+
+    # (Read once where something asks for it.)
+    view = if Enum.any?(items, &(elem(&1, 1) != [])), do: here(state)
 
     # A changed piece stops its location effects and the new one starts
     # (`collectEquipmentChanges`); a new block runs them all.
@@ -100,35 +175,28 @@ defmodule Valimc.Player.Enchantments do
       |> Map.put(:enchant_location, location)
       |> publish(before, location.modifiers)
 
-    Enum.reduce(@slots, state, fn {slot, index}, state ->
-      case Inventory.get(state.inventory, index || 36 + state.inventory.selected) do
-        nil ->
-          state
-
-        stack ->
-          case Enchant.levels(stack) do
-            [] ->
-              state
-
-            levels ->
-              :tick
-              |> Enchant.entity_hook(levels, %{this: view}, slot)
-              |> Enum.reduce(state, &tick_action(&2, &1))
-          end
-      end
-    end)
+    for {slot, _} <- @slots, items[slot] != [], reduce: state do
+      state ->
+        :tick
+        |> Enchant.entity_hook(items[slot], %{this: view}, slot)
+        |> Enum.reduce(state, &act(&2, &1, nil, slot))
+    end
   end
 
   def tick(state), do: state
 
-  # The player as location and tick requirements read it: the block below
-  # that affects its movement, its flying, its speed in blocks a second.
-  defp moving_view(state) do
+  @doc """
+  `view/1` with what requirements ask of the world: the block below that affects its movement
+  and whether it sees the sky, and its flying and speed in blocks a second.
+  """
+  def here(state) do
     player = state.player
     below = {floor(player.x), floor(player.y - 0.500001), floor(player.z)}
 
+    level = World.View.new(player.dimension)
+
     affected =
-      case World.View.block(World.View.new(player.dimension), below) do
+      case World.View.block(level, below) do
         nil -> nil
         block_state -> Valimc.Data.Blocks.block_id(block_state)
       end
@@ -138,10 +206,10 @@ defmodule Valimc.Player.Enchantments do
     %{
       view(state)
       | affected_by: affected,
-        flying: player.abilities.flying,
         horizontal_speed: :math.sqrt(mx * mx + mz * mz) * 20.0,
         tick_count: Valimc.World.GameTick.current(),
-        can_see_sky: false
+        can_see_sky:
+          World.Lightning.sees_sky?(level, {floor(player.x), floor(player.y), floor(player.z)})
     }
   end
 
@@ -175,103 +243,8 @@ defmodule Valimc.Player.Enchantments do
     {state, %{location | modifiers: modifiers}}
   end
 
-  defp location_action({state, location}, {:item_damage, n}, slot) do
-    index = Keyword.fetch!(@slots, slot) || 36 + state.inventory.selected
-    {wear(state, index, n), location}
-  end
-
-  defp location_action({state, location}, {:replace_disk, spec}, _slot),
-    do: {replace_disk(state, spec), location}
-
-  defp location_action(acc, _action, _slot), do: acc
-
-  # `ReplaceDisk.apply` (Frost Walker's ice): the disk's cells about the
-  # player that pass the predicate become the effect's state
-  # (`setBlockAndUpdate`), in their sections' owners. The owner sets a cell
-  # only while it still holds what was read and, for `unobstructed`, no
-  # living body stands in it. Its game event has no listener here.
-  defp replace_disk(state, spec) do
-    %{x: x, y: y, z: z, dimension: dimension} = state.player
-    cells = Enchant.disk_positions({x, y, z}, spec.offset, spec.radius, spec.height)
-    {"minecraft:" <> name, properties} = spec.state
-    to = Valimc.Data.Blocks.state(name, Map.new(properties))
-    blocks = read_blocks(dimension, Enum.uniq(cells ++ predicate_cells(spec.predicate, cells)))
-    options = if unobstructed?(spec.predicate), do: [:updates, :unobstructed], else: [:updates]
-
-    cells
-    |> Enum.filter(&(Map.has_key?(blocks, &1) and passes?(spec.predicate, &1, blocks)))
-    |> Enum.group_by(fn {cx, _, cz} -> Grid.section(dimension, Grid.chunk_key(cx, cz)) end)
-    |> Enum.each(fn {key, group} ->
-      with {:ok, owner} <- World.existing_owner(key) do
-        Region.edit_blocks(
-          owner,
-          for(cell <- group, do: {:edit, cell, blocks[cell], to, nil, options})
-        )
-      end
-    end)
-
-    state
-  end
-
-  # The cells' states from their sections' owners; a cell none gives is left out.
-  defp read_blocks(dimension, cells) do
-    cells
-    |> Enum.group_by(fn {cx, _, cz} -> Grid.section(dimension, Grid.chunk_key(cx, cz)) end)
-    |> Enum.reduce(%{}, fn {key, group}, acc ->
-      with {:ok, owner} <- World.existing_owner(key),
-           {:ok, %{blocks: blocks}} <- Region.observe_blocks(owner, group) do
-        Map.merge(acc, blocks)
-      else
-        _ -> acc
-      end
-    end)
-  end
-
-  defp predicate_cells({:all_of, predicates}, cells),
-    do: Enum.flat_map(predicates, &predicate_cells(&1, cells))
-
-  defp predicate_cells({_, {dx, dy, dz}, _}, cells),
-    do: for({x, y, z} <- cells, do: {x + dx, y + dy, z + dz})
-
-  defp predicate_cells(_predicate, _cells), do: []
-
-  defp unobstructed?(:unobstructed), do: true
-  defp unobstructed?({:all_of, predicates}), do: Enum.any?(predicates, &unobstructed?/1)
-  defp unobstructed?(_predicate), do: false
-
-  # `BlockPredicate.test` on what was read; `unobstructed` is the owner's.
-  defp passes?(nil, _cell, _blocks), do: true
-  defp passes?(:unobstructed, _cell, _blocks), do: true
-
-  defp passes?({:all_of, predicates}, cell, blocks),
-    do: Enum.all?(predicates, &passes?(&1, cell, blocks))
-
-  defp passes?({kind, {dx, dy, dz}, what}, {x, y, z}, blocks) do
-    case Map.fetch(blocks, {x + dx, y + dy, z + dz}) do
-      {:ok, block_state} -> matches?(kind, what, block_state)
-      :error -> false
-    end
-  end
-
-  defp matches?(:tag, "minecraft:" <> _ = tag, block_state),
-    do:
-      Valimc.Data.Blocks.block_id(block_state) in Valimc.Protocol.Registries.members(
-        "minecraft:block",
-        tag
-      )
-
-  defp matches?(:blocks, names, block_state),
-    do:
-      ("minecraft:" <> Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block_state))) in names
-
-  # `FluidState.is(fluid)`: the source fluid (`minecraft:water`) or the
-  # flowing one (`minecraft:flowing_water`).
-  defp matches?(:fluids, names, block_state) do
-    fluid = Valimc.Data.BlockFacts.fluid(block_state)
-
-    fluid.kind != :empty and
-      ("minecraft:" <> if(fluid.source, do: "", else: "flowing_") <> Atom.to_string(fluid.kind)) in names
-  end
+  defp location_action({state, location}, action, slot),
+    do: {act(state, action, nil, slot), location}
 
   @doc "The modifiers the active location effects add to `attribute` (Soul Speed's speed)."
   def location_modifiers(state, attribute),
@@ -308,93 +281,43 @@ defmodule Valimc.Player.Enchantments do
     end)
   end
 
-  defp tick_action(state, {:particles, spec}) do
-    player = state.player
-    {:ok, %{"width" => width, "height" => height}} = Valimc.Living.PlayerBody.dimensions(player)
-    {mx, my, mz} = player.motion.known_movement
-
-    coordinate = fn {in_box, offset, scale}, position, center, span ->
-      base = if in_box, do: center + (:rand.uniform() - 0.5) * span * scale, else: position
-      base + offset
-    end
-
-    velocity = fn {scale, provider}, movement -> movement * scale + sample(provider) end
-    {hx, hy} = {spec.horizontal, spec.vertical}
-
-    position =
-      {coordinate.(hx, player.x, player.x, width),
-       coordinate.(hy, player.y, player.y + height / 2.0, height),
-       coordinate.(hx, player.z, player.z, width)}
-
-    packet =
-      Valimc.Protocol.Particles.moving(
-        spec.particle,
-        position,
-        {velocity.(spec.horizontal_velocity, mx), velocity.(spec.vertical_velocity, my),
-         velocity.(spec.horizontal_velocity, mz)},
-        sample(spec.speed)
-      )
-
-    Valimc.Player.Movement.broadcast_player_packet(state, packet)
-    Valimc.Protocol.Codec.send_packets(state, [packet])
-    state
-  end
-
-  defp tick_action(state, {:sound, name, volume, pitch}) do
-    %{x: x, y: y, z: z} = state.player
-    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-    packet = Valimc.Protocol.CombatPackets.sound(name, "player", {x, y, z}, volume, pitch, seed)
-    Valimc.Player.Movement.broadcast_player_packet(state, packet)
-    Valimc.Protocol.Codec.send_packets(state, [packet])
-    state
-  end
-
-  defp tick_action(state, _action), do: state
-
-  defp sample({min, max}), do: min + :rand.uniform() * (max - min)
-  defp sample(value), do: value
-
   @doc "The post-attack effects of `hit` (`Player.Hurt`'s) after it hurt the player."
   def struck(state, %{attacker: %{type: _} = attacker} = hit, result)
       when result in [:hurt, :dead] do
     direct = hit[:direct] || attacker
-    source = hit.source
+    here = here(state)
+    {thunders, sky} = hit[:weather] || {thundering?(state), here.can_see_sky}
+    met = %{this: %{here | can_see_sky: sky}, thundering: thunders}
+    ctx = state |> parties(hit) |> Map.merge(met)
 
-    ctx = %{
-      this: view(state),
-      attacker: attacker_view(attacker),
-      direct: attacker_view(direct),
-      damage:
-        {DamageTypes.id(Valimc.Living.DamageSource.type(source)), direct.uuid == attacker.uuid}
-    }
-
+    # Of what the player wears.
     state =
-      Enum.reduce(@slots, state, fn {slot, index}, state ->
-        index = index || 36 + state.inventory.selected
-
-        case Inventory.get(state.inventory, index) do
-          nil ->
-            state
-
-          stack ->
-            :victim
-            |> Enchant.post_attack(Enchant.levels(stack), slot, ctx)
-            |> Enum.reduce(state, fn
-              {_, {:item_damage, n}}, state -> wear(state, index, n)
-              {:victim, action}, state -> on_self(state, action, attacker)
-              {_, action}, state -> on_attacker(state, attacker, action)
-            end)
-        end
+      for {slot, _} <- @slots, levels = Enchant.levels(piece(state, slot)), levels != [] do
+        {slot, Enchant.post_attack(:victim, levels, slot, ctx)}
+      end
+      |> Enum.reduce(state, fn {slot, actions}, state ->
+        Enum.reduce(actions, state, fn
+          {_, {:item_damage, _} = wear}, state -> act(state, wear, nil, slot)
+          {:victim, action}, state -> act(state, action, nil, slot)
+          {:damaging_entity, action}, state -> on(state, direct, action)
+          {_, action}, state -> on(state, attacker, action)
+        end)
       end)
 
-    # A melee hit's weapon (`doPostAttackEffects`: the attacker's weapon).
+    # Of what it was hit with (`doPostAttackEffects`): an attacker's weapon, an arrow's bow.
     case attacker do
-      %{mainhand: %{} = weapon} when direct.uuid == attacker.uuid ->
+      %{mainhand: %{} = weapon} ->
         :attacker
         |> Enchant.post_attack(Enchant.levels(weapon), :mainhand, ctx)
         |> Enum.reduce(state, fn
-          {:victim, action}, state -> on_self(state, action, attacker)
-          _, state -> state
+          {:victim, action}, state when elem(action, 0) != :item_damage ->
+            act(state, action, attacker)
+
+          {:damaging_entity, action}, state ->
+            on(state, direct, action, attacker)
+
+          {_, action}, state ->
+            on(state, attacker, action, attacker)
         end)
 
       _ ->
@@ -404,18 +327,32 @@ defmodule Valimc.Player.Enchantments do
 
   def struck(state, _hit, _result), do: state
 
-  @doc "Actions a hurt mob's outcome left for the attacking player (its Thorns)."
-  def attacked(state, %{post_attack: actions} = outcome, mob) do
-    Enum.reduce(actions, state, &on_self(&2, &1, mob_attacker(mob, outcome)))
+  @doc """
+  Actions a hurt mob's outcome left for the attacking player: those of its weapon and those of
+  what the mob wears (its Thorns).
+  """
+  def attacked(state, %{post_attack: actions}, mob) do
+    by = %{
+      uuid: mob.uuid,
+      entity_id: mob.entity_id,
+      player: false,
+      type: mob.type,
+      mainhand: nil,
+      position: mob.at
+    }
+
+    Enum.reduce(actions, state, &act(&2, &1, by, :mainhand))
   end
 
   def attacked(state, _outcome, _mob), do: state
 
-  defp mob_attacker(view, _outcome),
-    do: %{uuid: view.uuid, entity_id: view.entity_id, player: false, type: view.type}
+  @doc """
+  `action` on the player (`EnchantmentEntityEffect.apply`) of the enchanted item that `by` holds
+  or wears (a hit's attacker), or the player in `slot` where that is nil.
+  """
+  def act(state, action, by, slot \\ :mainhand)
 
-  # An action on the player itself.
-  defp on_self(state, {:ignite, seconds}, _cause) do
+  def act(state, {:ignite, seconds}, _by, _slot) do
     living = state.player.living
     factor = Valimc.Living.Armor.enchanted_value(attributes(state), "minecraft:burning_time")
 
@@ -430,122 +367,72 @@ defmodule Valimc.Player.Enchantments do
     end
   end
 
-  defp on_self(state, {:mob_effect, "minecraft:" <> name, ticks, amplifier}, _cause) do
-    case Vitals.apply_effect(state, EffectTypes.id(name), [{ticks, amplifier, false, true, true}]) do
+  def act(state, {:mob_effect, "minecraft:" <> name, ticks, amplifier}, _by, _slot) do
+    rung = {ticks, min(amplifier, 255), false, true, true}
+
+    case Vitals.apply_effect(state, EffectTypes.id(name), [rung]) do
       {:ok, _, state} -> state
       _ -> state
     end
   end
 
-  defp on_self(state, {:damage, amount, "minecraft:" <> type}, cause) do
-    {_, state} =
-      Valimc.Player.Hurt.hurt(state, %{
-        source: String.to_existing_atom(type),
-        amount: amount,
-        attacker: cause,
-        direct: cause
-      })
-
-    state
+  def act(state, {:damage, amount, type}, by, _slot) do
+    by = by || who(state)
+    hit = %{source: DamageTypes.named(type), amount: amount, attacker: by, direct: by}
+    hit = if by[:position], do: Map.put(hit, :position, by.position), else: hit
+    elem(Valimc.Player.Hurt.hurt(state, hit), 1)
   end
 
-  defp on_self(state, {:exhaustion, amount}, _cause),
+  def act(state, {:exhaustion, amount}, _by, _slot),
     do: Vitals.apply_effect_action(state, {:exhaust, amount})
 
-  # An explosion at the player (Wind Burst's, `ExplodeEffect`): without a
-  # damage type it hurts nothing, and with no source (`attribute_to_user`
-  # false) it pushes every body in its reach, the player too, by its
-  # knockback multiplier. It goes off at the owner of its section once this
-  # callback ends, which hits the group's players through their sessions
-  # (`Valimc.Player.Explosions`: the push and the packet with its gusts and
-  # sound) and pushes the bodies, as a wind charge's burst does.
-  defp on_self(state, {:explode, %{damage_type: nil} = spec}, _cause) do
-    %{x: x, y: y, z: z, dimension: dimension} = state.player
-    {ox, oy, oz} = spec.offset
-    center = {x + ox, y + oy, z + oz}
-
-    explosion =
-      Valimc.World.Explosion.wind_burst(center, spec.radius, spec.knockback_multiplier || 1.0)
-
-    with {:ok, {pid, epoch}} <-
-           World.existing_owner(Grid.section(dimension, Grid.chunk_key(x + ox, z + oz))),
-         do: send(pid, {:resource, epoch, {:explode, explosion}})
-
-    state
+  def act(state, {:item_damage, n}, _by, slot) do
+    index = Keyword.fetch!(@slots, slot) || 36 + state.inventory.selected
+    if Inventory.get(state.inventory, index), do: wear(state, index, n), else: state
   end
 
-  defp on_self(state, _action, _cause), do: state
+  # `ApplyEntityImpulse`: along the look, sent to the player alone.
+  def act(%{player: player} = state, {:impulse, direction, scale, magnitude}, _by, _slot) do
+    {dx, dy, dz} = Spear.impulse(direction, scale, magnitude, player.pitch, player.yaw)
+    {x, y, z} = Kinetics.velocity(player)
+    velocity = {x + dx, y + dy, z + dz}
 
-  # An action on the mob that hurt the player (Thorns' damage), through the
-  # hurt path of the group that owns it, caused by the player.
-  # Another player takes it in its own session.
-  defp on_attacker(state, %{player: true, uuid: uuid}, {:damage, amount, "minecraft:" <> type}) do
-    player = state.player
-
-    me = %{
-      uuid: player.uuid,
-      entity_id: player.entity_id,
-      player: true,
-      name: player.name,
-      type: "minecraft:player",
-      mainhand: Inventory.held(state.inventory, :main)
-    }
-
-    if uuid != player.uuid,
-      do:
-        send(
-          self(),
-          {:player, uuid,
-           {:hurt,
-            %{
-              source: String.to_existing_atom(type),
-              amount: amount,
-              attacker: me,
-              direct: me,
-              position: {player.x, player.y, player.z}
-            }}}
-        )
-
-    state
-  end
-
-  defp on_attacker(state, attacker, {:damage, amount, "minecraft:" <> type}) do
-    player = state.player
-
-    me = %{
-      uuid: player.uuid,
-      entity_id: player.entity_id,
-      player: true,
-      type: "minecraft:player",
-      mainhand: Inventory.held(state.inventory, :main)
-    }
-
-    with %{} = view <- mob_view(state, attacker.uuid),
-         {:ok, {pid, _} = owner} <-
-           World.existing_owner(
-             Grid.section(player.dimension, Grid.region_key(view.chunk), :section)
-           ),
-         true <- pid == self() do
-      Region.hurt_entity(owner, attacker.uuid, %{
-        source: String.to_existing_atom(type),
-        amount: amount,
-        attacker: me,
-        direct: me,
-        position: {player.x, player.y, player.z}
-      })
+    if Map.has_key?(player, :motion) and Kinetics.admissible?(player, velocity) do
+      player = %{player | motion: %{player.motion | velocity: velocity}}
+      state = %{state | player: Impulse.extend(player, 10)}
+      motion = Valimc.Protocol.EntityPackets.motion(player.entity_id, velocity)
+      Valimc.Protocol.Codec.send_packets(state, [motion])
+      state
+    else
+      state
     end
-
-    state
   end
 
-  defp on_attacker(state, _attacker, _action), do: state
+  # (`location_action/3`'s, which only a change of place gives.)
+  def act(state, {:add_modifier, _, _, _, _}, _by, _slot), do: state
+  def act(state, {:remove_modifier, _, _}, _by, _slot), do: state
 
-  defp mob_view(state, uuid) do
-    %{x: x, z: z, dimension: dimension} = state.player
-    {cx, cz} = Grid.chunk_key(x, z)
-    chunks = for dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
-    {views, _} = World.visible_entities(MapSet.new(chunks, &Grid.section(dimension, &1)), chunks)
-    Enum.find_value(views, fn {_, v} -> if Map.get(v, :uuid) == uuid, do: v end)
+  def act(state, action, by, _slot) do
+    who = who(state)
+    tell(state, {:enchanted, who, who.position, action, by || who})
+  end
+
+  # `action` on the one who hit the player, of an item of `by` (nil: the player's own).
+  defp on(state, whom, action, by \\ nil)
+
+  defp on(%{player: %{uuid: uuid}} = state, %{uuid: uuid}, action, by),
+    do: act(state, action, by)
+
+  defp on(state, whom, action, by),
+    do: tell(state, {:enchanted, whom, action, by || who(state)})
+
+  # To the section the player is in, after this callback.
+  defp tell(%{player: %{x: x, z: z, dimension: dimension}} = state, message) do
+    with {:ok, {pid, epoch}} <-
+           World.existing_owner(Grid.section(dimension, Grid.chunk_key(x, z))),
+         do: send(pid, {:resource, epoch, message})
+
+    state
   end
 
   defp attributes(state),

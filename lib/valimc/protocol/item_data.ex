@@ -1,7 +1,7 @@
 defmodule Valimc.Protocol.ItemData do
   @moduledoc "Data-format component patches for server-authored item hovers."
   alias Valimc.Text.Codec
-  alias Valimc.Data.{EffectTypes, PotionTypes}
+  alias Valimc.Data.{EffectTypes, Float32, PotionTypes}
 
   alias Valimc.Protocol.{
     ComponentSchema,
@@ -333,16 +333,12 @@ defmodule Valimc.Protocol.ItemData do
        when name in ~w(minecraft:item_model minecraft:tooltip_style),
        do: qualified(value)
 
-  defp legacy_from_tag("minecraft:minimum_attack_charge", {:float, <<value::float-32>>}),
-    do: value
+  defp legacy_from_tag("minecraft:minimum_attack_charge", tag), do: float(tag)
 
   defp legacy_from_tag("minecraft:food", {:compound, fields}) do
-    {_, nutrition} = fields["nutrition"]
-    {:float, <<saturation::float-32>>} = fields["saturation"]
-
     %{
-      nutrition: nutrition,
-      saturation: saturation,
+      nutrition: whole(fields["nutrition"]),
+      saturation: float(fields["saturation"]),
       can_always_eat: flag(fields["can_always_eat"], false)
     }
   end
@@ -375,8 +371,8 @@ defmodule Valimc.Protocol.ItemData do
         end,
       color:
         case fields["custom_color"] do
-          {:int, color} -> color
           nil -> nil
+          color -> whole(color)
         end,
       effects: effects,
       name:
@@ -410,6 +406,12 @@ defmodule Valimc.Protocol.ItemData do
 
   defp whole(nil), do: 0
   defp whole({type, value}) when type in [:byte, :short, :int, :long], do: value
+
+  # As `Codec.FLOAT`, of a number of any type.
+  defp float(tag) do
+    value = NBT.to_double(tag)
+    if is_float(value), do: Float32.round(value), else: raise(ArgumentError)
+  end
 
   defp flag(nil, default), do: default
   defp flag({:byte, value}, _) when value in [0, 1], do: value == 1

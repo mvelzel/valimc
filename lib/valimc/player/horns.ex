@@ -4,8 +4,8 @@ defmodule Valimc.Player.Horns do
   instrument's range hear it (the player's client plays its own), and every
   goat horn of the player cools down while it sounds.
   """
-  alias Valimc.Player.{Cooldowns, CreativeInventory, ItemUse, Noise, Statistics, Use}
-  alias Valimc.Protocol.{Instruments, ItemStack, ItemTypes}
+  alias Valimc.Player.{Cooldowns, CreativeInventory, ItemUse, Noise, Placement, Statistics, Use}
+  alias Valimc.Protocol.{Instruments, ItemStack, ItemTypes, SoundEvents}
   alias Valimc.World
   alias Valimc.World.Sounds
 
@@ -26,6 +26,11 @@ defmodule Valimc.Player.Horns do
         state = ItemUse.publish_item_use(state, Use.start_flags(state.player.use_flags, hand))
 
         state =
+          if instrument.damage > 0,
+            do: Placement.wear_held(state, hand, instrument.damage),
+            else: state
+
+        state =
           if instrument.ticks > 0,
             do: Cooldowns.start(state, stack, instrument.ticks),
             else: state
@@ -40,6 +45,10 @@ defmodule Valimc.Player.Horns do
     volume = instrument.range / 16.0
     packet = Sounds.packet_from(instrument.sound, :record, player.entity_id, seed, 1.0, volume)
     key = Valimc.Data.Grid.section(player.dimension, Valimc.Data.Grid.chunk_key(x, z))
-    World.publish(key, {:sound, {x, y, z}, max(volume, 1.0) * 16.0, packet, connection})
+
+    World.publish(
+      key,
+      {:sound, {x, y, z}, SoundEvents.range(instrument.sound, volume), packet, connection}
+    )
   end
 end

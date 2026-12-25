@@ -37,6 +37,7 @@ INPUTS = {
     'DamageProtectionOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'FreezingEligibilityOracle': ['priv/protocol/tags.json'],
     'LandingOracle': ['priv/protocol/tags.json'],
+    'TagPack': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'PlayerVoidOracle': ['priv/protocol/tags.json', 'priv/protocol/registries.json'],
     'ShapeOracle': ['priv/worldgen/features.json', 'priv/worldgen/placed_features.json',
                     'priv/worldgen/block_state_providers.json', 'priv/worldgen/material_rules.json',
@@ -557,8 +558,8 @@ STAGES = [
         ('java', 'PlayerLifeOracle', 'verify', '@player-life-encoded.json'),
     ]),
     ('damage_message', [
-        ('java', 'DamageMessageOracle', '@message-facts.json', '@message-cases.json'),
-        ('check', 'check_damage_messages.exs', '@message-facts.json', '@message-cases.json', '@message-encoded.json'),
+        ('java', 'DamageMessageOracle', '@message-cases.json'),
+        ('check', 'check_damage_messages.exs', '@message-cases.json', '@message-encoded.json'),
         ('java', 'DamageMessageOracle', 'verify', '@message-encoded.json'),
     ]),
     ('combat_log', [
@@ -1885,13 +1886,36 @@ TAGGED = ('beacons', 'loom', 'springs', 'hand_use', 'lectern', 'shelves', 'explo
           'enchanting_table', 'anvil', 'player_steps', 'sleep', 'loot', 'trades', 'hangings',
           'projectiles', 'rails', 'minecarts', 'wild', 'storms', 'fluids', 'vehicles', 'hives',
           'mob_ai', 'frost', 'falling_block')
+TAGGED += ('portals', 'combat_log', 'stonecutter', 'mount_menu', 'fluid_flow', 'fluid_contact',
+           'fluid_eye', 'cushions', 'armor_stands', 'loose_bodies', 'maps', 'vaults',
+           'trial_spawners', 'spectators', 'advancements', 'smithing', 'player_crafting',
+           'table_menu_click', 'crafting_bulk', 'crafting', 'recipe_book', 'recipe_placement',
+           'cooking_recipes', 'dragon_actor', 'dragon_damage', 'spears', 'mining_tool',
+           'player_mining', 'damage_protection', 'damage_immunity', 'status_damage', 'armor_wear',
+           'climb_contact', 'player_air', 'freezing_eligibility', 'landing', 'player_void',
+           'redstone', 'fire', 'growth', 'heightmap', 'vibrations', 'resistance', 'mob_effects',
+           'natural_spawning', 'nether_mobs', 'piglins', 'warden', 'sniffer', 'breeze', 'creaking',
+           'allay', 'bee', 'illagers', 'habits', 'ravagers', 'hostile_spawns', 'hostile_ai',
+           'village', 'paths', 'animals', 'mounts', 'mob_leads', 'tame', 'brain_animals',
+           'sulfur_cube')
+# Not among them, though tags change what vanilla does there (every other stage's scenes came
+# out the same under the pack, VMC-008b5):
+#   place, locate, worldgen_*  generation has its own way to packs (`mix valimc.worldgen_packs`)
+#   support, placement         classes sorted by tag, which `tag_classes` compares
+#   mob_travel                 its scenes record hurts without taking them, ours take them
+#   growth: trees, features    what the generator grows
+#   dispensers, command_scripts  start a server of their own; `tag_facts_dispensers` has the facts
+assert set(TAGGED) <= {name for name, _ in STAGES}, set(TAGGED) - {name for name, _ in STAGES}
 TAGGED_CHECK = 'with_tag_pack.exs'
+GENERATED = {'@growth-trees.json', '@growth-features.json'}
 
 
 def tagged(steps):
     pack = '@world/datapacks/tags'
     yield 'java', 'TagPack', 'make', pack, '7'
     for kind, target, *args in steps:
+        if GENERATED & set(args):
+            continue
         if kind == 'java':
             yield kind, 'TagPack', 'run', pack, target, *args
         elif kind == 'check':
@@ -1908,7 +1932,7 @@ TAG_FACTS = {
     'ai_facts': ('registry/ai_facts.json',),
     'block_facts': ('registry/block_facts.json',),
     'dispensers': ('physics/dispensers.json',),
-    'growth': ('physics/block_transformers.json', 'physics/growth.json'),
+    'growth': ('physics/growth.json',),
     'hostile_facts': ('registry/hostile_facts.json',),
     'loot': ('loot/registries.json',),
     'sleep': ('physics/sleep.json',),
@@ -1936,4 +1960,26 @@ STAGES += [('tag_facts_mining_tools', [
     ('java', 'TagPack', 'run', '@world/datapacks/tags', 'MiningToolOracle', '@mining-tools.json',
      '@mining-tool-cases.json'),
     ('check', 'check_tag_facts.exs', '@world', 'physics/mining_tools.json', '@mining-tools.json'),
+])]
+
+# VMC-008c1: the registries a client is told of, out of a data pack.
+# VMC-008c3: environment attributes, what weather makes of them, timelines and dimension types.
+STAGES += [('environment_facts', [
+    ('regen', 'EnvironmentOracle', 'facts', '@environment.json'),
+    ('same', '@environment.json', 'priv/registry/environment.json'),
+    ('regen', 'EnvironmentOracle', 'biomes', '@biome_attributes.json'),
+    ('same', '@biome_attributes.json', 'priv/registry/biome_attributes.json'),
+])]
+STAGES += [('registry_pack', [
+    ('java', 'RegistryPack', 'cases', '@cases.json', '11', '400'),
+    ('java', 'RegistryPack', 'make', '@world/datapacks/registries', '11'),
+    ('java', 'RegistryPack', 'load', '@world/datapacks/registries', '@loaded.json'),
+    ('check', 'check_registry_pack.exs', '@cases.json', '@world', '@loaded.json', '@enchantments.json'),
+    ('java', 'RegistryPack', 'verify', '@cases.json', '@enchantments.json'),
+    ('java', 'EnchantmentEffectOracle', '@effects.json', '@world/datapacks/registries'),
+    ('check', 'check_enchantment_effects.exs', '@effects.json', '@world'),
+    ('java', 'TransformOracle', '@world/datapacks/registries', '@transforms.json'),
+    ('check', 'check_transformers.exs', '@transforms.json', '@world'),
+    ('java', 'EnvironmentOracle', 'values', '@world/datapacks/registries', '@attributes.json', '11', '6000'),
+    ('check', 'check_attributes.exs', '@attributes.json', '@world'),
 ])]

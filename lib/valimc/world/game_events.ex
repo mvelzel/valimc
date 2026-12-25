@@ -32,7 +32,6 @@ defmodule Valimc.World.GameEvents do
 
   @index {__MODULE__, :index}
   @heard {__MODULE__, :heard}
-  @steps {__MODULE__, :steps}
   @charges {__MODULE__, :charges}
   @inbox {__MODULE__, :inbox}
   @tick {__MODULE__, :tick}
@@ -89,26 +88,15 @@ defmodule Valimc.World.GameEvents do
   end
 
   defp keep(event, at, source, block, by) do
-    {count, heard} = Process.get(@heard, {0, []})
-
-    if count < @limit do
+    queue(fn ->
       source = if is_function(source), do: source.(), else: source
+      %{event: event, at: at, source: source, block: block, tick: tick(), by: by}
+    end)
+  end
 
-      heard = [
-        %{
-          event: event,
-          at: at,
-          source: source,
-          block: block,
-          tick: Process.get(@tick, 0),
-          by: by
-        }
-        | heard
-      ]
-
-      Process.put(@heard, {count + 1, heard})
-    end
-
+  defp queue(entry) do
+    {count, heard} = Process.get(@heard, {0, []})
+    if count < @limit, do: Process.put(@heard, {count + 1, [entry.() | heard]})
     :ok
   end
 
@@ -159,17 +147,11 @@ defmodule Valimc.World.GameEvents do
     with %{cells: cells} <- Process.get(@index),
          near when near != nil <- cells[{x >>> 4, y >>> 4, z >>> 4}],
          {{key, ^position}, _, _, nil} <- List.keyfind(near, position, 1) do
-      steps = Process.get(@steps, [])
-
-      if length(steps) < 256,
-        do: Process.put(@steps, [{key, position, source.(), at, Process.get(@tick, 0)} | steps])
+      queue(fn -> {:step, key, position, source.(), at, tick()} end)
+    else
+      _ -> :ok
     end
-
-    :ok
   end
-
-  @doc "The steps on sculk since the last call, in order: `{section, position, source, at, tick}`."
-  def take_steps, do: Enum.reverse(Process.delete(@steps) || [])
 
   @doc "The catalyst `{section, position}` takes `charge` of what died at the cell `at`."
   def charge({_, _} = catalyst, at, charge),
@@ -192,9 +174,12 @@ defmodule Valimc.World.GameEvents do
   defp tick, do: Process.get(@tick, 0)
 
   @doc "Whether something heard, or a step, waits to be taken."
-  def waiting?, do: Process.get(@heard) != nil or Process.get(@steps) != nil
+  def waiting?, do: Process.get(@heard) != nil
 
-  @doc "The events heard since the last call, in order."
+  @doc """
+  What was heard since the last call, in order: events and, as
+  `{:step, section, position, source, at, tick}`, the steps on sculk.
+  """
   def take do
     case Process.get(@heard) do
       nil ->

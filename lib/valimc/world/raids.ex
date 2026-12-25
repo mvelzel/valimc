@@ -25,13 +25,13 @@ defmodule Valimc.World.Raids do
   loaded record starts without them, as a restart's reconnect starts the
   client without bars.
   """
-  alias Valimc.Data.{EffectTypes, Grid, SpawnFacts}
+  alias Valimc.Data.{EffectTypes, Grid}
   alias Valimc.Entity.{Body, Raiders, Store}
   alias Valimc.Native
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.{BossPackets, CombatPackets}
   alias Valimc.Text
-  alias Valimc.World.{GameRules, Pois, Spawning, Tickets}
+  alias Valimc.World.{Attributes, GameRules, Pois, Spawning, Tickets}
 
   @title Text.translatable("event.minecraft.raid")
   @victory Text.translatable("event.minecraft.raid.victory.full")
@@ -296,10 +296,10 @@ defmodule Valimc.World.Raids do
   with a fresh id at `difficulty` (0..3), after it absorbs an omen of
   `amplifier` unless it started at the top level. `{:ok, record}`, or
   `:none` with the `raids` rule off (`rule`, the game rule's value unless
-  given) or where the dimension's `can_start_raid` is false (the Nether).
+  given) or where the attribute `can_start_raid` is false (the Nether).
   """
   def create_or_extend(world, raids, pos, amplifier, difficulty, rule \\ GameRules.get(:raids)) do
-    if rule and Map.get(world, :can_start_raid, true) do
+    if rule and Map.get(world, :can_start_raid?, fn _ -> true end).(pos) do
       center = center(world, pos)
 
       record =
@@ -377,13 +377,13 @@ defmodule Valimc.World.Raids do
   @doc """
   What `create_or_extend/5` reads of a group in `dimension` with section
   `resources`: the published blocks, the POI tickets its villagers hold and
-  whether a raid may start there (`Pois`' reader with `can_start_raid`).
+  whether a raid may start there (`Pois`' reader with `can_start_raid?`).
   """
   def world(dimension, resources) do
     view = Valimc.World.View.new(dimension)
 
     %{
-      can_start_raid: SpawnFacts.can_start_raid?(Valimc.World.Dimension.name(dimension)),
+      can_start_raid?: &Attributes.at(dimension, "minecraft:gameplay/can_start_raid", &1),
       read: &Valimc.World.View.block(view, &1),
       find: &find(view, &1, &2),
       pois: Pois.merge(for r <- resources, do: r.poi_claims)

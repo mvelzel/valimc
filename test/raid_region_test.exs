@@ -9,7 +9,7 @@ defmodule Valimc.RaidRegionTest do
   bar's removal reaching a player who left.
   """
   use ExUnit.Case, async: false
-  alias Valimc.Data.{Blocks, SpawnFacts}
+  alias Valimc.Data.Blocks
   alias Valimc.Entity.{Body, Store}
   alias Valimc.TestScope
   alias Valimc.World.{Clock, Raids, Region, Regionizer}
@@ -473,11 +473,17 @@ defmodule Valimc.RaidRegionTest do
   end
 
   test "a dimension type whose can_start_raid is false starts no raid" do
-    assert SpawnFacts.can_start_raid?("minecraft:overworld")
-    assert SpawnFacts.can_start_raid?("minecraft:the_end")
-    refute SpawnFacts.can_start_raid?("minecraft:the_nether")
+    starts? = &Raids.world(&1, []).can_start_raid?.({0, 64, 0})
+    assert starts?.(:overworld) and starts?.(:the_end)
+    refute starts?.(:the_nether)
 
-    world = %{can_start_raid: false, read: fn _ -> 0 end, find: fn _, _ -> [] end, pois: %{}}
+    world = %{
+      can_start_raid?: fn _ -> false end,
+      read: fn _ -> 0 end,
+      find: fn _, _ -> [] end,
+      pois: %{}
+    }
+
     assert Raids.create_or_extend(world, [], {0, 64, 0}, 0, 2) == :none
   end
 

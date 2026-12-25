@@ -149,6 +149,8 @@ public class DamageProtectionOracle {
       if(id<0)throw new AssertionError(type);var keys=new ArrayList<TagKey<DamageType>>();
       for(var e:tags.entrySet())for(var value:e.getValue().getAsJsonArray())if(value.getAsInt()==id)keys.add(TagKey.create(Registries.DAMAGE_TYPE,net.minecraft.resources.Identifier.parse(e.getKey())));
       bindTags.invoke(holder,keys);var damage=mode.equals("instant")?new DamageSource(holder,p,p):new DamageSource(holder);
+      // Armour has a say in what a pack's tags no longer let past it.
+      p.fire=Set.of("fire","hazards").contains(mode)||!damage.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR);
       for(var enchantment:registry.entrySet())for(int level:new int[]{0,1,4,255})for(boolean stored:new boolean[]{false,true})
         for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET,EquipmentSlot.MAINHAND,EquipmentSlot.OFFHAND)){
           p.gear.clear();var gear=new JsonArray();var one=Map.of(enchantment.getKey().identifier().toString(),level);

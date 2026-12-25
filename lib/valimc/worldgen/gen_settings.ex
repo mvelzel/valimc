@@ -19,7 +19,7 @@ defmodule Valimc.Worldgen.GenSettings do
   Anything else (a data pack's inline settings or parameter lists) is refused
   with its reason.
   """
-  alias Valimc.Data.Blocks
+  alias Valimc.Data.{Blocks, Registries}
 
   use Valimc.Data.Facts, "worldgen/world_presets.json"
   @presets @facts["presets"]
@@ -166,7 +166,7 @@ defmodule Valimc.Worldgen.GenSettings do
 
   defp biome(name) when is_binary(name) do
     id = if String.contains?(name, ":"), do: name, else: "minecraft:" <> name
-    if id in Valimc.Worldgen.biome_names(), do: id, else: "minecraft:plains"
+    if Registries.id("minecraft:worldgen/biome", id), do: id, else: "minecraft:plains"
   end
 
   defp biome(_), do: "minecraft:plains"

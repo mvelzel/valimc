@@ -2,6 +2,7 @@
 # `addEffect`, `removeEffect`, `removeAllEffects`, `setHealth` and effect
 # ticks on a fresh mob gives the same effects, health, maximum, absorption
 # and movement speed after every operation.
+alias Valimc.Data.Float32
 Valimc.Entity.MobFacts.install!()
 [path] = System.argv()
 cases = path |> File.read!() |> JSON.decode!()
@@ -42,6 +43,13 @@ for c <- cases do
       "absorption" => absorption,
       "speed" => speed
     }
+
+    # JSON has a float in as few digits as tell it apart.
+    expected =
+      Map.new(expected, fn {key, value} ->
+        {key,
+         if(key in ["health", "maximum", "absorption"], do: Float32.round(value), else: value)}
+      end)
 
     unless actual == expected,
       do:

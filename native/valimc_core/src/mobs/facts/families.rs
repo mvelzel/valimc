@@ -120,13 +120,6 @@ pub struct EffectModifier {
     pub amounts: Vec<f64>,
 }
 
-/// Where a snow golem melts, by name.
-#[derive(Debug)]
-pub struct Melting {
-    pub biomes: Vec<String>,
-    pub dimensions: Vec<String>,
-}
-
 /// `Equippable`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Equippable {
@@ -150,18 +143,10 @@ pub struct HostileFacts {
     pub enchanting: (i32, i32, String),
     /// Babies' `[width, height, eye height]` by entity type id.
     pub babies: CellMap<u16, [f32; 3]>,
-    pub burn_period: i32,
-    /// `(ticks, value)` keyframes of `monsters_burn`.
-    pub burn_frames: Vec<(i32, bool)>,
     /// What each item is as something worn.
     pub equippable: CellMap<i32, Equippable>,
     /// Entity type ids water and rain hurt.
     pub water_sensitive: KeySet<u16>,
-    /// The type that melts (a snow golem), and the biomes and dimensions it
-    /// melts in (`EnvironmentAttributes.SNOW_GOLEM_MELTS`).
-    pub melting: Melting,
-    /// The dimensions where piglins and hoglins do not turn.
-    pub piglins_safe: Vec<String>,
     /// By effect id.
     pub effect_modifiers: CellMap<u16, Vec<EffectModifier>>,
     /// `(entity type id, effect id)` pairs `canBeAffected` refuses.
@@ -190,16 +175,6 @@ impl HostileFacts {
         let mut babies = CellMap::default();
         for (name, dims) in json.field("babies")?.entries()? {
             babies.insert(ctx.entity(name)?, dimensions(dims)?);
-        }
-        let burn = json.field("monsters_burn")?;
-        let burn_frames = burn
-            .field("keyframes")?
-            .as_array()?
-            .iter()
-            .map(|k| Ok((int(k.field("ticks")?)?, k.field("value")?.as_bool()?)))
-            .collect::<Result<Vec<_>, String>>()?;
-        if burn_frames.is_empty() {
-            return Err("no monsters_burn keyframes".into());
         }
         let mut equippable = CellMap::default();
         for (item, row) in json.field("equippable")?.entries()? {
@@ -268,8 +243,6 @@ impl HostileFacts {
                 string(enchanting.field("tag")?)?,
             ),
             babies,
-            burn_period: int(burn.field("period")?)?,
-            burn_frames,
             equippable,
             water_sensitive: json
                 .field("water_sensitive")?
@@ -277,11 +250,6 @@ impl HostileFacts {
                 .iter()
                 .map(|t| ctx.entity(t.as_str()?))
                 .collect::<Result<_, _>>()?,
-            melting: Melting {
-                biomes: strings(json.field("snow_golem_melts")?.field("biomes")?)?,
-                dimensions: strings(json.field("snow_golem_melts")?.field("dimensions")?)?,
-            },
-            piglins_safe: strings(json.field("piglins_safe")?)?,
             effect_modifiers,
             effect_immunities,
             villager_types: map(json.field("villager_types")?, |_, t| string(t))?,
@@ -294,19 +262,6 @@ impl HostileFacts {
     /// `HostileFacts.armour/2`: material 0-5 of `slot`.
     pub fn armour(&self, slot: Slot, material: usize) -> Option<i32> {
         self.armour.get(&slot)?.get(material).copied()
-    }
-
-    /// `HostileFacts.monsters_burn?/1` at overworld clock `ticks`: each
-    /// keyframe holds until the next, looping.
-    pub fn monsters_burn(&self, ticks: i64) -> bool {
-        let t = ticks.rem_euclid(self.burn_period as i64);
-        let mut held = self.burn_frames.last().is_some_and(|f| f.1);
-        for &(at, value) in &self.burn_frames {
-            if t >= at as i64 {
-                held = value;
-            }
-        }
-        held
     }
 
     /// `HostileFacts.effect_modifiers/2`: `(attribute, id, amount,
@@ -459,6 +414,10 @@ impl AnimalFacts {
             if let Some(tag) = s.get("biomes") {
                 return Ok(optional_string(Some(tag))?.map(Condition::Biomes));
             }
+            if let Some(list @ Json::Array(_)) = s.get("structures") {
+                let names = strings(list)?.into_iter().collect();
+                return Ok(Some(Condition::Structures(names)));
+            }
             if let Some(tag) = s.get("structures") {
                 let tag = tag.as_str()?;
                 let names = structure_tags
@@ -591,9 +550,6 @@ pub struct PoiType {
     pub tags: Vec<String>,
 }
 
-/// The schedule's activities from a day tick on.
-pub type Schedule = Vec<(i32, String)>;
-
 #[derive(Debug)]
 pub struct VillageFacts {
     pub poi_types: CellMap<String, PoiType>,
@@ -602,8 +558,6 @@ pub struct VillageFacts {
     /// Villager type name => network id.
     pub types: CellMap<String, i32>,
     pub by_biome: CellMap<String, String>,
-    pub adult: Schedule,
-    pub baby: Schedule,
     /// Each POI block state's type (`Pois.of_state/1`).
     pub by_state: CellMap<u16, String>,
     /// `VILLAGER_FOOD`'s nutrition by item (VMC-044c2).
@@ -655,22 +609,6 @@ impl VillageFacts {
             .iter()
             .map(|t| Ok((string(t.field("name")?)?, int(t.field("id")?)?)))
             .collect::<Result<_, String>>()?;
-        let schedules = json.field("schedules")?.entries()?;
-        let first = &schedules.first().ok_or("no villager schedules")?.1;
-        if schedules.iter().any(|(_, s)| s != first) {
-            return Err("villager schedules differ between dimensions".into());
-        }
-        let runs = |key: &str| -> Result<Schedule, String> {
-            first
-                .field(key)?
-                .as_array()?
-                .iter()
-                .map(|r| match r.as_array()? {
-                    [from, activity] => Ok((int(from)?, string(activity)?)),
-                    _ => Err("bad schedule run".to_string()),
-                })
-                .collect()
-        };
         let by_state = poi_types
             .iter()
             .flat_map(|(name, t): (&String, &PoiType)| {
@@ -683,8 +621,6 @@ impl VillageFacts {
             professions,
             types,
             by_biome: map(json.field("villager_type_by_biome")?, |_, t| string(t))?,
-            adult: runs("adult")?,
-            baby: runs("baby")?,
             food: match json.get("villager_food") {
                 Some(f) => map(f, |_, n| int(n))?,
                 None => CellMap::default(),
@@ -727,15 +663,5 @@ impl VillageFacts {
         self.professions
             .iter()
             .find(|p| p.held.iter().any(|h| h == poi))
-    }
-
-    /// `Villagers.scheduled/2`: the activity at day tick `ticks`.
-    pub fn scheduled(&self, ticks: i64, baby: bool) -> &str {
-        let t = ticks.rem_euclid(24_000);
-        let runs = if baby { &self.baby } else { &self.adult };
-        runs.iter()
-            .take_while(|(from, _)| *from as i64 <= t)
-            .last()
-            .map_or("", |(_, a)| a.as_str())
     }
 }

@@ -32,13 +32,16 @@ defmodule Valimc.Worldgen.Generator do
   and biome source and the world's data packs (`spec/2`), decorated unless the
   world is a noise world generated before decoration.
   """
+  use Valimc.Data.Tags
   alias Valimc.{Native, Worldgen}
+  alias Valimc.Data.Registries
   alias Valimc.Protocol.Data
   alias Valimc.Worldgen.GenSettings
   alias Valimc.World.{Settings, Spec}
 
   @settings "minecraft:overworld"
   @biome_source "minecraft:overworld"
+  @biomes "minecraft:worldgen/biome"
   # A batch is one native call of about 0.1 s; `columns/2` runs four at once.
   @batch 16
   @batches 4
@@ -154,7 +157,7 @@ defmodule Valimc.Worldgen.Generator do
             {:ok, settings, "minecraft:the_end"}
 
           %{"type" => "minecraft:fixed", "biome" => biome} ->
-            if biome in Worldgen.biome_names(),
+            if Data.find_registry_id(@biomes, biome),
               do: {:ok, settings, "fixed:" <> biome},
               else: {:error, {:unknown_biome, biome}}
 
@@ -193,7 +196,7 @@ defmodule Valimc.Worldgen.Generator do
              }}
 
           %{"type" => "minecraft:fixed", "biome" => biome} ->
-            if biome in Worldgen.biome_names(),
+            if Data.find_registry_id(@biomes, biome),
               do:
                 {:ok,
                  %{
@@ -236,7 +239,7 @@ defmodule Valimc.Worldgen.Generator do
        seed: seed,
        layers: for(state <- column, into: <<>>, do: <<state::16>>),
        height: length(states),
-       biome: Data.registry_id("minecraft:worldgen/biome", biome)
+       biome: Data.registry_id(@biomes, biome)
      }}
   end
 
@@ -359,20 +362,14 @@ defmodule Valimc.Worldgen.Generator do
     end
   end
 
-  @doc "Protocol biome ids in the native registry's biome order."
-  def protocol_biomes do
-    case :persistent_term.get({__MODULE__, :biomes}, nil) do
-      nil ->
-        ids =
-          Enum.map(Worldgen.biome_names(), &Data.registry_id("minecraft:worldgen/biome", &1))
-
-        :persistent_term.put({__MODULE__, :biomes}, ids)
-        ids
-
-      ids ->
-        ids
-    end
+  tagged native_biomes(tags) do
+    # The native registry has them in the order of their names.
+    for name <- Enum.sort(Registries.names(tags, "minecraft:worldgen/biome")),
+        do: Registries.id(tags, "minecraft:worldgen/biome", name)
   end
+
+  @doc "Protocol biome ids in the native registry's biome order."
+  def protocol_biomes, do: native_biomes()
 
   defp random_seed do
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)

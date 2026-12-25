@@ -11,7 +11,7 @@ defmodule Valimc.World.Section.Boats do
   alias Valimc.Data.EntityTypes
   alias Valimc.Entity.{Boat, Body, Vehicle}
   alias Valimc.Physics.Kernel
-  alias Valimc.World.{RainQuery, View}
+  alias Valimc.World.{Attributes, RainQuery, View}
   alias Valimc.World.Section.{BoatLeads, CarriedBoats, Riding, Rules, Vehicles}
 
   @doc """
@@ -36,7 +36,7 @@ defmodule Valimc.World.Section.Boats do
         ),
         near,
         Vehicles.border(state),
-        state.dimension == :the_nether
+        Attributes.fast_lava?(state.dimension)
       )
 
     ticked = Enum.zip_with(boats, results, &result(&1, &2, view))

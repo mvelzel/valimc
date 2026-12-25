@@ -23,7 +23,7 @@ defmodule Valimc.World.Section.Carts do
   alias Valimc.Data.{Box, EntityTypes}
   alias Valimc.Entity.{Body, Cart, Spatial, Store, Vehicle}
   alias Valimc.Physics.Kernel
-  alias Valimc.World.{BlockRules, Explosion, GameRules, RainQuery, View}
+  alias Valimc.World.{Attributes, BlockRules, Explosion, GameRules, RainQuery, View}
   alias Valimc.World.Section.{Cargo, CommandCarts, Riding, Rules, Shots, Vehicles}
 
   @doc """
@@ -48,7 +48,7 @@ defmodule Valimc.World.Section.Carts do
         inputs,
         near,
         Vehicles.border(state),
-        state.dimension == :the_nether
+        Attributes.fast_lava?(state.dimension)
       )
 
     {results, coupled} = Enum.split(results, length(carts))

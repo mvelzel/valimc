@@ -183,10 +183,6 @@ pub(crate) fn fixture() -> MobFacts {
           "add_multiplied_total", ["3fc99999a0000000", "3fd99999a0000000", "3fe3333338000000", "3fe99999a0000000"]]]},
         "sounds": {"minecraft:entity.creeper.primed": 481},
         "water_sensitive": ["minecraft:zombie"],
-        "snow_golem_melts": {"biomes": [], "dimensions": []},
-        "piglins_safe": ["minecraft:the_nether"],
-        "monsters_burn": {"period": 24000, "keyframes": [{"ticks": 12542, "value": false},
-          {"ticks": 23460, "value": true}]},
         "villager_types": {"minecraft:desert": "minecraft:desert"},
         "default_villager_type": "minecraft:plains",
         "villager_type_ids": ["minecraft:desert", "minecraft:plains"],
@@ -218,8 +214,6 @@ pub(crate) fn fixture() -> MobFacts {
           "requested_items": [], "work_sound": null}],
         "villager_types": [{"name": "minecraft:desert", "id": 0}],
         "villager_type_by_biome": {"minecraft:desert": "minecraft:desert"},
-        "schedules": {"minecraft:overworld": {"adult": [[0, "rest"], [2000, "work"]],
-          "baby": [[0, "rest"], [3000, "play"]]}},
         "sounds": {"minecraft:entity.villager.work_farmer": 10}
       }
     }"#;
@@ -300,8 +294,6 @@ fn family_facts_decode_as_the_elixir_does() {
     assert_eq!(f.combat.items[&3][0].attribute, 1);
     assert_eq!(f.hostile.drop_chance, 0.085);
     assert_eq!(f.hostile.babies[&1][0], f32::from_bits(1056629064));
-    assert!(f.hostile.monsters_burn(23_500) && !f.hostile.monsters_burn(12_600));
-    assert!(f.hostile.monsters_burn(-100));
     let m = f.hostile.effect_modifiers(0, 1);
     assert_eq!(m[0].2, f64::from_bits(0x3fd99999a0000000));
     assert_eq!(
@@ -325,7 +317,5 @@ fn family_facts_decode_as_the_elixir_does() {
         Some(families::Condition::Moon(Some(0.9), None))
     );
     assert_eq!(f.village.professions[0].name, "minecraft:none");
-    assert_eq!(f.village.scheduled(2500, false), "work");
-    assert_eq!(f.village.scheduled(-1, true), "play");
     assert_eq!(f.village.profession_for("minecraft:farmer").unwrap().id, 1);
 }

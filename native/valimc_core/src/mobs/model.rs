@@ -123,9 +123,19 @@ pub struct Mob {
     pub home: Option<Home>,
     /// The item it is using (`useItem`).
     pub using: Option<Using>,
-    /// The block it stood in and what it wore as its enchantments last
-    /// looked about it (`lastPos`, `living::location`; not saved).
-    pub stood: Option<([i32; 3], Equipment)>,
+    /// What its enchantments do in the world, `{action, position}`, for its owner (not saved).
+    pub enchanted: Vec<Value>,
+    /// As its enchantments last looked about it (`living::enchanted`; not saved).
+    pub looked: Option<Looked>,
+}
+
+/// The block a mob was in (`lastPos`) and what it wore as its enchantments last looked about
+/// it, and those of their location effects that hold (`activeLocationDependentEnchantments`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Looked {
+    pub block: [i32; 3],
+    pub worn: Equipment,
+    pub active: Vec<(Slot, String, usize)>,
 }
 
 /// `EquipmentSlot`, in the equipment packet's numbering (`Mob.slots/0`).

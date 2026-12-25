@@ -45,8 +45,7 @@ import net.minecraft.world.ticks.TickPriority;
 /**
  * Water and lava (VMC-031a), from pinned 26.3. Four modes:
  *
- * - `facts OUT`: what the fluid rules read beyond the block fact table. `dimensions`: each
- *   dimension type's `fast_lava` and `water_evaporates` (no biome sets either); `game_rules`: the
+ * - `facts OUT`: what the fluid rules read beyond the block fact table. `game_rules`: the
  *   source conversion rules' defaults; `liquid`: per state a byte (hex), bit 0 a
  *   `LiquidBlockContainer`, bit f (1..4) its `canPlaceLiquid` (no user) for fluid registry id f,
  *   bit 5 `canBeReplaced(WATER)`, bit 6 `canBeReplaced(LAVA)`, bit 7 `ignitedByLava`; `waterlogs`: `(state, after)` u16
@@ -202,22 +201,6 @@ public class FluidOracle {
     Fluid[] FLUIDS={Fluids.EMPTY,Fluids.FLOWING_WATER,Fluids.WATER,Fluids.FLOWING_LAVA,Fluids.LAVA};
     for(int f=0;f<FLUIDS.length;f++)if(BuiltInRegistries.FLUID.getId(FLUIDS[f])!=f)throw new AssertionError("fluid ids");
     var result=stamped(count);
-    // Dimension attributes; no biome sets them.
-    var dimensions=new JsonObject();
-    var types=new ArrayList<>(PROBE_LOOKUP.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().toList());
-    types.sort(Comparator.comparing(entry->entry.key().identifier().toString()));
-    for(var entry:types){
-      var attributes=entry.value().attributes();var values=new JsonObject();
-      values.addProperty("fast_lava",attributes.applyModifier(EnvironmentAttributes.FAST_LAVA,EnvironmentAttributes.FAST_LAVA.defaultValue()));
-      values.addProperty("water_evaporates",attributes.applyModifier(EnvironmentAttributes.WATER_EVAPORATES,EnvironmentAttributes.WATER_EVAPORATES.defaultValue()));
-      dimensions.add(entry.key().identifier().toString(),values);
-    }
-    for(var biome:PROBE_LOOKUP.lookupOrThrow(Registries.BIOME).listElements().toList()){
-      var attributes=biome.value().getAttributes();
-      if(attributes.contains(EnvironmentAttributes.FAST_LAVA)||attributes.contains(EnvironmentAttributes.WATER_EVAPORATES))
-        throw new AssertionError("a biome sets a fluid attribute: "+biome.key());
-    }
-    result.add("dimensions",dimensions);
     var rules=new JsonObject();
     rules.addProperty("water_source_conversion",probe.rules.get(GameRules.WATER_SOURCE_CONVERSION));
     rules.addProperty("lava_source_conversion",probe.rules.get(GameRules.LAVA_SOURCE_CONVERSION));
@@ -259,7 +242,7 @@ public class FluidOracle {
     result.addProperty("pickups",pickups.toString());var names=new JsonArray();items.forEach(names::add);result.add("pickup_items",names);
     Files.writeString(Path.of(out),new Gson().toJson(result)+"\n");
     System.out.println("PASS: fluid facts for "+count+" states; "+containers+" liquid containers ("+waterlogging
-      +" take water), "+taken+" bucket pickups, "+dimensions.size()+" dimension types");
+      +" take water), "+taken+" bucket pickups");
   }
 
   static void outlines(String out)throws Exception{

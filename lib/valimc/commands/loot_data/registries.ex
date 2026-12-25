@@ -10,9 +10,6 @@ defmodule Valimc.Commands.LootData.Registries do
   alias Valimc.Protocol.Registries, as: TagRegistries
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
-  @fluids ~w(minecraft:empty minecraft:flowing_water minecraft:water minecraft:flowing_lava
-             minecraft:lava)
-
   @doc "Whether `registry` has the element `id`."
   def known?("minecraft:item", id), do: ItemTypes.known?(id)
   def known?("minecraft:block", "minecraft:" <> name), do: Blocks.id(name) != nil
@@ -21,7 +18,7 @@ defmodule Valimc.Commands.LootData.Registries do
   def known?("minecraft:mob_effect", id), do: EffectTypes.known?(id)
   def known?("minecraft:potion", id), do: PotionTypes.find(id) != nil
   def known?("minecraft:data_component_type", id), do: ItemStack.codec(id) != nil
-  def known?("minecraft:fluid", id), do: id in @fluids
+  def known?("minecraft:fluid", id), do: TagRegistries.entry?("minecraft:fluid", id)
 
   # The client is not told of structures, only their tags are known.
   def known?("minecraft:worldgen/structure", _id), do: true

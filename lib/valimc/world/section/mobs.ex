@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Mobs do
   alias Valimc.Physics.Kernel
   alias Valimc.Player.{Advancements, PlayerList}
   alias Valimc.Player.Advancements.Events
-  alias Valimc.Protocol.{ItemStack, Packets}
+  alias Valimc.Protocol.{ItemStack, Packets, SoundEvents}
   alias Valimc.World.{Blocks, Explosion, GameEvents, Jobs}
   alias Valimc.World.Scoreboard.{Allies, Feed}
 
@@ -28,7 +28,7 @@ defmodule Valimc.World.Section.Mobs do
     Items
   }
 
-  alias Valimc.World.Section.{Leashes, Merchants, Mounts, Plans, Rules, Shots, Uses}
+  alias Valimc.World.Section.{Enchanted, Leashes, Merchants, Mounts, Plans, Rules, Shots, Uses}
 
   @turtle_egg Valimc.Data.Blocks.id("turtle_egg")
   @fatigue {:curse, Valimc.Data.EffectTypes.id("mining_fatigue"), {6000, 2, false, true, true},
@@ -437,6 +437,13 @@ defmodule Valimc.World.Section.Mobs do
             %{entity: e, body: body} <- [store.entries[step.id]],
             do: {e, body.type, target, actions}
 
+      # What its enchantments do around a mob (VMC-008c4).
+      enchanted =
+        for step <- steps,
+            {:enchanted, action, at, by} <- step.effects,
+            %{} = entry <- [store.entries[step.id]],
+            do: {Enchanted.body(entry), action, at, by}
+
       # Mobs whose kind ends them (an endermite's lifetime, VMC-043e) leave.
       {discards, steps} = Enum.split_with(steps, &(:discard in &1.effects))
       # Bees going into their hive leave the same way (VMC-043j2).
@@ -456,10 +463,6 @@ defmodule Valimc.World.Section.Mobs do
       for step <- steps,
           {:take_block, cell, taken} <- step.effects,
           do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
-
-      for step <- steps,
-          {:freeze, cell, _, ice} <- step.effects,
-          do: GameEvents.emit_at(:block_place, cell, by(state, step.id), ice)
 
       for step <- steps,
           {:place_block, cell, placed} <- step.effects,
@@ -594,6 +597,11 @@ defmodule Valimc.World.Section.Mobs do
       # term while unchanged, so its siblings' peers stay as they are).
       claims = Map.new(Native.mob_section_claims(native.ref))
       state = if claims == state.poi_claims, do: state, else: %{state | poi_claims: claims}
+
+      state =
+        Enum.reduce(enchanted, state, fn {who, action, at, by}, state ->
+          Enchanted.act(state, who, at, action, by || who)
+        end)
 
       # A mob's melee hit (VMC-041a) goes to the player's session here.
       for {id, target, extras} <- attacks,
@@ -1207,7 +1215,7 @@ defmodule Valimc.World.Section.Mobs do
     for event <- events do
       {from, range} =
         case event do
-          {:sound, _, _, volume, _, _} -> {at, 16.0 * max(volume, 1.0)}
+          {:sound, sound, _, volume, _, _} -> {at, SoundEvents.range(sound, volume)}
           {:particles, _, from, _, _, _, _} -> {from, 32.0}
           _ -> {at, 64.0}
         end
@@ -1330,10 +1338,6 @@ defmodule Valimc.World.Section.Mobs do
       _ -> nil
     end
   end
-
-  # The ice a mob's Frost Walker makes of water no body stands in (VMC-097j).
-  defp mob_edit(_view, {:freeze, cell, from, to}),
-    do: {:edit, cell, from, to, nil, [:updates, :unobstructed]}
 
   # A copper golem's statue in the air it stood in (VMC-043m2).
   defp mob_edit(view, {:statue, cell, statue}), do: mob_edit(view, {:place_block, cell, statue})

@@ -4,6 +4,7 @@
 
 use crate::atoms;
 use rustler::Atom;
+use valimc_core::ease::Ease;
 use valimc_core::worldgen::surface::{self, BiomeClimate};
 
 /// The quart whose biome `Level.getBiome` reads at a block (`BiomeManager`'s
@@ -11,6 +12,18 @@ use valimc_core::worldgen::surface::{self, BiomeClimate};
 #[rustler::nif]
 fn biome_zoom(zoom_seed: i64, x: i32, y: i32, z: i32) -> (Atom, (i32, i32, i32)) {
     (atoms::ok(), surface::zoom(zoom_seed, x, y, z))
+}
+
+/// How far a value is on its way from one keyframe to the next at `alpha` of
+/// the time (VMC-053r8), by an ease's name or `cubic_bezier` and its points.
+#[rustler::nif]
+fn ease(name: String, points: Vec<f64>, alpha: f64) -> Result<f64, Atom> {
+    let ease = match points[..] {
+        [x1, y1, x2, y2] => Some(Ease::Bezier([x1, y1, x2, y2].map(|p| p as f32))),
+        _ => Ease::named(&name),
+    };
+    let ease = ease.ok_or(atoms::unknown_ease())?;
+    Ok(f64::from(ease.apply(alpha as f32)))
 }
 
 /// `Biome.getTemperature` at a block, for a biome of base `temperature`

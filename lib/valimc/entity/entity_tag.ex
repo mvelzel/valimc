@@ -661,13 +661,14 @@ defmodule Valimc.Entity.EntityTag do
   # sulfur cube's block's among them (VMC-043m6).
   @transient ~w(baby sprinting powder_snow drinking attacking suffocating evil)
              |> MapSet.new(&("minecraft:" <> &1))
-             |> MapSet.union(MapSet.new(AiFacts.cube_modifiers()))
 
   # An attribute's own base (its type's where only modifiers changed it) and
   # the modifiers that stay; one with neither is not saved.
   defp saved_attributes(type, attributes) do
+    cubes = AiFacts.cube_modifiers()
+
     for {name, %{modifiers: modifiers} = entry} <- attributes,
-        kept = Enum.reject(modifiers, &(elem(&1, 0) in @transient)),
+        kept = Enum.reject(modifiers, &(elem(&1, 0) in @transient or elem(&1, 0) in cubes)),
         entry[:base] != nil or kept != [],
         into: %{},
         do: {name, %{base: Mob.base(type, attributes, name), modifiers: kept}}

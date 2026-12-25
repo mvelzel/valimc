@@ -15,7 +15,6 @@ level = %{
   difficulty: :normal,
   darken: 0,
   bright: false,
-  monsters_burn: false,
   halloween: false,
   mob_griefing: true,
   mob_drops: true,

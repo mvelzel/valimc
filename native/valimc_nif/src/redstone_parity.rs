@@ -8,13 +8,14 @@
 //! set cell is a change the owner made; a container's new contents its
 //! signal and `setChanged`), then the entities' contacts. Comparators'
 //! outputs and containers' signals are kept as an owner keeps them. The day
-//! check samples `power::Day`.
+//! check compares `Valimc.World.Attributes`.
 
 use crate::atoms;
 use crate::facts::FLAGS;
 use crate::rules::BlockRules;
 use rustler::{Atom, ResourceArc};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use valimc_core::attribute::BlockAttributes;
 use valimc_core::column::{ColumnStore, HEIGHT};
 use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::Options;
@@ -233,11 +234,6 @@ fn redstone_scene(
         tnt_explodes,
         ..Options::default()
     };
-    // Not peaceful: withers come (VMC-045b2b).
-    let level = Level {
-        difficulty: 2,
-        ..Level::default()
-    };
     let mut random = Random::legacy(seed);
     let absent = Default::default();
     let mut bodies: Vec<(EntityBox, i64)> = Vec::new();
@@ -275,6 +271,16 @@ fn redstone_scene(
                 .collect();
             let containers: Vec<([i32; 3], i32)> =
                 scene.containers.iter().map(|(&p, &s)| (p, s)).collect();
+            let level = Level {
+                // Not peaceful: withers come (VMC-045b2b).
+                difficulty: 2,
+                attributes: BlockAttributes {
+                    sky_darken: darken,
+                    sun_angle: angle.into(),
+                    ..BlockAttributes::default()
+                },
+                ..Level::default()
+            };
             let input = Input {
                 changes,
                 actions,
@@ -284,8 +290,6 @@ fn redstone_scene(
                 entities: &entities,
                 time: scene.time,
                 toggles: &toggles,
-                sky_darken: darken,
-                sun_angle: angle,
                 sky: Some(15),
                 outputs: &outputs,
                 containers: &containers,
@@ -466,26 +470,4 @@ fn redstone_scene(
         }
     }
     Ok(out)
-}
-
-/// `power::Day` at RedstoneOracle's day samples (`ticks`, rain and thunder
-/// levels as float bits): each `skyDarken` and sun angle's bits.
-#[rustler::nif(schedule = "DirtyCpu")]
-fn redstone_day(
-    rules: ResourceArc<BlockRules>,
-    samples: Vec<(i64, u32, u32)>,
-) -> Result<Vec<(i32, u32)>, Atom> {
-    let day = &rules
-        .rules
-        .power
-        .as_ref()
-        .ok_or(atoms::invalid_state())?
-        .day;
-    Ok(samples
-        .into_iter()
-        .map(|(ticks, rain, thunder)| {
-            let darken = day.sky_darken(ticks, f32::from_bits(rain), f32::from_bits(thunder));
-            (darken, day.sun_angle(ticks).to_bits())
-        })
-        .collect())
 }

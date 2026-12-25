@@ -6,9 +6,9 @@ defmodule Valimc.World.PatrolSpawner do
   one time in five a random player of the group (`getRandomPlayer`) that is
   not spectating and stands more than two sections from a village gets a
   patrol 24 to 47 blocks off on both axes at its height. Where the chunks
-  within ten blocks are loaded, the early-game timeline has passed (the
-  overworld clock's 120000th tick) and the noise biome allows patrols (not
-  mushroom fields), `ceil(local difficulty) + 1` pillagers stand on the
+  within ten blocks are loaded and patrols may come (the attribute
+  `can_pillager_patrol_spawn`: after the early game, the overworld clock's
+  120000th tick, and not in mushroom fields), `ceil(local difficulty) + 1` pillagers stand on the
   surface (`Valimc.Native.spawn_patrol/8`): the first leads, the rest follow
   a few blocks apart. They finalize as patrol spawns; the leader draws its
   patrol target there.
@@ -17,9 +17,9 @@ defmodule Valimc.World.PatrolSpawner do
   players counts down on its own, as the cat and phantom spawners do. The
   local difficulty reads no time inhabited (as the phantoms').
   """
-  alias Valimc.Data.{EntityTypes, Grid, JavaRandom, SpawnFacts}
+  alias Valimc.Data.{EntityTypes, Grid, JavaRandom}
   alias Valimc.Entity.{Body, Store}
-  alias Valimc.World.{GameRules, Pois}
+  alias Valimc.World.{Attributes, GameRules, Pois}
 
   @pillager "minecraft:pillager"
 
@@ -39,7 +39,8 @@ defmodule Valimc.World.PatrolSpawner do
         rule: GameRules.get(:spawn_patrols),
         players: group.players,
         darken: env.darken,
-        ticks: Valimc.World.Clock.day_ticks(),
+        allowed?:
+          &Attributes.at(group.dimension, "minecraft:gameplay/can_pillager_patrol_spawn", &1),
         difficulty: &local_difficulty(group, &1),
         village?: &(Pois.sections_to_village(world(group), Pois.section(&1)) <= 2),
         place: &place(group, &1, &2, &3)
@@ -53,8 +54,8 @@ defmodule Valimc.World.PatrolSpawner do
   @doc """
   The spawner's tick: `countdown` and `random` as kept, and `context` what
   it reads (whether monsters spawn, `enemies`, and the `rule`; `players` as
-  `{x, y, z, spectator, _}`, the sky's `darken`, the overworld clock's
-  `ticks`, the `difficulty` at a block, `village?.(block)` and `place.(spot, size,
+  `{x, y, z, spectator, _}`, the sky's `darken`, `allowed?.(spot)`, the
+  `difficulty` at a block, `village?.(block)` and `place.(spot, size,
   random)` giving `{members, random}`): `{countdown, random, members}`, the
   leader first.
   """
@@ -106,7 +107,7 @@ defmodule Valimc.World.PatrolSpawner do
     {dz, random} = offset(random)
     spot = {x + dx, y, z + dz}
 
-    if early_game_over?(context.ticks) do
+    if context.allowed?.(spot) do
       local = context.difficulty.(spot)
       size = ceil(Valimc.Living.LocalDifficulty.effective(local)) + 1
       {members, random} = context.place.(spot, size, random)
@@ -120,22 +121,6 @@ defmodule Valimc.World.PatrolSpawner do
     {n, random} = JavaRandom.next_int(random, 24)
     {negative, random} = JavaRandom.next_boolean(random)
     {(24 + n) * if(negative, do: -1, else: 1), random}
-  end
-
-  @doc """
-  The `EARLY_GAME` timeline's `can_pillager_patrol_spawn` at overworld
-  clock `ticks`: its keyframes as steps (false until the 120000th tick).
-  """
-  def early_game_over?(ticks) do
-    %{"keyframes" => frames} =
-      SpawnFacts.dimension("minecraft:overworld")["tracks"]["can_pillager_patrol_spawn"]
-
-    [[_, first] | _] = frames
-
-    value =
-      Enum.reduce(frames, first, fn [t, v], acc -> if ticks >= t, do: v, else: acc end)
-
-    value != 0
   end
 
   defp local_difficulty(group, {x, _, z} = pos) do

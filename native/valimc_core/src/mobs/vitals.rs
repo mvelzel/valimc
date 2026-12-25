@@ -13,6 +13,7 @@ use super::cue::{self, Cue, Grain, Noise, Particles};
 use super::level::Level;
 use super::living::burning::{self, Operation};
 use super::living::durability::{self, Wear};
+use super::living::enchant::Legacy;
 use super::living::facts::entity_tag;
 use super::living::mob::{self as living_mob, Type};
 use super::living::{air, attributes, effects, f, fall, health, items};
@@ -308,21 +309,13 @@ fn freeze(
     }
 }
 
-/// `SnowGolem.aiStep`: a snow golem melts where its biome or dimension is
-/// too warm.
+/// `SnowGolem.aiStep`: a snow golem melts where it is too warm for it
+/// (`EnvironmentAttributes.SNOW_GOLEM_MELTS`).
 pub fn melt(rules: &Rules, mob: &mut NativeMob, level: &Level) -> Vec<Event> {
     let mut events = Vec::new();
-    let facts = &rules.facts.hostile.melting;
     let melts = mob.body.entity_type == crate::mobs::golems::snow::SNOW_GOLEM
         && living_mob::alive(&mob.body.mob)
-        && (facts
-            .dimensions
-            .iter()
-            .any(|d| d.strip_prefix("minecraft:") == Some(level.dimension.as_str()))
-            || {
-                let biome = level.biome_name(mob.position.map(|v| v.floor() as i32));
-                facts.biomes.iter().any(|b| b == biome)
-            });
+        && level.here(|a| &a.snow_golem_melts, mob.position);
     if melts {
         hurt(rules, mob, &mut events, rules.living.damage.on_fire, 1.0);
     }
@@ -677,8 +670,8 @@ enum Step {
 
 /// What the sun and rain read of the world (`Valimc.AI.World`'s sky).
 pub trait Sky {
-    /// The overworld day's `monsters_burn`.
-    fn monsters_burn(&self) -> bool;
+    /// Whether monsters burn at `position` (`EnvironmentAttributes.MONSTERS_BURN`).
+    fn monsters_burn(&self, position: [f64; 3]) -> bool;
     /// `World.light/2`: the brightness at a block.
     fn light(&self, p: [i32; 3]) -> f64;
     /// `World.sees_sky?/2`.
@@ -690,8 +683,8 @@ pub trait Sky {
 }
 
 impl Sky for Level<'_> {
-    fn monsters_burn(&self) -> bool {
-        self.monsters_burn
+    fn monsters_burn(&self, position: [f64; 3]) -> bool {
+        self.here(|a| &a.monsters_burn, position)
     }
 
     fn light(&self, p: [i32; 3]) -> f64 {
@@ -734,7 +727,8 @@ pub fn daylight(
     if mob.body.mob.living.fire_ticks > 0 && raining(sky) {
         mob.body.mob.living.fire_ticks = 0;
     }
-    if !(sky.monsters_burn() && rules.living.entity_is(ty.id, entity_tag::BURN_IN_DAYLIGHT)) {
+    if !(rules.living.entity_is(ty.id, entity_tag::BURN_IN_DAYLIGHT) && sky.monsters_burn(position))
+    {
         return events;
     }
     let at = [
@@ -777,10 +771,17 @@ pub fn daylight(
         }
         Some(helmet) => {
             let n = combat::random(&mut mob.body.mob, &uuid).int(2);
-            let wear =
-                durability::hurt_and_break(rules.living, rules.facts, &helmet, n as i64, || {
-                    sky.random().float() as f64
-                });
+            let mut draws = Legacy {
+                random: sky.random(),
+                held: None,
+            };
+            let wear = durability::hurt_and_break(
+                rules.living,
+                rules.facts,
+                &helmet,
+                n as i64,
+                &mut draws,
+            );
             match wear {
                 Wear::Broken(_) => {
                     mob.body.mob.equipment.set(slot, None);

@@ -69,7 +69,7 @@ impl<W: World> Engine<'_, W> {
         let ice = self.rules.ice;
         if self.world.next_int(3) == 0 || self.fewer_frosted(pos, 4) {
             let age = int(&self.rules.table, state, "age");
-            let brightness = self.raw_brightness(pos, self.redstone.sky_darken);
+            let brightness = self.raw_brightness(pos, self.level.attributes.sky_darken);
             if brightness > 11 - age - ice.dampening && self.slightly_melt(pos, state) {
                 for d in 0..6 {
                     let beside = at(pos, d);
@@ -109,8 +109,7 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// Whether a living body's box enters the cell at `pos`: `isUnobstructed`
-    /// for a full block (an edit's `unobstructed` flag, Frost Walker's
-    /// predicate). Players and mobs are the bodies ValiMC has that block
+    /// for a full block (Frost Walker's predicate). Players and mobs are the bodies ValiMC has that block
     /// building.
     pub fn obstructed(&self, pos: [i32; 3]) -> bool {
         let (lo, hi) = (pos.map(f64::from), pos.map(|v| f64::from(v) + 1.0));
@@ -155,7 +154,7 @@ impl<W: World> Engine<'_, W> {
     /// water (`setBlockAndUpdate`), which then hears of itself
     /// (`neighborChanged(pos, water)`).
     pub(super) fn melt_ice(&mut self, pos: [i32; 3]) {
-        if self.options.water_evaporates {
+        if self.here(|a| &a.water_evaporates, pos) {
             let air = self.rules.table.remains[self.world.get(pos) as usize];
             self.set_block(pos, air, ALL, UPDATE_LIMIT);
         } else {

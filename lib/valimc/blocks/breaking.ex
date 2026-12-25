@@ -44,7 +44,6 @@ defmodule Valimc.Blocks.Breaking do
   @infested ~w(InfestedBlock InfestedRotatedPillarBlock)
   tagged(keeps_infested(tags), do: ids(tags, "enchantment", "prevents_infested_spawns"))
   tagged(keeps_bees(tags), do: ids(tags, "enchantment", "prevents_bee_spawns_when_mining"))
-  @enchantments Data.registries()["minecraft:enchantment"]
 
   @doc """
   The plan for breaking `state` at `position` with `tool` (the held stack
@@ -185,7 +184,9 @@ defmodule Valimc.Blocks.Breaking do
   def keeps_bees?(tool), do: tool != nil and tagged_enchantment?(tool, keeps_bees())
 
   defp tagged_enchantment?(tool, tag) do
-    Enum.any?(tag, fn id -> MiningLoot.enchanted?(tool, Enum.at(@enchantments, id)) end)
+    Enum.any?(tag, fn id ->
+      MiningLoot.enchanted?(tool, Data.registry_name("minecraft:enchantment", id))
+    end)
   end
 
   defp half(state), do: state |> Blocks.properties() |> List.keyfind("half", 0) |> elem(1)

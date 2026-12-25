@@ -256,12 +256,13 @@ defmodule Valimc.Player.Vitals do
   game rules spare, creative players' armor
   does not wear, and food pays the source's exhaustion.
   """
-  def resolve_damage(player, inventory, selected, source, effects) do
+  def resolve_damage(player, inventory, selected, source, effects, parties \\ nil) do
     equipment = Armor.equipment(inventory)
 
     result =
       Damage.resolve(player.living, equipment, selected, source,
         effects: effects,
+        parties: parties || %{this: Valimc.Player.Enchantments.view(player, equipment)},
         invulnerable: player.abilities.invulnerable,
         immune:
           (source in [:fall, :stalagmite] and player.abilities.may_fly) or
@@ -347,7 +348,8 @@ defmodule Valimc.Player.Vitals do
             state.inventory,
             selected,
             source,
-            effects || state.player.living.effects
+            effects || state.player.living.effects,
+            opts[:parties]
           )
 
     case result do

@@ -50,7 +50,8 @@ defmodule Valimc.Entity.Combat do
   # carries its new row and events.
   def resolve(%{kind: :mob, native: ref, entity: entity}, hit) when ref != nil do
     case Valimc.Native.mob_section_hurt(ref, entity.entity_id, hit) do
-      {:ok, {{true, full, died, previous, health, spared, post}, events, {position, row}}} ->
+      {:ok,
+       {{true, full, died, previous, health, spared, {post, around}}, events, {position, row}}} ->
         {{:native, position, row, events},
          %{
            hurt: true,
@@ -59,7 +60,8 @@ defmodule Valimc.Entity.Combat do
            previous: previous,
            health: health,
            spared: spared,
-           post_attack: post
+           post_attack: post,
+           enchanted: around
          }}
 
       {:ok, {{false, _, _, _, _, _, _}, events, {position, row}}} ->

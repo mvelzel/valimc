@@ -1,5 +1,5 @@
 defmodule Valimc.World.Clock do
-  alias Valimc.Data.Float32
+  alias Valimc.Data.{Environment, Float32}
   use GenServer
   alias Valimc.Protocol.Packets
 
@@ -9,6 +9,7 @@ defmodule Valimc.World.Clock do
     ClockState,
     ClockStore,
     Difficulty,
+    Dimension,
     SleepStatus,
     Weather,
     WeatherReplication
@@ -74,6 +75,20 @@ defmodule Valimc.World.Clock do
     end
   end
 
+  @doc "The ticks of every clock by its name, which timelines and conditions read."
+  def ticks do
+    case :ets.lookup(__MODULE__, :clocks) do
+      [{:clocks, ticks}] -> ticks
+      [] -> %{}
+    end
+  end
+
+  @doc "The weather of the dimensions that have any."
+  def overworld_weather do
+    [{:weather, view}] = :ets.lookup(__MODULE__, :weather)
+    view
+  end
+
   defp overworld_ticks(%{clocks: clocks}) do
     case clocks["minecraft:overworld"] do
       %{total_ticks: ticks} -> ticks
@@ -135,7 +150,7 @@ defmodule Valimc.World.Clock do
         table = :ets.new(__MODULE__, table_opts)
 
         state = %{
-          data: configured(data),
+          data: data |> ClockRecord.known() |> configured(),
           table: table,
           store: store,
           revision: 0,
@@ -380,7 +395,8 @@ defmodule Valimc.World.Clock do
       {:weather_clear, clear_weather(state.table)},
       {:difficulty, difficulty},
       {:survival, {state.data.difficulty.level, state.data.natural_regeneration}},
-      {:day, overworld_ticks(state.data)}
+      {:day, overworld_ticks(state.data)},
+      {:clocks, Map.new(state.data.clocks, fn {name, clock} -> {name, clock.total_ticks} end)}
       | borders
     ])
   end
@@ -451,13 +467,18 @@ defmodule Valimc.World.Clock do
 
   defp skip(data, dimension) do
     data =
-      case {data.advance_time, sleep_clock(dimension)} do
+      case {data.advance_time, Dimension.facts(dimension).default_clock} do
         {true, name} when is_map_key(data.clocks, name) ->
           clock = data.clocks[name]
           ticks = clock.total_ticks
-          # `wake_up_from_sleep`: tick 0 of the 24000-tick day.
-          next = if rem(ticks, 24_000) == 0, do: ticks, else: ticks + 24_000 - rem(ticks, 24_000)
-          %{data | clocks: Map.put(data.clocks, name, ClockState.set_ticks(clock, next))}
+          marker = Environment.marker(name, "minecraft:wake_up_from_sleep")
+
+          if marker == nil or Environment.at?(marker, ticks) do
+            data
+          else
+            clock = ClockState.set_ticks(clock, Environment.next(marker, ticks))
+            %{data | clocks: Map.put(data.clocks, name, clock)}
+          end
 
         _ ->
           data
@@ -467,11 +488,6 @@ defmodule Valimc.World.Clock do
       do: %{data | weather: Weather.reset_cycle(data.weather)},
       else: data
   end
-
-  # The clock a dimension's day follows (`DimensionType.defaultClock`); only
-  # the overworld's beds sleep.
-  defp sleep_clock(:overworld), do: "minecraft:overworld"
-  defp sleep_clock(_dimension), do: nil
 
   defp schedule_tick(%{tick_interval: nil} = state), do: state
 

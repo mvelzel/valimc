@@ -20,11 +20,12 @@ defmodule Valimc.Entity.MobFacts do
   ominous banner (`Valimc.Entity.Raiders`), installed as an item term, and
   each item's default death protection.
   """
-  alias Valimc.Data.{EffectTypes, EntityTypes, Facts, TagFacts, Tags}
+  require Logger
+  alias Valimc.Data.{EffectTypes, EntityTypes, Facts, Registries, TagFacts, Tags}
   alias Valimc.Entity.Raiders
   alias Valimc.Living.Attributes
   alias Valimc.Native
-  alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
+  alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   # Each item's default death protection (VMC-044d6), decoded, by item id.
   defp death_protection do
@@ -57,7 +58,11 @@ defmodule Valimc.Entity.MobFacts do
         death_protection: death_protection()
       })
 
-    {:ok, _} = Native.mob_living_facts_init(living_facts(tags))
+    {:ok, {_, left_out}} = Native.mob_living_facts_init(living_facts(tags))
+
+    for {enchantment, reason} <- left_out,
+        do: Logger.warning("Enchantment #{enchantment} does without an effect: #{reason}")
+
     ai = TagFacts.read!("registry/ai_facts.json", tags)
 
     :ok =
@@ -75,10 +80,10 @@ defmodule Valimc.Entity.MobFacts do
   def ai_facts(tags) do
     ai = TagFacts.read!("registry/ai_facts.json", tags)
     entities = Facts.read!("registry/entity_facts.json")
-    combat = Facts.read!("registry/combat_facts.json")
+    combat = TagFacts.read!("registry/combat_facts.json", tags)
 
     climates =
-      for {name, biome} <- Facts.read!("worldgen/biomes.json"),
+      for {name, biome} <- TagFacts.read!("worldgen/biomes.json", tags),
           do: [
             name,
             biome["temperature"] * 1.0,
@@ -112,7 +117,7 @@ defmodule Valimc.Entity.MobFacts do
       "items" => Facts.read!("protocol/items.json")["items"],
       "blocks" => Valimc.Data.Blocks.native_facts(),
       "tags" => Tags.networked(tags),
-      "registries" => Data.registries(),
+      "registries" => Map.new(Registries.sent(), &{&1, Registries.names(tags, &1)}),
       "climates" => climates,
       "structure_tags" => tags["minecraft:worldgen/structure"],
       "outlines" =>
@@ -161,7 +166,7 @@ defmodule Valimc.Entity.MobFacts do
     end
 
     %{
-      "enchantments" => Facts.read!("registry/enchantments.json")["enchantments"],
+      "enchantments" => Valimc.Data.EnchantmentParts.read!(tags).enchantments,
       "items" => Facts.read!("protocol/items.json")["items"],
       "damage_defaults" => present.("minecraft:damage"),
       "kinetic_defaults" => present.("minecraft:kinetic_weapon"),

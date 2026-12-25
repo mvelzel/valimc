@@ -16,6 +16,7 @@ defmodule Valimc.World.Section.Rules do
   alias Valimc.Txn.Permits
 
   alias Valimc.World.{
+    Attributes,
     BlockBatch,
     BlockEntities,
     BlockRules,
@@ -101,12 +102,9 @@ defmodule Valimc.World.Section.Rules do
     # them first), so they need not be kept.
     toggles = Enum.filter(state.torch_toggles, fn {_, at} -> state.game_tick - at <= 60 end)
     {outputs, containers, frames} = comparator_context(state)
-    weather = Clock.weather()
 
     %{
       time: state.game_tick,
-      # What detectors, saplings, frosted ice and creaking hearts read of the sky.
-      day: {Clock.day_ticks(), weather.rain_level, weather.thunder_level},
       toggles: toggles,
       entities: entities,
       pending: pending,
@@ -305,6 +303,78 @@ defmodule Valimc.World.Section.Rules do
 
   defp rule_updates(state, previous, ticks),
     do: elem(rule_run(state, %{changes: previous, ticks: ticks}), 0)
+
+  @doc """
+  What redstone sees of the section's entities and the players standing in
+  it: their boxes and kinds, in that order. Spectators are not among the
+  targets. `chunks`: `:all`, or the chunks an entity's cells must reach to be seen.
+  """
+  def contact_entities(state, chunks \\ :all) do
+    players =
+      for %{position: {x, _, z}, box: {x0, y0, z0, x1, y1, z1}} <- state.player_bodies,
+          Grid.region_key(Grid.chunk_key(floor(x), floor(z))) == state.key,
+          box = {{x0, y0, z0}, {x1, y1, z1}, :living},
+          reaches?(box, chunks),
+          do: box
+
+    store = state.entities.store
+
+    # What hangs or stands still never enters a block (VMC-051c).
+    passing =
+      if chunks == :all do
+        for {_, entry} <- store.entries,
+            not Store.native_entry?(entry),
+            not (entry.kind == :object and Body.still?(entry.body.type)),
+            do: entry
+      else
+        around? = fn {cx, cz} ->
+          Enum.any?(-1..1, fn dx ->
+            Enum.any?(-1..1, &MapSet.member?(chunks, {cx + dx, cz + &1}))
+          end)
+        end
+
+        for id <- Valimc.Entity.Spatial.loose(store.spatial, around?),
+            do: Map.fetch!(store.entries, id)
+      end
+
+    others =
+      for entry <- passing,
+          box = Redstone.entity_box(entry),
+          reaches?(box, chunks),
+          do: box
+
+    # Minecarts press detector rails too, and say what they carry (VMC-046b2).
+    carts = for box <- Carts.contacts(state, :own), reaches?(box, chunks), do: box
+
+    # The native mobs' boxes, packed by their section (VMC-081d).
+    natives =
+      case store.native do
+        %{ref: ref} ->
+          case Native.mob_section_contacts(
+                 ref,
+                 if(chunks == :all, do: :all, else: MapSet.to_list(chunks))
+               ) do
+            {0, _} -> []
+            {n, packed} -> [{:packed, n, packed}]
+          end
+
+        nil ->
+          []
+      end
+
+    players ++ carts ++ others ++ natives
+  end
+
+  # Whether the cells a box touches (less 1e-5 each way, as the contacts
+  # read them) reach one of `chunks`.
+  defp reaches?(_box, :all), do: true
+
+  defp reaches?({{x0, _, z0}, {x1, _, z1}, _}, chunks) do
+    chunk = fn v -> Bitwise.bsr(floor(v), 4) end
+    {cx0, cx1} = {chunk.(x0 + 1.0e-5), chunk.(x1 - 1.0e-5)}
+    {cz0, cz1} = {chunk.(z0 + 1.0e-5), chunk.(z1 - 1.0e-5)}
+    Enum.any?(cx0..cx1//1, fn cx -> Enum.any?(cz0..cz1//1, &MapSet.member?(chunks, {cx, &1})) end)
+  end
 
   # One block-rule run (`BlockRules.run/4`) over this section and its
   # siblings with the dimension's fluid settings: the state with its outcome
@@ -700,16 +770,16 @@ defmodule Valimc.World.Section.Rules do
 
   defp put_cooldown(containers, _position, _revision, _entry), do: {:ok, containers}
 
-  # The rules' level settings: the dimension's fluid attributes, the source
+  # The rules' level settings: how lava flows in the dimension, the source
   # conversion game rules and whether TNT explodes (VMC-047a).
   defp fluid_options(state), do: once(:fluids, fn -> read_fluid_options(state) end)
 
   defp read_fluid_options(state) do
     Valimc.Blocks.Fluids.options(
-      Valimc.World.Dimension.facts(state.dimension).type,
+      Attributes.fast_lava?(state.dimension),
       Valimc.World.GameRules.get(:water_source_conversion),
       Valimc.World.GameRules.get(:lava_source_conversion)
-    ) ||| if(Valimc.World.GameRules.get(:tnt_explodes), do: 16, else: 0)
+    ) ||| if(Valimc.World.GameRules.get(:tnt_explodes), do: 8, else: 0)
   end
 
   # The level around a run (`BlockRules.level/1`, VMC-031c).
@@ -719,8 +789,7 @@ defmodule Valimc.World.Section.Rules do
     {difficulty, _} = Clock.difficulty()
     {zoom_seed, _} = Spec.client_info(Spec.current(), state.dimension)
 
-    # Weather falls in the overworld alone (`Level.canHaveWeather`).
-    raining = Clock.weather().wet and state.dimension == :overworld
+    raining = Attributes.weather?(state.dimension) and Clock.overworld_weather().wet
 
     %{
       raining: raining,
@@ -731,7 +800,8 @@ defmodule Valimc.World.Section.Rules do
       zoom_seed: zoom_seed,
       fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
       spread_vines: Valimc.World.GameRules.get(:spread_vines),
-      players: positions(state.player_targets)
+      players: positions(state.player_targets),
+      attributes: Attributes.for_blocks(state.dimension, Attributes.moment(state.dimension))
     }
   end
 
@@ -754,8 +824,7 @@ defmodule Valimc.World.Section.Rules do
 
   @doc "Whether it thunders in the section's dimension (`Level.isThundering`)."
   def thundering?(state) do
-    %{rain_level: rain, thunder_level: thunder} = Clock.weather()
-    state.dimension == :overworld and thunder * rain > 0.9
+    Attributes.moment(state.dimension).thunder > 0.9
   end
 
   # A run's sounds and the block events it ran (VMC-047a, VMC-048b), to the

@@ -8,6 +8,7 @@
 //! it rains at that height. Biomes come through vanilla's fuzzed zoom.
 
 use super::updater::{Engine, World};
+use crate::attribute::{Attribute, BlockAttributes};
 use crate::mobs::facts::registry::Climate;
 use crate::mobs::level::{precipitation, temperature, Precipitation};
 use crate::worldgen::json::Json;
@@ -40,6 +41,8 @@ pub struct Level {
     /// `max-chained-neighbor-updates`; without it there is no end to them.
     pub max_chained: Option<u64>,
     pub players: Vec<[f64; 3]>,
+    /// What environment attributes say there now (`Engine::here`).
+    pub attributes: BlockAttributes,
 }
 
 impl Level {
@@ -53,19 +56,17 @@ impl Level {
     }
 }
 
-/// The biomes' climates and `increased_fire_burnout` by registry id, from
-/// `[temperature, frozen, precipitation, increased burnout]` rows.
+/// The biomes' climates by registry id, from `[temperature, frozen, precipitation]` rows.
 #[derive(Clone, Debug, Default)]
 pub struct Climates {
     climates: Vec<Climate>,
-    burnout: Vec<bool>,
 }
 
 impl Climates {
     pub fn parse(json: &Json) -> Result<Climates, String> {
         let mut out = Climates::default();
         for row in json.as_array()? {
-            let [temperature, frozen, precipitation, burnout] = row.as_array()? else {
+            let [temperature, frozen, precipitation] = row.as_array()? else {
                 return Err("bad biome row".into());
             };
             out.climates.push(Climate {
@@ -73,7 +74,6 @@ impl Climates {
                 frozen: frozen.as_bool()?,
                 precipitation: precipitation.as_bool()?,
             });
-            out.burnout.push(burnout.as_bool()?);
         }
         Ok(out)
     }
@@ -125,12 +125,15 @@ impl<W: World> Engine<'_, W> {
         self.precipitation_at(pos) == Precipitation::Rain
     }
 
-    /// `EnvironmentAttributes.INCREASED_FIRE_BURNOUT` at `pos`: its quart's
-    /// biome's, unzoomed (the attribute is not a full-resolution one).
-    pub(super) fn increased_burnout(&self, pos: [i32; 3]) -> bool {
+    /// The value of an environment attribute at `pos`: its quart's biome's, unzoomed.
+    pub(super) fn here<T: Copy>(
+        &self,
+        which: impl Fn(&BlockAttributes) -> &Attribute<T>,
+        pos: [i32; 3],
+    ) -> T {
         let quart = (pos[0] >> 2, pos[1] >> 2, pos[2] >> 2);
-        let biome = self.world.noise_biome(quart, self.level.default_biome);
-        biome.is_some_and(|b| self.rules.climates.burnout.get(b as usize) == Some(&true))
+        *which(&self.level.attributes)
+            .at(|| self.world.noise_biome(quart, self.level.default_biome))
     }
 }
 

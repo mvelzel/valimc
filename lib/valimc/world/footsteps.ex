@@ -14,7 +14,7 @@ defmodule Valimc.World.Footsteps do
   """
   use Valimc.Data.Tags
   alias Valimc.Blocks.Rails
-  alias Valimc.Data.{BlockFacts, Float32}
+  alias Valimc.Data.{BlockFacts, BuiltinRegistries, Float32}
   alias Valimc.Entity.{Body, Cart, NativeBody, Store}
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.{GameEvents, View}
@@ -73,29 +73,11 @@ defmodule Valimc.World.Footsteps do
               {"enderman.teleport", :teleport},
               {"shulker.teleport", :teleport}
             ],
-            {_, payload} =
-              Valimc.Protocol.CombatPackets.sound(
-                "minecraft:entity." <> name,
-                "neutral",
-                {0.0, 0.0, 0.0},
-                1.0,
-                1.0,
-                0
-              ),
-            {sound, _} = Valimc.Protocol.Wire.take_varint(IO.iodata_to_binary(payload)),
+            id = BuiltinRegistries.id("minecraft:sound_event", "minecraft:entity." <> name),
             into: %{},
-            do: {sound, event}
-  @sound elem(
-           Valimc.Protocol.CombatPackets.sound(
-             "minecraft:entity.creeper.primed",
-             "neutral",
-             {0.0, 0.0, 0.0},
-             1.0,
-             1.0,
-             0
-           ),
-           0
-         )
+            # As the holder of a registry's own sound.
+            do: {id + 1, event}
+  @sound Valimc.Protocol.Data.id(:play, :clientbound, "sound")
   @event elem(Valimc.Protocol.EntityPackets.entity_event(1, 10), 0)
 
   @doc "The strides of a body first heard at `at`."

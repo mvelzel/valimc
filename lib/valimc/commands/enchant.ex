@@ -5,7 +5,7 @@ defmodule Valimc.Commands.Enchant do
   section) as the item is then.
   """
   alias Valimc.Commands.{EntityData, Feedback, Remote, Source, Targets}
-  alias Valimc.Data.EntityTypes
+  alias Valimc.Data.{EntityTypes, Registries, Tags}
   alias Valimc.Menus.Anvil
   alias Valimc.Text
   alias Valimc.Text.Error
@@ -68,10 +68,11 @@ defmodule Valimc.Commands.Enchant do
          else: ({:ok, stack} -> {:ok, stack, :added})
   end
 
-  # `Enchantment.getFullname`.
-  defp full_name("minecraft:" <> name = enchantment, level) do
+  # `Enchantment.getFullname`: a color of the description's own stays.
+  defp full_name(enchantment, level) do
     color = if Anvil.curse?(enchantment), do: "red", else: "gray"
-    text = Text.translatable("enchantment.minecraft." <> name) |> Text.color(color)
+    text = description(enchantment)
+    text = if match?({_, %{"color" => _}}, text), do: text, else: Text.color(text, color)
 
     if level == 1 and Anvil.max_level(enchantment) == 1,
       do: text,
@@ -79,5 +80,19 @@ defmodule Valimc.Commands.Enchant do
         text
         |> Text.append(Text.literal(" "))
         |> Text.append(Text.translatable("enchantment.level.#{level}"))
+  end
+
+  defp description(enchantment) do
+    case Registries.elements(Tags.current(), "minecraft:enchantment") do
+      %{^enchantment => %{tag: {:compound, %{"description" => {:string, text}}}}} ->
+        Text.literal(text)
+
+      %{^enchantment => %{tag: {:compound, %{"description" => text}}}} ->
+        text
+
+      _ ->
+        "minecraft:" <> name = enchantment
+        Text.translatable("enchantment.minecraft." <> name)
+    end
   end
 end

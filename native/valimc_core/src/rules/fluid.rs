@@ -41,12 +41,11 @@ pub const FIZZ: i32 = 1501;
 /// `LevelEvent.PARTICLES_DESTROY_BLOCK`.
 pub const BREAK: i32 = 2001;
 
-/// The level's settings a run reads: the dimension's `fast_lava` and
-/// `water_evaporates` and the source conversion game rules.
+/// The level's settings a run reads: the dimension's `fast_lava` and the
+/// source conversion game rules.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     pub fast_lava: bool,
-    pub water_evaporates: bool,
     pub water_conversion: bool,
     pub lava_conversion: bool,
     /// The `tnt_explodes` game rule (VMC-047a: TNT that power primes).
@@ -54,15 +53,14 @@ pub struct Options {
 }
 
 impl Options {
-    /// From the NIF's flag bits: fast lava, evaporating water, water and lava
-    /// source conversion, TNT exploding.
+    /// From the NIF's flag bits: fast lava, water and lava source conversion, TNT
+    /// exploding.
     pub fn from_bits(bits: u32) -> Options {
         Options {
             fast_lava: bits & 1 != 0,
-            water_evaporates: bits & 2 != 0,
-            water_conversion: bits & 4 != 0,
-            lava_conversion: bits & 8 != 0,
-            tnt_explodes: bits & 16 != 0,
+            water_conversion: bits & 2 != 0,
+            lava_conversion: bits & 4 != 0,
+            tnt_explodes: bits & 8 != 0,
         }
     }
 }
@@ -1090,7 +1088,7 @@ impl<W: World> Engine<'_, W> {
                 None => Emptied::Failed,
             };
         }
-        if self.options.water_evaporates && kind == FLUID_WATER {
+        if self.here(|a| &a.water_evaporates, pos) && kind == FLUID_WATER {
             // The fizz sound's pitch draws two floats from the level random.
             self.world.next_int(1 << 24);
             self.world.next_int(1 << 24);

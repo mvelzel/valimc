@@ -980,23 +980,6 @@
     "minecraft:snow_golem",
     "minecraft:strider"
   ],
-  "snow_golem_melts": {
-    "biomes": [
-      "minecraft:badlands",
-      "minecraft:desert",
-      "minecraft:eroded_badlands",
-      "minecraft:savanna",
-      "minecraft:savanna_plateau",
-      "minecraft:windswept_savanna",
-      "minecraft:wooded_badlands"
-    ],
-    "dimensions": [
-      "minecraft:the_nether"
-    ]
-  },
-  "piglins_safe": [
-    "minecraft:the_nether"
-  ],
   "effect_immunities": {
     "minecraft:bogged": [
       "minecraft:regeneration",
@@ -1083,19 +1066,6 @@
     "minecraft:zombified_piglin": [
       "minecraft:regeneration",
       "minecraft:poison"
-    ]
-  },
-  "monsters_burn": {
-    "period": 24000,
-    "keyframes": [
-      {
-        "ticks": 12542,
-        "value": false
-      },
-      {
-        "ticks": 23460,
-        "value": true
-      }
     ]
   },
   "villager_types": {

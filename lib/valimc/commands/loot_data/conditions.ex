@@ -1,14 +1,24 @@
 defmodule Valimc.Commands.LootData.Conditions do
   @moduledoc """
-  Loot conditions (`LootItemConditions`), all of vanilla's but the one that asks for an
-  environment attribute: `read/1` turns one into a test, `test?/2` asks it of a
+  Loot conditions (`LootItemConditions`), all of vanilla's: `read/1` turns one into a test, `test?/2` asks it of a
   context (`Valimc.Commands.LootData.Context`).
 
   What the context does not know makes a condition false, as in vanilla.
   """
   import Valimc.Commands.LootData.Fields
   alias Valimc.Commands.LootData
-  alias Valimc.Commands.LootData.{Context, Draws, Entities, Items, Numbers, Places, Registries}
+
+  alias Valimc.Commands.LootData.{
+    Attributes,
+    Context,
+    Draws,
+    Entities,
+    Items,
+    Numbers,
+    Places,
+    Registries
+  }
+
   alias Valimc.Data.{Float32, NBT}
   alias Valimc.World.{Clock, Scoreboard}
 
@@ -100,8 +110,10 @@ defmodule Valimc.Commands.LootData.Conditions do
   defp condition("enchantment_active_check", fields),
     do: {:enchantment_active, required!(fields, "active", &flag!/1)}
 
-  defp condition("environment_attribute_check", _fields),
-    do: refuse!("environment_attribute_check is not supported")
+  defp condition("environment_attribute_check", fields) do
+    name = required!(fields, "attribute", &Attributes.name!/1)
+    {:attribute, name, required!(fields, "value", &Attributes.value!(name, &1))}
+  end
 
   defp condition(kind, _fields), do: refuse!("there is no condition #{kind}")
 
@@ -196,6 +208,8 @@ defmodule Valimc.Commands.LootData.Conditions do
     thunders = weather != nil and weather.thunder_level * weather.rain_level > 0.9
     raining in [nil, rains] and thundering in [nil, thunders]
   end
+
+  def test?({:attribute, name, value}, context), do: Attributes.ask(name, context) == value
 
   def test?({:time, clock, period, range}, context) do
     time = Clock.snapshot().clocks[clock].total_ticks

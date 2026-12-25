@@ -40,13 +40,14 @@ defmodule Valimc.Storage.Anvil.Export do
   alias Valimc.World.Maps.MapFiles
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.Worldgen.GenSettings
-  alias Valimc.Storage.{DataPack, Schema}
+  alias Valimc.Storage.{DataPack, PackRegistries, Schema}
 
   @doc "Export `source` into `destination`; returns a report or an error."
   def run(source, destination) do
     started = System.monotonic_time(:millisecond)
 
     with :ok <- empty(destination),
+         :ok <- PackRegistries.open!(source),
          {:ok, keys} <- region_keys(source),
          :ok <- File.mkdir_p(destination) do
       # The raids first: the raiders' `RaidId`s are numbered by them.

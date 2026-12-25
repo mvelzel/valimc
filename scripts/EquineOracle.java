@@ -127,7 +127,7 @@ public class EquineOracle {
       var hands = new ArrayList<AnimalOracle.Act>();
       for (int i = 0; i < 4; i++) for (int m = 0; m < 3; m++) hands.add(new AnimalOracle.Act(5 + i * 45, m, "hand", 0));
       // A tame adult's hand without food would mount it: it only eats here.
-      if (food.equals("stick") || food.equals("red_mushroom")) hands.removeIf(a -> a.mob() == 1);
+      if (!new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(food))).is(net.minecraft.tags.ItemTags.HORSE_FOOD)) hands.removeIf(a -> a.mob() == 1);
       cases.add(AnimalOracle.run(level, "horse_fed_" + food, meadow, List.of(
           beast("horse", .5, .5, 222L + n, 0, Map.of("health", 40.0F)),
           beast("horse", 3.5, .5, 232L + n, 0, Map.of("tame", true, "health", 20.0F)),

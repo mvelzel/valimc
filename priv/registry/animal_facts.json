@@ -781,32 +781,6 @@
       ]
     ]
   },
-  "cat_gift": {
-    "period": 24000,
-    "keyframes": [
-      {
-        "ticks": 362,
-        "value": 0.0
-      },
-      {
-        "ticks": 23667,
-        "value": 0.7
-      }
-    ]
-  },
-  "bees_stay": {
-    "period": 24000,
-    "keyframes": [
-      {
-        "ticks": 12542,
-        "value": true
-      },
-      {
-        "ticks": 23460,
-        "value": false
-      }
-    ]
-  },
   "variants": {
     "minecraft:cow_variant": [
       {

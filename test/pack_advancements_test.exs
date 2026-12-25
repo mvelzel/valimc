@@ -263,7 +263,7 @@ defmodule Valimc.PackAdvancementsTest do
     on_exit(fn -> LootData.publish(%{}) end)
     assert {:error, _} = Predicates.get("t:a")
     assert {:error, reason} = Predicates.get("t:c")
-    assert reason =~ "environment_attribute_check"
+    assert reason =~ "t:d: No key attribute"
     assert {:ok, test} = Predicates.get("t:e")
     assert Predicates.holds?(test, %{entity: nil, origin: {0.0, 0.0, 0.0}, dimension: :overworld})
     assert Predicates.get("t:none") == nil

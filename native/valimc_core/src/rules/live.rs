@@ -140,6 +140,11 @@ pub enum Action {
         tool: usize,
         face: usize,
     },
+    /// What an enchantment does with the block at `pos` (`transform::Placers`).
+    Enchant {
+        pos: [i32; 3],
+        placer: usize,
+    },
     /// An entity trampling the farmland at `pos` (VMC-039a).
     Trample {
         pos: [i32; 3],
@@ -313,13 +318,6 @@ pub struct Input<'a> {
     /// The game time, and the torches' recent toggles.
     pub time: i64,
     pub toggles: &'a [([i32; 3], i64)],
-    /// `skyDarken` and `SUN_ANGLE` (degrees) for daylight detectors.
-    pub sky_darken: i32,
-    pub sun_angle: f32,
-    /// Whether eyeblossoms are open now (`EYEBLOSSOM_OPEN`), where the day says.
-    pub blossoms_open: Option<bool>,
-    /// `CREAKING_ACTIVE`.
-    pub creakings: bool,
     /// One sky light for every cell instead of the stores' (parity scenes,
     /// whose stores hold no light).
     pub sky: Option<i32>,
@@ -484,6 +482,10 @@ impl BlockAccess for Live<'_> {
 }
 
 impl World for Live<'_> {
+    fn random(&mut self) -> &mut Random {
+        self.random
+    }
+
     /// The group's edge, in one place: its sections' chunks that are
     /// generated, within the build height.
     fn owns(&self, pos: [i32; 3]) -> bool {
@@ -692,10 +694,6 @@ pub fn run_ticking(
     engine.redstone.time = input.time;
     engine.redstone.toggles = input.toggles.to_vec();
     engine.redstone.entities = input.entities.to_vec();
-    engine.redstone.sky_darken = input.sky_darken;
-    engine.redstone.sun_angle = input.sun_angle;
-    engine.redstone.blossoms_open = input.blossoms_open;
-    engine.redstone.creakings = input.creakings;
     engine.redstone.tnt_explodes = input.options.tnt_explodes;
     engine.pistons.events = input.events.iter().copied().collect();
     engine.pistons.handling_tick = input.handling_tick;
@@ -765,10 +763,10 @@ pub fn run_ticking(
                 0
             }
             Action::Transform { pos, tool, face } => engine.transform(pos, tool, face),
+            Action::Enchant { pos, placer } => engine.enchant(pos, placer).into(),
             Action::Trample { pos } => engine.trample(pos),
             Action::Douse { pos, melts } => engine.douse(pos, melts),
             Action::Harvest { pos } => engine.harvest(pos),
-            Action::Edit { pos, flags, .. } if flags & 8 != 0 && engine.obstructed(pos) => 0,
             Action::Edit { pos, flags, .. } if flags & 16 != 0 && !engine.golem_base(pos) => 0,
             Action::Edit { pos, flags, .. } if flags & 32 != 0 && !engine.wither_base(pos) => 0,
             Action::Edit {
