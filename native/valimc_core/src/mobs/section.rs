@@ -23,8 +23,8 @@
 //! A mob gone since it was written leaves its uuid for the next cut's
 //! deletion.
 
+use crate::hash::ChangeHasher;
 use crate::physics::cells::CellMap;
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hasher;
 
@@ -48,14 +48,14 @@ pub struct Written {
 impl Written {
     /// The settled hash of `mob` (`record::hash_stationary`).
     pub fn settled_of(mob: &NativeMob) -> u64 {
-        let mut h = DefaultHasher::new();
+        let mut h = ChangeHasher::default();
         record::hash_stationary(mob, true, &mut h);
         h.finish()
     }
 
     /// The hashes of `mob`, whose record is `record` (`record::record/1`).
     pub fn of(mob: &NativeMob, record: &Value) -> Written {
-        let mut full = DefaultHasher::new();
+        let mut full = ChangeHasher::default();
         record::hash_value(record, &mut full);
         Written {
             full: full.finish(),
@@ -921,7 +921,7 @@ impl MobSection {
                 }
             }
             let value = record::record(&slot.mob);
-            let mut h = DefaultHasher::new();
+            let mut h = ChangeHasher::default();
             record::hash_value(&value, &mut h);
             let now = Written {
                 full: h.finish(),
@@ -987,7 +987,7 @@ mod tests {
     use crate::mobs::term::Atom;
 
     fn value_hash(v: &Value) -> u64 {
-        let mut h = DefaultHasher::new();
+        let mut h = ChangeHasher::default();
         record::hash_value(v, &mut h);
         h.finish()
     }
@@ -1172,7 +1172,7 @@ mod tests {
     }
 
     fn exact(m: &NativeMob) -> u64 {
-        let mut h = DefaultHasher::new();
+        let mut h = ChangeHasher::default();
         record::hash_stationary(m, false, &mut h);
         h.finish()
     }

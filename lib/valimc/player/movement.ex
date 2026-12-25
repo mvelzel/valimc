@@ -88,13 +88,14 @@ defmodule Valimc.Player.Movement do
   @doc false
   def publish_absorption(state) do
     living = state.player.living
-    view = {Attributes.absorption_level(living.effects), living.absorption}
+    own = living.attributes["minecraft:max_absorption"]
+    view = {{Attributes.absorption_level(living.effects), own}, living.absorption}
 
     if view == state.absorption_view do
       state
     else
       previous = state.absorption_view
-      {:ok, derived} = Attributes.absorption(living.effects)
+      {:ok, derived} = Attributes.absorption(living.effects, 0.0, living.attributes)
 
       packets =
         if previous == nil or elem(previous, 0) != elem(view, 0),

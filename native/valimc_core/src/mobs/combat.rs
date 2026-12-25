@@ -52,12 +52,16 @@ pub struct Attacker {
     /// What loot tables read of it (`Family::loot_properties`: a frog's
     /// variant).
     pub properties: Vec<(String, String)>,
+    /// A player in creative mode (`isCreativePlayer`), whom nothing's
+    /// invulnerability stops.
+    pub creative: bool,
 }
 
 impl Attacker {
     /// `mob` as the one behind a hit that is not its weapon's.
     pub fn of(mob: &NativeMob, entity_id: i32) -> Attacker {
         Attacker {
+            creative: false,
             uuid: mob.uuid,
             entity_id,
             player: false,
@@ -285,6 +289,12 @@ pub trait Family: Sync {
     /// types may differ: a zombie villager's villager data).
     fn data(&self, _type_id: u16) -> FamilyData {
         FamilyData::empty()
+    }
+
+    /// Whether it is a `Mob`; what only lives (an armour stand, a mannequin)
+    /// has no mob flags and keeps what it wears as it dies.
+    fn mob(&self) -> bool {
+        true
     }
 
     /// `Mob.new/1`'s motion (a rabbit's hop).
@@ -658,6 +668,15 @@ pub trait Family: Sync {
     /// `dimensions/1`: `[width, height, eye height]` where it changes them.
     fn dimensions(&self, _body: &Body) -> Option<[f32; 3]> {
         None
+    }
+
+    /// `getScale` where it has a body of attribute `scale` as it is now: a
+    /// sleeper's keeps its size.
+    fn scale(&self, body: &Body, scale: f32) -> f32 {
+        match body.data.get("sleeping") {
+            Some(cell) if cell.truthy() => 1.0,
+            _ => scale,
+        }
     }
 
     /// `box/2`: its own bounding box at `position`.
@@ -1687,6 +1706,7 @@ pub fn mob_blow(
         .or_else(|| rules.family(ty).strikes_with())
         .unwrap_or(rules.living.damage.mob_attack);
     let attacker = Attacker {
+        creative: false,
         uuid: mob.uuid,
         entity_id,
         player: false,
@@ -1984,7 +2004,9 @@ pub fn died(
     // (`dropAllDeathLoot`): a captain is one by the banner on its head.
     let properties = family.loot_properties(body);
     let mut equipment = family.lets_go(body);
-    equipment.extend(equipment_drops(rules, body, uuid, hit));
+    if family.mob() {
+        equipment.extend(equipment_drops(rules, body, uuid, hit));
+    }
     equipment.extend(family.death_drops(body));
     let carried = family.carried(body);
     let mob = &body.mob;

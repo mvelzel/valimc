@@ -102,6 +102,19 @@ defmodule Valimc.Entity.EntityTag do
     {"Marker", :marker, {:saved_unless, :bool, false}},
     {"Pose", Enum.map(@poses, &elem(&1, 1)), :pose}
   ]
+  # `Mannequin`'s (VMC-053r6). An immovable one has no AI (`@still`).
+  @label {:compound, %{"translate" => {:string, "entity.minecraft.mannequin.label"}}}
+  @mannequin [
+    {"Invulnerable", :invulnerable, :bool},
+    {"profile", :profile, {:component, "minecraft:profile"}},
+    {"hidden_layers", :layers, :layers},
+    {"main_hand", :main_hand, {:named, [:left, :right]}},
+    {"pose", :pose, {:named, [:standing, :crouching, :swimming, :fall_flying, :sleeping]}},
+    {"description", :description, {:optional, :description}},
+    {"hide_description", :hide_description, {:saved_unless, :bool, false}}
+  ]
+  # `PlayerModelPart`, by bit.
+  @layers ~w(cape jacket left_sleeve right_sleeve left_pants_leg right_pants_leg hat)
   # `ArmorStandPose`'s defaults.
   @pose [
     {0.0, 0.0, 0.0},
@@ -305,6 +318,7 @@ defmodule Valimc.Entity.EntityTag do
           {"scute_time", :scute_time, :int}
         ],
     "armor_stand" => @stand,
+    "mannequin" => @mannequin,
     "goat" =>
       @animal ++
         [
@@ -562,6 +576,7 @@ defmodule Valimc.Entity.EntityTag do
          {"CanPickUpLoot", :can_pick_up_loot, :bool},
          {"drop_chances", :drop_chances, :drop_chances}
        ] ++ @living
+  @still [{"immovable", :no_ai, :bool} | @living]
   # Types that always pick up what they want, whatever the flag their data
   # gives: vanilla's constructors set it.
   @takers ~w(minecraft:dolphin minecraft:fox minecraft:panda minecraft:piglin
@@ -668,9 +683,11 @@ defmodule Valimc.Entity.EntityTag do
   @doc "The fields of a body's own data that `type`'s names give."
   def held(type), do: for({_, fields, _} <- family(type), field <- List.wrap(fields), do: field)
 
-  @doc "The names of `type` that change nothing when gone or unreadable: its variants and text."
+  @doc "The names of `type` that change nothing when gone or unreadable: its variants, text and profile."
   def sticky(type) do
-    for {key, _, codec} <- family(type), codec == :text or match?({:registry, _}, codec), do: key
+    for {key, _, codec} <- family(type),
+        codec == :text or match?({kind, _} when kind in [:registry, :component], codec),
+        do: key
   end
 
   # What an object is without when its data gives none.
@@ -714,6 +731,7 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp mob("minecraft:armor_stand"), do: @living
+  defp mob("minecraft:mannequin"), do: @still
   defp mob(_type), do: @mob
 
   defp family("minecraft:" <> name = type) do
@@ -920,6 +938,22 @@ defmodule Valimc.Entity.EntityTag do
     with {:ok, id} <- decode(:id, tag),
          do: if(Registries.entry?(registry, id), do: {:ok, id}, else: :error)
   end
+
+  defp decode({:named, names}, {:string, name}) do
+    with name when name != nil <- Enum.find(names, &(Atom.to_string(&1) == name)),
+         do: {:ok, name},
+         else: (_ -> :error)
+  end
+
+  # The parts not shown; one there is none of is passed over.
+  defp decode(:layers, {:list, _} = list) do
+    hidden = for {:string, name} <- NBT.items(list), do: name
+    {:ok, layers(&(&1 not in hidden))}
+  end
+
+  # The usual line is none of its own.
+  defp decode(:description, @label), do: {:ok, nil}
+  defp decode(:description, tag), do: decode(:text, tag)
 
   defp decode({:one_of, names}, {:string, name}),
     do: if(name in names, do: {:ok, name}, else: :error)
@@ -1133,6 +1167,12 @@ defmodule Valimc.Entity.EntityTag do
     end)
   end
 
+  defp layers(shown?) do
+    for {name, bit} <- Enum.with_index(@layers), shown?.(name), reduce: 0 do
+      layers -> layers ||| 1 <<< bit
+    end
+  end
+
   defp encode_field(codec, field, fields) when is_list(field),
     do: encode(codec, Enum.map(field, &fields[&1]))
 
@@ -1210,6 +1250,14 @@ defmodule Valimc.Entity.EntityTag do
   defp encode(:id, value), do: {:string, value}
   defp encode({:registry, _}, value), do: {:string, value}
   defp encode({:one_of, _names}, name), do: {:string, name}
+  defp encode({:named, _names}, name), do: {:string, Atom.to_string(name)}
+  defp encode(:description, tag), do: tag
+
+  defp encode(:layers, shown) do
+    hidden = for {name, bit} <- Enum.with_index(@layers), (shown >>> bit &&& 1) == 0, do: name
+    NBT.list(Enum.map(hidden, &{:string, &1}))
+  end
+
   defp encode({:index, names}, index), do: {:string, Enum.at(names, index)}
   defp encode(:uuid, <<uuid::binary-16>>), do: {:int_array, uuid}
 
@@ -1448,6 +1496,7 @@ defmodule Valimc.Entity.EntityTag do
     {"minecraft:axolotl", "axolotl/variant", :variant},
     {"minecraft:fox", "fox/variant", :variant},
     {"minecraft:mooshroom", "mooshroom/variant", :type},
+    {"minecraft:mannequin", "profile", :profile},
     {"minecraft:painting", "painting/variant", :variant}
   ]
 

@@ -16,9 +16,9 @@ defmodule Valimc.World.Section.BoatLeads do
   # How long a saved lead looks for its holder (`restoreLeashFromSave`).
   @patience 100
 
-  @doc "The boats of the group: `[{section key, id, entry}]`."
+  @doc "The boats around the section: `[{section key, id, entry}]`."
   def boats(state) do
-    for {key, store} <- fleet(state),
+    for {key, store} <- near_fleet(state),
         id <- Valimc.Entity.Spatial.vehicles(store.spatial),
         %{body: %Body{data: %{paddles: _}}} = entry <- [store.entries[id]],
         do: {key, id, entry}

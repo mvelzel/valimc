@@ -140,7 +140,7 @@ fn growth_scene(
         ..Level::default()
     };
     let mut random = Random::legacy(seed);
-    let absent = HashSet::new();
+    let absent = Default::default();
     let mut out = Vec::new();
     let run = |scene: &mut Scene,
                changes: &[([i32; 3], u16)],
@@ -276,7 +276,15 @@ fn growth_trees(
                 .generated(&table, grows)
                 .ok_or("nothing grows at the case's cell")?;
             let (placement, at) = Placement::grown(generated, [x, y, z]);
-            let placed = worldgen.place(&source, &placement, at, protos, seed)?;
+            let placed = worldgen.place(
+                &source,
+                &placement,
+                at,
+                protos,
+                seed,
+                None,
+                &Default::default(),
+            )?;
             Ok(placed.map(|p| {
                 let mut blocks: Vec<_> = p
                     .blocks

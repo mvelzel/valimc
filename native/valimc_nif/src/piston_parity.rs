@@ -203,7 +203,7 @@ fn piston_scene(
         scene.set([x, y, z], state)?;
     }
     let mut random = Random::legacy(seed);
-    let absent = HashSet::new();
+    let absent = Default::default();
     let mut out = Vec::new();
     for t in 0..ticks {
         scene.time = t;

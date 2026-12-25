@@ -42,7 +42,8 @@ SURFACE = [SAFE, 'spreadplayers {x} {z} 0 8 false @s']
 WORKLOADS = {
     'join': {
         'about': 'Everyone joins at once, in one place on flat ground, and stands there.',
-        'spacing': 2, 'commands': GROUND, 'properties': FLAT},
+        # Fast enough to be at once; a Mac refuses what comes while 128 wait to be accepted.
+        'join_per_second': 200, 'spacing': 2, 'commands': GROUND, 'properties': FLAT},
     'together': {
         'about': 'Everyone within sight of everyone, walking and swinging, on flat ground.',
         'join_per_second': 20, 'spacing': 2, 'motion': 'walk', 'speed': 4.3, 'radius': 1,
@@ -55,6 +56,9 @@ WORKLOADS = {
         'about': 'Everyone alone in a generated world at night, 400 blocks from the next, with the mobs that come.',
         'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'warm_seconds': 30,
         'first_commands': ['time set midnight'], 'commands': SURFACE, 'properties': {}},
+    'far': {
+        'about': 'As `apart`, 2,000 blocks from the next: far enough to have nothing to do with each other.',
+        'like': 'apart', 'spacing': 2000},
     'explore': {
         'about': 'Everyone flies straight on at 10 blocks a second into terrain nobody has seen.',
         'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'motion': 'fly', 'speed': 10,
@@ -352,6 +356,14 @@ def ready(server, port, folder):
     sys.exit('The server did not start in five minutes')
 
 
+def census(clients):
+    """What the clients were shown, by the names of the entity types."""
+    types = json.loads((ROOT / 'priv/registry/entity_facts.json').read_text())['types']
+    names = {str(entry['id']): name.removeprefix('minecraft:') for name, entry in types.items()}
+    clients['sees'] = dict(sorted(((names.get(kind, kind), count) for kind, count in clients['sees'].items()),
+                                  key=lambda row: -row[1]))
+
+
 def play(work, kind, target, options):
     folder = pathlib.Path(tempfile.mkdtemp(prefix='swarm-'))
     port, rcon_port = free_ports(2)
@@ -398,11 +410,13 @@ def play(work, kind, target, options):
             if word == 'over':
                 if kind == 'valimc' and options.profile:
                     console('spark profiler stop')
-                asks = {'valimc': ['tick query', 'spark tps', 'spark ping'], 'folia': ['tps']}
-                for command in asks.get(kind, ['tick query']):
+                everything = 'execute if entity @e[type=!player]'
+                asks = {'valimc': ['tick query', 'spark tps', 'spark ping', everything], 'folia': ['tps']}
+                for command in asks.get(kind, ['tick query', everything]):
                     samples[command] = console(command)
         swarm.wait()
         clients = json.loads((folder / 'clients.json').read_text())
+        census(clients)
         begin, end = at['measuring'], at['over']
         wall = end[0] - begin[0]
         result = {
@@ -446,7 +460,8 @@ def play(work, kind, target, options):
 def kept(work, folder, port, rcon_port, server, before):
     """What the restarted server knows of what each client left."""
     ready(server, rcon_port, folder)
-    again = {'name': work['name'], 'players': work['players'], 'view': 2, 'seconds': 15, 'warm_seconds': 2, 'commands': []}
+    again = {'name': work['name'], 'players': work['players'], 'view': 2, 'seconds': 15, 'warm_seconds': 2,
+             'join_per_second': 100, 'commands': []}
     (folder / 'again.json').write_text(json.dumps(again))
     swarm = subprocess.Popen(
         [TARGET / 'release/swarm', folder / 'again.json', ROOT / 'priv/protocol/packets.json', f'127.0.0.1:{port}'],
@@ -533,6 +548,11 @@ def show(path):
     print(f"  cores {server['cores_used']} (clients {server['cores_used_by_clients']}), {server['memory_mib']} MiB, "
           f"{clients['bytes'] / 1e6:.0f} MB received, {clients['corrections']} corrections, {clients['deaths']} deaths, "
           f"{clients['held_share']:.1%} of the time without terrain, {clients['late_client_ticks']} late client ticks")
+    if partial := clients.get('partial_views'):
+        print(f'  {partial} views never became whole')
+    if sees := clients.get('sees'):
+        most = ', '.join(f'{count} {name}' for name, count in list(sees.items())[:8])
+        print(f"  shown to them at the end: {sum(sees.values())} entities ({most})")
     for text in server['said'].values():
         print('  | ' + text.strip().replace('\n', '\n  | '))
     if back := whole['result'].get('kept'):
@@ -555,6 +575,7 @@ def main():
     run.add_argument('workloads', nargs='+', choices=WORKLOADS)
     run.add_argument('--players', type=int, nargs='+', default=[50])
     run.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='change a field of the workload')
+    run.add_argument('--places', metavar='RECORD.json', help='put each client where it was in this record')
     again.add_argument('record')
     for each in (run, again):
         each.add_argument('--server', action='append', default=[], metavar='NAME=PATH')
@@ -585,6 +606,12 @@ def main():
     else:
         changes = {key: json.loads(value) for key, value in (each.split('=', 1) for each in options.set)}
         works = [workload(name, players, changes) for name in options.workloads for players in options.players]
+        if options.places:
+            # Folia has no `spreadplayers`.
+            left = json.loads(pathlib.Path(options.places).read_text())['result']['clients']['players']
+            for work in works:
+                work['spots'] = [player['left'] for player in left]
+                work['commands'] = [SAFE, 'tp @s {x} {y} {z}']
     if not servers:
         parser.error('--server is needed')
     for work in works:

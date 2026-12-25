@@ -15,6 +15,7 @@ use crate::physics::aabb::Aabb;
 use crate::physics::border::Border;
 use crate::physics::collide::{self, Extra};
 use crate::physics::facts::Facts;
+use crate::physics::mob::Attributes;
 use crate::physics::source::{AirWhereUnreadable, BlockSource, Unreadable};
 use crate::physics::stride::Stride;
 use crate::physics::table::Context;
@@ -106,8 +107,8 @@ pub struct Player {
     pub dolphins_grace: bool,
     /// Weaving: cobwebs hold it at (0.5, 0.25, 0.5).
     pub weaving: bool,
-    /// `water_movement_efficiency` (Depth Strider, VMC-037q).
-    pub water_efficiency: f64,
+    /// Its attributes, those of a mob's travel (VMC-053r9).
+    pub attributes: Attributes,
     /// Gliding (`isFallFlying`, VMC-046e), whether it wears what it can
     /// glide with, and the firework rockets that push it each tick.
     pub gliding: bool,
@@ -173,13 +174,14 @@ impl<'a> World<'a> {
         )?)
     }
 
-    /// The player's move against blocks with step-up (0.6) when a 0.001
+    /// The player's move against blocks with step-up (`step`) when a 0.001
     /// probe finds ground; a spectator moves freely.
     pub fn displacement(
         &self,
         body: &Aabb,
         requested: [f64; 3],
         ctx: &Context,
+        step: f32,
         spectator: bool,
     ) -> Result<[f64; 3], Fault> {
         if spectator {
@@ -202,7 +204,7 @@ impl<'a> World<'a> {
             requested,
             ctx,
             &extra,
-            0.6f32,
+            step,
             grounded,
         )?;
         Ok(moved.actual)

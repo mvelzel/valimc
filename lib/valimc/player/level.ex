@@ -116,7 +116,7 @@ defmodule Valimc.Player.Level do
           Valimc.Living.Packets.interaction_attributes(player),
           Valimc.Living.Packets.armor_attributes(
             player.entity_id,
-            Armor.attributes(Armor.equipment(inventory))
+            Armor.attributes(Armor.equipment(inventory), player.living.attributes)
           )
         ]
 

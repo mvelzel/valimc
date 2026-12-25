@@ -18,6 +18,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Entity.{Cushion, Hanging}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
+  alias Valimc.Blocks.{Jigsaw, StructureBlock}
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
@@ -1018,7 +1019,12 @@ defmodule Valimc.Player.Placement do
   defp remove(state, position, sequence, eye) do
     with {:ok, owner} <- owner(position),
          {:ok, observed} <- Region.observe_blocks(owner, [position]),
-         true <- Valimc.Living.Interaction.within_block?(:creative, eye, position),
+         true <-
+           Valimc.Living.Interaction.within_block?(
+             Valimc.Living.Interaction.block_range(state.player),
+             eye,
+             position
+           ),
          # Operator blocks stay for others (`ServerPlayerGameMode.destroyBlock`).
          true <-
            not Valimc.Blocks.Placement.operator_block?(observed.blocks[position]) or
@@ -1112,11 +1118,31 @@ defmodule Valimc.Player.Placement do
     operator = Valimc.Player.CommandBlocks.operator?(state)
 
     with false <- Valimc.Blocks.Sign.sign?(block),
-         compound when compound != nil <-
-           Valimc.Blocks.BlockData.compound(stack, block, position, operator),
+         compound = Valimc.Blocks.BlockData.compound(stack, block, position, operator),
+         compound when compound != nil <- built(compound, block, position, state.player.name),
          do: {position, compound},
          else: (_ -> nil)
   end
+
+  # A structure block or jigsaw block takes its item's data over what a new one
+  # holds, and a structure block who placed it (`createdBy`).
+  defp built(compound, block, position, name) do
+    cond do
+      StructureBlock.structure_block?(block) ->
+        {:compound, fields} = StructureBlock.write(StructureBlock.read(nil, block), position)
+        {:compound, fields |> over(compound) |> Map.put("author", {:string, name})}
+
+      compound != nil and Jigsaw.jigsaw?(block) ->
+        {:compound, fields} = Jigsaw.write(Jigsaw.read(nil, block), position)
+        {:compound, over(fields, compound)}
+
+      true ->
+        compound
+    end
+  end
+
+  defp over(fields, {:compound, given}), do: Map.merge(fields, given)
+  defp over(fields, nil), do: fields
 
   defp owner({x, _, z}),
     do:

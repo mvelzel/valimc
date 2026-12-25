@@ -563,6 +563,10 @@ impl Species for HappyGhast {
     const TYPE: &'static str = HAPPY_GHAST;
     const MODULE: &'static str = "Valimc.Entity.Animals.HappyGhast";
 
+    fn sized(&self, scale: f32) -> f32 {
+        scale.min(1.0)
+    }
+
     /// A grown one's.
     fn goals(&self, _a: &Animal<Self>, _facts: &MobFacts) -> Registered {
         let lure = Lure {

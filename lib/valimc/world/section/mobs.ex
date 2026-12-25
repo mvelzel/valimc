@@ -79,7 +79,7 @@ defmodule Valimc.World.Section.Mobs do
 
     dragon_waits =
       count > 0 and Store.has_type?(store, "minecraft:ender_dragon") and
-        Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) and
+        busy_siblings(state) != [] and
         store
         |> Store.in_chunks(state.tickets.simulated, :mob)
         |> Enum.any?(fn {_, e} -> e.body.type == "minecraft:ender_dragon" end)
@@ -102,7 +102,7 @@ defmodule Valimc.World.Section.Mobs do
           native,
           {:world, state.mob_world},
           state.game_tick,
-          Valimc.Entity.NativeMobs.simulated_mask(state.key, state.tickets.simulated),
+          mask(state, :simulated),
           random,
           state |> native_extra(count, sensed, chests) |> heard_extra(heard)
         )
@@ -1021,7 +1021,7 @@ defmodule Valimc.World.Section.Mobs do
 
   # The group's native mobs whose boxes meet a cell, by id.
   defp before(state, {cx, cy, cz}, type) do
-    for {key, store} <- group_stores(state),
+    for {key, store} <- near_stores(state),
         type == nil or Store.has_type?(store, type),
         key == state.key or not state.siblings[key].busy,
         {id, %{kind: :mob, native: ref, body: %NativeBody{} = body} = entry} when ref != nil <-
@@ -1781,7 +1781,7 @@ defmodule Valimc.World.Section.Mobs do
         box = {x - 2.3, y - 2.0, z - 2.3, x + 2.3, y + height + 2.0, z + 2.3}
 
         nearby =
-          for {_, %{kind: :mob, body: %{type: "minecraft:slime"}} = entry} <- group_entries(state),
+          for {_, %{kind: :mob, body: %{type: "minecraft:slime"}} = entry} <- near_entries(state),
               Explosion.box_hit?(entry, box),
               do: 1
 
@@ -1915,7 +1915,7 @@ defmodule Valimc.World.Section.Mobs do
 
     # A plan runs on the entities of a busy sibling: they hold still.
     extra =
-      case for {key, %{busy: true}} <- state.siblings, key != state.key, do: key do
+      case busy_siblings(state) do
         [] -> extra
         busy -> Map.put(extra, :still, busy)
       end

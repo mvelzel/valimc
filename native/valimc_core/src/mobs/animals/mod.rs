@@ -384,6 +384,11 @@ pub trait Species: Send + Sync + Sized + 'static {
         None
     }
 
+    /// `sanitizeScale`: how much of attribute `scale` its body takes.
+    fn sized(&self, scale: f32) -> f32 {
+        scale
+    }
+
     /// `getBaseExperienceReward`; None: an animal's.
     fn experience(&self, _body: &Body) -> Option<i32> {
         None
@@ -1504,6 +1509,10 @@ impl<S: Species> Family for Animal<S> {
 
     fn experience(&self, body: &Body) -> Option<i32> {
         self.species.experience(body)
+    }
+
+    fn scale(&self, _body: &Body, scale: f32) -> f32 {
+        self.species.sized(scale)
     }
 
     fn dimensions(&self, body: &Body) -> Option<[f32; 3]> {

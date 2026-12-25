@@ -89,6 +89,11 @@ else a pack holds is ignored. A dimension type may not reach below -64 or
 above 320. The log names each effect
 of an enchantment that ValiMC does not know.
 
+Structures that structure blocks save are in the world's `generated` folder, as
+vanilla has them (`generated/NAMESPACE/structure/PATH.nbt`); files put there can
+be placed with `/place template`. A file is read when it is first used, and again
+after `/reload`.
+
 Operators get their `ops.json` level (4, `operator_level`, for `/op`) and the
 commands of that level; other players get level 0. The world directory holds
 vanilla's `ops.json`, `whitelist.json`, `banned-players.json`, `banned-ips.json`

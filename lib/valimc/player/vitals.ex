@@ -8,7 +8,19 @@ defmodule Valimc.Player.Vitals do
     only: [send_packets: 2]
 
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{PlayerList, Food, Input, Life, Noise, Omens, Scores, Statistics}
+
+  alias Valimc.Player.{
+    PlayerList,
+    Food,
+    Input,
+    Life,
+    Noise,
+    Omens,
+    OwnAttributes,
+    Scores,
+    Statistics
+  }
+
   alias Valimc.World
   alias Valimc.World.GameRules
 
@@ -255,7 +267,8 @@ defmodule Valimc.Player.Vitals do
         immune:
           (source in [:fall, :stalagmite] and player.abilities.may_fly) or
             not Input.loaded?(player.input) or rule_immune?(source),
-        infinite: player.abilities.infinite_materials
+        infinite: player.abilities.infinite_materials,
+        own: player.living.attributes
       )
 
     case result do
@@ -818,7 +831,10 @@ defmodule Valimc.Player.Vitals do
       {:ok, effects, changed} ->
         new = not Map.has_key?(living.effects, id)
         dose = if id == @absorption and incoming != :remove, do: elem(hd(incoming), 1)
-        absorption = Health.reconcile_absorption(living.absorption, effects, dose)
+
+        absorption =
+          Health.reconcile_absorption(living.absorption, effects, dose, living.attributes)
+
         player = %{state.player | living: %{living | effects: effects, absorption: absorption}}
         next = %{state | player: player}
 
@@ -920,13 +936,13 @@ defmodule Valimc.Player.Vitals do
     |> publish_effect_attributes_only()
   end
 
-  @effect_only [
-    {"minecraft:max_health", 20.0},
-    {"minecraft:luck", 0.0},
-    {"minecraft:fall_damage_multiplier", 1.0},
-    {"minecraft:camera_distance", 4.0},
-    {"minecraft:scale", 1.0}
-  ]
+  @effect_only Enum.map(
+                 ~w(max_health luck fall_damage_multiplier camera_distance scale
+                    air_drag_modifier below_name_distance block_break_speed bounciness
+                    friction_modifier gravity jump_strength movement_efficiency
+                    name_tag_distance step_height),
+                 &{"minecraft:" <> &1, Valimc.Living.Weapons.player_base("minecraft:" <> &1)}
+               )
 
   # Health Boost's maximum health, Luck's luck and what only commands change
   # replicate when they do; a lower maximum clamps health
@@ -945,10 +961,7 @@ defmodule Valimc.Player.Vitals do
     %{effects: effects, attributes: own} = state.player.living
 
     derived =
-      Map.new(@effect_only, fn {name, base} ->
-        {:ok, derived} = Attributes.effect_attribute(effects, name, base, own)
-        {name, derived.attribute}
-      end)
+      Map.new(@effect_only, fn {name, _base} -> {name, OwnAttributes.attribute(state, name)} end)
 
     view = Map.new(derived, fn {name, {_, base, modifiers}} -> {name, {base, modifiers}} end)
 
@@ -1065,7 +1078,13 @@ defmodule Valimc.Player.Vitals do
            before_level != Attributes.absorption_level(living.effects),
          do:
            put_living(next,
-             absorption: Health.reconcile_absorption(living.absorption, living.effects)
+             absorption:
+               Health.reconcile_absorption(
+                 living.absorption,
+                 living.effects,
+                 nil,
+                 living.attributes
+               )
            ),
          else: next
 
@@ -1323,7 +1342,7 @@ defmodule Valimc.Player.Vitals do
 
   def doused(state), do: state
 
-  defp burning_time(state), do: Armor.attributes(Armor.equipment(state.inventory)).burning_time
+  defp burning_time(state), do: OwnAttributes.worn(state).burning_time
 
   def observe_environment(state, powder, submerged, eye_water, fluid) do
     due = state.simulation_due
@@ -1367,7 +1386,7 @@ defmodule Valimc.Player.Vitals do
 
   def observe_air(state, submerged) do
     previous = state.player.living.air_supply
-    oxygen = Armor.oxygen_bonus(Armor.equipment(state.inventory))
+    oxygen = Armor.oxygen_bonus(Armor.equipment(state.inventory), state.player.living.attributes)
     spend = submerged and not state.player.abilities.invulnerable and state.air_policy == :none
     draw = if oxygen > 0 and spend, do: :rand.uniform_real(), else: 0.0
 

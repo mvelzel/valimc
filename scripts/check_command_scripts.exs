@@ -125,6 +125,65 @@ defmodule Json do
   alias Valimc.Data.NBT
 end
 
+defmodule Files do
+  @moduledoc "Structure files of the two worlds, compared."
+  alias Valimc.Data.NBT
+  alias Valimc.Text.Snbt
+
+  def read(id) do
+    path =
+      Path.join(Valimc.config(:world_path), "generated/" <> Valimc.Worldgen.OwnTemplates.path(id))
+
+    with {:ok, bytes} <- File.read(path),
+         {:ok, tag} <- NBT.read_compressed(bytes, :gzip, NBT.disk_limits()),
+         do: tag,
+         else: (_ -> nil)
+  end
+
+  # The entities of a box come in the order their sections hold them, and each
+  # has an identity of its own. A frame turned with its structure hangs where
+  # it faces; the yaw vanilla leaves it with is another turn's, which nothing reads.
+  def normal({:compound, %{"entities" => entities} = fields}) do
+    entities =
+      for {:compound, entity} <- NBT.items(entities) do
+        {:compound,
+         Map.update!(entity, "nbt", fn {:compound, nbt} ->
+           {:compound, Map.drop(nbt, ["UUID" | if(nbt["Facing"], do: ["Rotation"], else: [])])}
+         end)}
+      end
+
+    {:compound, %{fields | "entities" => NBT.list(Enum.sort(entities))}}
+  end
+
+  def normal(other), do: other
+
+  def difference({:compound, a}, {:compound, b}) do
+    for {key, value} <- Map.merge(a, b), a[key] != b[key] do
+      _ = value
+
+      pairs =
+        if match?({:list, _}, a[key]) and match?({:list, _}, b[key]),
+          do: rows(a[key], b[key]),
+          else: [{a[key], b[key]}]
+
+      for {x, y} <- Enum.take(pairs, 3),
+          do: "  #{key}\n    ValiMC  #{show(x)}\n    vanilla #{show(y)}\n"
+    end
+  end
+
+  def difference(a, b), do: "  ValiMC #{show(a)}, vanilla #{show(b)}"
+
+  defp rows(a, b) do
+    {a, b} = {NBT.items(a), NBT.items(b)}
+    most = max(length(a), length(b))
+    pad = &(&1 ++ List.duplicate(nil, most - length(&1)))
+    Enum.zip(pad.(a), pad.(b)) |> Enum.reject(fn {x, y} -> x == y end)
+  end
+
+  defp show(nil), do: "nothing"
+  defp show(tag), do: Snbt.to_string(tag)
+end
+
 [scripts] = System.argv()
 
 %{"scripts" => scripts, "slots" => slots, "game_time" => game_time} =
@@ -252,6 +311,30 @@ only = System.get_env("SCRIPT")
       for _ <- 1..row["step"], do: step.()
       {count, failures}
 
+    # A structure block's button, and a structure's file (VMC-054c): the file
+    # an entity's own identity and what is random of it aside.
+    {count, failures} when is_map_key(row, "press") ->
+      at = List.to_tuple(row["at"])
+
+      case Valimc.Commands.Structures.press(source, String.to_atom(row["press"]), at) do
+        {said, _} when said == :erlang.map_get("said", row) ->
+          {count + 1, failures}
+
+        other ->
+          said = "#{name}: #{row["press"]} #{inspect(at)}: #{row["said"]}, not #{inspect(other)}"
+          {count + 1, [said | failures]}
+      end
+
+    {count, failures} when is_map_key(row, "file") ->
+      theirs = row["nbt"] && Files.normal(Snbt.parse(Reader.new(row["nbt"])) |> elem(0))
+      ours = Files.normal(Files.read(row["file"]))
+
+      if ours == theirs,
+        do: {count + 1, failures},
+        else:
+          {count + 1,
+           ["#{name}: file #{row["file"]}\n#{Files.difference(ours, theirs)}" | failures]}
+
     {count, failures} ->
       %{"command" => command, "results" => results, "messages" => messages} = row
       {ours, said} = run.(command)
@@ -266,7 +349,7 @@ only = System.get_env("SCRIPT")
         {count + 1, failures}
       else
         failure = """
-        #{name}: #{command}
+        #{name}: #{command} (command #{count + 1})
           vanilla #{inspect(results)}
         #{Enum.map_join(want, "\n", &("    " <> Same.show(&1)))}
           ValiMC  #{inspect(ours)}

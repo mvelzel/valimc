@@ -121,8 +121,7 @@ defmodule Valimc.Net.Link do
           |> Map.put(:alive, state.life_stage == :alive)
           |> Map.put(:spectator, state.player.game_mode.current == :spectator),
         owner: pid,
-        owner_monitor: Process.monitor(pid),
-        blocks_changed: false
+        owner_monitor: Process.monitor(pid)
       })
     else
       # The group retired between the lookup and the call.
@@ -235,13 +234,7 @@ defmodule Valimc.Net.Link do
 
   def info(:send_chunks, state), do: Valimc.Net.Messages.info(:send_chunks, state)
 
-  # The session hears once a tick that blocks changed, however many did: a
-  # hundred builders' changes to each of the hundred would drown their group
-  # (VMC-057b).
   def info(:replicate, state) do
-    if state.blocks_changed, do: forward(state, :blocks_changed)
-    state = %{state | blocks_changed: false}
-
     Valimc.Session.Messages.guard(state, fn ->
       Process.send_after(self(), :replicate, 50)
       started = Latency.now()
@@ -321,7 +314,6 @@ defmodule Valimc.Net.Link do
   defp event(state, event, message) do
     kind = if is_tuple(event), do: elem(event, 0)
     if kind in @session_events, do: forward(state, message)
-    state = if kind in [:block, :block_batch], do: %{state | blocks_changed: true}, else: state
     Valimc.Session.Messages.guard(state, fn -> {:noreply, Events.view(state, event)} end)
   end
 

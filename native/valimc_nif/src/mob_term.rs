@@ -6,9 +6,14 @@
 //! variant (a bignum, pid, reference, fun, port, bitstring or improper list)
 //! travels as its external term format and is rebuilt as it came.
 
+use std::cell::RefCell;
+use std::collections::hash_map::{Entry, HashMap};
+use std::hash::BuildHasherDefault;
+
 use rustler::sys::{self, ErlNifCharEncoding, ERL_NIF_TERM};
 use rustler::types::map::MapIterator;
 use rustler::{Binary, Encoder, Env, NifResult, Term, TermType};
+use valimc_core::hash::ChangeHasher;
 use valimc_core::mobs::term::{known_atom, Atom, Map, Value};
 
 /// The value of `term`.
@@ -62,7 +67,7 @@ pub fn decode(term: Term) -> NifResult<Value> {
 /// The term of `value` in `env`.
 pub fn encode<'a>(env: Env<'a>, value: &Value) -> NifResult<Term<'a>> {
     Ok(match value {
-        Value::Atom(atom) => rustler::Atom::from_str(env, atom.as_str())?.to_term(env),
+        Value::Atom(atom) => atom_term(env, atom)?,
         Value::Int(i) => i.encode(env),
         Value::Float(f) => f.encode(env),
         Value::Binary(bytes) => crate::binary(env, bytes).encode(env),
@@ -112,6 +117,30 @@ pub fn encode<'a>(env: Env<'a>, value: &Value) -> NifResult<Term<'a>> {
         }
         Value::Opaque(etf) => env.binary_to_term(etf).ok_or(rustler::Error::BadArg)?.0,
     })
+}
+
+thread_local! {
+    /// The terms of the static atoms met, by where their text is: an atom's term is the same
+    /// for as long as the VM runs, and looking a name up takes hashing it under a lock.
+    static ATOMS: RefCell<HashMap<(usize, usize), ERL_NIF_TERM, BuildHasherDefault<ChangeHasher>>> =
+        RefCell::default();
+}
+
+fn atom_term<'a>(env: Env<'a>, atom: &Atom) -> NifResult<Term<'a>> {
+    let make = || rustler::Atom::from_str(env, atom.as_str()).map(|made| made.to_term(env));
+    let Some(text) = atom.known() else {
+        return make();
+    };
+    ATOMS.with_borrow_mut(
+        |atoms| match atoms.entry((text.as_ptr() as usize, text.len())) {
+            Entry::Occupied(known) => Ok(unsafe { Term::new(env, *known.get()) }),
+            Entry::Vacant(new) => {
+                let made = make()?;
+                new.insert(made.as_c_arg());
+                Ok(made)
+            }
+        },
+    )
 }
 
 fn encode_all<'v>(

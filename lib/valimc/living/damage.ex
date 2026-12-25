@@ -69,7 +69,14 @@ defmodule Valimc.Living.Damage do
         effects = Keyword.get(opts, :effects, living.effects)
 
         {:ok, damage, resisted} =
-          shares(equipment, source, selected.damage, effects, Keyword.get(opts, :armor), parties)
+          shares(
+            equipment,
+            source,
+            selected.damage,
+            effects,
+            Keyword.get_lazy(opts, :armor, fn -> own(equipment, opts) end),
+            parties
+          )
 
         {:ok, absorbed} =
           Health.spend_absorption(Map.get(living, :absorption, 0.0), damage)
@@ -99,6 +106,12 @@ defmodule Valimc.Living.Damage do
   def protect(equipment, source, amount, effects \\ %{}, armor \\ nil) do
     with {:ok, damage, _resisted} <- shares(equipment, source, amount, effects, armor, %{}),
          do: {:ok, damage}
+  end
+
+  # The armor of one with attributes of its own, else worked out where it is needed.
+  defp own(equipment, opts) do
+    own = Keyword.get(opts, :own, %{})
+    if own != %{}, do: Armor.attributes(equipment, own)
   end
 
   # The damage left, and what Resistance took.

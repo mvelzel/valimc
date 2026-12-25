@@ -45,6 +45,7 @@ use super::providers::HeightProvider;
 use super::random::{Positional, Random};
 use super::sampler::{Context, Sampler};
 use super::surface::BiomeClimate;
+use super::template::OwnTemplates;
 use super::terrain::{Aquifer, AquiferSamplers, TerrainBlocks};
 use super::volume::Volume;
 use piece::{encapsulating, BoundingBox, Nbt, Piece};
@@ -208,8 +209,10 @@ pub struct StructureRegistry {
     pub structures: Vec<StructureDef>,
     /// In identifier order, as a server lists them.
     pub sets: Vec<StructureSetDef>,
-    pub pools: HashMap<String, jigsaw::Pool>,
-    pub templates: HashMap<String, TemplateOutline>,
+    pub pools: Arc<HashMap<String, jigsaw::Pool>>,
+    pub templates: Arc<HashMap<String, TemplateOutline>>,
+    /// A world's own templates, ahead of the packs' (VMC-054c).
+    own: OwnTemplates,
 }
 
 impl StructureRegistry {
@@ -223,14 +226,18 @@ impl StructureRegistry {
         biome: &dyn Fn(&str) -> Result<u16, String>,
     ) -> Result<StructureRegistry, String> {
         let mut registry = StructureRegistry::default();
+        let mut parsed = HashMap::new();
         for (id, json) in pools.entries()? {
             let pool = jigsaw::Pool::parse(json).map_err(|e| format!("template pool {id}: {e}"))?;
-            registry.pools.insert(id.clone(), pool);
+            parsed.insert(id.clone(), pool);
         }
+        registry.pools = Arc::new(parsed);
+        let mut outlines = HashMap::new();
         for (id, json) in templates.entries()? {
             let outline = parse_template(json).map_err(|e| format!("template {id}: {e}"))?;
-            registry.templates.insert(id.clone(), outline);
+            outlines.insert(id.clone(), outline);
         }
+        registry.templates = Arc::new(outlines);
         let mut structure_index = HashMap::new();
         for (id, json) in structures.entries()? {
             let def =
@@ -288,11 +295,25 @@ impl StructureRegistry {
             palettes: 0,
             jigsaws: Vec::new(),
         };
+        if let Some(own) = self.own.get(id) {
+            return Ok(&own.outline);
+        }
         Ok(self.templates.get(id).unwrap_or(&EMPTY))
+    }
+
+    /// The pools and templates alone, a world's own templates ahead: what
+    /// placing a jigsaw reads.
+    pub fn with_own(&self, own: &OwnTemplates) -> StructureRegistry {
+        StructureRegistry {
+            pools: self.pools.clone(),
+            templates: self.templates.clone(),
+            own: own.clone(),
+            ..Default::default()
+        }
     }
 }
 
-fn parse_template(json: &Json) -> Result<TemplateOutline, String> {
+pub fn parse_template(json: &Json) -> Result<TemplateOutline, String> {
     let size = json.field("size")?.as_array()?;
     if size.len() != 3 {
         return Err("a size has three values".into());
@@ -927,6 +948,7 @@ impl StructureEnv {
     /// calls it (VMC-053): any biome, the chunk's large feature random.
     pub fn jigsaw_anywhere(
         &self,
+        registry: &StructureRegistry,
         config: &jigsaw::JigsawConfig,
         position: [i32; 3],
     ) -> Result<Option<Vec<piece::Piece>>, String> {
@@ -944,7 +966,7 @@ impl StructureEnv {
             chunk: (x, z),
             valid: &all,
         };
-        jigsaw::add_pieces(&mut gc, config, position)
+        jigsaw::add_pieces(&mut gc, registry, config, position)
     }
 
     fn try_generate_in(

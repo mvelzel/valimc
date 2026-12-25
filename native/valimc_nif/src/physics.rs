@@ -734,7 +734,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
             water_efficiency: a.4,
             friction_modifier: a.5,
             air_drag_modifier: a.6,
-            bounciness: 0.0,
+            ..Attributes::default()
         },
         ball: None,
         no_gravity: m.no_gravity,

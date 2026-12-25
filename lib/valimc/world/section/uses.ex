@@ -737,7 +737,12 @@ defmodule Valimc.World.Section.Uses do
              grant[:main] == true,
              grant[:off] == true
            ),
-         true <- Valimc.Living.Interaction.within_block?(mode, eye, position),
+         true <-
+           Valimc.Living.Interaction.within_block?(
+             Valimc.Menus.MenuAccess.reach(grant),
+             eye,
+             position
+           ),
          nil <- write_busy(state) do
       true
     else

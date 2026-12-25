@@ -8,7 +8,15 @@ defmodule Valimc.Session.Play do
   view distance (`packet/3`).
   """
 
-  alias Valimc.Protocol.{ClientCommand, ClientInformation, ClientTick, Data, Packets}
+  alias Valimc.Protocol.{
+    BuilderBlocks,
+    ClientCommand,
+    ClientInformation,
+    ClientTick,
+    Data,
+    Packets
+  }
+
   alias Valimc.Protocol.{SignedChat, Wire}
 
   alias Valimc.Session.{Chat, ChunkSender, Commands, Replication}
@@ -61,11 +69,28 @@ defmodule Valimc.Session.Play do
 
   defp acted(state), do: state
 
+  # What a structure block's or jigsaw block's button asks runs as a command.
+  defp built({state, nil}), do: state
+  defp built({state, action}), do: Commands.command(state, action)
+
   # Who may not ask is not answered.
   defp tag_query(state, id, target) do
     if Valimc.Admin.Permissions.level(state.player) >= 2,
       do: Commands.command(state, {:tag_query, id, target}),
       else: state
+  end
+
+  # `printForAvatar`: a gamemaster who picks a player or a mannequin with its
+  # data is told whom it shows (VMC-053r6).
+  defp picked_profile(state, payload) do
+    {id, <<data>>} = Wire.take_varint(payload)
+
+    with true <- data == 1 and state.inventory.infinite_materials,
+         true <- Valimc.Admin.Permissions.level(state.player) >= 2,
+         {:ok, %{type: type}, _} <- Valimc.Player.Attack.target(state, id),
+         true <- type in ["minecraft:player", "minecraft:mannequin"],
+         do: Commands.command(state, {:profile, id}),
+         else: (_ -> state)
   end
 
   @doc "One play packet, by name, applied to the session."
@@ -338,6 +363,25 @@ defmodule Valimc.Session.Play do
           {:error, _} -> reject(state, "Malformed command block")
         end
 
+      # The screens of structure blocks and jigsaw blocks (VMC-054c).
+      "set_structure_block" ->
+        case BuilderBlocks.structure(payload) do
+          {:ok, update} -> built(Valimc.Player.BuilderBlocks.structure(state, update))
+          {:error, _} -> reject(state, "Malformed structure block")
+        end
+
+      "set_jigsaw_block" ->
+        case BuilderBlocks.jigsaw(payload) do
+          {:ok, update} -> Valimc.Player.BuilderBlocks.jigsaw(state, update)
+          {:error, _} -> reject(state, "Malformed jigsaw block")
+        end
+
+      "jigsaw_generate" ->
+        case BuilderBlocks.generate(payload) do
+          {:ok, request} -> built(Valimc.Player.BuilderBlocks.generate(state, request))
+          {:error, _} -> reject(state, "Malformed jigsaw block")
+        end
+
       # A book written in or signed (VMC-051b).
       "edit_book" ->
         case Valimc.Protocol.EditBook.decode(payload) do
@@ -374,7 +418,7 @@ defmodule Valimc.Session.Play do
         Valimc.Player.Pick.block(state, payload)
 
       "pick_item_from_entity" ->
-        Valimc.Player.Pick.entity(state, payload)
+        state |> Valimc.Player.Pick.entity(payload) |> picked_profile(payload)
 
       "punch" ->
         Valimc.Player.Attack.punch(state)

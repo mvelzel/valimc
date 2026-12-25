@@ -138,7 +138,8 @@ defmodule Valimc.DoubleChestRegionTest do
         dimension: :overworld,
         input: %Valimc.Player.Input{load_ticks: 0},
         abilities: %Valimc.Player.Abilities{invulnerable: true},
-        game_mode: %{current: :survival}
+        game_mode: %{current: :survival},
+        living: %{attributes: %{}, effects: %{}}
       },
       table_menu: %{
         id: 1,

@@ -269,14 +269,11 @@ defmodule Valimc.Player.Enchantments do
       "minecraft:movement_speed", state ->
         Valimc.Player.Movement.publish_movement_speed(state)
 
-      "minecraft:" <> name = attribute, state ->
-        fact = Valimc.Living.Attributes.fetch(name)
-
+      attribute, state ->
         Valimc.Protocol.Codec.send_packets(state, [
           Valimc.Protocol.Packets.attribute(
             state.player.entity_id,
-            {fact["id"], Valimc.Living.Weapons.player_base(attribute),
-             Map.get(modifiers, attribute, [])}
+            Valimc.Player.OwnAttributes.attribute(state, attribute)
           )
         ])
 
@@ -439,7 +436,7 @@ defmodule Valimc.Player.Enchantments do
   end
 
   defp attributes(state),
-    do: Valimc.Living.Armor.attributes(Valimc.Living.Armor.equipment(state.inventory))
+    do: Valimc.Player.OwnAttributes.worn(state)
 
   # `hurtAndBreak` of the piece in inventory slot `index` (Thorns' cost).
   defp wear(state, index, n) do

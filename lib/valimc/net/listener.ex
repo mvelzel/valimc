@@ -25,7 +25,9 @@ defmodule Valimc.Net.Listener do
         reuseaddr: true,
         nodelay: true,
         backlog: 1024,
-        send_timeout: 2000,
+        # A network that stalls for seconds is no reason to end a game: vanilla
+        # waits fifteen for a sign of life (VMC-057b).
+        send_timeout: 15_000,
         send_timeout_close: true
       ])
 

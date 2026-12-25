@@ -143,9 +143,9 @@ defmodule Valimc.World.Section.Carts do
 
   defp ended(_, state), do: state
 
-  @doc "The boxes of the group's minecarts, which crowd the mobs among them."
+  @doc "The boxes of the minecarts around the section, which crowd the mobs among them."
   def boxes(state) do
-    for {_, store} <- fleet(state),
+    for {_, store} <- near_fleet(state),
         id <- Valimc.Entity.Spatial.vehicles(store.spatial),
         %{entity: e, body: %Body{} = body} <- [store.entries[id]],
         Cart.cart?(body.type),
@@ -156,7 +156,7 @@ defmodule Valimc.World.Section.Carts do
   defp guests(state, carts) do
     ticking = MapSet.new(carts, &elem(&1, 0))
 
-    if Enum.all?(fleet(state), fn {key, store} ->
+    if Enum.all?(near_fleet(state), fn {key, store} ->
          map_size(store.spatial.vehicles) <= if(key == state.key, do: length(carts), else: 0)
        end) do
       []
@@ -260,7 +260,7 @@ defmodule Valimc.World.Section.Carts do
   cells}`, within four blocks of one of them.
   """
   def contacts(state, which) do
-    stores = if which == :own, do: [{state.key, state.entities.store}], else: fleet(state)
+    stores = if which == :own, do: [{state.key, state.entities.store}], else: near_fleet(state)
 
     for {key, store} <- stores,
         which != :beside or key != state.key,

@@ -513,6 +513,9 @@ pub(crate) struct FullEntity {
     nbt: Option<String>,
     persistent: bool,
     rides: bool,
+    /// The quarters clockwise and the mirror (0 none, 1 left to right, 2 front
+    /// to back) of the template it came with.
+    turned: Option<(u8, u8)>,
 }
 
 impl From<&valimc_core::worldgen::region::Entity> for FullEntity {
@@ -524,6 +527,9 @@ impl From<&valimc_core::worldgen::region::Entity> for FullEntity {
             nbt: e.nbt.as_deref().map(str::to_string),
             persistent: e.persistent,
             rides: e.rides,
+            turned: e
+                .turned
+                .map(|(rotation, mirror)| (rotation as u8, mirror as u8)),
         }
     }
 }
@@ -754,7 +760,8 @@ fn worldgen_map_outline<'a>(
 
 /// `/place` (VMC-053): a placement as `(kind, names, max depth, integrity,
 /// strict)`: `feature` [id], `template` [id, rotation, mirror], `structure`
-/// [id], `jigsaw` [pool, target].
+/// [id], `jigsaw` [pool, target]. A template named with a fourth name, `bare`,
+/// leaves its entities out; a strict jigsaw keeps its jigsaw blocks.
 type PlaceSpec = (String, Vec<String>, i32, f64, bool);
 
 fn place_spec(spec: &PlaceSpec) -> Result<valimc_core::worldgen::compiler::Placement, String> {
@@ -774,6 +781,7 @@ fn place_spec(spec: &PlaceSpec) -> Result<valimc_core::worldgen::compiler::Place
             pool: name(0)?,
             target: name(1)?,
             max_depth: *max_depth,
+            keep: *strict,
         },
         "template" => Placement::Template {
             id: name(0)?,
@@ -792,6 +800,7 @@ fn place_spec(spec: &PlaceSpec) -> Result<valimc_core::worldgen::compiler::Place
             },
             integrity: *integrity as f32,
             strict: *strict,
+            entities: names.get(3).is_none(),
         },
         other => Err(format!("unknown placement {other}"))?,
     })
@@ -869,7 +878,16 @@ fn worldgen_grow(
             return Ok(None);
         };
         let (placement, at) = valimc_core::worldgen::compiler::Placement::grown(generated, pos);
-        let Some(placed) = state.place(&biome_source, &placement, at, protos, seed)? else {
+        let Some(placed) = state.place(
+            &biome_source,
+            &placement,
+            at,
+            protos,
+            seed,
+            Some(&rules.rules),
+            &Default::default(),
+        )?
+        else {
             return Ok(None);
         };
         let blocks = placed
@@ -879,6 +897,43 @@ fn worldgen_grow(
             .map(|(&(p, new), &old)| ((p[0], p[1], p[2]), old, new))
             .collect();
         Ok(Some((blocks, full_block_entities(placed.block_entities))))
+    })())
+}
+
+/// A template the world saved itself (VMC-054c), as placements take it.
+struct OwnTemplate(std::sync::Arc<valimc_core::worldgen::template::OwnTemplate>);
+
+#[rustler::resource_impl]
+impl rustler::Resource for OwnTemplate {}
+
+type OwnList = Vec<(String, ResourceArc<OwnTemplate>)>;
+
+fn own_templates(own: OwnList) -> valimc_core::worldgen::template::OwnTemplates {
+    let own = own.into_iter().map(|(id, t)| (id, t.0.clone()));
+    std::sync::Arc::new(own.collect())
+}
+
+/// A template in the form of `structure_templates.json`'s entries, ready to place.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn worldgen_own_template(entry: Term) -> NifResult<(Atom, ResourceArc<OwnTemplate>)> {
+    reply((|| {
+        let template = valimc_core::worldgen::template::OwnTemplate::parse(&json_of(entry)?)?;
+        Ok(ResourceArc::new(OwnTemplate(std::sync::Arc::new(template))))
+    })())
+}
+
+/// The size of a template of the packs, or nil when they have none.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn worldgen_template_size(
+    state: ResourceArc<WorldgenState>,
+    biome_source: String,
+    id: String,
+) -> NifResult<(Atom, Option<(i32, i32, i32)>)> {
+    reply((|| {
+        let mut state = state.lease()?;
+        let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
+        let size = state.template_size(&biome_source, &id)?;
+        Ok(size.map(|s| (s[0], s[1], s[2])))
     })())
 }
 
@@ -893,6 +948,7 @@ fn worldgen_place_plan<'a>(
     biome_source: String,
     spec: PlaceSpec,
     pos: (i32, i32, i32),
+    own: OwnList,
 ) -> NifResult<(Atom, Term<'a>)> {
     use valimc_core::worldgen::compiler::Plan;
     reply((|| {
@@ -900,7 +956,12 @@ fn worldgen_place_plan<'a>(
         let mut state = state.lease()?;
         let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
         Ok(
-            match state.place_plan(&biome_source, &placement, [pos.0, pos.1, pos.2])? {
+            match state.place_plan(
+                &biome_source,
+                &placement,
+                [pos.0, pos.1, pos.2],
+                &own_templates(own),
+            )? {
                 Plan::Chunks { checked, area } => (atoms::chunks(), checked, area).encode(env),
                 Plan::Invalid => atoms::invalid().encode(env),
                 Plan::Failed => atoms::failed().encode(env),
@@ -930,6 +991,8 @@ fn worldgen_place(
     chunks: Vec<(i32, i32, Option<Binary>)>,
     base: Vec<u16>,
     seed: i64,
+    rules: ResourceArc<crate::rules::BlockRules>,
+    own: OwnList,
 ) -> NifResult<(Atom, Option<PlacedResult>)> {
     reply(place(
         &state,
@@ -939,6 +1002,8 @@ fn worldgen_place(
         &chunks,
         &base,
         seed,
+        &rules,
+        own,
     ))
 }
 
@@ -950,6 +1015,8 @@ fn place(
     chunks: &[(i32, i32, Option<Binary>)],
     base: &[u16],
     seed: i64,
+    rules: &crate::rules::BlockRules,
+    own: OwnList,
 ) -> Result<Option<PlacedResult>, String> {
     let placement = place_spec(spec)?;
     let mut state = state.lease()?;
@@ -969,6 +1036,8 @@ fn place(
         [pos.0, pos.1, pos.2],
         protos,
         seed,
+        Some(&rules.rules),
+        &own_templates(own),
     )?
     else {
         return Ok(None);

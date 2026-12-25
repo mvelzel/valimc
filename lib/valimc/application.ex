@@ -135,6 +135,7 @@ defmodule Valimc.Application do
       dynamic(Valimc.ConnectionSupervisor, Valimc.config(:max_connections)),
       # The world's data packs and what the server runs of them each tick
       # (VMC-053r1). Last, so that they take no connection with them.
+      Valimc.Worldgen.OwnTemplates,
       Valimc.Commands.Datapacks,
       Valimc.Commands.GameLoop,
       # The groups' runners of command blocks (VMC-053r2).

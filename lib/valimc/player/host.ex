@@ -385,12 +385,14 @@ defmodule Valimc.Player.Host do
         do: %{uuid: uuid, alive: true, x: player.x, y: player.y, z: player.z}
   end
 
-  @doc "How far each player in the group's dimension reaches: uuid => `{mode, eye}`."
+  @doc "How far each player in the group's dimension reaches: uuid => `{range, eye}`."
   def reach(state) do
     for {uuid, %{session: %{player: player}}} <- state.players,
         player.dimension == state.dimension,
         into: %{},
-        do: {uuid, {player.game_mode.current, Valimc.Living.Interaction.eye(player)}}
+        do:
+          {uuid,
+           {Valimc.Living.Interaction.block_range(player), Valimc.Living.Interaction.eye(player)}}
   end
 
   @doc """

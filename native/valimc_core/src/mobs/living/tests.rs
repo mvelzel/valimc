@@ -65,7 +65,7 @@ const EFFECTS: [&str; 24] = [
 ];
 
 /// `(name, id, default, min, max)`.
-const ATTRIBUTES: [(&str, i32, f64, f64, f64); 11] = [
+const ATTRIBUTES: [(&str, i32, f64, f64, f64); 12] = [
     ("movement_speed", 0, 0.7, 0.0, 1024.0),
     ("max_health", 1, 20.0, 1.0, 1024.0),
     ("armor", 2, 0.0, 0.0, 30.0),
@@ -77,6 +77,7 @@ const ATTRIBUTES: [(&str, i32, f64, f64, f64); 11] = [
     ("fall_damage_multiplier", 8, 1.0, 0.0, 100.0),
     ("attack_damage", 9, 2.0, 0.0, 2048.0),
     ("attack_knockback", 10, 0.0, 0.0, 5.0),
+    ("scale", 11, 1.0, 0.0625, 16.0),
 ];
 
 fn quoted(names: impl Iterator<Item = String>) -> String {
@@ -334,6 +335,7 @@ fn stack(id: i64) -> Value {
 
 fn player() -> Attacker {
     Attacker {
+        creative: false,
         uuid: [2; 16],
         entity_id: 9,
         player: true,

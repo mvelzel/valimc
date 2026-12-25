@@ -91,7 +91,7 @@ defmodule Valimc.World.Section.Cargo do
   end
 
   @doc """
-  The group's chests whose vehicles meet any of `cells` (or boxes), their loot rolled:
+  The chests around the section whose vehicles meet any of `cells` (or boxes), their loot rolled:
   `{%{ref => %{box, entry}}, state}`, `entry` as `Blocks.ItemTransfer` moves
   stacks. Those of a section whose store a plan holds are left out.
   """
@@ -119,19 +119,15 @@ defmodule Valimc.World.Section.Cargo do
     {Hoppers.vehicle_at(found, cell), state}
   end
 
-  @doc "Whether the group has a chest on a vehicle."
+  @doc "Whether there is a chest on a vehicle around the section."
   def any?(state), do: all(state) != []
 
   defp all(state) do
-    own = if planning?(state), do: [], else: [{state.key, state.entities.store}]
+    busy = busy_siblings(state)
 
-    stores =
-      own ++
-        for {key, peer} <- state.siblings,
-            key != state.key and not peer.busy,
-            do: {key, peer.entities}
-
-    for {key, %{spatial: %{vehicles: vehicles}} = store} when map_size(vehicles) > 0 <- stores,
+    for {key, %{spatial: %{vehicles: vehicles}} = store} when map_size(vehicles) > 0 <-
+          near_fleet(state),
+        if(key == state.key, do: not planning?(state), else: key not in busy),
         {id, _} <- vehicles,
         %{body: %Body{data: %{items: _}}} = entry <- [store.entries[id]],
         do: {{key, id}, entry}

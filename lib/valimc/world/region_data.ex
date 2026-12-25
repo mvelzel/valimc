@@ -58,6 +58,7 @@ defmodule Valimc.World.RegionData do
     Cargo,
     CarriedBoats,
     Carts,
+    BuilderBlocks,
     CommandBlocks,
     Composters,
     Cubes,
@@ -163,6 +164,8 @@ defmodule Valimc.World.RegionData do
     {:knotted, nil},
     # Likewise those that hold a vehicle or a solid body (`Section.fleet/1`).
     {:fleet, nil},
+    # And those whose stores a plan holds (`Section.busy_siblings/1`).
+    {:busy, nil},
     {:sibling_effects, []},
     # Whether the section's mobs were last given a vehicle (VMC-046a2,
     # `Section.Riding.sync/2`).
@@ -172,6 +175,9 @@ defmodule Valimc.World.RegionData do
     # The group's native mob world (VMC-081d, `Native.mob_world_set/2`): its
     # level, players and sections, as the group hands it in.
     {:mob_world, nil},
+    # The masks of its simulated chunks and what they were made of
+    # (`Section.mask/2`).
+    {:masks, nil},
     # The players standing in the section, as their group's trackers last
     # published them (`Valimc.Player.Host.track/1`): their rows, and the
     # packets not yet in a frame.
@@ -1218,6 +1224,7 @@ defmodule Valimc.World.RegionData do
          :pass <- Uses.vault_use(state, epoch, position, grant),
          :pass <- Signs.use(state, epoch, position, grant),
          :pass <- CommandBlocks.use(state, epoch, position, grant),
+         :pass <- BuilderBlocks.use(state, epoch, position, grant),
          :pass <- Uses.harvest_use(state, epoch, viewer, position, grant),
          :pass <- Uses.bell_use(state, epoch, viewer, position, grant),
          :pass <- Hands.hand_use(state, epoch, viewer, position, grant),
@@ -2789,7 +2796,7 @@ defmodule Valimc.World.RegionData do
       busy = write_busy(state) ->
         {:reply, {:error, busy}, state}
 
-      Enum.any?(state.siblings, fn {key, peer} -> key != state.key and peer.busy end) ->
+      busy_siblings(state) != [] ->
         {:reply, Error.retry(:region_busy), state}
 
       true ->
@@ -2896,6 +2903,35 @@ defmodule Valimc.World.RegionData do
       true ->
         {next, state} = CommandBlocks.step(state, position, request)
         {:reply, {:ok, next}, state}
+    end
+  end
+
+  # A structure block or jigsaw block, or this section's corners (VMC-054c).
+  def handle_call({:builder_blocks, epoch, _request}, _from, state) when epoch != state.epoch,
+    do: {:reply, Error.retry(:stale_owner), state}
+
+  def handle_call({:builder_blocks, _epoch, {:corners, min, max, name}}, _from, state),
+    do: {:reply, {:ok, BuilderBlocks.corners(state, min, max, name)}, state}
+
+  def handle_call({:builder_blocks, _epoch, request}, _from, state) do
+    position = elem(request, 1)
+
+    cond do
+      not in_region?(state, position) or not valid_block_query?([position], :any) ->
+        {:reply, {:error, :invalid_block_query}, state}
+
+      busy = write_busy(state) ->
+        {:reply, {:error, busy}, state}
+
+      true ->
+        case request do
+          {:at, position} ->
+            {:reply, {:ok, BuilderBlocks.at(state, position)}, state}
+
+          {:edit, position, kind, fields} ->
+            {:ok, record, state} = BuilderBlocks.edit(state, position, kind, fields)
+            {:reply, {:ok, record}, state}
+        end
     end
   end
 
@@ -3298,9 +3334,7 @@ defmodule Valimc.World.RegionData do
       %{
         state
         | storage:
-            RegionStorage.checkpoint(state.storage, parts, state.blocks,
-              wrap: &{:resource, state.epoch, &1}
-            )
+            RegionStorage.checkpoint(state.storage, parts, state.blocks, epoch: state.epoch)
       }
     else
       state
@@ -3344,7 +3378,7 @@ defmodule Valimc.World.RegionData do
   end
 
   defp simulated_block_ticks(state, tick) do
-    state = post_process(state)
+    state = state |> remember_masks() |> post_process()
 
     # Only chunks a simulation ticket covers tick; due ticks elsewhere wait
     # untouched (vanilla's `LevelTicks`).
@@ -3442,12 +3476,7 @@ defmodule Valimc.World.RegionData do
   end
 
   defp random_phase(state, speed) do
-    mask =
-      Valimc.Entity.NativeMobs.simulated_mask(
-        state.key,
-        Enum.reject(state.tickets.simulated, &RegionGeneration.absent?(state.generation, &1))
-      )
-
+    mask = mask(state, :present)
     if mask != 0, do: %{speed: min(speed, 4096), mask: mask}
   end
 
@@ -4445,7 +4474,7 @@ defmodule Valimc.World.RegionData do
 
       mask =
         if native != nil and MapSet.size(simulated) > 0,
-          do: Valimc.Entity.NativeMobs.simulated_mask(state.key, simulated),
+          do: mask(state, :simulated),
           else: 0
 
       {tracking, publication} =

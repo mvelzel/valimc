@@ -366,6 +366,7 @@ pub fn decode(bytes: &[u8], table: &BlockTable) -> Result<ProtoChunk, String> {
             nbt: r.long_string()?.map(Arc::from),
             persistent: flags & 1 != 0,
             rides: flags & 2 != 0,
+            turned: None,
         });
     }
     let mut structures = Vec::new();

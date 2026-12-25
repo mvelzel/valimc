@@ -537,7 +537,7 @@ defmodule Valimc.Protocol.EntityPackets do
   end
 
   # Hanging entities', armour stands', displays' and interactions' fields
-  # (VMC-051c), encoded by their serializer.
+  # (VMC-051c) and mannequins' (VMC-053r6), encoded by their serializer.
   @decorations ~w(hanging_direction frame_item frame_rotation painting_variant
     stand_flags stand_head stand_body stand_left_arm stand_right_arm stand_left_leg
     stand_right_leg display_start display_duration display_teleport display_translation
@@ -546,7 +546,7 @@ defmodule Valimc.Protocol.EntityPackets do
     display_width display_height display_glow_color display_block_state display_item
     display_item_context display_text display_line_width display_background
     display_text_opacity display_text_flags interaction_width interaction_height
-    interaction_response)a
+    interaction_response mannequin_profile mannequin_immovable mannequin_description)a
   @serializers Map.new(@decorations, &{&1, EntityTypes.serializer(&1)})
 
   @numbers ~w(int dye_color armadillo_state copper_golem_state weathering_copper_state sniffer_state
@@ -633,6 +633,14 @@ defmodule Valimc.Protocol.EntityPackets do
   defp serialized(:float, value), do: <<value::float-32>>
   defp serialized(:item_stack, value), do: stack_bytes(value)
   defp serialized(:component, value), do: Valimc.Text.Codec.encode(value)
+
+  defp serialized(:optional_component, nil), do: <<0>>
+
+  defp serialized(:optional_component, value),
+    do: [<<1>>, Valimc.Text.Codec.encode(value)]
+
+  defp serialized(:resolvable_profile, value),
+    do: Valimc.Protocol.ComponentSchema.encode(:profile, value)
 
   defp serialized(kind, {x, y, z}) when kind in [:vector3, :rotations],
     do: <<x::float-32, y::float-32, z::float-32>>

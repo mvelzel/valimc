@@ -127,8 +127,11 @@ defmodule Valimc.World.Section.Signs do
     gone =
       for {position, player} <- state.block_entities.editors,
           not (case reach do
-                 %{^player => {mode, eye}} -> Interaction.within_block?(mode, eye, position, 4.0)
-                 _ -> false
+                 %{^player => {range, eye}} ->
+                   Interaction.within_block?(range, eye, position, 4.0)
+
+                 _ ->
+                   false
                end),
           do: position
 

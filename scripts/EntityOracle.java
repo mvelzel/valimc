@@ -624,6 +624,10 @@ public class EntityOracle {
     fields.put("stand_right_arm", field(net.minecraft.world.entity.decoration.ArmorStand.class, "DATA_RIGHT_ARM_POSE"));
     fields.put("stand_left_leg", field(net.minecraft.world.entity.decoration.ArmorStand.class, "DATA_LEFT_LEG_POSE"));
     fields.put("stand_right_leg", field(net.minecraft.world.entity.decoration.ArmorStand.class, "DATA_RIGHT_LEG_POSE"));
+    // VMC-053r6: mannequins.
+    fields.put("mannequin_profile", field(net.minecraft.world.entity.decoration.Mannequin.class, "DATA_PROFILE"));
+    fields.put("mannequin_immovable", field(net.minecraft.world.entity.decoration.Mannequin.class, "DATA_IMMOVABLE"));
+    fields.put("mannequin_description", field(net.minecraft.world.entity.decoration.Mannequin.class, "DATA_DESCRIPTION"));
     fields.put("display_start", field(net.minecraft.world.entity.Display.class, "DATA_TRANSFORMATION_INTERPOLATION_START_DELTA_TICKS_ID"));
     fields.put("display_duration", field(net.minecraft.world.entity.Display.class, "DATA_TRANSFORMATION_INTERPOLATION_DURATION_ID"));
     fields.put("display_teleport", field(net.minecraft.world.entity.Display.class, "DATA_POS_ROT_INTERPOLATION_DURATION_ID"));

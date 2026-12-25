@@ -13,12 +13,28 @@ use super::place::Ctx;
 
 /// A jigsaw piece's `postProcess`.
 pub fn post_process(piece: &mut Piece, c: &mut Ctx) -> Result<(), String> {
+    place_piece(piece, c, false)
+}
+
+/// `PoolElementStructurePiece.place`: `keep` leaves its jigsaw blocks, as the
+/// screen of a jigsaw block may ask (VMC-054c).
+pub fn place_piece(piece: &mut Piece, c: &mut Ctx, keep: bool) -> Result<(), String> {
     let PieceKind::Jigsaw(j) = &piece.kind else {
         return Err("not a jigsaw piece".into());
     };
     let element = j.element.clone();
-    place(&element, c, j.position, j.rotation, !j.ignore_waterlogging)?;
+    let how = How {
+        waterlogging: !j.ignore_waterlogging,
+        keep,
+    };
+    place(&element, c, j.position, j.rotation, how)?;
     Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct How {
+    waterlogging: bool,
+    keep: bool,
 }
 
 /// `StructurePoolElement.place`; whether it placed anything.
@@ -27,13 +43,13 @@ fn place(
     c: &mut Ctx,
     position: [i32; 3],
     rotation: Rotation,
-    waterlogging: bool,
+    how: How,
 ) -> Result<bool, String> {
     match element {
         Element::Empty => Ok(true),
         Element::List { elements, .. } => {
             for e in elements {
-                if !place(e, c, position, rotation, waterlogging)? {
+                if !place(e, c, position, rotation, how)? {
                     return Ok(false);
                 }
             }
@@ -72,7 +88,9 @@ fn place(
             if !legacy {
                 list.push(ignore(&["structure_block"])?);
             }
-            list.push(Processor::JigsawReplacement);
+            if !how.keep {
+                list.push(Processor::JigsawReplacement);
+            }
             list.extend(templates.processor_list(processors, table)?);
             if *projection == Projection::TerrainMatching {
                 list.push(Processor::Gravity {
@@ -91,7 +109,7 @@ fn place(
             });
             settings.known_shape = true;
             settings.finalize_entities = true;
-            settings.waterlogging = waterlogging;
+            settings.waterlogging = how.waterlogging;
             let d = c.placer.decoration;
             templates.place(
                 d,

@@ -259,7 +259,6 @@ defmodule Valimc.EntityBodiesTest do
 
       assert run.("summon zombie") =~ "Summoned new Zombie"
       assert run.("summon tnt ~1 ~ ~") =~ "Summoned new Primed TNT"
-      assert run.("summon mannequin") =~ "not supported yet"
 
       Valimc.TestWait.until(fn -> map_size(store(ctx.owner).entries) == 2 end)
 

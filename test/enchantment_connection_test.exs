@@ -9,7 +9,6 @@ defmodule Valimc.EnchantmentConnectionTest do
 
   alias Valimc.Menus.Inventory
   alias Valimc.Protocol.ItemStack
-  alias Valimc.TestClient, as: Client
   import Valimc.TestPlayer, only: [login: 1, state: 1]
 
   setup do: Valimc.TestPlayer.scope("Soul", {84_000, 982})

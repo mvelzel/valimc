@@ -315,7 +315,7 @@ defmodule Valimc.Net.LoginFlow do
       Valimc.Living.Packets.interaction_attributes(state.player),
       Valimc.Living.Packets.armor_attributes(
         state.player.entity_id,
-        Valimc.Living.Armor.attributes(Valimc.Living.Armor.equipment(state.inventory))
+        Valimc.Player.OwnAttributes.worn(state)
       ),
       Valimc.Player.Packets.player_environment(state.player),
       Valimc.Player.Packets.player_flags(state.player),

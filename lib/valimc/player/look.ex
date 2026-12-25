@@ -50,7 +50,7 @@ defmodule Valimc.Player.Look do
   or nobody's.
   """
   def block(player) do
-    {eye, to} = ray(player, Interaction.block_range(player.game_mode.current))
+    {eye, to} = ray(player, Interaction.block_range(player))
     states = Buckets.read(player.dimension, Clip.cells(eye, to))
 
     with %{miss: false} = hit <- Clip.clip(eye, to, :none, &states[&1], :collider),

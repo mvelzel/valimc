@@ -304,9 +304,6 @@ defmodule Valimc.Session.Messages do
 
   def info(:publish_movement, state), do: {:noreply, state}
 
-  # Blocks around the player changed since the connection's last tick.
-  def info(:blocks_changed, state), do: {:noreply, Events.blocks_changed(state)}
-
   # The session entered play at its group (`Valimc.Net.Link`): a cursor
   # or grid left from a lost connection returns, and a death continues.
   def info(:entered, state),
@@ -536,6 +533,12 @@ defmodule Valimc.Session.Messages do
   # pose, its own flags, and the items and orbs it touches.
   defp movement_tick(state) do
     state = release_input(state)
+
+    # What stands around it changed: its pose is sampled again.
+    state =
+      if Valimc.World.Changes.beside?(state.player.x, state.player.z),
+        do: %{state | pose_generation: state.pose_generation + 1},
+        else: state
 
     state =
       Movement.update_player_input(

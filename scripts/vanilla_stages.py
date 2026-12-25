@@ -284,6 +284,11 @@ STAGES = [
         ('java', 'DataFixOracle', '@older-cases.json', '@upgrade.json'),
         ('check', 'check_data_fix.exs', '@upgrade.json', '@content.json', '@older', '@imported'),
     ]),
+    # VMC-054c: structure files, read and written.
+    ('structure_files', [
+        ('java', 'StructureFileOracle', '@files.json'),
+        ('check', 'check_structure_files.exs', '@files.json'),
+    ]),
     ('worldgen_datapack', [
         ('java', 'DatapackOracle', 'make', '@world/datapacks/sample'),
         ('java', 'DecorationOracle', '@live.json', '*', 'live', 'pack', '--packs', '@world/datapacks/sample'),
@@ -1018,6 +1023,11 @@ STAGES = [
     ('armor_stands', [
         ('java', 'ArmorStandOracle', 'cases', '@armor-stands.json'),
         ('check', 'check_armor_stands.exs', '@armor-stands.json'),
+    ]),
+    # VMC-053r6: mannequins: their data, profiles, boxes and hits.
+    ('mannequins', [
+        ('java', 'MannequinOracle', 'cases', '@mannequins.json'),
+        ('check', 'check_mannequins.exs', '@mannequins.json'),
     ]),
     # VMC-051c3: displays, interactions and markers: their data, packets and boxes.
     ('displays', [
