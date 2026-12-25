@@ -10,7 +10,8 @@ import net.minecraft.resources.Identifier;
  * <p>`make PACK`: a pack folder whose overworld noise settings have sea level 70 instead of 63 (the
  * aquifers' and every feature's sea level) and whose plains biome also places
  * `minecraft:ore_emerald` among its underground ores (a placed feature plains does not have, so
- * the feature order changes). Its format is the pinned server's.
+ * the feature order changes). It adds the biome `minecraft:a_new`, a plains that comes before every
+ * other, so that all biomes' network ids move. Its format is the pinned server's.
  */
 public class DatapackOracle {
   public static void main(String[] args) throws Exception {
@@ -31,6 +32,7 @@ public class DatapackOracle {
       var ores = steps.get(6).getAsJsonArray();
       ores.add("minecraft:ore_emerald");
       write(pack, "worldgen/biome/plains.json", plains, gson);
+      write(pack, "worldgen/biome/a_new.json", plains, gson);
     }
     var meta = new JsonObject();
     var info = new JsonObject();

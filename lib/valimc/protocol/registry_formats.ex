@@ -28,7 +28,7 @@ defmodule Valimc.Protocol.RegistryFormats do
                  cow_sound_variant painting_variant sulfur_cube_archetype damage_type
                  banner_pattern enchantment jukebox_song instrument test_environment test_instance
                  decorated_pot_pattern world_clock timeline dimension_type dialog block_transformer
-                 worldgen/block_state_provider) ++
+                 worldgen/block_state_provider worldgen/biome) ++
                 Map.keys(@sounds) ++ Map.keys(@models)
   @selected ~w(minecraft:wolf_variant minecraft:pig_variant minecraft:frog_variant
                minecraft:cat_variant minecraft:cow_variant minecraft:chicken_variant
@@ -68,6 +68,10 @@ defmodule Valimc.Protocol.RegistryFormats do
   def network("minecraft:timeline", {:compound, fields}),
     do: {:compound, Environment.synced(fields, "tracks")}
 
+  def network("minecraft:worldgen/biome", {:compound, fields}) do
+    {:compound, fields |> Map.drop(~w(carvers features)) |> Environment.synced("attributes")}
+  end
+
   def network("minecraft:dimension_type", {:compound, fields}),
     do: {:compound, Environment.synced(fields, "attributes")}
 
@@ -94,6 +98,35 @@ defmodule Valimc.Protocol.RegistryFormats do
   defp element("world_clock", json), do: object(json, [])
   defp element("timeline", json), do: Environment.timeline(json)
   defp element("dimension_type", json), do: Environment.dimension_type(json)
+
+  defp element("worldgen/biome", json) do
+    effects =
+      &object(&1, [
+        {"water_color", :required, fn json -> Environment.rgb(json) end},
+        {"foliage_color", :optional, fn json -> Environment.rgb(json) end},
+        {"dry_foliage_color", :optional, fn json -> Environment.rgb(json) end},
+        {"grass_color", :optional, fn json -> Environment.rgb(json) end},
+        {"grass_color_modifier", {:default, {:string, "none"}},
+         fn json -> one_of(json, ~w(none dark_forest swamp)) end}
+      ])
+
+    object(json, [
+      {"has_precipitation", :required, &flag/1},
+      {"temperature", :required, &float/1},
+      {"temperature_modifier", {:default, {:string, "none"}}, &one_of(&1, ~w(none frozen))},
+      {"downfall", :required, &float/1},
+      {"attributes", {:default, {:compound, %{}}}, &Environment.attributes(&1, :positional)},
+      {"effects", :required, effects},
+      {"carvers", :required, &generated(&1, "minecraft:worldgen/carver")},
+      {"features", :required,
+       &some(&1, fn step ->
+         # Alone a feature stands in a list, unlike a carver.
+         if match?("#" <> _, step) or is_list(step),
+           do: generated(step, "minecraft:worldgen/placed_feature"),
+           else: refuse("Not a json array: #{inspect(step)}")
+       end)}
+    ])
+  end
 
   # ## Dialogs and blocks
 
@@ -322,6 +355,19 @@ defmodule Valimc.Protocol.RegistryFormats do
   defp element("test_environment", json) do
     type = type(json)
     typed(type, take(json, environment(type)))
+  end
+
+  # What world generation places, by name: it knows what is there and reads what is
+  # written in place itself, from vanilla's own reading of the same files. Of a list vanilla
+  # leaves out what it cannot read.
+  defp generated("#" <> _ = tag, registry), do: holders(tag, registry)
+  defp generated(name, registry) when is_binary(name), do: held(name, registry)
+
+  defp generated(names, registry) do
+    some(names, fn
+      %{} -> {:string, "written in place"}
+      name -> held(name, registry)
+    end)
   end
 
   defp environment("all_of") do

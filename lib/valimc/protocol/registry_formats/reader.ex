@@ -61,6 +61,13 @@ defmodule Valimc.Protocol.RegistryFormats.Reader do
   def list(json, read) when is_list(json), do: json |> Enum.map(read) |> NBT.list()
   def list(json, _read), do: refuse("Not a json array: #{shown(json)}")
 
+  @doc "As `list/2`, without what `read` refuses (a `promotePartial` of vanilla's)."
+  def some(json, read) when is_list(json) do
+    NBT.list(for one <- json, {:ok, tag} <- [attempt(fn -> read.(one) end)], do: tag)
+  end
+
+  def some(json, read), do: list(json, read)
+
   @doc "What `read` gives of each of a list's `count` parts."
   def fixed(json, count, read) when is_list(json) do
     if length(json) == count,

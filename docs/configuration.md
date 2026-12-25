@@ -75,13 +75,15 @@ Data packs go in the world's `datapacks` folder, as folders or zips with a
 and tags of every registry load at the start and with `/reload`, while people play; `/datapack` chooses and orders the packs, and `datapacks.json` in the
 world keeps the choice. A pack that changes worldgen needs its facts
 extracted first: run `mix valimc.worldgen_packs WORLD` (needs the research
-toolchain) with the server stopped, after every change of such a pack. A world
-whose worldgen packs have no facts, or add or remove biomes, is refused with the
+toolchain) with the server stopped, after every change of such a pack or of which of
+them are chosen. A world whose chosen worldgen packs have no facts is refused with the
 reason. A file that cannot be read is named in the log and passed over.
 
 Enchantments, damage types, paintings, jukebox songs, instruments, trims, banner and pot patterns,
 chat types, sulfur cube archetypes, clocks, timelines, dimension types, dialogs, block transformers,
-block state providers and the variants and sounds of animals are read once, when the server starts, and `/reload` leaves them. One that is broken, or that a
+block state providers, biomes and the variants and sounds of animals are read once, when the server
+starts, and `/reload` leaves them. `biomes.json` in the world keeps the names its chunks are saved
+with, and a biome that is gone becomes plains. One that is broken, or that a
 tag names without its being there, stops the start with a list of all of them. What
 else a pack holds is ignored. A dimension type may not reach below -64 or
 above 320. The log names each effect

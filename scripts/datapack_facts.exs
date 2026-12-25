@@ -19,6 +19,13 @@ chunks = for x <- -4..3, z <- -4..3, do: {x, z}
 if Generator.columns(packed, chunks) == Generator.columns(vanilla, chunks),
   do: raise("the sample pack's terrain equals vanilla's around chunk (0, 0)")
 
+# A biome of the pack's own, which comes before every other.
+0 = Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:a_new")
+images = Generator.columns(%{packed | biome_source: "fixed:minecraft:a_new"}, [{0, 0}])
+{:ok, blocks} = Valimc.World.Blocks.new({0, 0}, %{}, images)
+{:ok, _states, biomes} = Valimc.World.Blocks.dump_column(blocks, {0, 0})
+true = biomes == :binary.copy(<<0::16>>, 24 * 64)
+
 IO.puts(
   "PASS: worldgen facts of #{length(Datapacks.packs(world))} data packs in #{dir}; their terrain differs from vanilla's"
 )

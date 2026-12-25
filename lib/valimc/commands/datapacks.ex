@@ -13,9 +13,8 @@ defmodule Valimc.Commands.Datapacks do
 
   Of vanilla's own packs `vanilla` is always chosen; the feature packs
   (`minecart_improvements` and the like) need a world made for them, which
-  ValiMC does not make. What a pack changes in the world's generation is not
-  chosen here (`Valimc.Worldgen.Datapacks`), though the tags of biomes, features
-  and structures that the running game asks for are the packs'.
+  ValiMC does not make. What the chosen packs change in the world's generation changes
+  at the next start (`Valimc.Worldgen.Datapacks`).
   """
   use GenServer
   require Logger
@@ -31,16 +30,6 @@ defmodule Valimc.Commands.Datapacks do
   alias Valimc.World.TagSwap
 
   @reward_ms 60_000
-  @features ~w(minecart_improvements redstone_experiments trade_rebalance)
-  @built_in for(
-              name <- ["vanilla" | @features],
-              do: %DataPack{
-                id: name,
-                name: name,
-                features: if(name in @features, do: ["minecraft:" <> name], else: [])
-              }
-            )
-
   def start_link(opts \\ []),
     do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
 
@@ -82,30 +71,18 @@ defmodule Valimc.Commands.Datapacks do
   (`Valimc.Storage.PackRegistries`).
   """
   def tags_at_start!(base) do
-    state = begin(base)
-    packs = chosen(state, state.selected ++ unknown(state))
-    PackRegistries.load!(packs, &LootData.Requirements.check/2)
+    base
+    |> DataPack.at_start()
+    |> PackRegistries.load!(&LootData.Requirements.check/2)
   end
 
   defp begin(base) do
-    {enabled, disabled} = choice(base)
+    {enabled, disabled} = DataPack.first_choice(base)
     state = look(%{base: base, available: %{}, selected: enabled, disabled: disabled, tags: %{}})
 
     if "vanilla" in state.selected,
       do: state,
       else: %{state | selected: ["vanilla" | state.selected]}
-  end
-
-  # A world that never chose starts with `initial-enabled-packs` and without
-  # `initial-disabled-packs`.
-  defp choice(base) do
-    case DataPack.choice!(base) do
-      {[], []} ->
-        {Valimc.config(:initial_enabled_packs), Valimc.config(:initial_disabled_packs)}
-
-      choice ->
-        choice
-    end
   end
 
   @impl true
@@ -134,7 +111,7 @@ defmodule Valimc.Commands.Datapacks do
   defp view(state), do: {state.available, state.selected}
 
   defp look(state) do
-    available = Map.new(@built_in ++ DataPack.discover(state.base), &{&1.id, &1})
+    available = Map.new(DataPack.built_in() ++ DataPack.discover(state.base), &{&1.id, &1})
     {there, gone} = Enum.split_with(state.selected, &is_map_key(available, &1))
     for id <- gone, do: Logger.warning("Missing data pack #{id}")
     %{state | available: available, selected: there}
@@ -223,7 +200,10 @@ defmodule Valimc.Commands.Datapacks do
 
   defp write_choice(state) do
     choice = {state.selected, state.disabled}
-    plain? = choice == {["vanilla"], Enum.sort(@features)}
+
+    plain? =
+      choice ==
+        {["vanilla"], Enum.sort(for(%{features: [_]} = pack <- DataPack.built_in(), do: pack.id))}
 
     if choice != DataPack.choice!(state.base) and
          not (plain? and DataPack.choice!(state.base) == {[], []}),

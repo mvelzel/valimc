@@ -2,8 +2,8 @@ defmodule Valimc.Worldgen.Datapacks do
   @moduledoc """
   A world's data packs and the worldgen facts they give (VMC-028c).
 
-  The packs are the folders and zips in `WORLD/datapacks`, applied after
-  vanilla's in name order. Their worldgen comes from the same fact extraction
+  The packs are those the world starts with (`Valimc.Storage.DataPack.at_start/1`), applied
+  after vanilla's in their order. Their worldgen comes from the same fact extraction
   that gives `priv/worldgen`, run with the packs (`mix valimc.worldgen_packs
   WORLD`, which needs the research toolchain), into `WORLD/worldgen/DIGEST/`:
   the digest covers the pinned server and every file of every pack, so the
@@ -14,8 +14,12 @@ defmodule Valimc.Worldgen.Datapacks do
   A pack without worldgen, such as one of functions (VMC-053r1) or of dimension
   types (`Valimc.Data.Environment`), counts for nothing here.
 
-  What a pack may not change: the biomes (clients know vanilla's registry only).
+  The biomes of the facts are those of the registry in force, so they are asked for once
+  that is (`Valimc.Storage.PackRegistries`).
   """
+  alias Valimc.Data.{Registries, Tags}
+  alias Valimc.Storage.DataPack
+
   # 2: structure templates carry their palettes (VMC-025f).
   @facts_version 2
 
@@ -26,19 +30,9 @@ defmodule Valimc.Worldgen.Datapacks do
   def packs(nil), do: []
 
   def packs(base) do
-    dir = Path.join(base, "datapacks")
-
-    case File.ls(dir) do
-      {:ok, names} ->
-        for name <- Enum.sort(names),
-            path = Path.join(dir, name),
-            File.dir?(path) or String.ends_with?(name, ".zip"),
-            Enum.any?(names(path), &(&1 =~ @worldgen)),
-            do: path
-
-      _ ->
-        []
-    end
+    for %{path: path} when path != nil <- DataPack.at_start(base),
+        Enum.any?(names(path), &(&1 =~ @worldgen)),
+        do: path
   end
 
   @doc """
@@ -130,9 +124,9 @@ defmodule Valimc.Worldgen.Datapacks do
       |> Map.keys()
       |> Enum.sort()
 
-    if ours == Valimc.Worldgen.biome_names(),
+    if ours == Enum.sort(Registries.names(Tags.current(), "minecraft:worldgen/biome")),
       do: :ok,
-      else: {:error, {:unsupported_datapack, :biomes_added_or_removed}}
+      else: {:error, {:unsupported_datapack, :other_biomes_than_the_registry}}
   end
 
   @doc """

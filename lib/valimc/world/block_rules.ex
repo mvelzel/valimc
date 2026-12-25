@@ -25,7 +25,7 @@ defmodule Valimc.World.BlockRules do
   import Bitwise
   alias Valimc.{Native, Worldgen}
   alias Valimc.Data.{BlockFacts, Environment, TagFacts, Tags}
-  alias Valimc.World.Dimension
+  alias Valimc.World.{Climate, Dimension}
 
   # What the rules build (`golem::Golem`): golems with their data, a wither
   # with the way it faces.
@@ -91,7 +91,7 @@ defmodule Valimc.World.BlockRules do
       "ice_dampening" => dampening("ice"),
       "copper" => Valimc.Data.Facts.read!("physics/copper.json"),
       "fire" => fire_facts(tags),
-      "biomes" => biomes()
+      "biomes" => Climate.native(tags)
     }
   end
 
@@ -107,14 +107,6 @@ defmodule Valimc.World.BlockRules do
       end
 
     Map.put(Valimc.Data.Facts.read!("physics/fire.json"), "infiniburn", infiniburn)
-  end
-
-  # The biomes' climates by registry id, with whether fire dies sooner there.
-  defp biomes do
-    burnout = Valimc.Data.Facts.read!("physics/fire.json")["increased_burnout"]
-
-    for {{name, temperature, frozen, precipitation}, _} <- Valimc.World.Climate.by_id(),
-        do: [temperature, frozen, precipitation, name in burnout]
   end
 
   @doc """
@@ -486,8 +478,6 @@ defmodule Valimc.World.BlockRules do
 
   defp pack_random(%{speed: speed, mask: mask}), do: <<speed::32, mask::64>>
 
-  @plains Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")
-
   @doc """
   The level around a run as the rules read it (`rules.rs`'s `level`), from any
   of: `raining` (`Level.isRaining`), `thundering` (`Level.isThundering`),
@@ -510,7 +500,7 @@ defmodule Valimc.World.BlockRules do
 
     <<flags, Map.get(level, :difficulty, 2), Dimension.code(dimension),
       min(Map.get(level, :snow_height, 1), 8), Dimension.sea_level(dimension)::32,
-      Map.get(level, :zoom_seed, 0)::64-signed, @plains::16,
+      Map.get(level, :zoom_seed, 0)::64-signed, Climate.plains()::16,
       Map.get(level, :fire_radius, 128)::32-signed,
       Valimc.config(:max_chained_updates)::32-signed, div(byte_size(players), 24)::32,
       players::binary>>

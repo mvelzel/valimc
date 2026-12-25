@@ -27,7 +27,7 @@ public class RegistryPack {
       "cow_variant", "cow_sound_variant", "chicken_variant", "chicken_sound_variant", "zombie_nautilus_variant",
       "painting_variant", "sulfur_cube_archetype", "damage_type", "banner_pattern", "jukebox_song", "instrument",
       "test_environment", "test_instance", "decorated_pot_pattern", "enchantment", "world_clock", "timeline", "dimension_type",
-      "dialog", "block_transformer", "worldgen/block_state_provider");
+      "dialog", "block_transformer", "worldgen/block_state_provider", "worldgen/biome");
   // Names whose order tells the file's from the element's.
   static final List<String> NAMES = List.of("t:a-b", "t:a_b", "t:a/b", "t:a.b", "t:a", "minecraft:0", "minecraft:zz", "a:zz");
 
@@ -88,6 +88,9 @@ public class RegistryPack {
       {"dimension_type", "{'has_skylight':true,'has_ceiling':false,'has_ender_dragon_fight':false,'coordinate_scale':0.5,'min_y':-2032,'height':4064,'logical_height':0,'infiniburn':['stone','minecraft:dirt'],'ambient_light':-3,'monster_spawn_light_level':{'type':'weighted_list','distribution':[{'data':3,'weight':1},{'data':{'type':'clamped','source':{'type':'uniform','min_inclusive':-5,'max_inclusive':90},'min_inclusive':1,'max_inclusive':15},'weight':2}]},'monster_spawn_block_light_limit':15,'skybox':'overworld','cardinal_light':'default','attributes':{},'timelines':[]}"},
       {"dimension_type", "{'has_fixed_time':false,'has_skylight':false,'has_ceiling':true,'has_ender_dragon_fight':true,'coordinate_scale':30000000,'min_y':16,'height':16,'logical_height':16,'infiniburn':[],'ambient_light':1,'monster_spawn_light_level':0,'monster_spawn_block_light_limit':0,'skybox':'end','cardinal_light':'nether','attributes':{'gameplay/turtle_egg_hatch_chance':{'modifier':'override','argument':1},'gameplay/creature_world_gen_spawn_probability':0.9999999,'visual/fog_end_distance':0,'visual/star_brightness':{'modifier':'add','argument':-7},'gameplay/can_start_raid':{'modifier':'nor','argument':false}},'timelines':['day','minecraft:moon'],'default_clock':'the_end'}"},
       {"dimension_type", "{'has_fixed_time':true,'has_skylight':true,'has_ceiling':true,'has_ender_dragon_fight':false,'coordinate_scale':1,'min_y':0,'height':256,'logical_height':128,'infiniburn':'bedrock','ambient_light':0,'monster_spawn_light_level':{'type':'trapezoid','min':0,'max':9,'plateau':3},'monster_spawn_block_light_limit':3,'attributes':{'gameplay/creaking_active':true,'gameplay/bees_stay_in_hive':true,'visual/sky_light_factor':{'modifier':'maximum','argument':4}},'timelines':'early_game'}"},
+      {"worldgen/biome", "{'has_precipitation':true,'temperature':-0.5,'temperature_modifier':'frozen','downfall':1,'attributes':{'visual/sky_color':'#102030','visual/fog_end_distance':{'modifier':'multiply','argument':0.5},'gameplay/natural_mob_spawns':{'modifier':'override','argument':{'spawn_costs':{'zombie':{'energy_budget':0.5,'charge':0.7}},'spawns_by_category':{'monster':[{'type':'zombie','count':{'type':'uniform','min_inclusive':1,'max_inclusive':3},'weight':5}]}}},'gameplay/increased_fire_burnout':true,'gameplay/snow_golem_melts':true},'effects':{'water_color':'#ff0080','foliage_color':1234,'dry_foliage_color':[1,0,0.5],'grass_color':'#000000','grass_color_modifier':'swamp'},'carvers':['cave','minecraft:canyon'],'features':[[],['ore_dirt','minecraft:ore_gravel'],[]]}"},
+      {"worldgen/biome", "{'has_precipitation':false,'temperature':2,'downfall':0,'attributes':{},'effects':{'water_color':4159204,'grass_color_modifier':'dark_forest'},'carvers':'nether_cave','features':[]}"},
+      {"worldgen/biome", "{'has_precipitation':true,'temperature':0.15,'temperature_modifier':'none','downfall':0.4,'effects':{'water_color':0,'grass_color_modifier':'none'},'carvers':[],'features':['ore_coal_upper']}"},
       // A number that is no kind of its own here.
       {"enchantment", "{'description':'I','supported_items':'stick','weight':1,'max_level':1,'min_cost':{'base':1,'per_level_above_first':1},'max_cost':{'base':9,'per_level_above_first':1},'anvil_cost':7,'slots':['head'],'effects':{'damage':[{'effect':{'type':'add','value':{'type':'constant','value':0.75}}}]}}"},
       {"enchantment", "{'description':'A','supported_items':'#enchantable/armor','primary_items':['iron_chestplate','minecraft:diamond_boots'],'weight':1024,'max_level':255,'min_cost':{'base':-3,'per_level_above_first':0},'max_cost':{'base':5,'per_level_above_first':7},'anvil_cost':0,'slots':['any'],'exclusive_set':'#exclusive_set/armor','effects':{'damage_protection':[{'effect':{'type':'add','value':{'type':'lookup','values':[1,2.5],'fallback':{'type':'exponent','base':1.5,'power':{'type':'levels_squared','added':-6}}}}},{'effect':{'type':'multiply','factor':{'type':'clamped','value':{'type':'linear','base':0.5,'per_level_above_first':0.4},'min':0.1,'max':1.2}},'requirements':{'type':'damage_source_properties','predicate':{'is_direct':true}}}],'damage_immunity':[{'effect':{},'requirements':{'type':'any_of','terms':[{'type':'damage_source_properties','predicate':{'tags':[{'id':'#is_fire','expected':true}]}},{'type':'inverted','term':{'type':'entity_properties','entity':'this','predicate':{'flags':{'is_on_ground':false}}}}]}}],'armor_effectiveness':[{'effect':{'type':'set','value':0.75}}]}}"},
@@ -323,6 +326,16 @@ public class RegistryPack {
     var enchantments = new JsonArray();
     access.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(h -> enchantments.add(LootOracle.enchantment(h)));
     out.add("enchantments", enchantments);
+    var biomes = new JsonObject();
+    access.lookupOrThrow(Registries.BIOME).listElements().forEach(h -> {
+      var o = new JsonObject(); var b = h.value(); var full = net.minecraft.world.level.biome.Biome.DIRECT_CODEC.encodeStart(access.createSerializationContext(JsonOps.INSTANCE), b).getOrThrow().getAsJsonObject();
+      for (var key : List.of("has_precipitation", "temperature", "temperature_modifier", "downfall")) if (full.has(key)) o.add(key, full.get(key));
+      var carvers = new JsonArray(); b.getGenerationSettings().getCarvers().forEach(c -> carvers.add(c.getRegisteredName())); o.add("carvers", carvers);
+      var steps = new JsonArray(); o.add("features", steps);
+      for (var step : b.getGenerationSettings().features()) { var names = new JsonArray(); step.forEach(f -> names.add(f.getRegisteredName())); steps.add(names); }
+      biomes.add(name(h), o);
+    });
+    out.add("biomes", biomes);
     var json = access.createSerializationContext(JsonOps.INSTANCE);
     out.add("timelines", EnvironmentOracle.elements(access, json, Registries.TIMELINE, net.minecraft.world.timeline.Timeline.DIRECT_CODEC));
     out.add("dimension_types", EnvironmentOracle.elements(access, json, Registries.DIMENSION_TYPE, net.minecraft.world.level.dimension.DimensionType.DIRECT_CODEC));

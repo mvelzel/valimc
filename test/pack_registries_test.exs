@@ -5,13 +5,16 @@ defmodule Valimc.PackRegistriesTest do
   """
   # The registries in force are the whole server's.
   use ExUnit.Case, async: false
+  import ExUnit.CaptureLog
   alias Valimc.Commands.{Datapacks, Source}
   alias Valimc.Data.{Environment, Registries, Tags}
   alias Valimc.Menus.Inventory
+  alias Valimc.Native
   alias Valimc.Player.GameMode
   alias Valimc.Protocol.{Packets, Wire}
+  alias Valimc.Storage.SavedBiomes
   alias Valimc.{TestClient, TestPlayer}
-  alias Valimc.World.{Clock, ClockRecord, Dimension, TagSwap}
+  alias Valimc.World.{Blocks, Clock, ClockRecord, Dimension, TagSwap}
 
   defp pack!(base, files) do
     meta = %{"pack" => %{"description" => "", "min_format" => 121, "max_format" => 121}}
@@ -68,6 +71,49 @@ defmodule Valimc.PackRegistriesTest do
     assert message =~ "Errors in registry minecraft:timeline:\n>> t:second: "
     refute message =~ "t:lunch:"
     refute message =~ "t:tea:"
+  end
+
+  @tag :tmp_dir
+  test "saved chunks keep their biomes when a pack's come and go", %{tmp_dir: dir} do
+    id = &Registries.id("minecraft:worldgen/biome", &1)
+
+    biome =
+      File.read!("priv/worldgen/biomes.json") |> JSON.decode!() |> Map.fetch!("minecraft:plains")
+
+    violet = Map.put(biome, "effects", %{"water_color" => "#ff0080"})
+    pack!(dir, [{"data/minecraft/worldgen/biome/a_violet.json", violet}])
+    old = id.("minecraft:desert")
+    air = :binary.copy(<<0::16>>, 384)
+    {:ok, before} = Native.column_layers_image(air, old)
+
+    biomes = fn image ->
+      {:ok, blocks} = Blocks.new({0, 0}, %{}, %{{0, 0} => image})
+      {:ok, _states, <<id::16, _::binary>>} = Blocks.dump_column(blocks, {0, 0})
+      Registries.name("minecraft:worldgen/biome", id)
+    end
+
+    in_force = Tags.in_force()
+    tags = Datapacks.tags_at_start!(dir)
+
+    on_exit(fn ->
+      Tags.publish(Tags.prepare(in_force))
+      SavedBiomes.open!(nil)
+    end)
+
+    Tags.publish(Tags.prepare(tags))
+    SavedBiomes.open!(dir)
+    assert id.("minecraft:a_violet") == 0
+    assert id.("minecraft:desert") == old + 1
+    assert biomes.(before) == "minecraft:desert"
+    {:ok, own} = Native.column_layers_image(air, 0)
+    assert biomes.(own) == "minecraft:a_violet"
+
+    # Without the pack the world still knows which it was, and that it is gone.
+    Tags.publish(Tags.prepare(in_force))
+    log = capture_log(fn -> SavedBiomes.open!(dir) end)
+    assert log =~ "minecraft:a_violet"
+    assert biomes.(own) == "minecraft:plains"
+    assert biomes.(before) == "minecraft:desert"
   end
 
   describe "in play" do

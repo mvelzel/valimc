@@ -472,10 +472,12 @@ defmodule Valimc.Protocol.RegistryFormats.Environment do
   @doc "What clients are told of `fields`: attributes and tracks that they work out too."
   def synced(fields, key) do
     with %{^key => {:compound, all}} <- fields do
-      case Map.filter(all, fn {name, _} -> Environment.attribute(name)["synced"] end) do
-        none when none == %{} -> Map.delete(fields, key)
-        synced -> %{fields | key => {:compound, synced}}
-      end
+      synced = Map.filter(all, fn {name, _} -> Environment.attribute(name)["synced"] end)
+
+      # A timeline without tracks says nothing of them; attributes are left out before.
+      if synced == %{} and key == "tracks",
+        do: Map.delete(fields, key),
+        else: %{fields | key => {:compound, synced}}
     end
   end
 end

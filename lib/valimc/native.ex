@@ -653,6 +653,7 @@ defmodule Valimc.Native do
   def lz4_decode_stream(_bytes, _max), do: :erlang.nif_error(:nif_not_loaded)
   def lz4_decode_stream_dirty(_bytes, _max), do: :erlang.nif_error(:nif_not_loaded)
   def column_image_of(_sections), do: :erlang.nif_error(:nif_not_loaded)
+  def set_saved_biomes(_saved, _live), do: :erlang.nif_error(:nif_not_loaded)
   def column_layers_image(_layers, _biome), do: :erlang.nif_error(:nif_not_loaded)
   def pack_paletted(_values, _min_bits), do: :erlang.nif_error(:nif_not_loaded)
 

@@ -165,8 +165,7 @@ defmodule Valimc.World.View do
       snapshot ->
         case Native.snapshot_biome(snapshot, qx, qy, qz) do
           nil ->
-            {:ok,
-             Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")}
+            {:ok, Valimc.World.Climate.plains()}
 
           id ->
             {:ok, id}

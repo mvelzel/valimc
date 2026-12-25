@@ -109,6 +109,7 @@ facts = %{
   "variants" => ["registry/animal_facts.json", "variants"],
   "sound_variants" => ["registry/animal_facts.json", "sound_variants"],
   "enchantments" => ["loot/registries.json", "enchantments"],
+  "biomes" => ["worldgen/biomes.json"],
   "timelines" => ["registry/environment.json", "timelines"],
   "dimension_types" => ["registry/environment.json", "dimension_types"],
   "archetypes" => ["registry/ai_facts.json", "sulfur_cube_archetypes", "archetypes"]
@@ -146,9 +147,29 @@ end
 for {key, [file | path]} <- facts do
   [ours, theirs] =
     Enum.map(
-      [get_in(TagFacts.read!(file, tags), path), vanilla["facts"][key]],
+      [Enum.reduce(path, TagFacts.read!(file, tags), &Map.fetch!(&2, &1)), vanilla["facts"][key]],
       &even.(even, &1)
     )
+
+  # Of a biome the generator's part; what is written in place it reads from vanilla's extraction.
+  named = fn biome ->
+    biome
+    |> Map.update!("carvers", &List.wrap/1)
+    |> Map.update!("features", fn steps ->
+      for step <- steps,
+          do: step -- Enum.filter(step, &(&1 in ["written in place", "[unregistered]"]))
+    end)
+  end
+
+  [ours, theirs] =
+    if key == "biomes",
+      do: [
+        Map.new(ours, fn {name, b} ->
+          {name, named.(Map.drop(b, ~w(attributes effects)))}
+        end),
+        Map.new(theirs, fn {name, b} -> {name, named.(b)} end)
+      ],
+      else: [ours, theirs]
 
   found = differ.(differ, theirs, ours, [])
   if found != [], do: raise("facts of #{key}: #{inspect(Enum.take(found, 5))}")

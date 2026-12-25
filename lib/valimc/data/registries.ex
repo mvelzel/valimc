@@ -17,11 +17,15 @@ defmodule Valimc.Data.Registries do
   """
   use Valimc.Data.Facts, file: "protocol/registries.json", as: :vanilla
   use Valimc.Data.Facts, file: "worldgen/structures.json", as: :structures_file
+  use Valimc.Data.Facts, file: "worldgen/carvers.json", as: :carvers_file
+  use Valimc.Data.Facts, file: "worldgen/placed_features.json", as: :placed_file
   alias Valimc.Data.{BuiltinRegistries, Tags}
 
   # No client is told of these, but elements name them.
   @unsent %{
-    "minecraft:worldgen/structure" => @structures_file |> Map.keys() |> Enum.sort()
+    "minecraft:worldgen/structure" => @structures_file |> Map.keys() |> Enum.sort(),
+    "minecraft:worldgen/carver" => @carvers_file |> Map.keys() |> Enum.sort(),
+    "minecraft:worldgen/placed_feature" => @placed_file |> Map.keys() |> Enum.sort()
   }
   @known Map.merge(@vanilla, @unsent)
   @ids Map.new(@known, fn {registry, names} ->

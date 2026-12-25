@@ -11,7 +11,7 @@ defmodule Valimc.Storage.PackRegistries do
   alias Valimc.Data.{Registries, Tags}
   alias Valimc.Protocol.RegistryFormats
   alias Valimc.Protocol.RegistryFormats.Reader
-  alias Valimc.Storage.{DataPack, PackTags}
+  alias Valimc.Storage.{DataPack, PackTags, SavedBiomes}
 
   @doc """
   The tags of a world that starts with `packs` (the lowest first, vanilla's among
@@ -22,6 +22,29 @@ defmodule Valimc.Storage.PackRegistries do
     if Enum.any?(packs, &(&1.path != nil)),
       do: read!(packs, requirement),
       else: Tags.vanilla()
+  end
+
+  @doc """
+  Puts the registries and tags of the world at `base` in force for an import or export,
+  which runs without the server. A world without packs has vanilla's, which are there.
+  """
+  def open!(base) do
+    in_force!(base)
+    SavedBiomes.open!(base)
+  end
+
+  @doc "As `open!/1`, for what reads no saved chunk."
+  def in_force!(base) do
+    packs = DataPack.at_start(base)
+
+    if Enum.any?(packs, &(&1.path != nil)) do
+      packs |> load!(fn _asked, _json -> :ok end) |> Tags.prepare() |> Tags.publish()
+      Valimc.Protocol.Data.load!()
+      Valimc.World.Dimension.load!()
+      Valimc.Data.BlockFacts.install!()
+    end
+
+    :ok
   end
 
   defp read!(packs, requirement) do

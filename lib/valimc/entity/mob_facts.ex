@@ -83,7 +83,7 @@ defmodule Valimc.Entity.MobFacts do
     combat = TagFacts.read!("registry/combat_facts.json", tags)
 
     climates =
-      for {name, biome} <- Facts.read!("worldgen/biomes.json"),
+      for {name, biome} <- TagFacts.read!("worldgen/biomes.json", tags),
           do: [
             name,
             biome["temperature"] * 1.0,

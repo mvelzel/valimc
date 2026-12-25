@@ -15,7 +15,8 @@ defmodule Valimc.Data.ElementFacts do
     do:
       ~w(loot/registries.json physics/block_transformers.json physics/jukebox_songs.json protocol/instruments.json
            registry/ai_facts.json registry/animal_facts.json registry/combat_facts.json
-           registry/enchantments.json registry/environment.json registry/hanging_facts.json)
+           registry/enchantments.json registry/environment.json registry/hanging_facts.json
+           worldgen/biomes.json)
 
   @doc false
   def patch(file, facts, tags)
@@ -65,6 +66,27 @@ defmodule Valimc.Data.ElementFacts do
 
   def patch("physics/block_transformers.json", facts, tags),
     do: map(facts, "transformers", tags, "minecraft:block_transformer", & &1)
+
+  def patch("worldgen/biomes.json", facts, tags) do
+    %{"biomes" => biomes} =
+      map(%{"biomes" => facts}, "biomes", tags, "minecraft:worldgen/biome", fn biome ->
+        named = fn set, registry ->
+          for name <- List.wrap(set), one <- of(tags, registry, name), do: one
+        end
+
+        %{
+          biome
+          | "carvers" => named.(biome["carvers"], "minecraft:worldgen/carver"),
+            "features" =>
+              for(
+                step <- biome["features"],
+                do: named.(step, "minecraft:worldgen/placed_feature")
+              )
+        }
+      end)
+
+    biomes
+  end
 
   # `DamageEffects`: what a player hurt by it sounds like.
   @hurt "minecraft:entity.player.hurt"
@@ -152,6 +174,9 @@ defmodule Valimc.Data.ElementFacts do
   end
 
   def patch(_file, facts, _tags), do: facts
+
+  defp of(tags, registry, "#" <> tag), do: tags[registry][tag] || []
+  defp of(_tags, _registry, name), do: [name]
 
   # ## Rows
 

@@ -1,6 +1,6 @@
 defmodule Valimc.Protocol.Data do
   @moduledoc "Pinned official protocol facts; immutable across connections."
-  alias Valimc.Data.{Blocks, Registries}
+  alias Valimc.Data.{Blocks, Registries, Tags}
   use Valimc.Data.Facts, file: "protocol/packets.json", as: :packets
 
   # Packet ids and names compile to function clauses (binary/integer pattern
@@ -93,10 +93,11 @@ defmodule Valimc.Protocol.Data do
   def player_type, do: Valimc.Data.EntityTypes.id("player")
   def global_block_bits, do: @global_block_bits
 
-  @global_biome_bits (length(Registries.vanilla("minecraft:worldgen/biome")) - 1)
-                     |> Integer.digits(2)
-                     |> length()
   @doc "Bits of a global biome id in chunk packets (ceil log2 of the biome registry size)."
-  def global_biome_bits, do: @global_biome_bits
+  def global_biome_bits do
+    count = length(Registries.names(Tags.current(), "minecraft:worldgen/biome"))
+    count |> max(2) |> Kernel.-(1) |> Integer.digits(2) |> length()
+  end
+
   def block_state_count, do: Blocks.state_count()
 end

@@ -528,7 +528,7 @@ defmodule Valimc.Data.TagFacts do
     grown = MapSet.new(names(tags, "worldgen/feature", "can_spawn_from_bone_meal"))
 
     features =
-      for {biome, %{"features" => steps}} <- raw("worldgen/biomes.json"),
+      for {biome, %{"features" => steps}} <- read!("worldgen/biomes.json", tags),
           features =
             for(
               step <- steps,
@@ -563,7 +563,7 @@ defmodule Valimc.Data.TagFacts do
   def patch(file, facts, _tags)
       when file in ~w(physics/block_transformers.json physics/jukebox_songs.json registry/combat_facts.json
                       registry/enchantments.json registry/environment.json
-                      registry/hanging_facts.json),
+                      registry/hanging_facts.json worldgen/biomes.json),
       do: facts
 
   # What an item without a behaviour of its own does; a spawn egg's comes after the tag's.
