@@ -31,6 +31,8 @@ defmodule Valimc.World.PlayerTracker do
     :on_ground,
     :data,
     :equipment,
+    # Its data and equipment as packets, for who starts seeing it (`shown/1`).
+    :shown,
     # Unique per tracker: a new one (a new host) resyncs its observers; the
     # generation orders two groups publishing the player during a handoff.
     :incarnation,
@@ -55,6 +57,7 @@ defmodule Valimc.World.PlayerTracker do
       on_ground: on_ground(player),
       data: data(player),
       equipment: Map.get(player, :equipment, %{}),
+      shown: shown(player),
       incarnation: System.unique_integer([:positive, :monotonic])
     }
   end
@@ -78,7 +81,19 @@ defmodule Valimc.World.PlayerTracker do
           data_packets(player, tracker.data, data) ++
           Enum.map(Valimc.Player.Packets.player_equipment(player, tracker.equipment), &binary/1)
 
-      {%{tracker | head: head, data: data, equipment: equipment, tick: tracker.tick + 1}, packets}
+      shown =
+        if data == tracker.data and equipment == tracker.equipment,
+          do: tracker.shown,
+          else: shown(player)
+
+      {%{
+         tracker
+         | head: head,
+           data: data,
+           equipment: equipment,
+           shown: shown,
+           tick: tracker.tick + 1
+       }, packets}
     else
       {%{tracker | tick: tracker.tick + 1}, []}
     end
@@ -205,44 +220,48 @@ defmodule Valimc.World.PlayerTracker do
         # Through another's eyes a spectator is shown to nobody (VMC-016b2).
         away: Map.get(player, :camera) != nil,
         spawn: binary(Packets.add_entity(%{player | x: x, y: y, z: z})),
-        metadata: Enum.map(shown(player), &binary/1)
+        metadata: tracker.shown
       }
     end
   end
 
-  # Everything an observer that starts tracking the player needs.
+  # Everything an observer that starts tracking the player needs. It follows
+  # from what `data/1` and the equipment say.
   defp shown(player) do
-    [
-      Valimc.Player.Packets.player_flags(player),
-      Valimc.Player.Packets.player_pose(player),
-      Valimc.Player.Packets.player_environment(player),
-      Valimc.Player.Packets.player_use(player),
-      Valimc.Player.Packets.player_health(player),
-      Valimc.Player.Packets.player_absorption(player),
-      absorption_attribute(player)
-    ] ++
-      if(player.living.effects != %{},
-        do: [Valimc.Player.Packets.player_effect_particles(player)],
-        else: []
-      ) ++
-      if(Valimc.Player.Packets.sleeping_pos(player),
-        do: [Valimc.Player.Packets.player_sleeping_pos(player)],
-        else: []
-      ) ++
-      if(Valimc.Player.Shoulders.variants(player) != {nil, nil},
-        do: [Valimc.Player.Packets.player_shoulders(player)],
-        else: []
-      ) ++
-      if(model(player) != {0, false},
-        do: [Valimc.Player.Packets.player_model(player)],
-        else: []
-      ) ++
-      if(Valimc.Player.Lodged.counts(player) != {0, 0},
-        do: [Valimc.Player.Packets.player_lodged(player)],
-        else: []
-      ) ++
-      if(PlayerBody.scale(player) != 1.0, do: [scale_attribute(player)], else: []) ++
-      Valimc.Player.Packets.player_equipment(player)
+    packets =
+      [
+        Valimc.Player.Packets.player_flags(player),
+        Valimc.Player.Packets.player_pose(player),
+        Valimc.Player.Packets.player_environment(player),
+        Valimc.Player.Packets.player_use(player),
+        Valimc.Player.Packets.player_health(player),
+        Valimc.Player.Packets.player_absorption(player),
+        absorption_attribute(player)
+      ] ++
+        if(player.living.effects != %{},
+          do: [Valimc.Player.Packets.player_effect_particles(player)],
+          else: []
+        ) ++
+        if(Valimc.Player.Packets.sleeping_pos(player),
+          do: [Valimc.Player.Packets.player_sleeping_pos(player)],
+          else: []
+        ) ++
+        if(Valimc.Player.Shoulders.variants(player) != {nil, nil},
+          do: [Valimc.Player.Packets.player_shoulders(player)],
+          else: []
+        ) ++
+        if(model(player) != {0, false},
+          do: [Valimc.Player.Packets.player_model(player)],
+          else: []
+        ) ++
+        if(Valimc.Player.Lodged.counts(player) != {0, 0},
+          do: [Valimc.Player.Packets.player_lodged(player)],
+          else: []
+        ) ++
+        if(PlayerBody.scale(player) != 1.0, do: [scale_attribute(player)], else: []) ++
+        Valimc.Player.Packets.player_equipment(player)
+
+    Enum.map(packets, &binary/1)
   end
 
   defp data(player) do

@@ -44,6 +44,7 @@ defmodule Valimc.World.Region do
     Hearts,
     GameTick,
     Listening,
+    Outbox,
     Raids,
     RegionData,
     RegionStorage,
@@ -1053,12 +1054,14 @@ defmodule Valimc.World.Region do
   @impl true
   def init({:empty, dimension}) do
     Process.flag(:trap_exit, true)
+    Outbox.open()
     Valimc.World.Dimension.put(dimension)
     {:ok, new_state(dimension, nil)}
   end
 
   def init({{dimension, sx, sz}, token}) do
     Process.flag(:trap_exit, true)
+    Outbox.open()
     # The group, and everything it routes, works in its sections' dimension.
     Valimc.World.Dimension.put(dimension)
     key = {sx, sz}
@@ -1150,7 +1153,7 @@ defmodule Valimc.World.Region do
 
   @impl true
   def handle_continue(message, state),
-    do: ProfileWork.callback(:load, fn -> owner_continue(message, state) end)
+    do: ProfileWork.callback(:load, fn -> told(owner_continue(message, state)) end)
 
   defp owner_continue({:load, key, token}, state) do
     started = System.monotonic_time(:microsecond)
@@ -1263,14 +1266,25 @@ defmodule Valimc.World.Region do
 
   @impl true
   def handle_call(message, from, state),
-    do: ProfileWork.callback(call_kind(message), fn -> owner_call(message, from, state) end)
+    do:
+      ProfileWork.callback(call_kind(message), fn ->
+        result = owner_call(message, from, state)
+        Outbox.flush()
+        result
+      end)
 
   @impl true
   def handle_info(message, state) do
-    case ProfileWork.callback(info_kind(message), fn -> owner_info(message, state) end) do
+    case ProfileWork.callback(info_kind(message), fn -> told(owner_info(message, state)) end) do
       {:noreply, state} -> tick_if_due(state)
       other -> other
     end
+  end
+
+  # What a callback sends to connections goes out after it (`Outbox`).
+  defp told(result) do
+    Outbox.settle()
+    result
   end
 
   # A due tick goes before the messages that wait, as vanilla's server handles
@@ -1283,8 +1297,9 @@ defmodule Valimc.World.Region do
     now = System.monotonic_time(:millisecond)
 
     if now >= rest and now >= state.tick_clock.deadline do
+      Outbox.flush()
       tick = {:tick, state.tick_clock.token}
-      ProfileWork.callback(:tick, fn -> owner_info(tick, state) end)
+      ProfileWork.callback(:tick, fn -> told(owner_info(tick, state)) end)
     else
       {:noreply, state}
     end
@@ -2913,6 +2928,8 @@ defmodule Valimc.World.Region do
 
     ref = make_ref()
     sessions = for {_, %{entry: entry}} <- players, do: entry.session
+    # What this group sent of them comes before what the target sends.
+    Outbox.flush()
     send(target, {:adopt, ref, self(), sections, sessions})
 
     state =
@@ -2980,6 +2997,6 @@ defmodule Valimc.World.Region do
     state = if clean and state.sections != %{}, do: commit_frames(state, true), else: state
 
     for {_, section} <- state.sections, do: RegionData.terminate(reason, section.resource)
-    :ok
+    Outbox.flush()
   end
 end

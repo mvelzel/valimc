@@ -13,6 +13,10 @@ defmodule Valimc.Entity.Publication do
   own beside it, under `{cx, cz, :still}`: a mob walking past a wall of item
   frames does not write or read them again.
 
+  `{:sights, chunk}` rows say in a few numbers an entity what decides who
+  observes it (`sights/1`), in one binary: every connection near reads them
+  each time something in the chunk moved (VMC-057b).
+
   Each tick's frame, the packets the owner's trackers encoded once as frame
   entries (`Valimc.Entity.Tracking`), goes into a ring of the last #{64}
   ticks (`{{:frame, slot}, tick, frame}`), and `{:frame_tick, tick}` names
@@ -33,6 +37,8 @@ defmodule Valimc.Entity.Publication do
   discovery and selectors read), and an index of the chunks with rows
   (`:entity_index`).
   """
+
+  alias Valimc.Entity.Observer
 
   @ring 64
 
@@ -63,6 +69,7 @@ defmodule Valimc.Entity.Publication do
         Enum.reduce(rows, {index, revision}, fn
           {chunk, row}, {index, revision} when row == %{} ->
             :ets.delete(table, {:entities, chunk})
+            :ets.delete(table, {:sights, chunk})
             :ets.delete(table, {:colliders, chunk})
             :ets.delete(table, {:touches, chunk})
             {Map.delete(index, chunk), revision + 1}
@@ -72,6 +79,7 @@ defmodule Valimc.Entity.Publication do
             publish_colliders(table, chunk, stamp, row)
             publish_touches(table, chunk, row)
             :ets.insert(table, {{:entities, chunk}, stamp, row})
+            :ets.insert(table, {{:sights, chunk}, pack(row)})
             {Map.put(index, chunk, revision + 1), revision + 1}
         end)
 
@@ -90,6 +98,43 @@ defmodule Valimc.Entity.Publication do
 
   @doc "Section incarnation and publication revision; empty chunks need no rows."
   def revision(table), do: :ets.lookup_element(table, :entity_revision, 2, nil)
+
+  @doc "The chunks with rows and the revision of each."
+  def index(table), do: :ets.lookup_element(table, :entity_index, 2, %{})
+
+  @doc "The views in `chunk`, by id."
+  def views(table, chunk) do
+    :ets.lookup_element(table, {:entities, chunk}, 3, %{})
+  rescue
+    ArgumentError -> %{}
+  end
+
+  @doc """
+  What decides who observes the entities in `chunk`: of each its id, flags
+  (1 a player, 2 a spectator, 4 one with another's eyes), tracking range in
+  chunks, ownership generation, x and z, its tracker and what tells the map in
+  an item frame from another, as `Valimc.Session.EntitySight` reads them.
+  """
+  def sights(table, chunk), do: :ets.lookup_element(table, {:sights, chunk}, 2, <<>>)
+
+  @ranges %{
+    item: Valimc.Data.EntityTypes.tracking_range("item"),
+    orb: Valimc.Data.EntityTypes.tracking_range("experience_orb"),
+    player: Valimc.Data.EntityTypes.tracking_range("player")
+  }
+
+  defp pack(row) do
+    for {id, %{kind: kind, at: {x, _, z}} = view} <- row, into: <<>> do
+      <<id::32-signed, flags(view), Map.get(view, :range) || Map.get(@ranges, kind, 0)::16,
+        Map.get(view, :ownership_generation, 0)::64, x::float-64, z::float-64,
+        Map.get(view, :tracker, 0)::64-signed, Observer.framed(view)::32>>
+    end
+  end
+
+  defp flags(%{kind: :player} = view),
+    do: 1 + if(view.spectator, do: 2, else: 0) + if(view.away, do: 4, else: 0)
+
+  defp flags(_view), do: 0
 
   # Physics reads only solid boxes, without copying item or mob metadata.
   defp publish_colliders(table, chunk, stamp, views) do

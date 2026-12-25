@@ -197,13 +197,6 @@ defmodule Valimc.World do
   end
 
   @doc """
-  The published entity rows of `chunks` in `regions` (`EntityViews.rows/4`):
-  `{%{chunk => {stamp, views}}, cache}`.
-  """
-  def entity_rows(regions, chunks, cache \\ %{}),
-    do: Valimc.World.EntityViews.rows(regions, chunks, cache)
-
-  @doc """
   The entity frames of section `key` after tick `last`
   (`Valimc.Entity.Publication.frames/2`); none while it is not loaded.
   """
@@ -278,9 +271,7 @@ defmodule Valimc.World do
     # player that just left it drops them; the overworld's stay as they were.
     event = if dimension == :overworld, do: event, else: {:in_dimension, dimension, event}
 
-    Registry.dispatch(Valimc.VisibilityRegistry, key, fn entries ->
-      for {pid, _} <- entries, do: Valimc.Player.PlayerList.deliver(pid, event)
-    end)
+    Valimc.World.Outbox.publish(key, event)
   end
 
   def subscribe(keys, previous) do

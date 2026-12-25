@@ -369,7 +369,10 @@ defmodule Valimc.Player.Placement do
          (Map.get(request, :on_water, false) or
             (Mining.reachable?(state, request.position) and
                Valimc.Living.Interaction.valid_hit?(request.position, request.cursor))) do
-      %{boxes: [box(state.player) | peer_boxes(state)], chunks: near_chunks(state.player)}
+      %{
+        boxes: [box(state.player) | peer_boxes(state, request.position)],
+        chunks: near_chunks(state.player)
+      }
     end
   end
 
@@ -381,13 +384,25 @@ defmodule Valimc.Player.Placement do
   end
 
   # Placement is obstructed by every nearby living player that is not a
-  # spectator (vanilla's `isUnobstructed`), the placing player included.
-  defp peer_boxes(state) do
-    for pid <- Valimc.Player.PlayerList.around(state.player),
-        pid != state.connection,
-        {:ok, peer} <- [Valimc.Player.PlayerList.get(pid)],
-        peer.game_mode.current != :spectator and peer.living.health.value > 0,
-        do: box(peer)
+  # spectator (vanilla's `isUnobstructed`), the placing player included: the
+  # group hosts all who stand there. What is placed is at most two blocks from
+  # the block clicked, and an unscaled player not a block wide or two high.
+  defp peer_boxes(%{player: %{uuid: own, dimension: dimension}}, {x, y, z}) do
+    boxes = fn group ->
+      {for(
+         {uuid, %{session: %{player: peer}}} <- group.players,
+         uuid != own and peer.dimension == dimension,
+         (abs(peer.x - x) < 5 and abs(peer.y - y) < 5 and abs(peer.z - z) < 5) or
+           peer.living.attributes != %{},
+         peer.game_mode.current != :spectator and peer.living.health.value > 0,
+         do: box(peer)
+       ), group}
+    end
+
+    case Valimc.Player.Host.inline(boxes) do
+      {:ok, boxes} -> boxes
+      :none -> []
+    end
   end
 
   defp box(player) do

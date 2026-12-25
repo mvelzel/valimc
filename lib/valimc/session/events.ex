@@ -304,7 +304,8 @@ defmodule Valimc.Session.Events do
   end
 
   def view(%{phase: :play} = state, {:player_left, player}) do
-    state = untrack(state, player.entity_id)
+    sight = Valimc.Session.EntitySight.forget(state.entity_sight, player.entity_id)
+    state = untrack(%{state | entity_sight: sight}, player.entity_id)
     send_packets(state, [Packets.remove_info(player)])
     state
   end

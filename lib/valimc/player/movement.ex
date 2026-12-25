@@ -478,13 +478,10 @@ defmodule Valimc.Player.Movement do
   def broadcast_player_packet(state, packet) do
     framed = {state.threshold, IO.iodata_to_binary(Packets.frame(packet, state.threshold))}
 
-    for pid <- PlayerList.around(state.player),
-        pid != state.connection,
-        do:
-          Valimc.Player.PlayerList.deliver(
-            pid,
-            {:player_packet, state.connection, state.player.entity_id, packet, framed}
-          )
+    Valimc.World.Outbox.around(
+      state.player,
+      {:player_packet, state.connection, state.player.entity_id, packet, framed}
+    )
 
     state
   end

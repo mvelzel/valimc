@@ -13,6 +13,8 @@ defmodule Valimc.Net.Link do
   connection's own goes there too. The owner sends back
   `{:player_out, items}`: frames to write and view changes (the player's
   pose and teleport state, a view reset on respawn or travel), in order.
+  It comes with the events around the player (`Valimc.World.Outbox`), and
+  what one such message makes the connection write is one write.
   """
 
   # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
@@ -21,8 +23,9 @@ defmodule Valimc.Net.Link do
   require Logger
   alias Valimc.Protocol.Codec
   alias Valimc.Protocol.{Data, EntityPackets, ItemTypes, Packets, Wire}
-  alias Valimc.Session.{ChunkSender, EntityMembership, Events, LocatorBar, Replication}
+  alias Valimc.Session.{ChunkSender, EntitySight, Events, LocatorBar, Replication}
   alias Valimc.World
+  alias Valimc.World.Outbox
   alias Valimc.World.ChestLidReplication
   alias Valimc.Entity.Observer
 
@@ -64,7 +67,7 @@ defmodule Valimc.Net.Link do
     :requested_view_distance,
     :view,
     :entity_replication,
-    :entity_cache,
+    :entity_sight,
     :entity_chunks_cache,
     :framed_maps,
     :clock_version,
@@ -104,6 +107,7 @@ defmodule Valimc.Net.Link do
   def host(state, attempts \\ 5) do
     %{x: x, z: z, dimension: dimension} = state.player
     session = session(state)
+    Outbox.reader()
 
     with {:ok, {pid, _}} <-
            World.owner(Grid.section(dimension, Grid.chunk_key(x, z))),
@@ -152,6 +156,12 @@ defmodule Valimc.Net.Link do
   end
 
   @doc "A message to a connection whose session its group hosts."
+  def info({:deliveries, lists}, state) do
+    Valimc.Session.Messages.guard(state, fn ->
+      Codec.gather(fn -> deliveries(Outbox.messages(lists), state) end)
+    end)
+  end
+
   def info({:player_out, items}, state),
     do: Valimc.Session.Messages.guard(state, fn -> {:noreply, apply_out(state, items)} end)
 
@@ -315,6 +325,15 @@ defmodule Valimc.Net.Link do
     Valimc.Session.Messages.guard(state, fn -> {:noreply, Events.view(state, event)} end)
   end
 
+  defp deliveries([{_, message} | rest], state) do
+    case info(message, state) do
+      {:noreply, state} -> deliveries(rest, state)
+      stop -> stop
+    end
+  end
+
+  defp deliveries([], state), do: {:noreply, state}
+
   defp apply_out(state, items) do
     Enum.reduce(items, state, fn
       {:frames, frames}, acc ->
@@ -378,7 +397,7 @@ defmodule Valimc.Net.Link do
         chunk_sender: ChunkSender.reset(state.chunk_sender),
         chest_lids: %ChestLidReplication{},
         entity_replication: Observer.new(),
-        entity_cache: %{},
+        entity_sight: %EntitySight{},
         locator_bar: locator_bar,
         clock_version: reset.clock_version,
         difficulty_view: reset.difficulty,
@@ -387,14 +406,8 @@ defmodule Valimc.Net.Link do
     }
   end
 
-  # Vanilla tracking ranges, in chunks, of the entity kinds groups own (VMC-070);
-  # a body's row carries its type's (VMC-043a), at most the player's.
-  @tracking_ranges %{
-    item: Valimc.Data.EntityTypes.tracking_range("item"),
-    orb: Valimc.Data.EntityTypes.tracking_range("experience_orb"),
-    player: Valimc.Data.EntityTypes.tracking_range("player")
-  }
-  @entity_range @tracking_ranges |> Map.values() |> Enum.max()
+  # The furthest any entity is seen from (a player), in chunks (VMC-070).
+  @entity_range Valimc.Data.EntityTypes.tracking_range("player")
 
   # The connection's 50 ms replication: chunks, entities and players and the
   # world's clocks, weather, border and difficulty, as one write.
@@ -406,27 +419,12 @@ defmodule Valimc.Net.Link do
       |> Replication.chunk_tick()
       |> own_chunk()
 
-    # One tracker for every entity kind, players included (VMC-077i4);
-    # unchanged chunks are not re-read. Only entities within vanilla's
-    # tracking range of their type are seen.
+    # One tracker for every entity kind, players included (VMC-077i4). Only
+    # entities within vanilla's tracking range of their type are seen.
     {chunks, state} = Replication.cached_entity_chunks(state, @entity_range)
 
-    cache = state.entity_cache
-    {rows, views} = World.entity_rows(state.regions, chunks, Map.get(cache, :views, %{}))
-
-    # Who it observes changes with the rows that changed, or all at once
-    # when the player moves or its view or game mode does (VMC-081i).
-    key =
-      {state.view, state.player.x, state.player.z, Map.get(state.player, :spectator, false),
-       state.player.entity_id}
-
-    {membership, desired, touched} =
-      EntityMembership.update(
-        Map.get(cache, :membership, %EntityMembership{}),
-        rows,
-        key,
-        &visible?(state, &1)
-      )
+    {sight, desired, touched} =
+      EntitySight.look(state.entity_sight, state.regions, chunks, EntitySight.me(state))
 
     # An owner announces a pickup before the item leaves its views, so the
     # announcement of one gone from these rows is in the mailbox by now: the
@@ -434,19 +432,20 @@ defmodule Valimc.Net.Link do
     if touched != [], do: pickups(state)
 
     {replication, packets} =
-      Observer.reconcile(state.entity_replication, desired, touched, fn region, last ->
-        World.entity_frames(
-          Grid.section(state.player.dimension, region, :section),
-          last
-        )
-      end)
-
-    cache = %{views: views, membership: membership}
+      Observer.reconcile(
+        state.entity_replication,
+        desired,
+        touched,
+        fn region, last ->
+          World.entity_frames(Grid.section(state.player.dimension, region, :section), last)
+        end,
+        &EntitySight.views(sight, desired, &1)
+      )
 
     state = %{
       state
       | entity_replication: replication,
-        entity_cache: cache,
+        entity_sight: sight,
         framed_maps: Valimc.World.Maps.watch(state.framed_maps, replication.framed, state)
     }
 
@@ -539,21 +538,4 @@ defmodule Valimc.Net.Link do
     "#{chunk_state}, #{sender.unacknowledged} batches unacknowledged, " <>
       "#{Float.round(sender.desired, 2)} chunks per tick, #{MapSet.size(sender.requested)} requested"
   end
-
-  # Within vanilla's tracking range of its type, and a player only as shown.
-  defp visible?(state, %{kind: kind, at: {x, _, z}} = view) do
-    Replication.sees?(state, {x, z}, Map.get(view, :range) || @tracking_ranges[kind]) and
-      (kind != :player or shows?(state, view))
-  end
-
-  # Another online player; a spectator only to spectators, and only while it has
-  # its own eyes, as vanilla's `ServerPlayer.broadcastToPlayer`. A player whose connection is gone may
-  # stay published until its group's next tick.
-  defp shows?(state, view) do
-    view.entity_id != state.player.entity_id and :ets.member(Valimc.Player.PlayerList, view.pid) and
-      shown?(view, Map.get(state.player, :spectator, false))
-  end
-
-  @doc "Whether a player of `view` is shown to another, a `spectator` or not."
-  def shown?(view, spectator), do: not view.spectator or (spectator and not view.away)
 end

@@ -178,7 +178,7 @@ nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
   section; `Section.Shots` applies their hits.
 - **Replication.** The owner keeps one tracker per entity and encodes each change once for
   every observer, into one frame per section and tick. Connections keep which entities
-  they observe (`Session.EntityMembership`) and forward the frames without decoding.
+  they observe (`Session.EntitySight`) and forward the frames without decoding.
 
 ## Chunks
 

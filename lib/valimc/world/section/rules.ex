@@ -678,8 +678,25 @@ defmodule Valimc.World.Section.Rules do
       zoom_seed: zoom_seed,
       fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
       spread_vines: Valimc.World.GameRules.get(:spread_vines),
-      players: for({position, _} <- state.player_targets, do: position)
+      players: positions(state.player_targets)
     }
+  end
+
+  @positions {__MODULE__, :positions}
+
+  # Every run of a tick reads the same players: they are packed once.
+  defp positions([]), do: <<>>
+
+  defp positions(targets) do
+    case Process.get(@positions) do
+      {^targets, packed} ->
+        packed
+
+      _ ->
+        packed = BlockRules.positions(for {position, _} <- targets, do: position)
+        Process.put(@positions, {targets, packed})
+        packed
+    end
   end
 
   @doc "Whether it thunders in the section's dimension (`Level.isThundering`)."

@@ -1,5 +1,6 @@
 defmodule Valimc.Player.PlayerList do
   alias Valimc.Data.Grid
+  alias Valimc.World.Outbox
   use GenServer
 
   @latencies_ms 30_000
@@ -62,7 +63,8 @@ defmodule Valimc.Player.PlayerList do
     end
   end
 
-  defp settle do
+  @doc "Write what `update/2` held so far."
+  def settle do
     case Process.get(@held) do
       {pid, player} ->
         Process.put(@held, :none)
@@ -211,9 +213,7 @@ defmodule Valimc.Player.PlayerList do
   ended (`Valimc.Player.Backlog`).
   """
   def deliver(pid, event) do
-    settle()
-    send(pid, {:event, event})
-    :ok
+    Outbox.to(pid, {:event, event})
   end
 
   @doc "Every connection past its login."
@@ -238,6 +238,7 @@ defmodule Valimc.Player.PlayerList do
     ])
 
     :ets.new(Valimc.Latencies, [:named_table, :public, :set, write_concurrency: true])
+    :ets.new(Outbox.readers(), [:named_table, :public, :set, read_concurrency: true])
     Process.send_after(self(), :latencies, @latencies_ms)
     {:ok, %{names: %{}, monitors: %{}}}
   end
@@ -313,6 +314,7 @@ defmodule Valimc.Player.PlayerList do
 
   def handle_info({:DOWN, ref, :process, pid, _}, state) do
     :ets.delete(Valimc.Latencies, pid)
+    :ets.delete(Outbox.readers(), pid)
     :ets.match_delete(Valimc.SpatialIndex, {:_, pid})
     :ets.delete(Valimc.SpatialIndex, {:of, pid})
     Valimc.World.Waypoints.drop(pid)

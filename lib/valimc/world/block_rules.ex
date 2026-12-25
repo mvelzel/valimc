@@ -495,11 +495,12 @@ defmodule Valimc.World.BlockRules do
   `zoom_seed` (`BiomeManager`'s), `fire_radius` (the
   `fire_spread_radius_around_player` game rule: fire spreads that near a
   player, anywhere at -1), `spread_vines` (that game rule) and the
-  `players`' positions.
+  `players`' positions, or those as `positions/1` packs them.
   """
   def level(level) do
     dimension = Map.get(level, :dimension, :overworld)
     players = Map.get(level, :players, [])
+    players = if is_list(players), do: positions(players), else: players
 
     flags =
       if(Map.get(level, :raining, false), do: 1, else: 0) |||
@@ -511,9 +512,13 @@ defmodule Valimc.World.BlockRules do
       min(Map.get(level, :snow_height, 1), 8), Dimension.sea_level(dimension)::32,
       Map.get(level, :zoom_seed, 0)::64-signed, @plains::16,
       Map.get(level, :fire_radius, 128)::32-signed,
-      Valimc.config(:max_chained_updates)::32-signed, length(players)::32,
-      for({x, y, z} <- players, into: <<>>, do: <<x::float-64, y::float-64, z::float-64>>)::binary>>
+      Valimc.config(:max_chained_updates)::32-signed, div(byte_size(players), 24)::32,
+      players::binary>>
   end
+
+  @doc "Positions as `level/1` takes them."
+  def positions(list),
+    do: for({x, y, z} <- list, into: <<>>, do: <<x::float-64, y::float-64, z::float-64>>)
 
   # A random phase's work: a unit per 200 draws a chunk may take (24
   # sections), at least one per chunk.

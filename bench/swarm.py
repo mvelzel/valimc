@@ -357,6 +357,13 @@ def play(work, kind, target, options):
         (folder / 'eula.txt').write_text('eula=true\n')
     if kind in REWRITES:
         REWRITES[kind](folder, settings)
+    elif kind != 'valimc':
+        # What a server jar unpacked and patched beside itself, so that a run does not; and
+        # Paper lets one address join only once in four seconds unless told otherwise.
+        for name in ('cache', 'libraries', 'versions'):
+            if (made := pathlib.Path(target).resolve().parent / name).is_dir():
+                (folder / name).symlink_to(made)
+        (folder / 'bukkit.yml').write_text('settings:\n  connection-throttle: -1\n')
     (folder / 'workload.json').write_text(json.dumps(work))
 
     server = start(kind, target, folder, options.java.split(), options.cores)
@@ -381,7 +388,8 @@ def play(work, kind, target, options):
             if word == 'over':
                 if kind == 'valimc' and options.profile:
                     console('spark profiler stop')
-                for command in ['tick query'] + (['spark tps', 'spark ping'] if kind == 'valimc' else []):
+                asks = {'valimc': ['tick query', 'spark tps', 'spark ping'], 'folia': ['tps']}
+                for command in asks.get(kind, ['tick query']):
                     samples[command] = console(command)
         swarm.wait()
         clients = json.loads((folder / 'clients.json').read_text())

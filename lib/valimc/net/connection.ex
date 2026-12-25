@@ -183,7 +183,7 @@ defmodule Valimc.Net.Connection do
        fire_contacts_active: false,
        armor_view: nil,
        entity_replication: Observer.new(),
-       entity_cache: %{},
+       entity_sight: %Valimc.Session.EntitySight{},
        # The waypoints its client is shown (`Valimc.Session.LocatorBar`).
        locator_bar: %Valimc.Session.LocatorBar{},
        # What it transmits as one itself (`Valimc.Player.Waypoint`).

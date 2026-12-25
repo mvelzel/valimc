@@ -14,7 +14,8 @@ static int bind_here(int fd, const struct sockaddr *address, socklen_t length) {
     if (address->sa_family == AF_INET6 && length >= sizeof(struct sockaddr_in6)) {
         struct sockaddr_in6 local;
         memcpy(&local, address, sizeof local);
-        local.sin6_addr = in6addr_loopback;
+        // 127.0.0.1, as such a socket names it: Java listens for both kinds with one.
+        local.sin6_addr = (struct in6_addr){{{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 127, 0, 0, 1}}};
         return bind(fd, (struct sockaddr *)&local, sizeof local);
     }
     return bind(fd, address, length);
