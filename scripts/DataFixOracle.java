@@ -20,7 +20,7 @@ import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
  *
  * <p>`CASES OUT`: CASES is JSON `{"cases": [{name, kind, nbt}]}` (kind `chunk` or `entities`, nbt
  * a chunk's root as named binary NBT in base64, at an older `DataVersion`); this oracle adds its
- * own 26.2 (4903) cases, one or more per fix between 26.2 and 26.3, and writes to OUT each case's
+ * own 26.2 (4903) cases, one or more per fix between 26.2 and 26.3, and some of 1.21.11, and writes to OUT each case's
  * input and what vanilla's chunk storage makes of it: `DataFixTypes.CHUNK` with the overworld's
  * data fixing context (`ChunkMap.getChunkDataFixContextTag`) or `DataFixTypes.ENTITY_CHUNK`, from
  * the chunk's version to the current one, the context removed and the current version stored, as
@@ -28,6 +28,8 @@ import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
  */
 public class DataFixOracle {
   static final int OLD = 4903;
+  // 1.21.11, the last release before 26.1; `Storage.DataFix.oldest/0`.
+  static final int OLDEST = 4671;
 
   public static void main(String[] args) throws Exception {
     SharedConstants.tryDetectVersion();
@@ -56,6 +58,8 @@ public class DataFixOracle {
         SimpleRegionStorage.injectDatafixingContext(upgraded, context);
         upgraded = DataFixTypes.CHUNK.update(fixer, upgraded, version, target);
         upgraded.remove("__context");
+      } else if (c[1].equals("player")) {
+        upgraded = DataFixTypes.PLAYER.update(fixer, upgraded, version, target);
       } else {
         upgraded = DataFixTypes.ENTITY_CHUNK.update(fixer, upgraded, version, target);
       }
@@ -68,12 +72,25 @@ public class DataFixOracle {
       row.addProperty("expected", encode(upgraded));
       out.add(row);
     }
+    // What a world keeps outside its chunks stays as it is from 1.21.11 on (VMC-055d): the
+    // file upgrader moves these files and leaves their version, and no fix changes them.
+    var kept = savedData();
+    for (var entry : kept.entrySet()) {
+      var tag = TagParser.parseCompoundFully("{data: " + entry.getValue() + ", DataVersion: " + OLDEST + "}");
+      if (!entry.getKey().update(fixer, tag.copy(), OLDEST, target).equals(tag))
+        throw new AssertionError("vanilla changes " + entry.getKey());
+    }
+    // The border's warning time, for one, was counted in seconds before.
+    var border = TagParser.parseCompoundFully("{data: " + kept.get(DataFixTypes.SAVED_DATA_WORLD_BORDER) + "}");
+    if (DataFixTypes.SAVED_DATA_WORLD_BORDER.update(fixer, border.copy(), OLDEST - 20, target).equals(border))
+      throw new AssertionError("these cases would not show a fix");
+
     var result = new JsonObject();
     result.addProperty("data_version", target);
     result.add("cases", out);
     Files.writeString(Path.of(args[1]), gson.toJson(result) + "\n");
-    System.out.println("PASS: " + out.size() + " chunks upgraded by vanilla (" + (out.size() - synthetic().size()) + " exported, "
-        + synthetic().size() + " for each fix)");
+    System.out.println("PASS: " + out.size() + " chunks and players upgraded by vanilla (" + (out.size() - synthetic().size()) + " exported, "
+        + synthetic().size() + " for each fix); " + kept.size() + " kinds of saved data stay as 1.21.11 left them");
   }
 
   static String encode(CompoundTag tag) throws IOException {
@@ -110,6 +127,41 @@ public class DataFixOracle {
   static String map(String type, String name) {
     return "{id: \"minecraft:filled_map\", count: 1, components: {\"minecraft:map_id\": 7, \"minecraft:map_decorations\": {\"+\": {type: \""
         + type + "\", x: 120.0d, z: -340.0d, rotation: 180.0f}}" + (name == null ? "" : ", \"minecraft:item_name\": " + name) + "}}";
+  }
+
+  static Map<DataFixTypes, String> savedData() {
+    var name = "{text: \"Name\", color: \"gold\", extra: [{translate: \"item.minecraft.stone\"}]}";
+    var all = new LinkedHashMap<DataFixTypes, String>();
+    all.put(DataFixTypes.SAVED_DATA_SCOREBOARD, "{Objectives: [{Name: \"coins\", CriteriaName: \"dummy\", DisplayName: " + name
+        + ", RenderType: \"integer\", display_auto_update: 0b, format: {type: \"fixed\", value: " + name + "}}],"
+        + " PlayerScores: [{Name: \"Alice\", Objective: \"coins\", Score: 41, Locked: 1b, display: " + name + "}],"
+        + " DisplaySlots: {sidebar: \"coins\"}, Teams: [{Name: \"red\", DisplayName: " + name + ", TeamColor: \"red\", MemberNamePrefix: "
+        + name + ", MemberNameSuffix: \"s\", AllowFriendlyFire: 1b, Players: [\"Alice\"]}]}");
+    all.put(DataFixTypes.SAVED_DATA_COMMAND_STORAGE, "{contents: {all: {list: [1, 2], item: {id: \"minecraft:filled_map\","
+        + " components: {\"minecraft:map_color\": 2}}, BlockState: {Name: \"minecraft:stone\"}}}}");
+    all.put(DataFixTypes.SAVED_DATA_CUSTOM_BOSS_EVENTS, "{\"minecraft:one\": {Name: " + name + ", Visible: 1b, Value: 3, Max: 7,"
+        + " Color: \"red\", Overlay: \"progress\", DarkenScreen: 0b, PlayBossMusic: 0b, CreateWorldFog: 0b, Players: [[I; 1, 2, 3, 4]]}}");
+    all.put(DataFixTypes.SAVED_DATA_GAME_RULES, "{\"minecraft:keep_inventory\": 1b, \"minecraft:random_tick_speed\": 5}");
+    all.put(DataFixTypes.SAVED_DATA_FORCED_CHUNKS, "{tickets: [{type: \"minecraft:forced\", chunk_pos: [I; 1, 2], level: 31, ticks_left: 0L}]}");
+    all.put(DataFixTypes.SAVED_DATA_MAP_DATA, "{dimension: \"minecraft:overworld\", xCenter: 64, zCenter: 64, scale: 0b, colors: [B; 1b, 2b],"
+        + " trackingPosition: 1b, unlimitedTracking: 0b, locked: 0b, banners: [{color: \"red\", pos: [I; 1, 2, 3], name: " + name + "}],"
+        + " frames: [{entity_id: 5, pos: [I; 1, 2, 3], rotation: 90}]}");
+    all.put(DataFixTypes.SAVED_DATA_MAP_INDEX, "{map: 7}");
+    all.put(DataFixTypes.SAVED_DATA_RAIDS, "{next_id: 3, tick: 9, raids: [{id: 2, started: 1b, active: 1b, ticks_active: 5L, raid_omen_level: 2,"
+        + " groups_spawned: 1, cooldown_ticks: 0, post_raid_ticks: 0, total_health: 20.0f, group_count: 5, status: \"ongoing\","
+        + " center: [I; 1, 2, 3], heroes_of_the_village: [[I; 1, 2, 3, 4]]}]}");
+    all.put(DataFixTypes.SAVED_DATA_RANDOM_SEQUENCES, "{salt: 0, include_world_seed: 1b, include_sequence_id: 1b,"
+        + " sequences: {\"minecraft:entities/pig\": {source: [L; 1L, 2L]}}}");
+    all.put(DataFixTypes.SAVED_DATA_SCHEDULED_EVENTS, "{events: [{id: \"a:b\", trigger_time: 5L, callback: {type: \"minecraft:function\", id: \"a:b\"}}]}");
+    all.put(DataFixTypes.SAVED_DATA_STOPWATCHES, "{\"minecraft:one\": 15L}");
+    all.put(DataFixTypes.SAVED_DATA_WANDERING_TRADER, "{spawn_delay: 24000, spawn_chance: 25}");
+    all.put(DataFixTypes.SAVED_DATA_WEATHER, "{clear_weather_time: 5, rain_time: 6, thunder_time: 7, raining: 1b, thundering: 0b}");
+    all.put(DataFixTypes.SAVED_DATA_WORLD_BORDER, "{center_x: 1.0d, center_z: 2.0d, damage_per_block: 0.2d, safe_zone: 5.0d, warning_blocks: 5,"
+        + " warning_time: 300, size: 100.0d, lerp_time: 0L, lerp_target: 0.0d}");
+    all.put(DataFixTypes.SAVED_DATA_WORLD_CLOCKS, "{\"minecraft:overworld\": {total_ticks: 5L, partial_tick: 0.0f, rate: 1.0f, paused: 0b}}");
+    all.put(DataFixTypes.SAVED_DATA_ENDER_DRAGON_FIGHT, "{dragon_killed: 1b, previously_killed: 1b, needs_state_scanning: 0b, gateways: [I; 1, 2],"
+        + " exit_portal_location: [I; 0, 60, 0]}");
+    return all;
   }
 
   static List<String[]> synthetic() {
@@ -178,7 +230,30 @@ public class DataFixOracle {
     var retrogen = ", below_zero_retrogen: {target_status: \"%s\", missing_bedrock: [L; 0L, 0L, 0L, 0L]}";
     var snapshot = "{DataVersion: 5000, xPos: 1, zPos: 1, yPos: -4, Status: \"minecraft:full\", blending_data: {min_section: -4, max_section: 20,"
         + " heights: [1.7976931348623157E308d, 63.0d, -12.25d, 0.1d, 7, 2.5f]}" + SECTIONS + "}";
+    var tags = "{type: \"minecraft:nameplate_distance\", id: \"a:b\", amount: 2.0d, operation: \"add_value\", slot: \"any\"}";
+    var beds = "{id: \"minecraft:red_bed\", count: 1, components: {\"minecraft:block_entity_data\": {id: \"minecraft:bed\"},"
+        + " \"minecraft:attribute_modifiers\": [" + tags + ", {type: \"minecraft:armor\", id: \"a:c\", amount: 1.0d, operation: \"add_value\"}]}}";
+    var attributes = ", attributes: [{id: \"minecraft:nameplate_distance\", base: 20.0d}, {id: \"minecraft:scale\", base: 1.0d}]";
+    var oldEntities = "[{id: \"minecraft:villager\", UUID: [I; 1, 2, 3, 4], VillagerData: {type: \"minecraft:plains\", profession: \"minecraft:none\", level: 1}"
+        + attributes + ", Inventory: [" + beds + "]}, {id: \"minecraft:zombie_villager\", UUID: [I; 1, 2, 3, 5]}, {id: \"minecraft:zombie\", UUID: [I; 1, 2, 3, 6]}"
+        + ", {id: \"minecraft:falling_block\", UUID: [I; 1, 2, 3, 7], BlockState: {Name: \"minecraft:red_bed\"}, TileEntityData: {id: \"minecraft:bed\"}}"
+        + ", {id: \"minecraft:falling_block\", UUID: [I; 1, 2, 3, 8], BlockState: {Name: \"minecraft:chest\"}, TileEntityData: {id: \"minecraft:chest\", Items: ["
+        + beds.replaceFirst("\\{", "{Slot: 1b, ") + "]}}]";
+    var player = "{DataVersion: %d, Pos: [1.0d, 2.0d, 3.0d], UUID: [I; 1, 2, 3, 4], Dimension: \"minecraft:overworld\", SelectedItemSlot: 0"
+        + attributes + ", Inventory: " + items + ", EnderItems: [" + beds.replaceFirst("\\{", "{Slot: 1b, ") + "], equipment: {head: "
+        + map("minecraft:monument", null) + ", offhand: " + beds + "}"
+        + ", recipeBook: {recipes: [\"minecraft:stone_brick_walls_from_stone_stonecutting\", \"minecraft:stick\", \"minecraft:quartz_slab_from_stonecutting\"],"
+        + " toBeDisplayed: [\"minecraft:mossy_stone_brick_wall_from_mossy_stone_brick_stonecutting\"], isGuiOpen: 0b, isFilteringCraftable: 1b}"
+        + ", RootVehicle: {Attach: [I; 1, 2, 3, 4], Entity: {id: \"minecraft:horse\", UUID: [I; 1, 2, 3, 9], Passengers: " + oldEntities + "}}"
+        + ", ender_pearls: [{id: \"minecraft:ender_pearl\", UUID: [I; 1, 2, 3, 10], ender_pearl_dimension: \"minecraft:overworld\", Item: "
+        + "{id: \"minecraft:ender_pearl\", count: 1}}]}";
     return List.of(
+        new String[] {"1.21.11 chunk", "chunk", chunk("minecraft:full", SECTIONS + ", block_entities: [{id: \"minecraft:bed\", x: 48, y: 1, z: -32, keepPacked: 0b}"
+            + ", {id: \"minecraft:chest\", x: 49, y: 1, z: -32, keepPacked: 0b, Items: [" + beds.replaceFirst("\\{", "{Slot: 1b, ") + "]}]" + rest)
+            .replace("DataVersion: " + OLD, "DataVersion: " + OLDEST)},
+        new String[] {"1.21.11 entities", "entities", "{DataVersion: " + OLDEST + ", Position: [I; 3, -2], Entities: " + oldEntities + "}"},
+        new String[] {"1.21.11 player", "player", String.format(player, OLDEST)},
+        new String[] {"26.2 player", "player", String.format(player, OLD)},
         new String[] {"full chunk", "chunk", chunk("minecraft:full", SECTIONS + blockEntities + rest)},
         new String[] {"noise chunk", "chunk", chunk("minecraft:noise", SECTIONS + rest)},
         new String[] {"surface chunk retrogen to full", "chunk", chunk("minecraft:surface", SECTIONS + rest + String.format(retrogen, "minecraft:full"))},

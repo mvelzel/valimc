@@ -206,6 +206,18 @@ dependency on a higher-ranked context (see
 edges between contexts and the largest dependency cycle. Stage explicit paths. Push validated work with normal
 pushes; never force-push without permission. Report actual push outcomes.
 
+## A new Minecraft version
+
+1. Compare Mojang's reports of both jars first (`net.minecraft.data.Main --reports --server`):
+   packets, registries and data files say how large it is and give the tickets.
+2. Change `priv/version.json` and `research/mojang-version.json`, run `prepare_vanilla.py`, decompile
+   privately, and regenerate every fact file with `check_vanilla.py --regen`. A file still stamped
+   with the old version stops the build.
+3. Repair the oracles until they compile, then stage by stage until all pass. New blocks, entities and
+   screens get tickets of their own.
+4. Add the new data fixes to `Storage.DataFix`, with cases in `DataFixOracle`, and rehearse a world
+   with `scripts/rehearse_upgrade.py`.
+
 ## Private vanilla inspection
 
 The release pin is `priv/version.json` (name, data version, protocol, jar SHA-1),

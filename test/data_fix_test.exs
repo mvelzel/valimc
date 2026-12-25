@@ -26,19 +26,24 @@ defmodule Valimc.DataFixTest do
     fields
   end
 
-  test "versions: 26.2 and 26.3's snapshots upgrade, older and newer are refused" do
+  test "versions: 1.21.11 and later upgrade, what is older or newer is refused" do
     current = Schema.data_version()
     tag = &chunk(%{"DataVersion" => {:int, &1}, "Status" => s("minecraft:full")})
     assert {:ok, _} = DataFix.upgrade(:chunk, tag.(4903))
     assert {:ok, _} = DataFix.upgrade(:chunk, tag.(5010))
     assert DataFix.upgrade(:chunk, tag.(current)) == {:ok, tag.(current)}
-    assert DataFix.upgrade(:chunk, tag.(4898)) == {:error, {:older_data_version, 4898}}
+    assert DataFix.upgrade(:chunk, tag.(4670)) == {:error, {:older_data_version, 4670}}
 
     assert DataFix.upgrade(:chunk, tag.(current + 1)) ==
              {:error, {:newer_data_version, current + 1}}
 
     level = c(%{"Data" => c(%{"DataVersion" => {:int, 4903}})})
     assert DataFix.readable(:level, level) == {:ok, 4903}
+
+    # A `level.dat` from before 26.2 stands in a world whose folders are elsewhere.
+    level = c(%{"Data" => c(%{"DataVersion" => {:int, 4671}})})
+    assert DataFix.readable(:level, level) == {:error, {:older_data_version, 4671}}
+    assert DataFix.readable(:data, c(%{"DataVersion" => {:int, 4671}})) == {:ok, 4671}
   end
 
   test "block states, signs and pots in a full chunk" do
