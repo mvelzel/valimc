@@ -509,7 +509,8 @@ defmodule Valimc.World.BlockRules do
     <<flags, Map.get(level, :difficulty, 2), Dimension.code(dimension),
       min(Map.get(level, :snow_height, 1), 8), Dimension.sea_level(dimension)::32,
       Map.get(level, :zoom_seed, 0)::64-signed, @plains::16,
-      Map.get(level, :fire_radius, 128)::32-signed, length(players)::32,
+      Map.get(level, :fire_radius, 128)::32-signed,
+      Valimc.config(:max_chained_updates)::32-signed, length(players)::32,
       for({x, y, z} <- players, into: <<>>, do: <<x::float-64, y::float-64, z::float-64>>)::binary>>
   end
 

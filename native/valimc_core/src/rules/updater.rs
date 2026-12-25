@@ -42,7 +42,7 @@ pub const SKIP_WIRE_SHAPES: i32 = 128;
 pub const ALL: i32 = NEIGHBORS | CLIENTS;
 /// `Block.UPDATE_LIMIT`.
 pub const UPDATE_LIMIT: i32 = 512;
-/// The `max_chained_neighbor_updates` game rule's default.
+/// The default of `max-chained-neighbor-updates`.
 pub const MAX_CHAINED: u64 = 1_000_000;
 
 /// The cells an engine run reads and writes.
@@ -195,7 +195,7 @@ pub struct Engine<'r, W: World> {
     stack: Vec<Update>,
     added: Vec<Update>,
     count: u64,
-    max_chained: u64,
+    pub(super) max_chained: u64,
     budget: u64,
     pub options: super::fluid::Options,
     /// The weather, players and difficulty around the run (VMC-031c).

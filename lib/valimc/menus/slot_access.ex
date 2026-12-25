@@ -12,7 +12,10 @@ defmodule Valimc.Menus.SlotAccess do
     that got a stack to take and those that took it. The stacks go in once each
     (`:once`), over and over (`:cycle`) or once and then nothing (`:clear`);
   - `{:place, first, stacks}`: each stack (or nil) into the slot as many after
-    `first`; whether each went in.
+    `first`; whether each went in;
+  - `{:take, slots}`: `{slot, stack | nil}` of those it has, and `{:exchange, [{slot,
+    was, stack}]}`, which puts back what a command made of them: the slots that took
+    theirs, or `:stale` with nothing done if one holds something else by now.
   """
   alias Valimc.Menus.SlotRanges
   alias Valimc.Protocol.ItemStack
@@ -49,6 +52,22 @@ defmodule Valimc.Menus.SlotAccess do
         _ -> {false, acc}
       end
     end)
+  end
+
+  def run({:take, slots}, acc, {get, _put}),
+    do: {for(slot <- slots, {:ok, stack} <- [get.(acc, slot)], do: {slot, stack}), acc}
+
+  def run({:exchange, changes}, acc, {get, put}) do
+    if Enum.all?(changes, fn {slot, was, _} -> get.(acc, slot) == {:ok, was} end) do
+      Enum.flat_map_reduce(changes, acc, fn {slot, _was, stack}, acc ->
+        case put.(acc, slot, stack) do
+          {:ok, acc} -> {[slot], acc}
+          :refused -> {[], acc}
+        end
+      end)
+    else
+      {:stale, acc}
+    end
   end
 
   @doc """

@@ -213,6 +213,10 @@ defmodule Valimc.Blocks.BlockData do
     end)
   end
 
+  @doc "Whether a block entity of `type` has a custom name of its own (`Nameable`)."
+  def named?(type) when type in ["minecraft:skull", "minecraft:command_block"], do: false
+  def named?(type), do: List.keymember?(implicit(type), "minecraft:custom_name", 0)
+
   defp implicit(type), do: Map.get(@implicit, type, [])
 
   defp collect(:items, fields) do

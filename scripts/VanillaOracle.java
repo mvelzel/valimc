@@ -718,7 +718,7 @@ public class VanillaOracle implements AutoCloseable {
       first.send(gameOut,new ServerboundChatCommandPacket("spawn"));
       first.await(p -> p instanceof ClientboundPlayerPositionPacket t && t.change().position().equals(new Vec3(.5,64,.5)));
       System.out.println("PASS: native TCP forged creative wall entry/large delta corrections, acknowledgment, resumed walking and spawn teleport.");
-      // VMC-053d: command chat is unsigned disguised chat bound to vanilla's chat types.
+      // VMC-053d: a command sent without its text signed is disguised chat bound to vanilla's chat types.
       first.send(gameOut,new ServerboundChatCommandPacket("say hello @a"));
       for (var receiver : List.of(first, second))
         receiver.await(p -> p instanceof ClientboundDisguisedChatPacket d
@@ -734,9 +734,11 @@ public class VanillaOracle implements AutoCloseable {
       first.send(gameOut,new net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket("say signed hello",
         java.time.Instant.now(), 0L, net.minecraft.commands.arguments.ArgumentSignatures.EMPTY,
         new net.minecraft.network.chat.LastSeenMessages.Update(0, new java.util.BitSet(), (byte) 0)));
-      second.await(p -> p instanceof ClientboundDisguisedChatPacket d
-        && d.chatType().decorate(d.message()).getString().equals("[OracleOne] signed hello"));
-      System.out.println("PASS: Mojang decodes /say and /msg as disguised chat with vanilla's decorations; signed commands run.");
+      // Their text is the player's own message, here without a signature (VMC-009).
+      second.await(p -> p instanceof net.minecraft.network.protocol.game.ClientboundPlayerChatPacket d
+        && d.signature().isEmpty() && d.unsignedContent().isEmpty()
+        && d.chatType().decorate(net.minecraft.network.chat.Component.literal(d.body().content())).getString().equals("[OracleOne] signed hello"));
+      System.out.println("PASS: Mojang decodes /say and /msg as disguised chat with vanilla's decorations; signed commands are the player's messages.");
       System.out.println("PASS: Mojang 26.3 codecs validated compressed login, network registry/tag dependency loading, command graph/local completion, " + first.chunks + " chunks, inventory/selection/hand swaps, authoritative pickup/split/merge/shift/swap/quick-craft/collect/clone/fill with forged predictions, menu-close return, creative scalar stacks/corrections, two-player visibility, movement, block placement/breaking and commands.");
       System.out.println(first.seen);
     }

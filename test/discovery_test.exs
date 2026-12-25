@@ -58,7 +58,8 @@ defmodule Valimc.DiscoveryTest do
   end
 
   defp accept(worker, route \\ @url) do
-    send(worker, {:fetch_result, {:ok, route}})
+    routes = if route, do: %{verify: route}, else: %{}
+    send(worker, {:fetch_result, {:ok, routes}})
     eventually(fn -> Discovery.publication().ready and :sys.get_state(Discovery).job == nil end)
   end
 
@@ -69,7 +70,7 @@ defmodule Valimc.DiscoveryTest do
       discovery: %{session: %{endpoints: %{verify: %{uri: @url}}}}
     }
 
-    assert {:ok, @url} = DiscoveryDocument.decode(json(doc))
+    assert {:ok, %{verify: @url}} = DiscoveryDocument.decode(json(doc))
 
     for value <- [
           %{doc | environment: "offline"},
@@ -79,7 +80,8 @@ defmodule Valimc.DiscoveryTest do
             discovery: %{session: %{endpoints: %{verify: %{uri: "http://unsafe.invalid/verify"}}}}
           }
         ] do
-      assert {:ok, nil} = DiscoveryDocument.decode(json(value))
+      assert {:ok, routes} = DiscoveryDocument.decode(json(value))
+      assert routes == %{}
     end
 
     for body <- [
@@ -112,7 +114,7 @@ defmodule Valimc.DiscoveryTest do
       refute DiscoveryDocument.valid_endpoint?(uri)
     end
 
-    assert {:ok, url} = SessionService.url("OracleOne", "-abc", @url <> "?feature=current")
+    assert {:ok, url} = SessionService.url("OracleOne", "-abc", nil, @url <> "?feature=current")
 
     assert URI.decode_query(URI.parse(url).query) == %{
              "feature" => "current",
@@ -202,12 +204,17 @@ defmodule Valimc.DiscoveryTest do
     assert_receive {:discovery_fetch, worker, _}
     state = :sys.get_state(Discovery)
     send(Discovery, {:refresh, old})
-    send(Discovery, {:discovery_result, self(), make_ref(), {:ok, "https://forged.example/"}})
+
+    send(
+      Discovery,
+      {:discovery_result, self(), make_ref(), {:ok, %{verify: "https://forged.example/"}}}
+    )
+
     send(Discovery, {:DOWN, make_ref(), :process, self(), :normal})
     send(Discovery, {:discovery_deadline, state.job.token})
     assert :sys.get_state(Discovery).job.pid == worker
     :sys.replace_state(Discovery, fn s -> %{s | job: %{s.job | deadline: deadline(-1)}} end)
-    send(worker, {:fetch_result, {:ok, "https://late.example/"}})
+    send(worker, {:fetch_result, {:ok, %{verify: "https://late.example/"}}})
     eventually(fn -> :sys.get_state(Discovery).job == nil end)
     assert {:ok, @url} = Discovery.endpoint(deadline())
   end

@@ -347,7 +347,8 @@ fn random_phase(packed: &[u8]) -> Result<Option<RandomPhase>, Atom> {
 /// The level around a run (VMC-031c, `weather::Level`): `<<flags::8 (1 it
 /// rains, 2 fire opens portals, 4 it thunders, 8 vines spread), difficulty::8, dimension::8,
 /// the `max_snow_accumulation_height` game rule::8, sea level::32,
-/// zoom seed::64, default biome::16, fire radius::32, n::32, players (x, y, z
+/// zoom seed::64, default biome::16, fire radius::32, `max-chained-neighbor-updates`::32
+/// (none below 0), n::32, players (x, y, z
 /// as float-64)...>>`.
 pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
     let mut r = Reader(packed);
@@ -364,6 +365,7 @@ pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
         default_biome: u16::from_be_bytes(r.take()?),
         spreads_vines: flags & 8 != 0,
         fire_radius: r.i32()?,
+        max_chained: u64::try_from(r.i32()?).ok(),
         players: Vec::new(),
     };
     for _ in 0..r.count(24)? {

@@ -5,8 +5,8 @@ for row <- rows do
   case row["type"] do
     "route" ->
       expected = if row["route"] == :null, do: nil, else: row["route"]
-      {:ok, actual} = Valimc.Net.Auth.DiscoveryDocument.decode(row["body"])
-      true = actual == expected
+      {:ok, routes} = Valimc.Net.Auth.DiscoveryDocument.decode(row["body"])
+      true = routes[:verify] == expected
 
     "retry" ->
       true =

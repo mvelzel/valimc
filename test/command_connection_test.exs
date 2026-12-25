@@ -585,7 +585,8 @@ defmodule Valimc.CommandConnectionTest do
     {body, b} = Client.await(b, :play, "disguised_chat")
     assert :binary.match(body, "hello there") != :nomatch
 
-    # Commands with a message argument arrive as signed commands from the client.
+    # Commands with a message argument arrive as signed commands from the client:
+    # their text is the player's own message, signed or not.
     signed = [
       Wire.string("say signed"),
       <<0::64, 0::64>>,
@@ -595,9 +596,9 @@ defmodule Valimc.CommandConnectionTest do
     ]
 
     Client.send_packet(a, :play, "chat_command_signed", signed)
-    {body, a} = Client.await(a, :play, "disguised_chat")
+    {body, a} = Client.await(a, :play, "player_chat")
     assert :binary.match(body, "signed") != :nomatch
-    {_, b} = Client.await(b, :play, "disguised_chat")
+    {_, b} = Client.await(b, :play, "player_chat")
 
     Client.send_packet(a, :play, "chat_command", Wire.string("msg #{second} psst"))
     {_outgoing, _a} = Client.await(a, :play, "disguised_chat")

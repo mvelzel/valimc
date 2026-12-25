@@ -205,7 +205,7 @@ defmodule Valimc.Player.Buckets do
   end
 
   defp run(state, {x, _, z} = position, action) do
-    with true <- Valimc.Player.Mining.inside_border?(position),
+    with true <- Valimc.Admin.Protection.may_interact?(state.player.uuid, position),
          {:ok, owner} <-
            World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))) do
       Region.bucket(owner, action)

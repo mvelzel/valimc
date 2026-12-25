@@ -37,7 +37,7 @@ defmodule Valimc.AuthProfileTest do
 
   test "session query is fixed-origin and failures never return an offline profile" do
     endpoint = "https://sessionserver.mojang.com/session/minecraft/hasJoined"
-    assert {:ok, url} = SessionService.url("OracleOne", "-123abc", endpoint)
+    assert {:ok, url} = SessionService.url("OracleOne", "-123abc", nil, endpoint)
     assert URI.parse(url).host == "sessionserver.mojang.com"
 
     assert URI.decode_query(URI.parse(url).query) == %{
@@ -51,7 +51,7 @@ defmodule Valimc.AuthProfileTest do
           {"OracleOne", "a&ip=evil"},
           {"OracleOne", String.duplicate("a", 41)}
         ] do
-      assert {:error, :invalid_session_request} = SessionService.url(name, digest, endpoint)
+      assert {:error, :invalid_session_request} = SessionService.url(name, digest, nil, endpoint)
     end
 
     assert {:error, :unverified_session} = SessionService.response(204, "", "OracleOne")

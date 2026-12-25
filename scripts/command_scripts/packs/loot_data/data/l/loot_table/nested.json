@@ -1,0 +1,18 @@
+{
+  "random_sequence": "l:nested",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "loot_table",
+          "value": [
+            "l:parts",
+            "chests/simple_dungeon"
+          ],
+          "expand": true
+        }
+      ]
+    }
+  ]
+}

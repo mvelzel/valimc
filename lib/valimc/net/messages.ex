@@ -22,28 +22,30 @@ defmodule Valimc.Net.Messages do
 
   def info(:activate, state) do
     :ok = :inet.setopts(state.socket, active: :once)
-    Process.send_after(self(), :login_deadline, Valimc.config(:login_timeout_ms))
+    until = System.monotonic_time(:millisecond) + Valimc.config(:login_timeout_ms)
+    Process.send_after(self(), :login_deadline, until, abs: true)
     Process.send_after(self(), :keepalive, Valimc.config(:keepalive_interval_ms))
     Metrics.add(:connections_accepted)
-    {:noreply, %{state | active: true}}
+    {:noreply, %{state | active: true, login_until: until}}
   end
 
-  def info({:tcp, socket, data}, %{socket: socket} = state) do
-    Messages.guard(state, fn ->
-      state = reset_window(state)
-      bytes = state.bytes + byte_size(data)
+  # The first bytes of a server list from before Minecraft 1.7, as vanilla takes them:
+  # what came at once. No answer means that it is a handshake.
+  def info(
+        {:tcp, socket, <<254, _::binary>> = data},
+        %{socket: socket, phase: :handshake, buffer: <<>>} = state
+      ) do
+    case Valimc.config(:enable_status) && Valimc.Net.Status.legacy(data) do
+      {:ok, answer} ->
+        :gen_tcp.send(socket, answer)
+        {:stop, :normal, state}
 
-      if byte_size(state.buffer) + byte_size(data) > Valimc.Net.Connection.frame_limit(state) + 5,
-        do: reject(state, "Receive buffer exceeded")
-
-      data = crypt_bytes(state.cipher, :decrypt, data)
-
-      Valimc.Net.Connection.consume(
-        %{state | buffer: state.buffer <> data, bytes: bytes, active: false},
-        64
-      )
-    end)
+      _ ->
+        received(data, state)
+    end
   end
+
+  def info({:tcp, socket, data}, %{socket: socket} = state), do: received(data, state)
 
   def info(:drain, state),
     do:
@@ -83,7 +85,11 @@ defmodule Valimc.Net.Messages do
             digest = Encryption.server_hash(secret, state.key_public)
             token = make_ref()
 
-            case Valimc.Net.LoginJobs.session(self(), token, state.login_name, digest) do
+            address =
+              if Valimc.config(:prevent_proxy_connections),
+                do: Valimc.Admin.Login.address(state.socket)
+
+            case Valimc.Net.LoginJobs.session(self(), token, state.login_name, digest, address) do
               {:ok, job} ->
                 timeout = max(job.deadline - System.monotonic_time(:millisecond), 0)
                 timer = Process.send_after(self(), {:session_deadline, token}, timeout)
@@ -199,13 +205,19 @@ defmodule Valimc.Net.Messages do
 
   def info(:login_deadline, %{phase: :play} = state), do: {:noreply, state}
 
-  def info(:login_deadline, state), do: {:stop, :normal, state}
+  # Who reads the code of conduct or fetches a resource pack has longer
+  # (`Valimc.Net.Welcome`), and then a deadline of its own again.
+  def info(:login_deadline, state) do
+    if System.monotonic_time(:millisecond) < state.login_until,
+      do: {:noreply, state},
+      else: {:stop, :normal, state}
+  end
 
   def info(:keepalive, state) do
     Messages.guard(state, fn ->
       Process.send_after(self(), :keepalive, Valimc.config(:keepalive_interval_ms))
 
-      if state.phase == :play do
+      if state.phase == :play or Valimc.Net.Welcome.waits?(state) do
         now = System.monotonic_time(:millisecond)
         timeout = Valimc.config(:keepalive_timeout_ms)
 
@@ -220,7 +232,7 @@ defmodule Valimc.Net.Messages do
           # VMC-010c: the idle kick, checked with each keepalive (a hosted
           # session checks it on its own tick).
           _
-          when idle > 0 and is_map_key(state, :last_action) and
+          when idle > 0 and state.phase == :play and is_map_key(state, :last_action) and
                  now - state.last_action > idle * 60_000 ->
             reject(
               state,
@@ -229,7 +241,7 @@ defmodule Valimc.Net.Messages do
 
           nil ->
             id = System.unique_integer([:positive])
-            send_packets(state, [Packets.packet("keep_alive", <<id::signed-64>>)])
+            send_packets(state, [Packets.packet("keep_alive", <<id::signed-64>>, state.phase)])
             {:noreply, %{state | keepalive: {id, now}}}
 
           _ ->
@@ -264,5 +276,22 @@ defmodule Valimc.Net.Messages do
     state = %{state | chest_lids: lids}
 
     {:noreply, Messages.forget_pose_source(state, ref)}
+  end
+
+  defp received(data, state) do
+    Messages.guard(state, fn ->
+      state = reset_window(state)
+      bytes = state.bytes + byte_size(data)
+
+      if byte_size(state.buffer) + byte_size(data) > Valimc.Net.Connection.frame_limit(state) + 5,
+        do: reject(state, "Receive buffer exceeded")
+
+      data = crypt_bytes(state.cipher, :decrypt, data)
+
+      Valimc.Net.Connection.consume(
+        %{state | buffer: state.buffer <> data, bytes: bytes, active: false},
+        64
+      )
+    end)
   end
 end

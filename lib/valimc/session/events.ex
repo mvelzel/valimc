@@ -13,6 +13,7 @@ defmodule Valimc.Session.Events do
     Packets
   }
 
+  alias Valimc.Session.ChatWindow
   alias Valimc.Menus.Recipes
   alias Valimc.Player.{Menus, Mining, RecipeBook}
 
@@ -120,9 +121,34 @@ defmodule Valimc.Session.Events do
     state
   end
 
+  # `ServerPlayer.acceptsSystemMessages` and `acceptsChatMessages`: what the
+  # client's chat setting lets through.
   def view(%{phase: :play} = state, {:chat, message}) do
-    send_packets(state, [Packets.chat(message)])
+    if state.chat_visibility != :hidden, do: send_packets(state, [Packets.chat(message)])
     state
+  end
+
+  def view(%{phase: :play} = state, {said, _})
+      when said in [:player_chat, :disguised_chat] and state.chat_visibility != :full,
+      do: state
+
+  def view(%{phase: :play} = state, {:disguised_chat, packet}) do
+    send_packets(state, [packet])
+    state
+  end
+
+  # A player's message, by its number and what this client has seen (VMC-009).
+  def view(%{phase: :play} = state, {:player_chat, message}) do
+    {packet, window} = ChatWindow.deliver(state.chat_window, message)
+    send_packets(state, [packet])
+
+    if ChatWindow.overrun?(window),
+      do:
+        Valimc.Protocol.Codec.reject(
+          state,
+          Valimc.Text.message("multiplayer.disconnect.too_many_pending_chats")
+        ),
+      else: %{state | chat_window: window}
   end
 
   def view(%{phase: :play} = state, {:kick, reason}),

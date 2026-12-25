@@ -316,7 +316,7 @@ public class CommandTreeOracle {
     "xp query @a points", "experience query @s levels", "xp add @s 5 nope",
     "spawnpoint", "spawnpoint @s ~ ~ ~", "spawnpoint @s 1 2 3 90", "spawnpoint @s 1 2 3 90 0",
     "setworldspawn", "setworldspawn 1 2 3", "setworldspawn 1 2 3 45", "setworldspawn 1 2 3 45 10",
-    "say", "say hello", "say  spaced  out ", "say hi @a", "say @s", "me waves", "me",
+    "say", "say hello", "say  spaced  out ", "say hi @a", "say @s", "execute run say hi", "execute as @a run msg @p hey there", "kick Alice go away", "ban Alice for this", "me waves", "me",
     "msg", "msg Alice", "msg Alice hi there", "tell @a hello", "w @p psst", "msg @e hi",
     "list", "list uuids", "list nope", "seed",
     "locate biome minecraft:plains", "locate biome #minecraft:is_forest", "locate biome nonsense",
@@ -428,6 +428,7 @@ public class CommandTreeOracle {
       var actual = new JsonObject();
       if (result.has("path")) actual.add("path", result.get("path"));
       if (result.has("arguments")) actual.add("arguments", result.get("arguments"));
+      if (result.has("signable")) actual.add("signable", result.get("signable"));
       if (result.has("messages")) {
         var messages = new JsonArray();
         for (var hex : result.getAsJsonArray("messages")) messages.add(componentJson(decode(hex.getAsString())));
@@ -611,6 +612,11 @@ public class CommandTreeOracle {
       for (var name : argumentNames(parse.getContext()))
         arguments.addProperty(name, argumentText(parse.getContext(), name, command));
       out.add("arguments", arguments);
+      // The texts its player signs (VMC-009).
+      var signable = new JsonArray();
+      for (var argument : net.minecraft.network.chat.SignableCommand.of(parse).arguments())
+        signable.add(argument.name() + "=" + argument.value());
+      out.add("signable", signable);
     } else {
       var array = new JsonArray();
       for (var message : messages) array.add(componentJson(message));

@@ -40,7 +40,7 @@ HTML file to inspect it later, or download its JSON for analysis.
 | `/spark heapsummary` | BEAM memory categories and a dashboard link |
 | `/spark ets` | Largest eight ETS tables by allocated memory |
 | `/spark gc` | Per-process GC collection and reclaimed-word totals since boot |
-| `/spark ping` | Mean/min/max of players' latest keepalive round-trip times |
+| `/spark ping` | Players' latest keepalive round trips, and the server's own share of the last minute by stage |
 | `/spark activity` | Recent profiler activity |
 
 Timeout is 1–600 seconds (default 60), interval 10–1000 milliseconds (default 20),
@@ -114,6 +114,11 @@ totals include owners still alive when exported; retired owners can remain in
 the bounded history. First health observations have no interval baseline and
 report unavailable deltas. These fields currently support JSON analysis rather
 than additional phase charts in the browser.
+
+The stages of `/spark ping` (`latency_ms` in the export) follow a client's packet: `handled` until the
+player's group has handled it, `answered` until the connection has the answer, `written` one write
+to a socket. `view` is the connection's work each 50 ms to show the player the world. The first two
+measure every 32nd packet of a player. Times are at most a quarter too high.
 
 Scheduler utilization is sampled wall-time utilization, not host CPU usage.
 Dirty scheduler utilization helps identify native work, but sampled stacks only

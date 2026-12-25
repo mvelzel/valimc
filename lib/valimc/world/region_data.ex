@@ -1927,6 +1927,13 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # What a predicate asks of a place (VMC-053r4b).
+  def handle_call({:place, epoch, cell}, _from, state) do
+    if epoch == state.epoch,
+      do: {:reply, {:ok, place(state, cell)}, state},
+      else: {:reply, Error.retry(:stale_owner), state}
+  end
+
   def handle_call({:entity_data, epoch, uuids}, _from, state) do
     if epoch == state.epoch,
       do: {:reply, {:ok, EntityData.read_all(state.entities.store, uuids)}, state},
@@ -4382,6 +4389,21 @@ defmodule Valimc.World.RegionData do
     else
       _ -> state
     end
+  end
+
+  # `getMaxLocalRawBrightness`: a sky without a day is as bright as it is.
+  defp place(state, {x, _, z} = cell) do
+    brightness =
+      with {sky, block} <- Blocks.light(state.blocks, cell),
+           do: max(sky - (Valimc.World.Spawning.sky(state.dimension) || 0), block)
+
+    structures =
+      for {name, _box, _pieces} <- Map.get(state.structures, Grid.chunk_key(x, z), []),
+          Valimc.World.Pois.in_structure?(state, cell, MapSet.new([name])),
+          uniq: true,
+          do: name
+
+    %{brightness: brightness, structures: structures, raids: Map.values(state.raids)}
   end
 
   defp block_data_call(state, epoch, positions) do

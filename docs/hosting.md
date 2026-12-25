@@ -129,3 +129,23 @@ It checks every file first and keeps the replaced world as
 
 Never delete the volume
 with `docker compose down -v` unless deliberately resetting the whole dataset.
+
+### Move to another version of Minecraft
+
+A ValiMC release plays one version of Minecraft and refuses a world of another. To take a world along,
+stop the server and make a backup, then with the old release:
+
+```sh
+bin/valimc eval 'Valimc.Storage.Anvil.Export.cli(["WORLD", "VANILLA_WORLD"])'
+```
+
+and with the new release, into a folder that does not exist yet:
+
+```sh
+bin/valimc eval 'Valimc.Storage.Anvil.Import.cli(["VANILLA_WORLD", "NEW_WORLD"])'
+```
+
+The same commands bring a vanilla world in. One older than 26.2 must first be opened by vanilla's own
+server of the version ValiMC plays, started once with `--forceUpgrade`; its chunks come across from any
+version, its players and scoreboards from 1.21.11 on. The import names every file it leaves aside.
+Keep the old world until the new one is good.

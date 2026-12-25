@@ -11,6 +11,10 @@ defmodule Valimc.World.TickRate do
   clock is the reference for step and sprint progress: it reports its ticks, so
   `step stop` and the sprint report follow vanilla. Region tick durations feed a
   100-sample ring for `/tick query`.
+
+  A server without players for `pause-when-empty-seconds` ticks no more until one
+  joins (VMC-010h2, `MinecraftServer.tickServer`): the owner looks once a second, and a
+  login wakes the server at once (`wake/0`).
   """
   use GenServer
   require Logger
@@ -18,7 +22,14 @@ defmodule Valimc.World.TickRate do
   alias Valimc.Protocol.{Packets, Wire}
 
   @key {__MODULE__, :published}
-  @default %{rate: 20.0, interval: 50.0, frozen: false, step: {0, 0}, sprinting: false}
+  @default %{
+    rate: 20.0,
+    interval: 50.0,
+    frozen: false,
+    step: {0, 0},
+    sprinting: false,
+    paused: false
+  }
   @samples 100
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -37,11 +48,12 @@ defmodule Valimc.World.TickRate do
   `run?(used)` with `used = {generation, count}` from the owner's last call.
   """
   def run?({generation, used}) do
-    %{frozen: frozen, step: {current, budget}} = published()
+    %{frozen: frozen, step: {current, budget}, paused: paused} = published()
 
     used = if generation == current, do: used, else: 0
 
     cond do
+      paused -> {false, {current, used}}
       not frozen -> {true, {current, used}}
       used < budget -> {true, {current, used + 1}}
       true -> {false, {current, used}}
@@ -101,6 +113,9 @@ defmodule Valimc.World.TickRate do
   def sprint(ticks), do: GenServer.call(__MODULE__, {:sprint, ticks})
   def stop_sprint, do: GenServer.call(__MODULE__, :stop_sprint)
 
+  @doc "A player is about to join: a paused server goes on."
+  def wake, do: if(published().paused, do: GenServer.call(__MODULE__, :wake), else: :ok)
+
   @doc "The world clock ran one game tick: step and sprint progress."
   def clock_ticked do
     Valimc.Data.Metrics.add(:clock_ticks)
@@ -129,12 +144,27 @@ defmodule Valimc.World.TickRate do
   @impl true
   def init(_opts) do
     :ets.new(__MODULE__, [:named_table, :public, :set, write_concurrency: true])
-    state = %{rate: 20.0, frozen: false, generation: 0, budget: 0, remaining: 0, sprint: nil}
-    {:ok, publish(state)}
+    look_again()
+
+    {:ok,
+     publish(%{
+       rate: 20.0,
+       frozen: false,
+       generation: 0,
+       budget: 0,
+       remaining: 0,
+       sprint: nil,
+       # Seconds without players, and whether that stopped the server.
+       empty: 0,
+       paused: false
+     })}
   end
 
   @impl true
   def handle_call(:state, _from, state), do: {:reply, state, state}
+
+  def handle_call(:wake, _from, state),
+    do: {:reply, :ok, publish(%{state | empty: 0, paused: false})}
 
   def handle_call({:rate, rate}, _from, state),
     do: {:reply, :ok, state |> Map.put(:rate, rate) |> publish() |> broadcast_state()}
@@ -181,7 +211,11 @@ defmodule Valimc.World.TickRate do
       previous_frozen: previous
     }
 
-    state = %{state | sprint: sprint, frozen: false} |> publish() |> broadcast_state()
+    state =
+      %{state | sprint: sprint, frozen: false, paused: false, empty: 0}
+      |> publish()
+      |> broadcast_state()
+
     {:reply, {:ok, interrupted}, state}
   end
 
@@ -210,6 +244,35 @@ defmodule Valimc.World.TickRate do
     {:noreply, state}
   end
 
+  @impl true
+  def handle_info(:look, state) do
+    look_again()
+    seconds = Valimc.config(:pause_when_empty_seconds)
+
+    state =
+      cond do
+        seconds > 0 and state.sprint == nil and Valimc.Player.PlayerList.count() == 0 ->
+          empty(%{state | empty: state.empty + 1}, seconds)
+
+        state.paused ->
+          publish(%{state | empty: 0, paused: false})
+
+        true ->
+          %{state | empty: 0}
+      end
+
+    {:noreply, state}
+  end
+
+  defp empty(%{empty: empty, paused: false} = state, seconds) when empty >= seconds do
+    Logger.info("Server empty for #{seconds} seconds, pausing")
+    publish(%{state | paused: true})
+  end
+
+  defp empty(state, _seconds), do: state
+
+  defp look_again, do: Process.send_after(self(), :look, 1000)
+
   # `finishTickSprint`: the report comes from the server console to operators.
   defp finish_sprint(%{sprint: sprint} = state) do
     done = sprint.scheduled - sprint.remaining
@@ -233,7 +296,8 @@ defmodule Valimc.World.TickRate do
       interval: 1000.0 / state.rate,
       frozen: state.frozen,
       step: {state.generation, state.budget},
-      sprinting: state.sprint != nil
+      sprinting: state.sprint != nil,
+      paused: state.paused
     })
 
     state

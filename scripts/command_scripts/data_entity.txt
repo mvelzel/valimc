@@ -196,3 +196,11 @@ data merge entity @n[type=experience_orb] {Value:40s,Age:10}
 data get entity @n[type=experience_orb]
 execute if entity @e[nbt={Value:40s}]
 kill @e[type=!player]
+# A shulker stands in the middle of its block, wherever it is put.
+summon shulker 3.2 100.4 3.9 {NoAI:1b,Tags:["cell"]}
+data get entity @e[type=shulker,tag=cell,limit=1] Pos
+tp @e[type=shulker,tag=cell] 5.9 101.6 4.1
+data get entity @e[type=shulker,tag=cell,limit=1] Pos
+data merge entity @e[type=shulker,tag=cell,limit=1] {Pos:[4.3d,100.2d,4.8d]}
+data get entity @e[type=shulker,tag=cell,limit=1] Pos
+kill @e[type=shulker,tag=cell]

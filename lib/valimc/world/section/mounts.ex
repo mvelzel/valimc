@@ -158,10 +158,11 @@ defmodule Valimc.World.Section.Mounts do
       cond do
         verdict == :moved and here ->
           store = Store.native_change(state.entities.store, id, position, row, [])
-          {{:ok, state.key}, put_store(state, store)}
+          {{:ok, state.key, rests?(row)}, put_store(state, store)}
 
         verdict == :moved ->
-          {{:ok, {sx, sz}}, cross(state, id, entry, position, NativeBody.merge(row, body))}
+          crossed = cross(state, id, entry, position, NativeBody.merge(row, body))
+          {{:ok, {sx, sz}, rests?(row)}, crossed}
 
         true ->
           store = Store.native_change(state.entities.store, id, position, row, [])
@@ -172,6 +173,9 @@ defmodule Valimc.World.Section.Mounts do
       _ -> {{:correct, from, body.yaw, body.pitch}, state}
     end
   end
+
+  # Whether it stands on something; what has no gravity hangs as if it did.
+  defp rests?(row), do: row.on_ground or row.no_gravity
 
   # The boxes that bar a happy ghast besides: others that carry someone
   # (`HappyGhast.canBeCollidedWith`, VMC-097c).

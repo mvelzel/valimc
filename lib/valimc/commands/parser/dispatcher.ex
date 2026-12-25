@@ -198,6 +198,25 @@ defmodule Valimc.Commands.Parser.Dispatcher do
   def last_context(%Context{child: nil} = context), do: context
   def last_context(%Context{child: child}), do: last_context(child)
 
+  @doc """
+  The texts of the parse its player signs (`SignableCommand`), `[{argument, text}]` in
+  order: messages up to where the command starts over (`/execute … run`).
+  """
+  def signable(%Parse{context: root, reader: reader}), do: signable(root, root, reader)
+
+  defp signable(nil, _root, _reader), do: []
+
+  defp signable(context, root, reader) do
+    own =
+      for {%{type: :argument, parser: "minecraft:message", name: name}, {from, to}} <-
+            context.nodes,
+          do: {name, Reader.slice(reader, from, to)}
+
+    if context.child != nil and context.child.root == root.root,
+      do: own,
+      else: own ++ signable(context.child, root, reader)
+  end
+
   @doc "Node names per context, as the parse oracle reports them."
   def path(%Context{} = context) do
     names = Enum.map_join(context.nodes, " ", fn {node, _} -> node.name end)

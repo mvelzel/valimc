@@ -118,6 +118,9 @@ defmodule Valimc.Text do
 
   def encode(tag), do: %Valimc.Protocol.ServerText{tag: tag}
 
+  @doc "The translation `key`, ready to send."
+  def message(key, args \\ []), do: encode(translatable(key, args))
+
   @doc "A component's plain text (`Component.getString`) for literal text and its siblings."
   def plain({:compound, fields}) do
     own =

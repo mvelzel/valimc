@@ -48,7 +48,7 @@ defmodule Valimc.World.Section.Riding do
     takes nobody more (`canAddPassenger`), or `:refused`, also when the
     player isn't `able` to ride. With `force: true` (`/ride`) none of these.
   - `{:leave, player}`: `{:ok, %{position, size, passengers}}`.
-  - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key}`,
+  - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key, rests}`,
     the section the vehicle is in now, or `{:correct, position, yaw, pitch}`.
   - `{:paddle, player, {left, right}}`: `:ok`.
   - `{:fuel, stack, from}` (VMC-046b2): a player at `from` puts one of
@@ -356,12 +356,16 @@ defmodule Valimc.World.Section.Riding do
            solids,
            Clock.border_snapshot(state.dimension)
          ) do
-      {:ok, {:moved, paths, _rests}} ->
+      {:ok, {:moved, paths, rests}} ->
         moves = Enum.take(body.ride.moves ++ paths, -@max_moves)
         data = Map.replace(body.data, :stuck, {0.0, 0.0, 0.0})
         ride = %{body.ride | moves: moves}
         next = %{body | yaw: yaw, pitch: pitch, head_yaw: yaw, on_ground: move.on_ground}
-        go(state, id, entry, target, %{next | data: data, ride: ride})
+        # What has no gravity hangs as if it stood.
+        case go(state, id, entry, target, %{next | data: data, ride: ride}) do
+          {{:ok, key}, state} -> {{:ok, key, rests or body.no_gravity}, state}
+          corrected -> corrected
+        end
 
       {:ok, :wrong} ->
         body = %{body | yaw: yaw, pitch: pitch, head_yaw: yaw}

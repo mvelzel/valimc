@@ -49,6 +49,9 @@ defmodule Valimc.Net.LoginFlow do
   # login continues once it has left, as vanilla waits for it.
   defp join(player, attempts) do
     case PlayerList.join(player, Valimc.Admin.Login.bypasses_limit?(player)) do
+      :ok ->
+        Valimc.World.TickRate.wake()
+
       {:error, {:duplicate, old}} when attempts > 0 ->
         ref = Process.monitor(old)
         reason = Valimc.Text.translatable("multiplayer.disconnect.duplicate_login")
@@ -116,12 +119,20 @@ defmodule Valimc.Net.LoginFlow do
       tags: [],
       warnings: Valimc.Player.Warnings.none(),
       waypoint_icon: Valimc.World.Waypoints.default_icon(),
+      # Its client's settings others see (`Avatar`), and its chat session (VMC-009).
+      skin_parts: 0,
+      left_handed: false,
+      # Whether the server list may name it (`Valimc.Net.Status`).
+      allows_listing: false,
+      chat_session: nil,
+      # The name it joined with last.
+      former_name: name,
       pose: :standing,
       ready: false
     }
 
     # VMC-010a: the name cache learns every login before the list checks.
-    Valimc.Admin.Lists.remember(player.uuid, name)
+    player = %{player | former_name: Valimc.Admin.Lists.remember(player.uuid, name)}
 
     if reason = Valimc.Admin.Login.refusal(player, Valimc.Admin.Login.address(state.socket)),
       do: reject(state, Valimc.Text.encode(reason))
@@ -156,6 +167,12 @@ defmodule Valimc.Net.LoginFlow do
 
         {:ok, storage, snapshot} ->
           mode = snapshot.game_mode || player.game_mode
+
+          mode =
+            if Valimc.config(:force_game_mode),
+              do: %{mode | current: player.game_mode.current},
+              else: mode
+
           abilities = GameMode.abilities(mode, snapshot.flying)
           {:ok, velocity} = Kinetics.restore_velocity(snapshot.velocity)
 
@@ -289,6 +306,7 @@ defmodule Valimc.Net.LoginFlow do
       Packets.cursor(state.inventory.carried),
       Packets.held_slot(state.inventory.selected),
       Packets.teleport(state.player, state.teleport),
+      Packets.server_data(Valimc.config(:motd), Valimc.Net.Status.favicon()),
       Packets.level_load_start(),
       Valimc.Player.Packets.player_info(state.player),
       Valimc.Living.Packets.interaction_attributes(state.player),
@@ -302,9 +320,7 @@ defmodule Valimc.Net.LoginFlow do
       Valimc.Player.Packets.player_health(state.player),
       Valimc.Player.Packets.player_use(state.player),
       Valimc.Player.Packets.player_shoulders(state.player),
-      Packets.chat(
-        "Welcome to ValiMC. Development preview (#{state.player.game_mode.current}); survival is being built. /help"
-      )
+      Valimc.Player.Packets.player_model(state.player)
     ])
 
     send_packets(state, level.weather ++ Valimc.Player.Level.effects(state.player))
@@ -313,7 +329,10 @@ defmodule Valimc.Net.LoginFlow do
       state
       |> Valimc.Player.Vitals.publish_effect_attributes()
 
+    # With what its client said of itself in configuration.
+    PlayerList.update(state.connection, %{state.player | ready: false})
     existing = PlayerList.ready(state.connection)
+    Valimc.Net.Status.changed()
     state = scoreboard(state)
     Valimc.World.BossBars.join(state.player.uuid, state.connection)
     state = state |> Valimc.Player.Presence.joined() |> Replication.update_view()

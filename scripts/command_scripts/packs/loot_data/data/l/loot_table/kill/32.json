@@ -1,0 +1,26 @@
+{
+  "random_sequence": "l:c/worn",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "slots",
+          "slot_source": {
+            "type": "slot_range",
+            "source": "this",
+            "slots": "weapon.*"
+          }
+        },
+        {
+          "type": "slots",
+          "slot_source": {
+            "type": "slot_range",
+            "source": "this",
+            "slots": "armor.head"
+          }
+        }
+      ]
+    }
+  ]
+}

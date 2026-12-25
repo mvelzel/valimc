@@ -5,10 +5,11 @@ defmodule Valimc.PackTagsRulesTest do
   """
   # The tags in force are the whole server's.
   use ExUnit.Case, async: false
-  alias Valimc.Blocks.FallingBlock
+  alias Valimc.Blocks.{FallingBlock, Loot}
+  alias Valimc.Commands.LootData
   alias Valimc.Data.{Blocks, EntityTypes, PotionTypes, Tags}
   alias Valimc.Entity.Projectile
-  alias Valimc.Protocol.{ItemStack, PotionContents}
+  alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents}
   alias Valimc.World.Projectiles
 
   @owner %{uuid: <<9::128>>, id: 900, player: true}
@@ -82,6 +83,32 @@ defmodule Valimc.PackTagsRulesTest do
     assert done.(awkward) == [[:douse], [:douse]]
     assert done.(water) == [[], [:rehydrate]]
   end
+
+  # Rust draws a pack's table, or Elixir where it holds what Rust does not know.
+  test "both evaluators of loot ask the tags in force" do
+    tool = %{"type" => "match_tool", "predicate" => %{"items" => "#minecraft:oak_logs"}}
+    entry = %{"type" => "item", "name" => "bone", "condition" => tool}
+    table = JSON.encode!(%{"pools" => [%{"rolls" => 1, "entries" => [entry]}]})
+    on_exit(fn -> Enum.each([LootData, Loot], & &1.publish(%{})) end)
+
+    given = fn ->
+      [] = LootData.publish(%{table: {%{"t:t" => table}, %{}}})
+      [] = Loot.publish(%{"t:t" => table})
+
+      for name <- ~w(oak_log stick), draw <- [&Loot.block_drops/4, &elsewhere/4] do
+        break = %{state: Blocks.default_state("stone"), tool: ItemStack.new(name)}
+        {:ok, stacks} = draw.("t:t", 1, {0, 64, 0}, break)
+        length(stacks)
+      end
+    end
+
+    assert given.() == [1, 1, 0, 0]
+    in_force(%{{"item", "oak_logs"} => [ItemTypes.id("minecraft:stick")]})
+    assert given.() == [0, 0, 1, 1]
+  end
+
+  defp elsewhere(table, seed, at, break),
+    do: LootData.Play.run(table, {:block, seed, at, break, []})
 
   test "sand falls through what is fire, not through what is called so" do
     [stone, campfire] = Enum.map(~w(stone campfire), &Blocks.default_state/1)

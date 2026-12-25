@@ -1,0 +1,19 @@
+{
+  "random_sequence": "l:c/44",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": {
+            "type": "enchanted_count_increase",
+            "enchantment": "looting",
+            "count": 3
+          }
+        }
+      ]
+    }
+  ]
+}

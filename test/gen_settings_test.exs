@@ -57,6 +57,7 @@ defmodule Valimc.GenSettingsTest do
            {:compound,
             %{
               "DataVersion" => version,
+              "difficulty_settings" => {:compound, %{"hardcore" => {:byte, 1}}},
               "spawn" =>
                 {:compound,
                  %{
@@ -90,12 +91,13 @@ defmodule Valimc.GenSettingsTest do
               %{
                 spawn: %{dimension: :the_nether, position: {1, 70, 2}, yaw: 0.0, pitch: 15.0},
                 default_game_mode: :survival,
+                hardcore: true,
                 game_rules: %{}
               }}
 
     # A world never imported exports a level.dat at its spawn and its settings.
     created = Path.join(ctx.dir, "created")
-    :ok = Generator.create(created, 99, features: false)
+    :ok = Generator.create(created, 99, features: false, hardcore: true)
     exported = Path.join(ctx.dir, "exported")
     {:ok, _} = Valimc.Storage.Anvil.Export.run(created, exported)
 
@@ -110,7 +112,8 @@ defmodule Valimc.GenSettingsTest do
     {:ok, {:compound, %{"Data" => {:compound, data}}}} =
       exported |> Path.join("level.dat") |> File.read!() |> NBT.read_compressed(:gzip)
 
-    {:ok, %{spawn: %{position: {x, y, z}}}} = Settings.read(created)
+    {:ok, %{spawn: %{position: {x, y, z}}, hardcore: true}} = Settings.read(created)
+    {:compound, %{"hardcore" => {:byte, 1}}} = data["difficulty_settings"]
 
     assert {:compound,
             %{

@@ -140,6 +140,16 @@ defmodule Valimc.Protocol.EnchantmentEffects do
     do: Valimc.Data.Tags.sets(tags, "item", &String.replace_prefix(&1, "minecraft:", ""))
   )
 
+  @slots Map.new(@facts["enchantments"], fn {name, definition} ->
+           {name,
+            definition["slots"]
+            |> Enum.flat_map(&Map.fetch!(@groups, String.to_atom(&1)))
+            |> Enum.uniq()}
+         end)
+
+  @doc "The equipment slots enchantment `name` works in (`Enchantment.getSlotItems`)."
+  def slots(name), do: Map.get(@slots, name, [])
+
   @doc """
   The chance that each point of wear on item `item_id` with `enchantments`
   (levels by name) is removed (vanilla `EnchantmentHelper.processDurabilityChange`

@@ -1,0 +1,25 @@
+{
+  "random_sequence": "l:c/24",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": {
+            "type": "set_count",
+            "count": 2
+          }
+        }
+      ],
+      "condition": {
+        "type": "entity_scores",
+        "entity": "this",
+        "scores": {
+          "asked": 9
+        }
+      }
+    }
+  ]
+}

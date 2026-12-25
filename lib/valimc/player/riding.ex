@@ -458,7 +458,7 @@ defmodule Valimc.Player.Riding do
     Noise.make_near(state.player, :entity_dismount, at)
     let_go(state, vehicle, others)
     player = alone(state, state.player)
-    way = with {:beside, yaw} <- way, do: {:beside, yaw, not state.left_handed}
+    way = with {:beside, yaw} <- way, do: {:beside, yaw, not state.player.left_handed}
 
     heights =
       if way == :gone, do: [Keyword.fetch!(@poses, :standing)], else: Keyword.values(@poses)
@@ -568,9 +568,15 @@ defmodule Valimc.Player.Riding do
 
   defp driven(state, %{entity_id: id} = player, %{passengers: [id | _]} = vehicle, move) do
     case ask(player, {:drive, player.uuid, move}) do
-      {:ok, key} ->
-        vehicle = %{vehicle | key: key, position: move.position}
-        %{state | player: %{player | vehicle: vehicle}}
+      {:ok, key, rests} ->
+        dy = elem(move.position, 1) - elem(vehicle.position, 1)
+        rested = Map.get(vehicle, :rests, true)
+        # Without a fall it stands as it stood (`Entity.move`).
+        rests = if dy == 0.0, do: rested, else: rests
+        vehicle = vehicle |> Map.put(:rests, rests) |> Map.put(:key, key)
+        vehicle = %{vehicle | position: move.position}
+        state = %{state | player: %{player | vehicle: vehicle}}
+        Valimc.Player.Floating.drove(state, vehicle.type, dy, move.position, rested)
 
       {:correct, position, yaw, pitch} ->
         send_packets(state, [Packets.move_vehicle(position, yaw, pitch)])

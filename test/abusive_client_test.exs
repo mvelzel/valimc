@@ -82,18 +82,18 @@ defmodule Valimc.AbusiveClientTest do
   test "input that used up the player's share of the group's time is answered later" do
     {_client, pid} = login("Slow")
     session = %{connection: self(), input_spent: 50_000, input_held: nil, phase: :play}
-    {:noreply, session} = Valimc.Session.Messages.info({:input_mark, 32}, session)
-    assert session.input_held == 32
-    refute_received {:input_mark, _}
+    {:noreply, session} = Valimc.Session.Messages.info({:input_mark, {32, 0}}, session)
+    assert session.input_held == {32, 0}
+    refute_received {:input_mark, _, _}
 
     {:noreply, free} =
-      Valimc.Session.Messages.info({:input_mark, 64}, %{session | input_spent: 100})
+      Valimc.Session.Messages.info({:input_mark, {64, 0}}, %{session | input_spent: 100})
 
     assert free.input_held == nil
-    assert_received {:input_mark, 64}
+    assert_received {:input_mark, {64, 0}, _}
 
     # The player's ticks pay it off.
-    Valimc.TestConn.replace(pid, &%{&1 | input_spent: 50_000, input_held: 7})
+    Valimc.TestConn.replace(pid, &%{&1 | input_spent: 50_000, input_held: {7, 0}})
     Valimc.TestWait.until(fn -> :sys.get_state(pid).inputs_handled == 7 end)
   end
 

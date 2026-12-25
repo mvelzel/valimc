@@ -1,15 +1,17 @@
 defmodule Valimc.Commands.Chat do
   @moduledoc """
   Chat and information commands (VMC-053d): `help`, `say`, `me`, `msg`/`tell`/`w`
-  and `list`. Command chat is unsigned, so vanilla sends it as disguised chat
-  bound to the command's chat type and the sender's display name.
+  and `list`. What a player signed (`Source.signed`, VMC-009) goes out as that
+  player's message; any other text (the console's, a command block's, one behind
+  `/execute`) as disguised chat, both bound to the command's chat type and the
+  sender's display name.
   """
   require Logger
   alias Valimc.Commands.Parser.Dispatcher
   alias Valimc.Text.{Error, Reader}
   alias Valimc.Commands.{Feedback, Source, Targets}
   alias Valimc.Text
-  alias Valimc.Protocol.{Data, Packets, Wire}
+  alias Valimc.Protocol.{Packets, SignedChat}
 
   @doc """
   `/help`: vanilla's smart usage of every command the source may use;
@@ -102,64 +104,90 @@ defmodule Valimc.Commands.Chat do
 
   @doc "`/say <message>`: an announcement to every player."
   def say(%{"message" => message}, source),
-    do: broadcast(source, message, "minecraft:say_command")
+    do: broadcast(source, "message", message, "minecraft:say_command")
 
   @doc "`/me <action>`: an emote to every player."
   def me(%{"action" => message}, source),
-    do: broadcast(source, message, "minecraft:emote_command")
+    do: broadcast(source, "action", message, "minecraft:emote_command")
 
-  defp broadcast(source, message, chat_type) do
-    content = resolve(source, message)
+  defp broadcast(source, argument, message, chat_type) do
+    spoken = spoken(source, argument, message)
     name = Source.display_name(source)
-    packet = disguised(content, chat_type, name, nil)
-    Valimc.Player.PlayerList.broadcast({:packet, packet})
-    # The server logs the decorated message (`logChatMessage`).
+    Valimc.Player.PlayerList.broadcast(event(spoken, chat_type, name))
+
     decoration =
       if chat_type == "minecraft:emote_command",
         do: "chat.type.emote",
         else: "chat.type.announcement"
 
-    Logger.info(Valimc.Text.Render.string(Text.translatable(decoration, [name, content])))
+    log(spoken, decoration, name)
     1
+  end
+
+  @doc """
+  The text of `argument` as the source says it (`MessageArgument.resolveChatMessage`):
+  `{the message its player signed or nil, the component shown}`.
+  """
+  def spoken(source, argument, message) do
+    content = resolve(source, message)
+    signed = source.signed[argument]
+    {signed && SignedChat.with_component(signed, content), content}
+  end
+
+  @doc "The event that shows `spoken` to a player, from `name` to `target` (nil: none)."
+  def event(spoken, chat_type, name, target \\ nil)
+
+  def event({nil, content}, chat_type, name, target),
+    do: {:disguised_chat, disguised(content, chat_type, name, target)}
+
+  def event({message, _content}, chat_type, name, target),
+    do: {:player_chat, SignedChat.outgoing(message, SignedChat.bound(chat_type, name, target))}
+
+  @doc "The line of `spoken` in the server's log (`logChatMessage`)."
+  def log({message, content}, decoration, name) do
+    line = Text.Render.string(Text.translatable(decoration, [name, content]))
+    trusted = message != nil and SignedChat.trusted?(message)
+    Logger.info(if(trusted, do: line, else: "[Not Secure] " <> line))
   end
 
   @doc "`/msg <targets> <message>`: whispers, echoed to the sender."
   def msg(%{"targets" => selector, "message" => message}, source) do
     targets = Targets.required_players(source, selector)
-    content = resolve(source, message)
+    spoken = spoken(source, "message", message)
     sender = Source.display_name(source)
 
     for target <- targets do
-      outgoing =
-        disguised(content, "minecraft:msg_command_outgoing", sender, Source.display_name(target))
+      name = Source.display_name(target)
 
-      if source.player,
-        do: Valimc.Player.PlayerList.deliver(source.player.pid, {:packet, outgoing}),
-        else:
-          Logger.info(
-            Valimc.Text.Render.string(
-              Text.translatable("commands.message.display.outgoing", [
-                Source.display_name(target),
-                content
-              ])
-            )
+      cond do
+        source.silent ->
+          :ok
+
+        source.player != nil ->
+          Valimc.Player.PlayerList.deliver(
+            source.player.pid,
+            event(spoken, "minecraft:msg_command_outgoing", sender, name)
           )
 
-      incoming = disguised(content, "minecraft:msg_command_incoming", sender, nil)
+        true ->
+          Feedback.success(
+            source,
+            Text.translatable("commands.message.display.outgoing", [name, elem(spoken, 1)]),
+            false
+          )
+      end
 
-      Valimc.Player.PlayerList.deliver(target.pid, {:packet, incoming})
+      incoming = event(spoken, "minecraft:msg_command_incoming", sender)
+      Valimc.Player.PlayerList.deliver(target.pid, incoming)
     end
 
     length(targets)
   end
 
-  @doc "Command chat: `disguised_chat` of `chat_type`, from `name` to `target` (nil: none)."
-  def disguised(content, chat_type, name, target) do
+  defp disguised(content, chat_type, name, target) do
     Packets.packet("disguised_chat", [
-      Wire.text_component(Text.encode(content)),
-      Wire.varint(Data.registry_id("minecraft:chat_type", chat_type) + 1),
-      Wire.text_component(Text.encode(name)),
-      if(target, do: [<<1>>, Wire.text_component(Text.encode(target))], else: <<0>>)
+      Valimc.Protocol.Wire.text_component(Text.encode(content)),
+      SignedChat.bound(chat_type, name, target)
     ])
   end
 

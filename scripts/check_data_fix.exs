@@ -53,7 +53,7 @@ read = &(&1 |> Base.decode64!() |> NBT.read() |> elem(1))
 
 {failures, upgraded} =
   Enum.reduce(facts["cases"], {[], %{}}, fn entry, {failures, upgraded} ->
-    kind = if entry["kind"] == "chunk", do: :chunk, else: :entities
+    kind = String.to_existing_atom(entry["kind"])
     want = read.(entry["expected"])
     {:ok, got} = DataFix.upgrade(kind, read.(entry["input"]))
 
@@ -105,7 +105,7 @@ end
 if old.error_count != 0, do: raise("import errors: #{inspect(old.errors)}")
 
 IO.puts(
-  "PASS: #{length(facts["cases"])} chunks upgraded as vanilla upgrades them; " <>
+  "PASS: #{length(facts["cases"])} chunks and players upgraded as vanilla upgrades them; " <>
     "#{compared} full chunks keep their sections; the 26.2 world imports #{old.chunks} chunks " <>
     "with #{inspect(old.contents)} as the 26.3 world does"
 )

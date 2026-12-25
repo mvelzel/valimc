@@ -24,6 +24,7 @@ defmodule Valimc.Player.Spear do
   melee). A mob's speed is its published velocity, not vanilla's
   position change a tick; nothing rides, so nothing is dismounted.
   """
+  alias Valimc.Admin.Protection
   alias Valimc.Data.{EntityTypes, Float32, Grid}
   alias Valimc.Living.{DamageSource, Enchant, Interaction, Melee, Weapons}
   alias Valimc.Living.Spear, as: Rules
@@ -380,10 +381,17 @@ defmodule Valimc.Player.Spear do
 
       for id <- Rules.hits(from, to, margin, bodies, clip),
           view = views[id],
+          not kept?(view, player),
           {:ok, owner} <- [Attack.owner_of(player.dimension, view)],
           do: {view, owner}
     end
   end
+
+  # `ArmorStand.skipAttackInteraction`: one where the player may change nothing.
+  defp kept?(%{type: "minecraft:armor_stand", at: {x, y, z}}, player),
+    do: not Protection.may_interact?(player.uuid, {floor(x), floor(y), floor(z)})
+
+  defp kept?(_view, _player), do: false
 
   # `PiercingWeapon.canHitEntity`.
   defp pierced?(%{kind: :mob, type: type} = view, _player),

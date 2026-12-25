@@ -1,5 +1,5 @@
 defmodule Valimc.World.Difficulty do
-  @moduledoc "Native world difficulty/lock state; gameplay effects and hardcore are separate."
+  @moduledoc "Native world difficulty/lock state; gameplay effects are separate."
   alias Valimc.Protocol.Packets
   defstruct level: 1, locked: false
 

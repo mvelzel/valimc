@@ -6,13 +6,14 @@ defmodule Valimc.World.Settings do
   `white-list` (`/whitelist on|off`) and `player-idle-timeout`
   (`/setidletimeout`), which vanilla keeps in `server.properties`, and the
   game rules changed that the clock does not hold (`Valimc.World.GameRules`,
-  VMC-006d).
+  VMC-006d), and whether the world is hardcore, which nothing changes
+  (VMC-010i).
 
   One owner serialises changes. It writes the whole file crash-safely
   (`Valimc.Storage.DurableFile`) and only then publishes the new values in
   `:persistent_term`, so a reader never sees a value the disk does not hold
   and a failed write changes nothing. Values never set come from the
-  configuration. A file that does not read stops the start, as does the
+  configuration, and so does a `gamemode` given at the start. A file that does not read stops the start, as does the
   `admin-settings.json` of worlds from before VMC-077a (not migrated, VMC-077 D4).
   """
   use GenServer
@@ -28,6 +29,8 @@ defmodule Valimc.World.Settings do
       default_game_mode: Valimc.config(:default_game_mode),
       white_list: Valimc.config(:white_list) == true,
       idle_timeout: Valimc.config(:player_idle_timeout),
+      # Said once, when the world is made or imported (VMC-010i).
+      hardcore: false,
       game_rules: %{}
     }
   end
@@ -95,6 +98,12 @@ defmodule Valimc.World.Settings do
 
     case read(base) do
       {:ok, saved} ->
+        # A `gamemode` that was given is the world's from here on (`initServer`).
+        given = Valimc.config(:given_settings)
+
+        saved =
+          if :default_game_mode in given, do: Map.delete(saved, :default_game_mode), else: saved
+
         state = %{base: base, saved: saved, publish: Keyword.fetch!(opts, :publish)}
         publish(state)
         {:ok, state}
@@ -144,6 +153,8 @@ defmodule Valimc.World.Settings do
   defp valid?(:white_list, on), do: is_boolean(on)
   defp valid?(:idle_timeout, minutes), do: is_integer(minutes) and minutes >= 0
 
+  defp valid?(:hardcore, on), do: is_boolean(on)
+
   defp valid?(:game_rules, rules),
     do: is_map(rules) and Enum.all?(rules, fn {rule, value} -> valid_rule?(rule, value) end)
 
@@ -171,6 +182,9 @@ defmodule Valimc.World.Settings do
 
       {:idle_timeout, minutes} ->
         {"player_idle_timeout", minutes}
+
+      {:hardcore, on} ->
+        {"hardcore", on}
 
       {:game_rules, rules} ->
         {"game_rules", Map.new(rules, fn {rule, value} -> {Atom.to_string(rule), value} end)}
@@ -205,6 +219,8 @@ defmodule Valimc.World.Settings do
   end
 
   defp decode("white_list", on) when is_boolean(on), do: {:ok, :white_list, on}
+
+  defp decode("hardcore", on) when is_boolean(on), do: {:ok, :hardcore, on}
 
   defp decode("player_idle_timeout", minutes) when is_integer(minutes) and minutes >= 0,
     do: {:ok, :idle_timeout, minutes}

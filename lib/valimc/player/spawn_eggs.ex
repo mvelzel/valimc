@@ -49,6 +49,7 @@ defmodule Valimc.Player.SpawnEggs do
   @doc "`SpawnEggItem.use`: the source looked at gives the mob, at the cell's bottom."
   def use(state, stack) do
     with %{miss: false, position: {x, y, z} = cell} <- Buckets.aim(state.player, :empty),
+         true <- Valimc.Admin.Protection.may_interact?(state.player.uuid, cell),
          {:ok, type} <- spawnable(stack),
          %{^cell => block} <- Buckets.read(state.player.dimension, [cell]),
          true <- Valimc.Data.Blocks.class(block) == "LiquidBlock" do

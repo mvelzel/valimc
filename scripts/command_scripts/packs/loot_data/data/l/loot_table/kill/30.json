@@ -1,0 +1,26 @@
+{
+  "random_sequence": "l:c/46",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": {
+            "type": "furnace_smelt",
+            "condition": {
+              "type": "entity_properties",
+              "entity": "this",
+              "predicate": {
+                "flags": {
+                  "is_on_fire": true
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

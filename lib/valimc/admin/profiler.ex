@@ -7,7 +7,7 @@ defmodule Valimc.Admin.Profiler do
   use GenServer
   require Logger
   alias Valimc.Admin.ProfileSampler
-  alias Valimc.Data.{Metrics, ProfileTicks, ProfileWork}
+  alias Valimc.Data.{Latency, Metrics, ProfileTicks, ProfileWork}
   @reports Valimc.ProfileReports
   @view Valimc.ProfileHealth
 
@@ -108,6 +108,7 @@ defmodule Valimc.Admin.Profiler do
       at: now(),
       previous_ticks: %{},
       previous_work: %{},
+      latencies: [Latency.counts()],
       monitors: %{},
       slow_sequence: 0
     }
@@ -252,7 +253,15 @@ defmodule Valimc.Admin.Profiler do
         900
       )
 
-    health = Map.put(health, :windows, windows(history))
+    # Over the last minute, as long as the oldest count kept.
+    latencies = Enum.take([Latency.counts() | state.latencies], 61)
+
+    health =
+      Map.merge(health, %{
+        windows: windows(history),
+        latency_ms: Latency.between(List.last(latencies), hd(latencies))
+      })
+
     :ets.insert(@view, {:health, health})
 
     state = %{
@@ -262,7 +271,8 @@ defmodule Valimc.Admin.Profiler do
         clock: health.clock_ticks,
         at: time,
         previous_ticks: ticks,
-        previous_work: work
+        previous_work: work,
+        latencies: latencies
     }
 
     slow = ProfileTicks.slow_since(state.slow_sequence)
@@ -337,7 +347,10 @@ defmodule Valimc.Admin.Profiler do
       tick_rates(ticks, state.previous_ticks, time, elapsed)
       |> Enum.map(&Map.put(&1, :work, Map.get(work_intervals, &1.pid)))
 
-    tick_state = Map.take(Valimc.World.TickRate.published(), [:rate, :frozen, :sprinting])
+    ticking = Valimc.World.TickRate.published()
+    # One paused without players stands as still as a frozen one.
+    tick_state =
+      Map.take(%{ticking | frozen: ticking.frozen or ticking.paused}, [:rate, :frozen, :sprinting])
 
     {samples, count} = Valimc.World.TickRate.samples()
 

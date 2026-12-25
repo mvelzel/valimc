@@ -19,7 +19,7 @@ defmodule Valimc.Commands.Datapacks do
   use GenServer
   require Logger
   alias Valimc.Blocks.{CookingRecipes, Loot}
-  alias Valimc.Commands.{Functions, GameLoop, Predicates, Source}
+  alias Valimc.Commands.{Functions, GameLoop, LootData, Source}
   alias Valimc.Commands.Functions.Reader
   alias Valimc.Data.Tags
   alias Valimc.Menus.Recipes
@@ -72,7 +72,7 @@ defmodule Valimc.Commands.Datapacks do
   @impl true
   def init(opts) do
     base = Keyword.get(opts, :dir, Valimc.config(:world_path))
-    {enabled, disabled} = DataPack.choice!(base)
+    {enabled, disabled} = choice(base)
     state = look(%{base: base, available: %{}, selected: enabled, disabled: disabled, tags: %{}})
 
     state =
@@ -81,6 +81,18 @@ defmodule Valimc.Commands.Datapacks do
         else: %{state | selected: ["vanilla" | state.selected]}
 
     {:ok, load(%{state | selected: state.selected ++ found(state)})}
+  end
+
+  # A world that never chose starts with `initial-enabled-packs` and without
+  # `initial-disabled-packs`.
+  defp choice(base) do
+    case DataPack.choice!(base) do
+      {[], []} ->
+        {Valimc.config(:initial_enabled_packs), Valimc.config(:initial_disabled_packs)}
+
+      choice ->
+        choice
+    end
   end
 
   @impl true
@@ -148,9 +160,8 @@ defmodule Valimc.Commands.Datapacks do
   defp publish(chosen, tags) do
     {recipes, bad} = recipes(chosen)
     refused("recipe", bad)
-    files = DataPack.highest(chosen, "loot_table", ".json")
     # A loot table smelts as the recipes say.
-    {use_loot, bad} = Loot.prepare(files, tags, CookingRecipes.smelting(recipes))
+    {use_loot, bad} = loot(chosen, tags, CookingRecipes.smelting(recipes))
     refused("loot table", bad)
     changed = TagSwap.prepare(tags)
 
@@ -159,8 +170,7 @@ defmodule Valimc.Commands.Datapacks do
       :ok = use_loot.()
     end)
 
-    # Functions hold the predicates they name.
-    :ok = Predicates.publish(DataPack.highest(chosen, "predicate", ".json"))
+    # Functions hold what these name.
     functions = functions(chosen, tags)
     :ok = Functions.publish(functions, tags(chosen, functions))
     advancements(chosen)
@@ -208,6 +218,36 @@ defmodule Valimc.Commands.Datapacks do
   defp refused(kind, files) do
     for {id, reason} <- files, do: Logger.warning("The #{kind} #{id} cannot be used: #{reason}")
     :ok
+  end
+
+  # What loot tables name comes first, and then the tables, which Rust or
+  # `Valimc.Commands.LootData` runs: `{commit, refused}`.
+  defp loot(packs, tags, smelting) do
+    given =
+      Map.new(LootData.directories(), fn {kind, directory} ->
+        {kind,
+         {DataPack.highest(packs, directory, ".json"),
+          DataPack.sourced(packs, "tags/" <> directory, ".json")}}
+      end)
+
+    {data, refused} = LootData.prepare(given)
+    elsewhere = {LootData.given(data), &LootData.tables(&1, data), &LootData.Play.run/2}
+    {files, _} = given.table
+    {use_tables, tables} = Loot.prepare(files, elsewhere, tags, smelting)
+
+    for {kind, id, reason} <- refused, kind != :table do
+      Logger.warning("The #{LootData.name(kind)} #{id} cannot be used: #{reason}")
+    end
+
+    # Which of the two reasons says more is the one of what reads them all.
+    reasons = for {:table, id, reason} <- refused, into: %{}, do: {id, reason}
+
+    commit = fn ->
+      :ok = LootData.use_data(data)
+      use_tables.()
+    end
+
+    {commit, for({id, reason} <- tables, do: {id, Map.get(reasons, id, reason)})}
   end
 
   defp advancements(packs) do

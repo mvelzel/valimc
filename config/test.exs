@@ -16,6 +16,8 @@ config :valimc,
   full_fsync: false,
   overload_kill_ms: 200,
   operators: :all,
+  # Nor do worlds without players stop.
+  pause_when_empty_seconds: 0,
   # Many concurrent test groups host players; the VM default heap suffices.
   region_min_heap_words: nil
 

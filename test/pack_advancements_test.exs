@@ -6,7 +6,7 @@ defmodule Valimc.PackAdvancementsTest do
   (`scripts/command_scripts/predicates.txt`).
   """
   use ExUnit.Case, async: false
-  alias Valimc.Commands.{Predicates, Targets}
+  alias Valimc.Commands.{LootData, Predicates, Targets}
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Advancements.{Facts, Packs, Progress}
   alias Valimc.Protocol.ItemStack
@@ -97,7 +97,7 @@ defmodule Valimc.PackAdvancementsTest do
     setup do
       on_exit(fn ->
         Packs.publish(%{}, nil)
-        Predicates.publish(%{})
+        LootData.publish(%{})
       end)
 
       ctx = TestPlayer.scope("PackAdv", {152_400, 1210})
@@ -248,17 +248,19 @@ defmodule Valimc.PackAdvancementsTest do
 
   test "what a predicate cannot be is refused; one that leads to it too" do
     ExUnit.CaptureLog.capture_log(fn ->
-      Predicates.publish(%{
+      predicates = %{
         "t:a" => ~s({"type":"inverted","term":"t:b"}),
         "t:b" => ~s({"type":"inverted","term":"t:a"}),
         "t:c" => ~s({"type":"all_of","terms":["t:d"]}),
         "t:d" => ~s({"type":"environment_attribute_check"}),
         "t:e" => ~s({"type":"any_of","terms":["t:f","t:f"]}),
         "t:f" => ~s({"type":"survives_explosion"})
-      })
+      }
+
+      LootData.publish(%{predicate: {predicates, %{}}})
     end)
 
-    on_exit(fn -> Predicates.publish(%{}) end)
+    on_exit(fn -> LootData.publish(%{}) end)
     assert {:error, _} = Predicates.get("t:a")
     assert {:error, reason} = Predicates.get("t:c")
     assert reason =~ "environment_attribute_check"
@@ -267,11 +269,10 @@ defmodule Valimc.PackAdvancementsTest do
     assert Predicates.get("t:none") == nil
 
     for {parts, word} <- [
-          {%{"flags" => %{"is_in_water" => true}}, "is_in_water"},
-          {%{"vehicle" => %{}}, "vehicle"},
-          {%{"location" => %{"light" => %{}}}, "light"},
+          {%{"flags" => %{"is_in_water" => "wet"}}, "is_in_water"},
+          {%{"vehicle" => 3}, "vehicle"},
+          {%{"location" => %{"light" => 3}}, "light"},
           {%{"entity_type" => "minecraft:nobody"}, "entity_type"},
-          {%{"equipment" => %{"tail" => %{}}}, "tail"},
           {%{"slots" => %{"nowhere" => %{}}}, "nowhere"},
           {%{"effects" => %{"none" => %{}}}, "none"},
           {%{"nbt" => "{"}, "compound"}

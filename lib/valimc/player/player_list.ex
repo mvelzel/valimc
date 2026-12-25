@@ -2,6 +2,8 @@ defmodule Valimc.Player.PlayerList do
   alias Valimc.Data.Grid
   use GenServer
 
+  @latencies_ms 30_000
+
   @moduledoc "Admission and lifecycle only. Spatial updates and packet traffic bypass this process."
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -11,6 +13,19 @@ defmodule Valimc.Player.PlayerList do
   def ready(pid), do: GenServer.call(__MODULE__, {:ready, pid})
   def count, do: :ets.info(__MODULE__, :size)
   def all, do: for({_, player} <- :ets.tab2list(__MODULE__), player.ready, do: player)
+
+  @doc "At most `count` of the ready players, in no order: `[{uuid, name, allows listing}]`."
+  def sample(count) do
+    row = %{ready: true, uuid: :"$1", name: :"$2", allows_listing: :"$3"}
+
+    __MODULE__
+    |> :ets.select([{{:_, row}, [], [{{:"$1", :"$2", :"$3"}}]}])
+    |> Enum.take_random(count)
+  end
+
+  @doc "The names of the ready players."
+  def names,
+    do: :ets.select(__MODULE__, [{{:_, %{ready: true, name: :"$1"}}, [], [:"$1"]}])
 
   @doc "The ready player `uuid`: `{connection, player}`, or nil."
   def find(uuid),
@@ -97,6 +112,13 @@ defmodule Valimc.Player.PlayerList do
     ])
   end
 
+  @doc "The ping the tab list shows of a player: its answers' times, smoothed as vanilla does."
+  def latency(pid), do: :ets.lookup_element(Valimc.Latencies, pid, 2, 0)
+
+  @doc "The client of the connection `pid` answered a keepalive after `rtt` milliseconds."
+  def answered(pid, rtt),
+    do: :ets.insert(Valimc.Latencies, {pid, div(latency(pid) * 3 + rtt, 4)})
+
   def get(pid) do
     case :ets.lookup(__MODULE__, pid) do
       [{_, %{ready: true} = player}] -> {:ok, player}
@@ -170,6 +192,8 @@ defmodule Valimc.Player.PlayerList do
       write_concurrency: true
     ])
 
+    :ets.new(Valimc.Latencies, [:named_table, :public, :set, write_concurrency: true])
+    Process.send_after(self(), :latencies, @latencies_ms)
     {:ok, %{names: %{}, monitors: %{}}}
   end
 
@@ -224,9 +248,26 @@ defmodule Valimc.Player.PlayerList do
     {:reply, existing, state}
   end
 
+  # Every player's ping to every client (`PlayerList.SEND_PLAYER_INFO_INTERVAL`).
   @impl true
+  def handle_info(:latencies, state) do
+    Process.send_after(self(), :latencies, @latencies_ms)
+
+    case :ets.select(__MODULE__, [{{:"$1", %{ready: true, uuid: :"$2"}}, [], [{{:"$1", :"$2"}}]}]) do
+      [] ->
+        :ok
+
+      players ->
+        latencies = for {pid, uuid} <- players, do: {uuid, latency(pid)}
+        broadcast({:player_info, Valimc.Player.Packets.info_latency(latencies)})
+    end
+
+    {:noreply, state}
+  end
+
   def handle_info({:DOWN, ref, :process, pid, _}, state) do
     :ets.delete(Valimc.OverloadedConnections, pid)
+    :ets.delete(Valimc.Latencies, pid)
     :ets.match_delete(Valimc.SpatialIndex, {:_, pid})
     Valimc.World.Waypoints.drop(pid)
 

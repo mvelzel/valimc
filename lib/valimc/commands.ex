@@ -64,7 +64,7 @@ defmodule Valimc.Commands do
       "gamerule" => {C.World, :gamerule},
       "give" => {C.Players, :give},
       "help" => {C.Chat, :help},
-      "item" => {C.Items, :item, except: C.Items.except()},
+      "item" => {C.Items, :item},
       "kick" => {C.Admin, :kick},
       "kill" => {C.Players, :kill},
       "list" => {C.Chat, :list},
@@ -206,6 +206,9 @@ defmodule Valimc.Commands do
         {:error, error}
     end
   end
+
+  @doc "The texts of `input` a player signs (`Dispatcher.signable/1`)."
+  def signable(input, source), do: Dispatcher.signable(Dispatcher.parse(root(), input, source))
 
   @doc """
   Parses `input` for `source`: `{:ok, handler, arguments, context}` or

@@ -42,6 +42,16 @@ defmodule Valimc.Protocol.Registries do
   defp name("minecraft:item", id), do: Valimc.Protocol.ItemTypes.item(id)["name"]
   defp name("minecraft:block", id), do: "minecraft:" <> Valimc.Data.Blocks.name(id)
   defp name("minecraft:entity_type", id), do: Valimc.Data.EntityTypes.name(id)
+  defp name("minecraft:potion", id), do: Valimc.Data.PotionTypes.name(id)
+
+  defp name("minecraft:fluid", id),
+    do:
+      elem(
+        {"minecraft:empty", "minecraft:flowing_water", "minecraft:water",
+         "minecraft:flowing_lava", "minecraft:lava"},
+        id
+      )
+
   defp name(registry, id), do: Data.registry_name(registry, id)
 
   @doc "The member ids of tag `id` in `registry`; none when no such tag exists."

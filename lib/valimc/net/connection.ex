@@ -87,6 +87,10 @@ defmodule Valimc.Net.Connection do
        owner_monitor: nil,
        phase: :handshake,
        step: nil,
+       # When a deadline of the login counts, and the language its client speaks
+       # (`Valimc.Net.Welcome`).
+       login_until: 0,
+       language: "en_us",
        threshold: nil,
        protocol: nil,
        buffer: <<>>,
@@ -143,7 +147,11 @@ defmodule Valimc.Net.Connection do
        chunk_sender: Valimc.Session.ChunkSender.tick(%Valimc.Session.ChunkSender{}),
        # Vanilla's default until the client sends its settings (VMC-070).
        requested_view_distance: 2,
-       left_handed: false,
+       # `ChatVisiblity`: which messages its client is sent.
+       chat_visibility: :full,
+       # What its client has seen of signed chat, and what it said (VMC-009).
+       chat_window: %Valimc.Session.ChatWindow{},
+       chat_chain: %Valimc.Session.ChatChain{},
        player_flags_view: 0,
        effect_particles_view: {[], false},
        equipment_source: nil,
@@ -157,6 +165,8 @@ defmodule Valimc.Net.Connection do
        pose_sources: %{},
        jobs: Jobs.new(),
        motion_window: nil,
+       # How long it hangs in the air (`Valimc.Player.Floating`).
+       floating: Valimc.Player.Floating.none(),
        simulation_clock: nil,
        # `:manual` (tests): only explicit `{:player_tick, token}` messages tick (VMC-073).
        player_ticks: :timer,
@@ -187,6 +197,8 @@ defmodule Valimc.Net.Connection do
        inventory: Inventory.new(),
        window: System.monotonic_time(:second),
        packets: 0,
+       # Packets a second, averaged over the last ones (`rate-limit`).
+       packet_rate: 0.0,
        # Play packets forwarded, and how many of them the session is known to
        # have handled (`Valimc.Net.Link.forward_input/3`, VMC-057a).
        inputs: 0,

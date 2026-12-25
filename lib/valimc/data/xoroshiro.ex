@@ -50,6 +50,18 @@ defmodule Valimc.Data.Xoroshiro do
       else: {product >>> 32, random}
   end
 
+  @doc "`nextFloat()`: the top 24 bits, `{value, random}`."
+  def next_float(random) do
+    {bits, random} = next(random)
+    {(bits >>> 40) / 16_777_216, random}
+  end
+
+  @doc "`nextBoolean()`: the lowest bit."
+  def next_boolean(random) do
+    {bits, random} = next(random)
+    {(bits &&& 1) == 1, random}
+  end
+
   # `Xoroshiro128PlusPlus.nextLong`, unsigned; the state as signed longs.
   defp next({lo, hi}) do
     {lo, hi} = {lo &&& @long, hi &&& @long}

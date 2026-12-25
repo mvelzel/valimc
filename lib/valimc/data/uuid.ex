@@ -13,8 +13,11 @@ defmodule Valimc.Data.UUID do
     do: value |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(digits, "0")
 
   @doc "An offline-mode player's UUID: `UUID.nameUUIDFromBytes(\"OfflinePlayer:\" + name)`."
-  def offline(name) do
-    <<a::48, b::16, c::16, d::48>> = :crypto.hash(:md5, "OfflinePlayer:" <> name)
+  def offline(name), do: named("OfflinePlayer:" <> name)
+
+  @doc "`UUID.nameUUIDFromBytes`."
+  def named(bytes) do
+    <<a::48, b::16, c::16, d::48>> = :crypto.hash(:md5, bytes)
     <<a::48, (b &&& 0x0FFF) ||| 0x3000::16, (c &&& 0x3FFF) ||| 0x8000::16, d::48>>
   end
 

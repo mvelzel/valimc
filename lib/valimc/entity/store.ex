@@ -1811,6 +1811,9 @@ defmodule Valimc.Entity.Store do
           {body, position} -> Map.merge(step, %{body: body, position: position})
         end
 
+      %{body: %{type: "minecraft:shulker"}} ->
+        Map.merge(step, %{position: Body.in_cell(position), rotation: rotation})
+
       _ ->
         Map.put(step, :rotation, rotation)
     end

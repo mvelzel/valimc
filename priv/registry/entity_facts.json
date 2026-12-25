@@ -570,6 +570,10 @@
       "index": 21,
       "serializer": 1
     },
+    "main_hand": {
+      "index": 15,
+      "serializer": 42
+    },
     "mob_flags": {
       "index": 15,
       "serializer": 0
@@ -725,6 +729,10 @@
     "skeleton_stray_conversion": {
       "index": 16,
       "serializer": 8
+    },
+    "skin_parts": {
+      "index": 16,
+      "serializer": 0
     },
     "sleeping_pos": {
       "index": 14,

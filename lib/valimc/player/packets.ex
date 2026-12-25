@@ -4,14 +4,15 @@ defmodule Valimc.Player.Packets do
   level, the world spawn, abilities, experience, health and food, its
   permission level, its player-list entry and the metadata peers see.
   """
-  alias Valimc.Protocol.{EntityPackets, Packets, Wire}
+  alias Valimc.Protocol.{EntityPackets, Packets, SignedChat, Wire}
   import Bitwise
 
   def login(player) do
     levels = Valimc.World.Dimension.ids()
 
     Packets.packet("login", [
-      <<player.entity_id::signed-32, 0>>,
+      <<player.entity_id::signed-32>>,
+      Wire.bool(Valimc.World.Settings.get(:hardcore)),
       Wire.varint(length(levels)),
       Enum.map(levels, &Wire.string(Valimc.World.Dimension.name(&1))),
       Wire.varint(Valimc.config(:max_players)),
@@ -23,7 +24,8 @@ defmodule Valimc.Player.Packets do
       Wire.bool(not Valimc.World.GameRules.get(:immediate_respawn)),
       Wire.bool(Valimc.World.GameRules.get(:limited_crafting)),
       spawn_info(player, Map.get(player, :last_death)),
-      <<0, 0>>
+      Wire.bool(Valimc.config(:online_mode)),
+      Wire.bool(SignedChat.enforced?())
     ])
   end
 
@@ -113,18 +115,60 @@ defmodule Valimc.Player.Packets do
     )
   end
 
+  @doc "A player's whole entry in the tab list (`createPlayerInitializing`)."
   def player_info(player) do
     Packets.packet("player_info_update", [
-      <<0x1D, 1>>,
+      <<0xFF, 1>>,
       player.uuid,
       Wire.string(player.name),
       Packets.properties(Map.get(player, :properties, [])),
+      SignedChat.session_info(chat_session(player)),
       Wire.varint(
         Valimc.Player.GameMode.id(Map.get(player, :game_mode, %Valimc.Player.GameMode{}).current)
       ),
-      <<1, 0>>
+      # Listed, its ping, no name of its own and no place in the list.
+      <<1>>,
+      Wire.varint(Valimc.Player.PlayerList.latency(player.pid)),
+      <<0, 0>>,
+      Wire.bool(hat?(player))
     ])
   end
+
+  @doc "A player's new chat session, for the entry clients have (`INITIALIZE_CHAT`)."
+  def info_chat(player) do
+    session = SignedChat.session_info(chat_session(player))
+    Packets.packet("player_info_update", [<<0x02, 1>>, player.uuid, session])
+  end
+
+  @doc "Whether a player's hat shows, for the entry clients have (`UPDATE_HAT`)."
+  def info_hat(player),
+    do: Packets.packet("player_info_update", [<<0x80, 1>>, player.uuid, Wire.bool(hat?(player))])
+
+  @doc "The pings of `players`, `[{uuid, milliseconds}]` (`UPDATE_LATENCY`)."
+  def info_latency(players),
+    do:
+      Packets.packet("player_info_update", [
+        <<0x10>>,
+        Wire.varint(length(players)),
+        for({uuid, latency} <- players, do: [uuid, Wire.varint(latency)])
+      ])
+
+  # `ServerPlayer.getChatSession`: none once its key has expired.
+  defp chat_session(player) do
+    case Map.get(player, :chat_session) do
+      %{expires: expires} = session ->
+        if expires >= System.os_time(:millisecond), do: session
+
+      nil ->
+        nil
+    end
+  end
+
+  # `PlayerModelPart.HAT`.
+  @hat 0x40
+
+  @doc "Whether the player's skin shows its hat layer."
+  def hat?(player), do: (Map.get(player, :skin_parts, 0) &&& @hat) != 0
 
   defp previous_mode(nil), do: <<0>>
 
@@ -186,6 +230,14 @@ defmodule Valimc.Player.Packets do
     {arrows, stingers} = Valimc.Player.Lodged.counts(player)
     EntityPackets.metadata(player.entity_id, arrow_count: arrows, stinger_count: stingers)
   end
+
+  @doc "The layers of its skin that show, and its main hand (`Avatar`)."
+  def player_model(player),
+    do:
+      EntityPackets.metadata(player.entity_id,
+        main_hand: if(player.left_handed, do: :left, else: :right),
+        skin_parts: player.skin_parts
+      )
 
   def player_shoulders(player) do
     {left, right} = Valimc.Player.Shoulders.variants(player)

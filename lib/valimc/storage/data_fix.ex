@@ -3,12 +3,16 @@ defmodule Valimc.Storage.DataFix do
   Region and entity chunks and player files of older data versions, upgraded as vanilla 26.3's
   data fixers upgrade them (VMC-028d).
 
-  ValiMC upgrades them from data version #{4899} on: 26.2 (4903) and 26.3's
-  snapshots. After 4899 vanilla's fixer (`DataFixers`) has these fixes, each
-  applied, in order, to data older than its schema:
+  ValiMC upgrades them from data version #{4671} (1.21.11) on. Vanilla's fixer
+  (`DataFixers`) has these fixes after it, each applied, in order, to data older
+  than its schema:
 
   | Schema | Vanilla fix | Change |
   |---|---|---|
+  | 4763 | `VillagerSetVillagerDataFinalized`, `ZombieVillagerSetVillagerDataFinalized` | villagers get `VillagerDataFinalized` |
+  | 4769 | `StonecutterRecipeRenameFix` | eleven recipes in a player's recipe book get other names |
+  | 4885 | `RemoveBlockEntityTagFix` | beds are no block entities any more, in chunks, items and falling blocks |
+  | 4888 | `RenameNameplateToNameTagFix` | the attribute `nameplate_distance` is `name_tag_distance` |
   | 4996 | `PotDecorationsComponentUnflatteningFix` | `minecraft:pot_decorations`: a list of four item ids becomes `back`, `left`, `right` and `front` compounds of `id` (bricks where missing) |
   | 4996.1 | `PotDecorationsBlockEntityUnflatteningFix` | a decorated pot's `sherds` likewise (four bricks when it has none) |
   | 4997 | `BlendingDataFix` | an overworld chunk with a status beyond biomes is marked for blending with new terrain (`blending_data` of sections −4 to 20, or 0 to 16 below its retrogen) |
@@ -33,16 +37,26 @@ defmodule Valimc.Storage.DataFix do
   compares every result with vanilla's own fixer.
 
   Files ValiMC only reads a few fields of (`level.dat`'s spawn, the generation
-  settings) are read as they are (`readable/2`): those fixes do not touch them,
-  and the copies an import keeps for export stay at their version, which
-  vanilla upgrades when it opens the export.
+  settings) and what a world saves outside its chunks are read as they are
+  (`readable/2`): those fixes do not touch them, and the copies an import keeps
+  for export stay at their version, which vanilla upgrades when it opens the
+  export. A world older than 26.2 has its folders elsewhere, so vanilla must open
+  it first (its `level.dat` is refused here). With `--forceUpgrade` that upgrades
+  the chunks, but only moves the files of players and of saved data and leaves
+  them at the version that wrote them: hence 1.21.11.
   """
   alias Valimc.Storage.Schema
 
-  @oldest 4899
+  @oldest 4671
+  # The folders are as 26.3 has them.
+  @oldest_level 4899
 
   # {DataFixUtils.makeKey(version, subversion), fix}, in DataFixers' order.
   @fixes [
+    {47_630, :villager_data_finalized},
+    {47_690, :stonecutter_recipes},
+    {48_850, :remove_bed_block_entity},
+    {48_880, :name_tag_attribute},
     {49_960, :pot_decorations_component},
     {49_961, :pot_decorations_block_entity},
     {49_970, :blending_data},
@@ -84,6 +98,31 @@ defmodule Valimc.Storage.DataFix do
     "minecraft:jungle_explorer_map" => "minecraft:jungle_pyramid_map"
   }
 
+  @renamed_recipes %{
+    "minecraft:chiseled_stone_bricks_stone_from_stonecutting" =>
+      "minecraft:chiseled_stone_bricks_from_stone_stonecutting",
+    "minecraft:end_stone_brick_slab_from_end_stone_brick_stonecutting" =>
+      "minecraft:end_stone_brick_slab_from_end_stone_bricks_stonecutting",
+    "minecraft:end_stone_brick_stairs_from_end_stone_brick_stonecutting" =>
+      "minecraft:end_stone_brick_stairs_from_end_stone_bricks_stonecutting",
+    "minecraft:end_stone_brick_wall_from_end_stone_brick_stonecutting" =>
+      "minecraft:end_stone_brick_wall_from_end_stone_bricks_stonecutting",
+    "minecraft:mossy_stone_brick_slab_from_mossy_stone_brick_stonecutting" =>
+      "minecraft:mossy_stone_brick_slab_from_mossy_stone_bricks_stonecutting",
+    "minecraft:mossy_stone_brick_stairs_from_mossy_stone_brick_stonecutting" =>
+      "minecraft:mossy_stone_brick_stairs_from_mossy_stone_bricks_stonecutting",
+    "minecraft:mossy_stone_brick_wall_from_mossy_stone_brick_stonecutting" =>
+      "minecraft:mossy_stone_brick_wall_from_mossy_stone_bricks_stonecutting",
+    "minecraft:prismarine_brick_slab_from_prismarine_stonecutting" =>
+      "minecraft:prismarine_brick_slab_from_prismarine_bricks_stonecutting",
+    "minecraft:prismarine_brick_stairs_from_prismarine_stonecutting" =>
+      "minecraft:prismarine_brick_stairs_from_prismarine_bricks_stonecutting",
+    "minecraft:quartz_slab_from_stonecutting" =>
+      "minecraft:quartz_slab_from_quartz_block_stonecutting",
+    "minecraft:stone_brick_walls_from_stone_stonecutting" =>
+      "minecraft:stone_brick_wall_from_stone_stonecutting"
+  }
+
   # Components vanilla's schemas leave untyped: no fix reaches inside them.
   @untyped ~w(minecraft:custom_data minecraft:bucket_entity_data)
 
@@ -119,13 +158,15 @@ defmodule Valimc.Storage.DataFix do
   end
 
   @doc """
-  Accept a file of `kind` whose fields ValiMC reads are the same from
-  `oldest/0` on (`level.dat`'s spawn, world generation settings): `{:ok,
-  version}`, or `Schema.check/2`'s error.
+  Accept a file of `kind` whose fields ValiMC reads have not changed since
+  `oldest/0`, or for `level.dat` since the folders are where 26.3 has them:
+  `{:ok, version}`, or `Schema.check/2`'s error.
   """
   def readable(kind, root) do
+    oldest = if kind == :level, do: @oldest_level, else: @oldest
+
     case Schema.version(kind, root) do
-      version when is_integer(version) and version >= @oldest ->
+      version when is_integer(version) and version >= oldest ->
         if version < Schema.data_version(), do: {:ok, version}, else: Schema.check(kind, root)
 
       _ ->
@@ -259,6 +300,11 @@ defmodule Valimc.Storage.DataFix do
   end
 
   defp walk({:list, {:compound, entries}}, fix, key) do
+    entries =
+      if fix == :remove_bed_block_entity and key == "block_entities",
+        do: Enum.reject(entries, &bed?({:compound, &1})),
+        else: entries
+
     {:list,
      {:compound,
       Enum.map(entries, fn entry ->
@@ -278,6 +324,19 @@ defmodule Valimc.Storage.DataFix do
 
   defp at(fix, key, fields) when key in ["TileEntityData", "minecraft:block_entity_data"],
     do: block_entity(fix, fields)
+
+  defp at(:stonecutter_recipes, "recipeBook", fields) do
+    Map.new(fields, fn
+      {name, {:list, {:string, recipes}}} when name in ["recipes", "toBeDisplayed"] ->
+        {name, {:list, {:string, Enum.map(recipes, &renamed_recipe/1)}}}
+
+      other ->
+        other
+    end)
+  end
+
+  defp at(:name_tag_attribute, _key, %{"attributes" => attributes} = fields),
+    do: %{fields | "attributes" => rename_attribute(attributes, "id")}
 
   defp at(fix, "components", fields), do: components(fix, fields)
   defp at(fix, _key, %{"id" => {:string, _}} = fields), do: item(fix, fields)
@@ -302,6 +361,15 @@ defmodule Valimc.Storage.DataFix do
        do: Map.put(fields, "sherds", sherds(Map.get(fields, "sherds", {:list, {:end, []}})))
 
   defp block_entity(_fix, fields), do: fields
+
+  defp components(:name_tag_attribute, %{"minecraft:attribute_modifiers" => modifiers} = fields),
+    do: %{fields | "minecraft:attribute_modifiers" => rename_attribute(modifiers, "type")}
+
+  defp components(:remove_bed_block_entity, fields) do
+    if bed?(fields["minecraft:block_entity_data"]),
+      do: Map.delete(fields, "minecraft:block_entity_data"),
+      else: fields
+  end
 
   defp components(:pot_decorations_component, fields) do
     case fields do
@@ -331,6 +399,15 @@ defmodule Valimc.Storage.DataFix do
     do: Map.delete(fields, "minecraft:block_transformer")
 
   defp components(_fix, fields), do: fields
+
+  # Vanilla's villagers and falling blocks are among what has an `id`.
+  defp item(:villager_data_finalized, %{"id" => {:string, id}} = fields)
+       when id in ["minecraft:villager", "minecraft:zombie_villager"],
+       do: Map.put(fields, "VillagerDataFinalized", {:byte, 1})
+
+  defp item(:remove_bed_block_entity, %{"id" => {:string, "minecraft:falling_block"}} = fields) do
+    if bed?(fields["TileEntityData"]), do: Map.delete(fields, "TileEntityData"), else: fields
+  end
 
   defp item(
          :explorer_map_items,
@@ -381,6 +458,33 @@ defmodule Valimc.Storage.DataFix do
   defp item(_fix, fields), do: fields
 
   ## Helpers
+
+  defp bed?({:compound, %{"id" => {:string, id}}}), do: namespaced(id) == "minecraft:bed"
+  defp bed?(_), do: false
+
+  # Recipe names are typed in the player's schema, so read with their namespace.
+  defp renamed_recipe(name) do
+    name = namespaced(name)
+    Map.get(@renamed_recipes, name, name)
+  end
+
+  # A list of compounds that name an attribute at `key`.
+  defp rename_attribute({:list, {:compound, entries}}, key) do
+    entries =
+      for entry <- entries do
+        case entry do
+          %{^key => {:string, "minecraft:nameplate_distance"}} ->
+            %{entry | key => {:string, "minecraft:name_tag_distance"}}
+
+          _ ->
+            entry
+        end
+      end
+
+    {:list, {:compound, entries}}
+  end
+
+  defp rename_attribute(other, _key), do: other
 
   # `PotDecorationsComponentUnflatteningFix.unpackList`: a list of item ids as
   # four sides; anything that is not a list stays. The ids are typed item

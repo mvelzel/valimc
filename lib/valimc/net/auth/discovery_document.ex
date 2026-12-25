@@ -1,23 +1,31 @@
 defmodule Valimc.Net.Auth.DiscoveryDocument do
-  @moduledoc "Bounded SESSION/verify routing from Mojang's production discovery document."
+  @moduledoc "The routes ValiMC uses from Mojang's production discovery document, bounded."
   alias Valimc.Net.Auth.JSON
+
+  # Our name of a route => its service and endpoint in the document.
+  @routes %{
+    verify: {"session", "verify"},
+    public_keys: {"authentication", "getPublicKeys"}
+  }
+
+  @doc "The usable routes of the document `body`, `%{name => address}`; none when it is offline."
 
   def decode(body) do
     with {:ok, %{} = doc} <- JSON.decode(body) do
       validate_schema(doc)
 
       if doc["environment"] == "offline" do
-        {:ok, nil}
+        {:ok, %{}}
       else
-        endpoint =
-          doc
-          |> object("discovery")
-          |> object("session")
-          |> object("endpoints")
-          |> object("verify")
+        discovery = object(doc, "discovery")
 
-        uri = endpoint["uri"]
-        if valid_endpoint?(uri), do: {:ok, uri}, else: {:ok, nil}
+        {:ok,
+         for {name, {service, endpoint}} <- @routes,
+             uri = object(object(object(discovery, service), "endpoints"), endpoint)["uri"],
+             valid_endpoint?(uri),
+             into: %{} do
+           {name, uri}
+         end}
       end
     else
       _ -> {:error, :invalid_discovery}

@@ -160,6 +160,13 @@ defmodule Valimc.Entity.Body do
   # An armour stand is no `Mob`: it has nothing to finish (VMC-051c2).
   def spawned(@stand = type, _reason), do: new(type)
 
+  # A warden a shrieker summoned emerges from the start: its first spawn packet
+  # tells so, and may leave before the tick that finishes its spawn.
+  def spawned("minecraft:warden" = type, :triggered = reason) do
+    with {:ok, %__MODULE__{mob: %Mob{} = mob} = body} <- new(type),
+         do: {:ok, %{body | data: %{body.data | pose: :emerging}, mob: %{mob | finalize: reason}}}
+  end
+
   def spawned(type, reason) do
     with {:ok, %__MODULE__{mob: %Mob{} = mob} = body} <- new(type),
          do: {:ok, %{body | mob: %{mob | finalize: reason}}}
@@ -246,7 +253,11 @@ defmodule Valimc.Entity.Body do
   def settle(%__MODULE__{type: @cushion, data: data} = body, position),
     do: {%{body | data: %{data | cell: Hanging.cell(data.cell, position)}}, position}
 
+  def settle(%{type: "minecraft:shulker"} = body, position), do: {body, in_cell(position)}
   def settle(body, position), do: {body, position}
+
+  @doc "Where a shulker that rides nothing stands for `position` (`Shulker.setPos`)."
+  def in_cell({x, y, z}), do: {floor(x) + 0.5, floor(y + 0.5) * 1.0, floor(z) + 0.5}
 
   @doc "`body` moved to `position` (`setPos`), and where that puts it."
   def moved(%__MODULE__{type: type} = body, position) when type in @hangings,
@@ -299,8 +310,10 @@ defmodule Valimc.Entity.Body do
 
   @doc """
   The type's spawn data (`getAddEntityPacket`): a falling block's state, a
-  frame's facing, a projectile's owner, else 0.
+  frame's facing, a projectile's owner, whether a warden emerges (its family's
+  `spawn_data` in Rust, for who sees it before its section tracked it), else 0.
   """
+  def spawn_data(%Valimc.Entity.NativeBody{data: %{pose: :emerging}}), do: 1
   def spawn_data(%Valimc.Entity.NativeBody{}), do: 0
   def spawn_data(%__MODULE__{type: @falling, data: %{block_state: state}}), do: state
 

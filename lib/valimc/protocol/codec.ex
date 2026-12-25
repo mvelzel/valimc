@@ -4,7 +4,7 @@ defmodule Valimc.Protocol.Codec do
   writes, inbound rate windows and protocol-correct rejection. Connection state
   is passed in; nothing here owns a process.
   """
-  alias Valimc.Data.Metrics
+  alias Valimc.Data.{Latency, Metrics}
   alias Valimc.Protocol.{Encryption, Packets, Wire}
 
   # A session its group hosts (VMC-077i3) has no socket: its client output
@@ -99,13 +99,15 @@ defmodule Valimc.Protocol.Codec do
         do: crypt_bytes(state.cipher, :encrypt, IO.iodata_to_binary(frames)),
         else: frames
 
-    started = System.monotonic_time(:millisecond)
+    started = Latency.now()
 
     case :gen_tcp.send(state.socket, bytes) do
       :ok ->
         Metrics.add(:bytes_sent, size)
         Metrics.add(:packets_sent, length(frames))
-        if System.monotonic_time(:millisecond) - started > 100, do: slow!(state)
+        ended = Latency.now()
+        Latency.record(:written, started, ended)
+        if ended - started > 100_000, do: slow!(state)
         :ok
 
       {:error, reason} ->
@@ -174,11 +176,30 @@ defmodule Valimc.Protocol.Codec do
     throw({:disconnect, message, state})
   end
 
+  @doc """
+  Start counting anew in a new second. A client over `rate-limit` packets a second, averaged
+  as vanilla does (`RateKickingConnection`), is disconnected; 0 is no limit.
+  """
   def reset_window(state) do
     now = System.monotonic_time(:second)
 
-    if now == state.window,
-      do: state,
-      else: %{state | window: now, packets: 0, bytes: 0, logical_bytes: 0}
+    if now == state.window do
+      state
+    else
+      rate = 0.25 * state.packets + 0.75 * state.packet_rate
+      limit = Valimc.config(:rate_limit)
+
+      if limit > 0 and rate > limit do
+        Valimc.Data.LogLimit.warning(:packet_rate, fn ->
+          "Player exceeded rate-limit (sent #{rate} packets per second)"
+        end)
+
+        reject(state, Valimc.Text.message("disconnect.exceeded_packet_rate"))
+      end
+
+      # The seconds without any packet.
+      rate = rate * :math.pow(0.75, now - state.window - 1)
+      %{state | window: now, packets: 0, packet_rate: rate, bytes: 0, logical_bytes: 0}
+    end
   end
 end

@@ -193,7 +193,7 @@ defmodule Valimc.Commands.Teams do
           do: player
 
     if receivers != [] do
-      content = Chat.resolve(source, message)
+      spoken = Chat.spoken(source, "message", message)
 
       target =
         Names.team(team)
@@ -205,8 +205,8 @@ defmodule Valimc.Commands.Teams do
       for player <- receivers do
         direction = if Source.self?(source, player), do: "outgoing", else: "incoming"
         type = "minecraft:team_msg_command_" <> direction
-        packet = Chat.disguised(content, type, Source.display_name(source), target)
-        Valimc.Player.PlayerList.deliver(player.pid, {:packet, packet})
+        event = Chat.event(spoken, type, Source.display_name(source), target)
+        Valimc.Player.PlayerList.deliver(player.pid, event)
       end
     end
 

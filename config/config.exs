@@ -49,6 +49,8 @@ config :valimc,
   # gives them: `level-type` (a world preset), `generator-settings` (flat
   # settings JSON) and `generate-structures`.
   level_type: "minecraft:normal",
+  # Whether a new world is hardcore (VMC-010i); it stays what it was made.
+  hardcore: false,
   generator_settings: nil,
   generate_structures: true,
   motd: "ValiMC · Elixir/OTP · 26.3 development server",
@@ -77,6 +79,8 @@ config :valimc,
   compression_threshold: 256,
   encrypt_login: false,
   online_mode: false,
+  # In online mode, players must sign their chat (`enforce-secure-profile`, VMC-009).
+  enforce_secure_profile: true,
   default_game_mode: :creative,
   # Command operators (VMC-053): player names, or :all on a local test server.
   operators: [],
@@ -86,6 +90,44 @@ config :valimc,
   white_list: false,
   enforce_whitelist: false,
   accepts_transfers: false,
+  # The settings of `server.properties` (VMC-010h, `Valimc.Admin.Properties`): the
+  # server list, the query protocol, limits on what a client sends, the log.
+  # Their file's folder, which may hold a `server-icon.png`.
+  server_folder: ".",
+  enable_status: true,
+  hide_online_players: false,
+  query: false,
+  query_port: 25_565,
+  chat_spam_seconds: 10,
+  command_spam_seconds: 10,
+  rate_limit: 0,
+  prevent_proxy_connections: false,
+  # And what they say of the world and its players (VMC-010h2). A nil `difficulty` is
+  # the world's own; `given_settings` are those the file or a variable gave, which
+  # win over what the world has saved.
+  given_settings: [],
+  allow_flight: false,
+  difficulty: nil,
+  entity_range_percentage: 100,
+  force_game_mode: false,
+  function_level: 2,
+  initial_enabled_packs: ["vanilla"],
+  initial_disabled_packs: [],
+  max_chained_updates: 1_000_000,
+  max_world_size: 29_999_984,
+  pause_when_empty_seconds: 60,
+  spawn_protection: 16,
+  log_ips: true,
+  broadcast_console_to_ops: true,
+  # What a client is told and asked before it plays (VMC-054a, `Valimc.Net.Welcome`).
+  bug_report_link: "",
+  code_of_conduct: false,
+  require_resource_pack: false,
+  resource_pack: "",
+  resource_pack_hash: "",
+  resource_pack_id: "",
+  resource_pack_prompt: "",
+  resource_pack_sha1: "",
   # VMC-010g: RCON, off unless enabled and given a password.
   rcon: false,
   rcon_port: 25_575,

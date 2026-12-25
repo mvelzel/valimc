@@ -4,26 +4,33 @@ defmodule Valimc.Commands.Slots do
   (`ItemAccessor`, `SlotSourceArgument`, `SlotArgument`, VMC-053q5): the
   arguments, and one call for each target to the process that owns it.
   """
-  alias Valimc.Commands.{EntityData, Remote, Source, Targets}
+  alias Valimc.Commands.{EntityData, LootData, Remote, Source, Targets}
   alias Valimc.Data.Grid
   alias Valimc.Menus.SlotRanges
   alias Valimc.Protocol.{ItemData, ItemStack}
   alias Valimc.Text
-  alias Valimc.Text.{Error, Identifier, Reader}
+  alias Valimc.Text.{Error, Reader}
   alias Valimc.World.Region
 
   # ## Arguments
 
   @doc """
-  `SlotSourceArgument`: `{{name, slots}, reader}` of a range. Vanilla's pack names
-  no slot source, and one written as data is not supported.
+  `SlotSourceArgument`: `{{name, slots}, reader}` of a range, or `{{name | nil, source},
+  reader}` of a pack's slot source or one written here
+  (`Valimc.Commands.LootData.SlotSources`).
   """
   def parse(reader) do
     {name, after_name} = Reader.take_while(reader, &(&1 != ?\s))
 
     case SlotRanges.slots(name) do
-      nil -> named(reader, "minecraft:slot_source", "Slot sources", fn _ -> nil end)
-      slots -> {{name, slots}, after_name}
+      nil ->
+        case LootData.parse(reader, :slot_source) do
+          {{:ref, _, id} = source, reader} -> {{id, source}, reader}
+          {source, reader} -> {{nil, source}, reader}
+        end
+
+      slots ->
+        {{name, slots}, after_name}
     end
   end
 
@@ -35,25 +42,6 @@ defmodule Valimc.Commands.Slots do
       [slot] -> {slot, after_name}
       nil -> Error.fail_at!("slot.unknown", [name], after_name)
       _ -> Error.fail_at!("slot.only_single_allowed", [name], after_name)
-    end
-  end
-
-  @doc """
-  `ResourceOrIdArgument` of `registry`: what `find` gives for the id read, nil for
-  one that does not exist. `what` names the elements in the refusal of one
-  written as data.
-  """
-  def named(reader, registry, what, find) do
-    if Reader.can_read?(reader) and Reader.peek(reader) in [?{, ?[, ?", ?'] do
-      {_tag, reader} = Valimc.Text.Snbt.parse(reader)
-      Error.throw!(Error.unsupported("#{what} written as data are not supported yet", reader))
-    end
-
-    {id, reader} = Identifier.read(reader)
-
-    case find.(id) do
-      nil -> Error.fail_at!("argument.resource_or_id.no_such_element", [id, registry], reader)
-      found -> {found, reader}
     end
   end
 
@@ -145,4 +133,12 @@ defmodule Valimc.Commands.Slots do
       access
       |> run({:read, slots}, "commands.item.source.not_a_container")
       |> Enum.flat_map(&elem(&1, 1))
+
+  @doc "`{slot, stack}` of those of `slots` that the one target of `access` has."
+  def held(access, slots, no_container \\ "commands.item.source.not_a_container") do
+    case run(access, {:take, slots}, no_container) do
+      [{_, held}] -> held
+      _ -> []
+    end
+  end
 end

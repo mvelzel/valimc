@@ -6,7 +6,8 @@ defmodule Valimc.Net.Auth.DiscoverySupervisor do
     Supervisor.init(
       [
         {Registry, keys: :duplicate, name: Valimc.Auth.DiscoveryWaiters},
-        {Valimc.Net.Auth.Discovery, []}
+        {Valimc.Net.Auth.Discovery, []},
+        {Valimc.Net.Auth.ServiceKeys, []}
       ],
       strategy: :rest_for_one
     )

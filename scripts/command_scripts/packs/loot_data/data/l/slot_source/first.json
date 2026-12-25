@@ -1,0 +1,8 @@
+{
+  "type": "limit_slots",
+  "limit": 2,
+  "slot_source": {
+    "type": "slot_range",
+    "slots": "container.*"
+  }
+}

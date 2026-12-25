@@ -46,6 +46,8 @@ defmodule Valimc.Commands.Source do
     # result)`: `/execute store`, and whoever runs a command for its result.
     callbacks: [],
     silent: false,
+    # The texts its player signed, by argument (`CommandSigningContext`, VMC-009).
+    signed: %{},
     kind: :player
   ]
 

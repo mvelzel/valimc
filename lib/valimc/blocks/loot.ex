@@ -61,11 +61,21 @@ defmodule Valimc.Blocks.Loot do
   Gives `{commit, refused}`: `commit.()` puts them in use, and what the evaluator
   cannot run is left out and given back as `[{id, reason}]`; one of vanilla's stays
   as it was then. Where nothing changes nothing is read.
+
+  `elsewhere`, `{given, tables, run}`, is an evaluator for what this one does not know
+  (`Valimc.Commands.LootData`): `tables.(refused)` names those of the tables it runs
+  instead, `run.(table, call)` draws one, and `given` is what they depend on.
   """
-  def prepare(files, tags \\ Tags.current(), smelting \\ CookingRecipes.smelting()) do
+  def prepare(
+        files,
+        elsewhere \\ {nil, fn _refused -> [] end, nil},
+        tags \\ Tags.current(),
+        smelting \\ CookingRecipes.smelting()
+      ) do
+    {depends, tables_elsewhere, run} = elsewhere
     # What a furnace makes and what is in a tag is a pack's to change too.
-    plain = {%{}, CookingRecipes.smelting(Recipes.vanilla()), Tags.vanilla()}
-    given = {files, smelting, tags}
+    plain = {%{}, CookingRecipes.smelting(Recipes.vanilla()), Tags.vanilla(), nil}
+    given = {files, smelting, tags, depends}
 
     if given == :persistent_term.get({__MODULE__, :given}, plain) do
       {fn -> :ok end, []}
@@ -85,26 +95,64 @@ defmodule Valimc.Blocks.Loot do
           end
         end)
 
+      read = tables
       {tables, refused} = runnable(tables, vanilla, registries, %{}, refused)
       tables = Map.merge(vanilla, tables)
       {:ok, registry} = Native.loot_registry(tables, registries)
 
+      others = MapSet.new(tables_elsewhere.(refused))
+      known = Map.merge(tables, Map.take(read, MapSet.to_list(others)))
+      sequences = sequences(files)
+      elsewhere = if MapSet.size(others) > 0, do: {others, run}
+
       commit = fn ->
-        put(registry, tables)
+        put(registry, known)
+        replace(:sequences, sequences, %{})
+        replace(:elsewhere, elsewhere, nil)
         :persistent_term.put({__MODULE__, :given}, given)
         :ok
       end
 
-      {commit, Enum.sort(refused)}
+      {commit, refused |> Enum.reject(fn {id, _} -> id in others end) |> Enum.sort()}
     end
   end
 
-  @doc "`prepare/3`, put in use at once: what is refused."
-  def publish(files) do
-    {commit, refused} = prepare(files)
+  # Every process is looked through when a term changes, so only then.
+  defp replace(key, value, default) do
+    if value != :persistent_term.get({__MODULE__, key}, default),
+      do: :persistent_term.put({__MODULE__, key}, value)
+  end
+
+  @doc "`prepare/4`, put in use at once: what is refused."
+  def publish(files, elsewhere \\ {nil, fn _refused -> [] end, nil}) do
+    {commit, refused} = prepare(files, elsewhere)
     :ok = commit.()
     refused
   end
+
+  @doc "Whether `table` is drawn by the other evaluator (`prepare/4`)."
+  def elsewhere?(table), do: elsewhere(table) != nil
+
+  # The one lookup that a world without such tables pays.
+  defp elsewhere(table) do
+    with {tables, run} <- :persistent_term.get({__MODULE__, :elsewhere}, nil),
+         true <- table in tables,
+         do: run,
+         else: (_ -> nil)
+  end
+
+  defp sequences(files) do
+    for {id, bytes} <- files, {:ok, %{} = table} <- [JSON.decode(bytes)], into: %{} do
+      {id, named(table["random_sequence"])}
+    end
+  end
+
+  @doc """
+  The random sequence of the world that `table` draws from: vanilla's have their own
+  name, a pack's says which, or nil for the level's random.
+  """
+  def sequence(table),
+    do: Map.get(:persistent_term.get({__MODULE__, :sequences}, %{}), table, table)
 
   # Those the evaluator takes. It names one it does not at a time; `named` are
   # vanilla's that they refer to, empty.
@@ -176,7 +224,11 @@ defmodule Valimc.Blocks.Loot do
 
   defp named(other), do: other
 
-  @doc "The structures of a structure tag (`minecraft:eye_of_ender_located`)."
+  @doc """
+  The structures of a structure tag (`minecraft:eye_of_ender_located`); a list of names
+  stands for itself.
+  """
+  def structure_tag(names) when is_list(names), do: names
   def structure_tag(tag), do: Registries.members("minecraft:worldgen/structure", tag)
 
   # The tags evaluation reads.
@@ -236,7 +288,14 @@ defmodule Valimc.Blocks.Loot do
   nil}]` exploration maps find, `"*"` for any: nothing by default),
   `:next_map` (nil), `:registry` (another native registry, for checks).
   """
-  def fill(table, seed, {x, y, z}, opts \\ []) when is_binary(table) and is_integer(seed) do
+  def fill(table, seed, position, opts \\ []) when is_binary(table) and is_integer(seed) do
+    case elsewhere(table) do
+      nil -> native_fill(table, seed, position, opts)
+      run -> run.(table, {:fill, seed, position, opts})
+    end
+  end
+
+  defp native_fill(table, seed, {x, y, z}, opts) do
     size = Keyword.get(opts, :size, 27)
 
     with {:ok, {tags, next_map}} when is_list(tags) <-
@@ -268,7 +327,14 @@ defmodule Valimc.Blocks.Loot do
   `entity_drops/5` and `block_drops/5` take one too. From a level's random (`JavaRandom`)
   as `{:legacy, state}`, `{:ok, stacks, state}`.
   """
-  def items(table, seed, {x, y, z}, opts \\ []) when is_binary(table) do
+  def items(table, seed, position, opts \\ []) when is_binary(table) do
+    case elsewhere(table) do
+      nil -> native_items(table, seed, position, opts)
+      run -> run.(table, {:items, seed, position, opts})
+    end
+  end
+
+  defp native_items(table, seed, {x, y, z}, opts) do
     with {:ok, {tags, next_map, state}} when is_list(tags) <-
            call(fn ->
              Native.loot_items(
@@ -320,8 +386,15 @@ defmodule Valimc.Blocks.Loot do
   player's). A gift's or shearing's table (eggs, wool) reads the same, and a
   fishing hook's (its `fishing_hook/in_open_water`).
   """
-  def entity_drops(table, seed, {x, y, z}, death, opts \\ [])
+  def entity_drops(table, seed, position, death, opts \\ [])
       when is_binary(table) and is_map(death) do
+    case elsewhere(table) do
+      nil -> native_entity(table, seed, position, death, opts)
+      run -> run.(table, {:entity, seed, position, death, opts})
+    end
+  end
+
+  defp native_entity(table, seed, {x, y, z}, death, opts) do
     death =
       {Map.get(death, :on_fire, false), Map.get(death, :baby, false), Map.get(death, :vehicle),
        Map.get(death, :killed_by_player, false),
@@ -357,8 +430,15 @@ defmodule Valimc.Blocks.Loot do
   `:below` (the states there, which location checks read) and `:dynamic`
   (the dynamic drops by name, `[{name, [item]}]`). Options as `fill/4`.
   """
-  def block_drops(table, seed, {x, y, z}, break, opts \\ [])
+  def block_drops(table, seed, position, break, opts \\ [])
       when is_binary(table) and is_map(break) do
+    case elsewhere(table) do
+      nil -> native_block(table, seed, position, break, opts)
+      run -> run.(table, {:block, seed, position, break, opts})
+    end
+  end
+
+  defp native_block(table, seed, {x, y, z}, break, opts) do
     neighbours =
       for {offset, key} <- [{{0, 1, 0}, :above}, {{0, -1, 0}, :below}],
           state = Map.get(break, key),
@@ -429,6 +509,10 @@ defmodule Valimc.Blocks.Loot do
   defp stacks(tags) do
     Enum.reduce_while(tags, {:ok, []}, fn
       nil, {:ok, acc} ->
+        {:cont, {:ok, [nil | acc]}}
+
+      # A count of nothing leaves an empty stack in its place.
+      {:compound, %{"count" => {:int, count}}}, {:ok, acc} when count < 1 ->
         {:cont, {:ok, [nil | acc]}}
 
       tag, {:ok, acc} ->

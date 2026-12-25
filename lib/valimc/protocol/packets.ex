@@ -44,6 +44,7 @@ defmodule Valimc.Protocol.Packets do
     )
   end
 
+  @doc "What a client learns of the registries, in configuration."
   def configuration do
     registries =
       for {name, entries} <- Enum.sort(Data.registries()) do
@@ -58,13 +59,12 @@ defmodule Valimc.Protocol.Packets do
         )
       end
 
-    [packet("update_enabled_features", [<<1>>, Wire.string("minecraft:vanilla")], :configuration)] ++
-      registries ++
-      [
-        update_tags(:configuration),
-        packet("finish_configuration", <<>>, :configuration)
-      ]
+    registries ++ [update_tags(:configuration)]
   end
+
+  def features,
+    do:
+      packet("update_enabled_features", [<<1>>, Wire.string("minecraft:vanilla")], :configuration)
 
   @doc "The tags in force, as a client learns them before it plays and after `/reload`."
   def update_tags(state \\ :play), do: packet("update_tags", Data.tags_payload(), state)
@@ -195,6 +195,12 @@ defmodule Valimc.Protocol.Packets do
   def center({x, z}), do: packet("set_chunk_cache_center", [Wire.varint(x), Wire.varint(z)])
   def unload({x, z}), do: packet("forget_level_chunk", <<z::signed-32, x::signed-32>>)
   def chat(text), do: packet("system_chat", [Wire.text_component(text), <<0>>])
+
+  @doc "What the server says of itself: its message of the day, and its icon (a PNG) or nil."
+  def server_data(motd, icon) do
+    icon = if icon, do: [1, Wire.varint(byte_size(icon)), icon], else: 0
+    packet("server_data", [Wire.text_component(motd), icon])
+  end
 
   @doc "A message above the hotbar (`sendOverlayMessage`: system chat as an overlay)."
   def overlay(text), do: packet("system_chat", [Wire.text_component(text), <<1>>])

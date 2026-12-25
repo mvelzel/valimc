@@ -26,6 +26,7 @@ defmodule Valimc.Player.Attack do
   Effects on attack damage and speed
   (Strength, Weakness, Haste, Mining Fatigue) are VMC-037's.
   """
+  alias Valimc.Admin.Protection
   alias Valimc.Data.{EffectTypes, EntityTypes, Float32, Grid}
 
   alias Valimc.Living.{
@@ -74,6 +75,7 @@ defmodule Valimc.Player.Attack do
   @player EntityTypes.id("minecraft:player")
   @mace Valimc.Protocol.ItemTypes.id("minecraft:mace")
   @blindness Valimc.Data.EffectTypes.id("blindness")
+  @placed ["minecraft:leash_knot", "minecraft:armor_stand"]
   @attached Valimc.Entity.Attached.types()
   # `EntityEvent` of a main-hand item breaking.
 
@@ -117,12 +119,22 @@ defmodule Valimc.Player.Attack do
           {:redirected, view, owner} ->
             deflect(state, view, owner)
 
-          # A fence knot breaks (`skipAttackInteraction`: no attack follows).
-          {:ok, %{type: "minecraft:leash_knot"} = view, owner} ->
-            Region.hurt_entity(owner, view.uuid, %{knot: true})
-            state
+          # A fence knot breaks and an armour stand is struck, where the player may
+          # change them (`skipAttackInteraction`: no attack follows).
+          {:ok, %{type: type, at: {x, y, z}} = view, owner} when type in @placed ->
+            cond do
+              not Protection.may_interact?(state.player.uuid, {floor(x), floor(y), floor(z)}) ->
+                state
 
-          # Nor of one on a painting, a frame or a cushion (`BlockAttachedEntity`).
+              type == "minecraft:leash_knot" ->
+                Region.hurt_entity(owner, view.uuid, %{knot: true})
+                state
+
+              true ->
+                strike(state, view, owner)
+            end
+
+          # No attack of one on a painting, a frame or a cushion (`BlockAttachedEntity`).
           {:ok, %{type: type} = view, owner} when type in @attached ->
             me = attacker(state, Inventory.held(state.inventory, :main))
             hit = %{source: DamageSource.new(:player_attack), amount: 0.0, attacker: me}

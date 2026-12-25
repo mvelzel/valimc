@@ -46,7 +46,13 @@ results =
               {name, Reader.slice(reader, from, to)}
             end)
 
-          %{"path" => Dispatcher.path(context), "arguments" => arguments}
+          signable = for {name, text} <- Dispatcher.signable(parse), do: name <> "=" <> text
+
+          %{
+            "path" => Dispatcher.path(context),
+            "arguments" => arguments,
+            "signable" => signable
+          }
 
         {:error, error} ->
           messages =

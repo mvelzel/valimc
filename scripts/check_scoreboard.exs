@@ -379,7 +379,7 @@ inputs =
               {:chat, component} ->
                 {name, component}
 
-              {:packet, {_id, body}} ->
+              {:disguised_chat, {_id, body}} ->
                 {content, rest} = Check.component(IO.iodata_to_binary(body))
                 {:ok, type, rest} = Wire.read_varint(rest)
                 {sender, rest} = Check.component(rest)

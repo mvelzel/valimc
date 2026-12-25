@@ -1,5 +1,5 @@
 defmodule Valimc.ControlledSessionService do
-  def lookup(name, digest, deadline) do
+  def lookup(name, digest, nil, deadline) do
     send(
       Application.fetch_env!(:valimc, :auth_test_owner),
       {:verify_session, self(), name, digest, deadline}
@@ -184,7 +184,7 @@ defmodule Valimc.OnlineConnectionTest do
 
     jobs =
       for _ <- 1..limit do
-        {:ok, job} = LoginJobs.session(self(), make_ref(), "Dormant", "abc")
+        {:ok, job} = LoginJobs.session(self(), make_ref(), "Dormant", "abc", nil)
         job
       end
 

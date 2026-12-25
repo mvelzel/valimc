@@ -12,6 +12,7 @@
 /research/logs/
 /world/
 /bench/results/
+/bench/swarm/target/
 /test-support/node_modules/
 erl_crash.dump
 .DS_Store

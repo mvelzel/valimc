@@ -30,16 +30,22 @@ defmodule Valimc.Session.Commands do
   at once disconnect a player who is no operator.
   """
   def throttle(state, kind) do
-    {verdict, throttle} = ChatThrottle.record(Map.fetch!(state, kind))
+    seconds =
+      Valimc.config(
+        if kind == :chat_throttle, do: :chat_spam_seconds, else: :command_spam_seconds
+      )
+
+    {verdict, throttle} = ChatThrottle.record(Map.fetch!(state, kind), seconds)
 
     if verdict == :spam and not Valimc.Admin.Permissions.operator?(state.player),
-      do: reject(state, "Kicked for spamming"),
+      do: reject(state, Text.message("disconnect.spam")),
       else: Map.put(state, kind, throttle)
   end
 
   @doc """
-  Run `input` (a command without `/`, a game rule screen request or a clicked
-  sign's command) now, or after the commands before it.
+  Run `input` (a command without `/`, one with the messages its player signed as
+  `{:signed, command, messages}`, a game rule screen request or a clicked sign's
+  command) now, or after the commands before it.
   """
   def command(state, input) do
     case Jobs.get(state.jobs, :command) do
@@ -80,6 +86,9 @@ defmodule Valimc.Session.Commands do
         silent: true
     }
 
+  defp source(state, {:signed, _command, messages}),
+    do: %{Source.player(state) | signed: messages}
+
   defp source(state, _input), do: Source.player(state)
 
   # A chat command, or a request of the client's game rule screen (VMC-006d),
@@ -92,9 +101,11 @@ defmodule Valimc.Session.Commands do
   defp run(source, {:sign, _position, command}),
     do: Valimc.Commands.run(source, String.replace_prefix(command, "/", ""))
 
+  defp run(source, {:signed, command, _messages}), do: Valimc.Commands.run(source, command)
   defp run(source, input), do: Valimc.Commands.run(source, input)
 
   defp label(input) when is_binary(input), do: "/" <> input
+  defp label({:signed, command, _messages}), do: "/" <> command
   defp label({:sign, position, command}), do: "sign at #{inspect(position)}: #{command}"
   defp label(:game_rule_values), do: "game rule values"
   defp label({:set_game_rules, _entries}), do: "set game rules"

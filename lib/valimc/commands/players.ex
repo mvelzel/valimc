@@ -78,7 +78,7 @@ defmodule Valimc.Commands.Players do
     length(changed)
   end
 
-  @doc "`/defaultgamemode <gamemode>`: new players' mode (no `force-gamemode`)."
+  @doc "`/defaultgamemode <gamemode>`: new players' mode, everyone's with `force-gamemode`."
   def default_gamemode(%{"gamemode" => mode}, source) do
     with {:error, reason} <- Valimc.World.Settings.put(default_game_mode: mode),
          do: Error.refuse!("The default game mode could not be saved (#{inspect(reason)})")
@@ -88,7 +88,14 @@ defmodule Valimc.Commands.Players do
       Text.translatable("commands.defaultgamemode.success", [Names.game_mode(mode)])
     )
 
-    0
+    # `enforceGameTypeForPlayers`.
+    if Valimc.config(:force_game_mode) do
+      Valimc.Player.PlayerList.all()
+      |> on_targets(fn _target -> {:game_mode, mode, nil} end)
+      |> Enum.count(&(elem(&1, 1) == :changed))
+    else
+      0
+    end
   end
 
   # ---- teleport ----

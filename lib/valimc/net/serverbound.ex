@@ -1,14 +1,13 @@
 defmodule Valimc.Net.Serverbound do
   @moduledoc "Serverbound packet handling for every protocol phase, routed to the owning domain modules (VMC-069)."
 
-  alias Valimc.Protocol.{Data, Encryption, Packets, Wire}
+  alias Valimc.Protocol.{Data, Encryption, Packets, SignedChat, Wire}
+  alias Valimc.Session.ChatWindow
 
-  alias Valimc.Net.LoginFlow
+  alias Valimc.Net.{LoginFlow, Welcome}
 
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, reject: 2]
-
-  alias Valimc.Player.PlayerList
 
   def handle_packet(%{phase: :handshake} = state, 0, payload) do
     {version, payload} = Wire.take_varint(payload)
@@ -18,13 +17,15 @@ defmodule Valimc.Net.Serverbound do
 
     case intent do
       1 ->
+        # `enable-status` off: closed without a word.
+        if not Valimc.config(:enable_status), do: throw({:disconnect, :status_ignored})
         %{state | phase: :status, protocol: version}
 
       intent when intent in [2, 3] ->
         state = %{state | phase: :login, protocol: version, step: :hello}
 
         if version != Valimc.protocol_version(),
-          do: reject(state, "Use Minecraft Java #{Valimc.version()}")
+          do: reject(state, Valimc.Text.message(outdated(version), [Valimc.version()]))
 
         # A transfer (`/transfer` on another server) needs `accepts-transfers`.
         if intent == 3 and not Valimc.config(:accepts_transfers),
@@ -48,15 +49,7 @@ defmodule Valimc.Net.Serverbound do
     do: throw({:disconnect, :status_complete})
 
   def handle_packet(%{phase: :status} = state, 0, <<>>) do
-    response =
-      :json.encode(%{
-        version: %{name: "ValiMC #{Valimc.version()}", protocol: Valimc.protocol_version()},
-        players: %{max: Valimc.config(:max_players), online: PlayerList.count(), sample: []},
-        description: %{text: Valimc.config(:motd)},
-        enforcesSecureChat: false
-      })
-      |> IO.iodata_to_binary()
-
+    response = Valimc.Net.Status.response()
     send_packets(state, [Packets.packet("status_response", Wire.string(response), :status)])
     %{state | step: :answered}
   end
@@ -113,11 +106,7 @@ defmodule Valimc.Net.Serverbound do
     end
   end
 
-  def handle_packet(%{phase: :login, step: :ack} = state, 3, <<>>) do
-    state = %{state | phase: :configuration, step: :known_packs}
-    send_packets(state, [Packets.known_packs()])
-    state
-  end
+  def handle_packet(%{phase: :login, step: :ack} = state, 3, <<>>), do: Welcome.greet(state)
 
   def handle_packet(%{phase: :configuration} = state, id, payload) do
     case {Data.name(:configuration, :serverbound, id), state.step} do
@@ -132,7 +121,19 @@ defmodule Valimc.Net.Serverbound do
           do: reject(state, "The vanilla 26.3 core data pack is required")
 
         send_packets(state, Packets.configuration())
-        %{state | step: :finish}
+        Welcome.next(state)
+
+      {"accept_code_of_conduct", :code_of_conduct} when payload == <<>> ->
+        Welcome.next(state, :code_of_conduct)
+
+      {"resource_pack", _} ->
+        Welcome.pack_answer(state, payload)
+
+      {"keep_alive", _} ->
+        case {payload, state.keepalive} do
+          {<<id::signed-64>>, {id, _sent}} -> %{state | keepalive: nil}
+          _ -> reject(state, "Invalid keepalive")
+        end
 
       {"finish_configuration", :finish} when payload == <<>> ->
         LoginFlow.enter_world(state)
@@ -164,6 +165,9 @@ defmodule Valimc.Net.Serverbound do
         |> Valimc.Session.Play.packet("client_information", payload)
         |> Valimc.Net.Link.forward_input(id, payload)
 
+      "resource_pack" ->
+        Welcome.pack_answer(state, payload)
+
       nil ->
         reject(state, "Unknown packet ID")
 
@@ -171,6 +175,20 @@ defmodule Valimc.Net.Serverbound do
       "set_creative_mode_slot" ->
         slot = Valimc.Player.CreativeInventory.decode_slot(payload)
         Valimc.Net.Link.forward_input(state, id, slot)
+
+      # What the client has seen is its connection's; the session gets the
+      # message with the signatures it covers (VMC-009).
+      "chat" ->
+        seen(state, id, SignedChat.take_chat(payload))
+
+      "chat_command_signed" ->
+        seen(state, id, SignedChat.take_command(payload))
+
+      "chat_ack" ->
+        case ChatWindow.advance(state.chat_window, SignedChat.take_ack(payload)) do
+          {:ok, window} -> %{state | chat_window: window}
+          :error -> chat_invalid(state)
+        end
 
       _ ->
         Valimc.Net.Link.forward_input(state, id, payload)
@@ -181,4 +199,25 @@ defmodule Valimc.Net.Serverbound do
     do: Valimc.Session.Play.handle(state, id, payload)
 
   def handle_packet(state, _, _), do: reject(state, "Unexpected protocol state")
+
+  # The older clients have other names for it.
+  defp outdated(version) when version < 754, do: "multiplayer.disconnect.outdated_client"
+  defp outdated(_version), do: "multiplayer.disconnect.incompatible"
+
+  defp seen(state, id, {message, update}) do
+    case ChatWindow.update(state.chat_window, update) do
+      {:ok, seen, window} ->
+        Valimc.Net.Link.forward_input(
+          %{state | chat_window: window},
+          id,
+          Map.put(message, :seen, seen)
+        )
+
+      :error ->
+        chat_invalid(state)
+    end
+  end
+
+  defp chat_invalid(state),
+    do: reject(state, Valimc.Text.message("multiplayer.disconnect.chat_validation_failed"))
 end
