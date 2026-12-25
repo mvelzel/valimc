@@ -279,7 +279,9 @@ defmodule Valimc.Player.Movement do
       |> Valimc.Player.Trampling.land(Map.get(result, :landed))
 
     player = next.player |> Valimc.Player.Impulse.moved() |> Valimc.Player.Vitals.climbed()
-    next = %{next | player: player}
+    dy = position.y - state.player.y
+    rested = state.player.motion.physical_ground
+    next = Valimc.Player.Floating.moved(%{next | player: player}, dy, rested)
     if next.life_stage == :alive, do: %{next | pose_checked: pose_signature(next)}, else: next
   end
 
@@ -293,7 +295,8 @@ defmodule Valimc.Player.Movement do
   def correct_motion(state, metric) do
     Metrics.add(metric)
     player = %{state.player | motion: Motion.corrected(state.player.motion)}
-    relocate(state, player, false)
+    # No teleport: who floats goes on floating.
+    %{relocate(state, player, false) | floating: state.floating}
   end
 
   @doc false
@@ -341,6 +344,7 @@ defmodule Valimc.Player.Movement do
         teleport_pending: true,
         login_velocity_pending: false,
         motion_window: nil,
+        floating: Valimc.Player.Floating.none(),
         pose_checked: nil,
         pose_generation: state.pose_generation + 1
     }

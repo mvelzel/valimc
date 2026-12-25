@@ -37,6 +37,8 @@ pub struct Level {
     /// Where fire may spread (`ServerLevel.canSpreadFireAround`): within
     /// `fire_radius` of a player's position, anywhere at -1.
     pub fire_radius: i32,
+    /// `max-chained-neighbor-updates`; without it there is no end to them.
+    pub max_chained: Option<u64>,
     pub players: Vec<[f64; 3]>,
 }
 

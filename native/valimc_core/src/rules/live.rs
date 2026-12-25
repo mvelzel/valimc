@@ -686,6 +686,7 @@ pub fn run_ticking(
         .with_budget(budget.unwrap_or(u64::MAX))
         .with_options(input.options);
     if let Some(level) = input.level {
+        engine.max_chained = level.max_chained.unwrap_or(u64::MAX);
         engine.level = level.clone();
     }
     engine.redstone.time = input.time;

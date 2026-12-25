@@ -6,7 +6,7 @@ defmodule Valimc.Admin.Lists do
   One owner holds the lists and writes their files in the world directory
   (`Valimc.Admin.ListFile`) when a command changes them; the name cache is
   written at most once a second. Logins and permission checks read the
-  published ETS rows without calling the owner: `{:op, uuid}`,
+  published ETS rows without calling the owner: `{:op, uuid}`, `:ops` (whether there is one),
   `{:white, uuid}`, `{:ban, uuid}` and `{:ip_ban, ip}`. A change writes its
   file first (`Valimc.Storage.DurableFile`) and then updates only the rows it touches,
   so a reader never sees a list half replaced nor a row the disk does not
@@ -44,6 +44,9 @@ defmodule Valimc.Admin.Lists do
       nil -> nil
     end
   end
+
+  @doc "Whether there is an operator."
+  def ops?, do: match?({:ops, true}, lookup(:ops))
 
   def whitelisted?(uuid), do: lookup({:white, uuid}) != nil
 
@@ -169,7 +172,11 @@ defmodule Valimc.Admin.Lists do
   def handle_call({:remove_ops, profiles}, _from, state) do
     changed = Enum.filter(profiles, &Map.has_key?(state.ops, &1.uuid))
     next = %{state | ops: Map.drop(state.ops, Enum.map(changed, & &1.uuid))}
-    commit(state, next, :ops, changed, fn -> delete_rows(changed, :op) end)
+
+    commit(state, next, :ops, changed, fn ->
+      delete_rows(changed, :op)
+      :ets.insert(@table, {:ops, next.ops != %{}})
+    end)
   end
 
   def handle_call({:ban, profiles, entry}, _from, state) do
@@ -383,9 +390,10 @@ defmodule Valimc.Admin.Lists do
     end
   end
 
-  defp publish(:ops, ops),
-    do:
-      :ets.insert(@table, for({uuid, op} <- ops, do: {{:op, uuid}, op.name, op.level, op.bypass}))
+  defp publish(:ops, ops) do
+    rows = for {uuid, op} <- ops, do: {{:op, uuid}, op.name, op.level, op.bypass}
+    :ets.insert(@table, if(rows == [], do: [], else: [{:ops, true} | rows]))
+  end
 
   defp publish(:whitelist, list),
     do: :ets.insert(@table, for({uuid, name} <- list, do: {{:white, uuid}, name}))

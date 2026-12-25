@@ -116,5 +116,7 @@ VALIMC_PORT=0 python3 scripts/heavy.py mix run bench/worldgen_live.exs OUT.json 
   ([VMC-081a](tickets/done/VMC-081a.md)). `bench/tick_budget.Dockerfile` runs it on
   Linux; pin it with `--cpuset-cpus=0,1`, because a `--cpus` quota throttles
   every thread alike.
-- `bench/load.py` drives many scripted connections over a flat world. It tests
-  connections, visibility and movement, not survival.
+- `bench/swarm.py` joins many clients from a process of their own to a real server, ValiMC or
+  another, in shapes from a crowd to explorers (`list`). Each run leaves a record in
+  `bench/results/swarm/` that `again` plays once more. What the clients saw compares servers;
+  each server's own ticks do not mean the same.

@@ -718,9 +718,17 @@ defmodule Valimc.Player.Vitals do
     state
     |> finish_respawn(player, if(keep, do: state.inventory))
     |> Valimc.Player.RespawnPoint.after_respawn()
+    |> haunt()
   end
 
   def continue_life(state), do: state
+
+  # Who died in a hardcore world only watches from then on (`handleClientCommand`).
+  defp haunt(state) do
+    if Valimc.World.Settings.get(:hardcore),
+      do: elem(Valimc.Player.GameModes.set(state, :spectator), 1),
+      else: state
+  end
 
   defp keeps_inventory?(player),
     do: player.game_mode.current == :spectator or GameRules.get(:keep_inventory)
@@ -1268,9 +1276,10 @@ defmodule Valimc.Player.Vitals do
   end
 
   # The powder snow or cauldron that puts it out breaks or loses a level
-  # (VMC-005f); a player may always change it.
+  # (VMC-005f), where the player may change it.
   def apply_fire_contact(state, {:douse, {x, _, z} = cell}) do
     with true <- state.player.living.fire_ticks > 0,
+         true <- Valimc.Admin.Protection.may_interact?(state.player.uuid, cell),
          {:ok, owner} <-
            World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
          do: World.Region.bucket(owner, {:douse, cell, true})

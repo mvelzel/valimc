@@ -71,7 +71,7 @@ defmodule Valimc.Commands.Datapacks do
   @impl true
   def init(opts) do
     base = Keyword.get(opts, :dir, Valimc.config(:world_path))
-    {enabled, disabled} = DataPack.choice!(base)
+    {enabled, disabled} = choice(base)
     state = look(%{base: base, available: %{}, selected: enabled, disabled: disabled})
 
     state =
@@ -80,6 +80,18 @@ defmodule Valimc.Commands.Datapacks do
         else: %{state | selected: ["vanilla" | state.selected]}
 
     {:ok, load(%{state | selected: state.selected ++ found(state)})}
+  end
+
+  # A world that never chose starts with `initial-enabled-packs` and without
+  # `initial-disabled-packs`.
+  defp choice(base) do
+    case DataPack.choice!(base) do
+      {[], []} ->
+        {Valimc.config(:initial_enabled_packs), Valimc.config(:initial_disabled_packs)}
+
+      choice ->
+        choice
+    end
   end
 
   @impl true

@@ -8,8 +8,10 @@ defmodule Valimc.World.Section.Hangings do
   spread over the ticks. Nothing else of them ticks.
   """
   import Valimc.World.Section
+  alias Valimc.Admin.Protection
   alias Valimc.Data.{Box, Grid}
   alias Valimc.Entity.{Attached, Body, Combat, Creation, Cushion, Hanging, Spatial, Store}
+  alias Valimc.Living.DamageSource
   alias Valimc.Menus.MapItems
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Clock, GameEvents, GameRules, Maps, Tickets, View}
@@ -26,10 +28,22 @@ defmodule Valimc.World.Section.Hangings do
   The change and outcome of a hit on a store's entry (`Combat.resolve/2`),
   with what the game rules say of an attached entity's.
   """
-  def resolve(%{body: %Body{type: type} = body, entity: e}, hit) when type in @types,
-    do: heard(Attached.hit(body, {e.x, e.y, e.z}, hit, rules()), body, {e.x, e.y, e.z})
+  def resolve(%{body: %Body{type: type} = body, entity: e}, hit) when type in @types do
+    if denied?(body, hit),
+      do: {:keep, %{hurt: false}},
+      else: heard(Attached.hit(body, {e.x, e.y, e.z}, hit, rules()), body, {e.x, e.y, e.z})
+  end
 
   def resolve(entry, hit), do: Combat.resolve(entry, hit)
+
+  # Where a player may change nothing it strikes none off, nor breaks a cushion
+  # in any way (`skipAttackInteraction`, `Cushion.isBreakingDeniedAtPosFor`).
+  defp denied?(%{type: type, data: %{cell: cell}}, %{attacker: %{player: true, uuid: uuid}} = hit) do
+    (type == @cushion or DamageSource.type(hit.source) == :player_attack) and
+      not Protection.may_interact?(uuid, cell)
+  end
+
+  defp denied?(_body, _hit), do: false
 
   @doc """
   What an explosion does to one: the hit breaks it whatever its damage, and

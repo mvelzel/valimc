@@ -40,6 +40,7 @@ defmodule Valimc.Application do
     Valimc.Net.LoginKeys.init!()
     Valimc.Commands.init!()
     Valimc.Data.Metrics.init!()
+    Valimc.Data.Latency.init!()
     Valimc.Data.LogLimit.init!()
     Valimc.Data.ProfileTicks.init!()
     Valimc.Entity.Ids.init!()
@@ -48,6 +49,8 @@ defmodule Valimc.Application do
     Valimc.World.Waypoints.init!()
     Valimc.Storage.Log.init!()
     Valimc.Net.Status.init!()
+    Valimc.Net.Welcome.init!()
+    Valimc.Session.Replication.scale_entities(Valimc.config(:entity_range_percentage))
 
     if not Valimc.Player.GameMode.valid?(Valimc.config(:default_game_mode)),
       do: raise("Invalid default game mode")

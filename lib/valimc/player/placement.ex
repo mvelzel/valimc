@@ -12,6 +12,7 @@ defmodule Valimc.Player.Placement do
   portals light them in a task (`Valimc.World.Portal.Items`), since a portal's
   frame may span sections.
   """
+  alias Valimc.Admin.Protection
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Cushion, Hanging}
   alias Valimc.Physics.{CollisionContext, Kernel}
@@ -56,7 +57,12 @@ defmodule Valimc.Player.Placement do
     case UseItemOn.decode(payload) do
       {:ok, request} ->
         cond do
-          state.table_menu != nil or not Mining.inside_border?(request.position) ->
+          protected?(state, request) ->
+            send_packets(state, [Protection.message(request.position)])
+            Menus.acknowledge_table_use(state, request)
+
+          state.table_menu != nil or
+              not Protection.may_interact?(state.player.uuid, request.position) ->
             Menus.acknowledge_table_use(state, request)
 
           state.life_stage == :alive and Input.loaded?(state.player.input) and
@@ -76,6 +82,12 @@ defmodule Valimc.Player.Placement do
       {:error, _} ->
         reject(state, "Malformed block interaction")
     end
+  end
+
+  defp protected?(state, %{position: position, cursor: cursor}) do
+    state.life_stage == :alive and Protection.protected?(state.player.uuid, position) and
+      Mining.reachable?(state, position) and
+      Valimc.Living.Interaction.valid_hit?(position, cursor)
   end
 
   # What transforms a block counts on the block as it was too, `state`.

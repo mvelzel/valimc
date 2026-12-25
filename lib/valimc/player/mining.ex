@@ -7,6 +7,7 @@ defmodule Valimc.Player.Mining do
   block, its drops and experience) in one plain call
   (`Region.mine_block/4`), wearing the tool in the same callback.
   """
+  alias Valimc.Admin.Protection
   alias Valimc.Data.Grid
   alias Valimc.Protocol.{ItemStack, ItemTypes, Packets, Wire}
   alias Valimc.Player.{CreativeInventory, Items, ItemUse, Movement, Noise, Statistics}
@@ -155,13 +156,10 @@ defmodule Valimc.Player.Mining do
     state.phase == :play and state.life_stage == :alive and
       state.player.game_mode.current == :survival and state.player.living.health.value > 0 and
       Input.loaded?(state.player.input) and not state.teleport_pending and
-      reachable?(state, position) and inside_border?(position) and
+      reachable?(state, position) and
+      Protection.may_interact?(state.player.uuid, position) and
       Valimc.Blocks.MiningTools.can_destroy?(Inventory.held(state.inventory, :main), false)
   end
-
-  @doc "Vanilla's `mayInteract`: blocks outside the world border cannot be broken or used."
-  def inside_border?(position),
-    do: Valimc.World.Border.interactable?(Valimc.World.Clock.border_physics(), position)
 
   def mining_changed(%{mining: nil} = state), do: state
   def mining_changed(state), do: %{state | mining: %{state.mining | needs_check: true}}
@@ -407,13 +405,29 @@ defmodule Valimc.Player.Mining do
     end
   end
 
-  def break_block_action(
-        %{player: %{game_mode: %{current: :survival}}} = state,
-        action,
-        position,
-        face,
-        sequence
-      ) do
+  @start ItemTypes.action_id("start_destroy_block")
+
+  @doc "A `player_action` that starts, stops or gives up breaking the block at `position`."
+  def break_block_action(state, @start = action, position, face, sequence) do
+    if state.life_stage == :alive and Protection.protected?(state.player.uuid, position) and
+         reachable?(state, position) do
+      send_packets(state, [Protection.message(position), Packets.ack(sequence)])
+      state
+    else
+      act(state, action, position, face, sequence)
+    end
+  end
+
+  def break_block_action(state, action, position, face, sequence),
+    do: act(state, action, position, face, sequence)
+
+  defp act(
+         %{player: %{game_mode: %{current: :survival}}} = state,
+         action,
+         position,
+         face,
+         sequence
+       ) do
     state = survival_mining_action(state, action, position, face)
     # After what the action changed (`ServerGamePacketListenerImpl.tick`): an
     # acknowledgement ahead of it puts the block back at the client first.
@@ -422,13 +436,14 @@ defmodule Valimc.Player.Mining do
     state
   end
 
-  def break_block_action(state, action, position, _face, sequence) do
+  defp act(state, action, position, _face, sequence) do
     if action in [
          ItemTypes.action_id("start_destroy_block"),
          ItemTypes.action_id("stop_destroy_block")
        ] and
          state.player.game_mode.current == :creative and state.life_stage == :alive and
-         reachable?(state, position) and inside_border?(position) and not state.teleport_pending do
+         reachable?(state, position) and Protection.may_interact?(state.player.uuid, position) and
+         not state.teleport_pending do
       Valimc.Player.Placement.destroy(
         state,
         position,

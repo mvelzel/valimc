@@ -52,13 +52,15 @@ defmodule Valimc.Worldgen.Generator do
 
     with base when is_binary(base) <- base,
          false <- File.exists?(Spec.path(base)),
+         :ok <- hardcore(base),
          :vanilla <- Valimc.config(:generator) do
       seed = Valimc.config(:seed) || random_seed()
 
       case create(base, seed,
              level_type: Valimc.config(:level_type),
              generator_settings: Valimc.config(:generator_settings),
-             structures: Valimc.config(:generate_structures)
+             structures: Valimc.config(:generate_structures),
+             hardcore: Valimc.config(:hardcore)
            ) do
         :ok -> :ok
         {:error, reason} -> raise "Cannot create the world: #{inspect(reason)}"
@@ -66,6 +68,15 @@ defmodule Valimc.Worldgen.Generator do
     end
 
     Spec.load!()
+  end
+
+  # A new flat world has no metadata; only that it is hardcore is written.
+  defp hardcore(base) do
+    with true <- Valimc.config(:hardcore) and Valimc.config(:generator) == :flat,
+         false <- File.exists?(Valimc.World.ClockStore.path(base)),
+         {:ok, saved} <- Settings.read(base),
+         do: Settings.write(base, Map.put(saved, :hardcore, true)),
+         else: (_ -> :ok)
   end
 
   @doc "The configured world's overworld spawn information (`Spec.client_info/2`)."
@@ -96,7 +107,8 @@ defmodule Valimc.Worldgen.Generator do
 
       with {:ok, {x, y, z}} <- search_spawn(base, spec, features),
            spawn = %{dimension: :overworld, position: {x, y, z}, yaw: 0.0, pitch: 0.0},
-           :ok <- Settings.write(base, %{spawn: spawn}),
+           hardcore = if(opts[:hardcore], do: %{hardcore: true}, else: %{}),
+           :ok <- Settings.write(base, Map.put(hardcore, :spawn, spawn)),
            do: Spec.write(base, generator)
     end
   end

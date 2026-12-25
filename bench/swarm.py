@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Many clients on a real server, and the record to run the same again (VMC-056f, VMC-057b).
+
+    python3 scripts/heavy.py python3 bench/swarm.py run together --players 100 --server valimc=RELEASE
+    python3 scripts/heavy.py python3 bench/swarm.py run apart build --players 50 100 200 --server ...
+    python3 scripts/heavy.py python3 bench/swarm.py again RECORD.json [--server ...]
+    python3 bench/swarm.py show RECORD.json...
+    python3 bench/swarm.py list
+
+A server is a name and what starts it: `valimc=` a release directory (`mix release`), any
+other name a server jar. Each run makes a new world in a new directory, writes one
+`server.properties` that every server reads, joins the clients of `bench/swarm`, lets them
+play until the views are there and the warm-up is over, and measures. What the clients saw
+is comparable between servers. `/tick query` is each server's own count of its ticks: a
+tick is the whole server in vanilla, one group of sections in ValiMC.
+
+The record holds the workload, the settings, the revision and the host with the results,
+in `bench/results/swarm/`, so `again` needs nothing else. Nothing here names a winner: read
+[measurements](../docs/performance.md) before comparing.
+"""
+import argparse, datetime, hashlib, json, os, pathlib, platform, re, socket, struct, subprocess, sys, tempfile, time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RESULTS = ROOT / 'bench/results/swarm'
+TARGET = ROOT / 'native/target/swarm'
+
+# On vanilla's flat world the ground ends below y -60.
+FLAT = {'level-type': 'minecraft:flat'}
+SAFE = 'effect give @s minecraft:resistance infinite 4 true'
+GROUND = [SAFE, 'tp @s {x} -60 {z}']
+SURFACE = [SAFE, 'spreadplayers {x} {z} 0 8 false @s']
+
+WORKLOADS = {
+    'join': {
+        'about': 'Everyone joins at once, in one place on flat ground, and stands there.',
+        'spacing': 2, 'commands': GROUND, 'properties': FLAT},
+    'together': {
+        'about': 'Everyone within sight of everyone, walking and swinging, on flat ground.',
+        'join_per_second': 20, 'spacing': 2, 'motion': 'walk', 'speed': 4.3, 'radius': 1,
+        'commands': GROUND, 'properties': FLAT},
+    'build': {
+        'about': 'Builders side by side: each places or breaks a block four times a second.',
+        'join_per_second': 20, 'spacing': 8, 'build_every': 5,
+        'commands': ['gamemode creative', 'tp @s {x} -60 {z}'], 'properties': FLAT},
+    'apart': {
+        'about': 'Everyone alone in a generated world at night, 400 blocks from the next, with the mobs that come.',
+        'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'warm_seconds': 30,
+        'first_commands': ['time set midnight'], 'commands': SURFACE, 'properties': {}},
+    'explore': {
+        'about': 'Everyone flies straight on at 10 blocks a second into terrain nobody has seen.',
+        'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'motion': 'fly', 'speed': 10,
+        'commands': ['gamemode creative', 'tp @s {x} 200 {z}'], 'properties': {}},
+    'slow': {
+        'about': 'As `together`, while a tenth of the clients read only 20 kB a second.',
+        'like': 'together', 'slow_share': 0.1},
+    'leaving': {
+        'about': 'As `together`, while each client breaks off after 5 to 8 seconds and joins again.',
+        'like': 'together', 'churn_seconds': 5, 'join_seconds': 30, 'reset': True, 'rejoin': True},
+}
+
+
+def workload(name, players, changes):
+    work = dict(WORKLOADS[name])
+    if like := work.pop('like', None):
+        work = WORKLOADS[like] | work
+    work = {'seconds': 60, 'warm_seconds': 10, 'view': 10} | work | {'name': name, 'players': players}
+    if share := work.pop('slow_share', None):
+        work['slow_readers'] = max(1, round(players * share))
+    return work | changes
+
+
+def properties(work, port, rcon):
+    """One file for every server; what differs is only what the workload names."""
+    return {
+        'server-ip': '127.0.0.1', 'server-port': port, 'online-mode': 'false',
+        'enforce-secure-profile': 'false', 'max-players': work['players'] + 10,
+        'enable-rcon': 'true', 'rcon.port': rcon, 'rcon.password': 'swarm',
+        'broadcast-rcon-to-ops': 'false', 'broadcast-console-to-ops': 'false',
+        'gamemode': 'survival', 'difficulty': 'normal', 'spawn-protection': 0, 'allow-flight': 'true',
+        'view-distance': work['view'], 'simulation-distance': work.get('simulation', 10),
+        'level-seed': '20261225', 'level-name': 'world',
+    } | work.get('properties', {})
+
+
+def offline_uuid(name):
+    digest = bytearray(hashlib.md5(f'OfflinePlayer:{name}'.encode()).digest())
+    digest[6] = digest[6] & 15 | 0x30
+    digest[8] = digest[8] & 63 | 0x80
+    text = digest.hex()
+    return '-'.join([text[:8], text[8:12], text[12:16], text[16:20], text[20:]])
+
+
+def free_ports(count):
+    probes = [socket.socket() for _ in range(count)]
+    try:
+        for probe in probes:
+            probe.bind(('127.0.0.1', 0))
+        return [probe.getsockname()[1] for probe in probes]
+    finally:
+        for probe in probes:
+            probe.close()
+
+
+class Rcon:
+    def __init__(self, port):
+        self.socket = socket.create_connection(('127.0.0.1', port), 60)
+        self.packet(3, 'swarm')
+
+    def packet(self, kind, text):
+        body = struct.pack('<ii', 1, kind) + text.encode() + b'\0\0'
+        self.socket.sendall(struct.pack('<i', len(body)) + body)
+        length = struct.unpack('<i', self.exactly(4))[0]
+        return self.exactly(length)[8:-2].decode(errors='replace')
+
+    def exactly(self, count):
+        data = b''
+        while len(data) < count:
+            part = self.socket.recv(count - len(data))
+            if not part:
+                raise ConnectionError('RCON closed')
+            data += part
+        return data
+
+    def run(self, command):
+        with self.socket:
+            return re.sub('§.', '', self.packet(2, command))
+
+
+def used(pid):
+    """CPU seconds and MiB in memory of a process and all below it."""
+    rows = subprocess.run(['ps', '-Ao', 'pid=,ppid=,time=,rss='], capture_output=True, text=True).stdout
+    table = {}
+    for row in rows.splitlines():
+        child, parent, spent, rss = row.split()
+        seconds = 0.0
+        for part in re.split('[-:]', spent):
+            seconds = seconds * 60 + float(part)
+        table[int(child)] = (int(parent), seconds, int(rss))
+    family, before = {pid}, set()
+    while family != before:
+        before = set(family)
+        family |= {child for child, (parent, *_) in table.items() if parent in family}
+    mine = [table[each] for each in family if each in table]
+    return sum(row[1] for row in mine), sum(row[2] for row in mine) / 1024
+
+
+def start(kind, target, folder, java):
+    environment = {key: value for key, value in os.environ.items() if not key.startswith('VALIMC_')}
+    if kind == 'valimc':
+        command = [str(pathlib.Path(target).resolve() / 'bin/valimc'), 'start']
+        environment |= {'RELEASE_NODE': 'swarm@127.0.0.1', 'VALIMC_CONSOLE': 'false', 'VALIMC_WORLD': 'world'}
+    else:
+        if not (folder / 'eula.txt').exists():
+            sys.exit('Another server starts only once its EULA is accepted: --accept-eula says so.')
+        command = [*java, '-jar', str(pathlib.Path(target).resolve()), 'nogui']
+    log = (folder / 'server.log').open('w')
+    return subprocess.Popen(command, cwd=folder, env=environment, stdin=subprocess.DEVNULL,
+                            stdout=log, stderr=subprocess.STDOUT)
+
+
+def ready(server, port, folder):
+    for _ in range(1200):
+        if server.poll() is not None:
+            sys.exit('The server ended:\n' + (folder / 'server.log').read_text()[-3000:])
+        try:
+            return Rcon(port).socket.close()
+        except OSError:
+            time.sleep(0.25)
+    sys.exit('The server did not start in five minutes')
+
+
+def play(work, kind, target, options):
+    folder = pathlib.Path(tempfile.mkdtemp(prefix='swarm-'))
+    port, rcon_port = free_ports(2)
+    settings = properties(work, port, rcon_port)
+    (folder / 'server.properties').write_text(''.join(f'{key}={value}\n' for key, value in settings.items()))
+    names = [f'Swarm{index}' for index in range(work['players'])]
+    operators = [{'uuid': offline_uuid(name), 'name': name, 'level': 4, 'bypassesPlayerLimit': False} for name in names]
+    for place in (folder, folder / 'world'):
+        place.mkdir(exist_ok=True)
+        if kind == 'valimc' or place == folder:
+            (place / 'ops.json').write_text(json.dumps(operators))
+    if options.accept_eula:
+        (folder / 'eula.txt').write_text('eula=true\n')
+    (folder / 'workload.json').write_text(json.dumps(work))
+
+    server = start(kind, target, folder, options.java.split())
+    swarm = None
+    try:
+        ready(server, rcon_port, folder)
+        console = lambda command: Rcon(rcon_port).run(command)
+        for command in work.get('first_commands', []):
+            console(command)
+        swarm = subprocess.Popen(
+            [TARGET / 'release/swarm', folder / 'workload.json', ROOT / 'priv/protocol/packets.json', f'127.0.0.1:{port}'],
+            stdout=(folder / 'clients.json').open('w'), stderr=subprocess.PIPE, text=True)
+        samples, at = {}, {}
+        for line in swarm.stderr:
+            line = line.strip()
+            print(f'  {line}', flush=True)
+            word = line.split()[0]
+            at[word] = (time.time(), used(server.pid), used(swarm.pid))
+            if word == 'over':
+                for command in ['tick query'] + (['spark tps', 'spark ping'] if kind == 'valimc' else []):
+                    samples[command] = console(command)
+        swarm.wait()
+        clients = json.loads((folder / 'clients.json').read_text())
+        begin, end = at['measuring'], at['over']
+        wall = end[0] - begin[0]
+        result = {
+            'clients': clients,
+            'server': {
+                'cores_used': round((end[1][0] - begin[1][0]) / wall, 2),
+                'cores_used_by_clients': round((end[2][0] - begin[2][0]) / wall, 2),
+                'memory_mib': round(end[1][1]),
+                'said': samples,
+            },
+            'load_average': os.getloadavg(),
+        }
+        console('stop')
+        server.wait(timeout=120)
+        result['log_problems'] = problems(folder / 'server.log')
+        return settings, result, folder
+    finally:
+        for process in (swarm, server):
+            if process and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
+def problems(log):
+    lines = [line for line in log.read_text(errors='replace').splitlines()
+             if re.search(r'\[(error|warning)\]|/(ERROR|WARN)\]', line)]
+    return {'count': len(lines), 'first': [line[:300] for line in lines[:10]]}
+
+
+def host():
+    chip = platform.processor()
+    if sys.platform == 'darwin':
+        chip = subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], capture_output=True, text=True).stdout.strip()
+    return {'platform': platform.platform(), 'cpu': chip, 'cores': os.cpu_count()}
+
+
+def revision():
+    git = lambda *arguments: subprocess.run(['git', *arguments], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    return {'commit': git('rev-parse', 'HEAD'), 'changed_files': len(git('status', '--porcelain').splitlines())}
+
+
+def file_digest(path):
+    path = pathlib.Path(path)
+    if path.is_dir():
+        path = path / 'releases/start_erl.data'
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+def record(work, kind, target, options):
+    print(f"{kind}: {work['name']}, {work['players']} players", flush=True)
+    settings, result, folder = play(work, kind, target, options)
+    if options.keep:
+        print(f'  server kept in {folder}')
+    else:
+        subprocess.run(['rm', '-rf', str(folder)])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    whole = {
+        'at': now.isoformat(timespec='seconds'), 'workload': work, 'settings': settings,
+        'target': {'kind': kind, 'path': str(target), 'digest': file_digest(target),
+                   'java': None if kind == 'valimc' else options.java},
+        'revision': revision(), 'host': host(), 'result': result,
+    }
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    path = RESULTS / f"{now:%Y%m%d-%H%M%S}-{kind}-{work['name']}-{work['players']}.json"
+    path.write_text(json.dumps(whole, indent=1) + '\n')
+    show(path)
+
+
+def show(path):
+    whole = json.loads(pathlib.Path(path).read_text())
+    clients, server, work = whole['result']['clients'], whole['result']['server'], whole['workload']
+    times = lambda key: (lambda h: f"{h['p50_ms']:.0f} / {h['p99_ms']:.0f} / {h['max_ms']:.0f}" if h and h.get('count') else '–')(clients[key])
+    print(f"{path}\n{whole['target']['kind']}: {work['name']}, {work['players']} players, "
+          f"{clients['timing']['playing_at_end']} at the end")
+    for label, key in [('joined', 'joined'), ('view complete', 'view_complete'), ('answer to a block action', 'answer'),
+                       ('swing seen by others', 'swing_seen'), ('ping', 'ping'), ('twenty ticks', 'twenty_ticks')]:
+        print(f'  {label:26} {times(key)} ms (p50 / p99 / max)')
+    print(f"  cores {server['cores_used']} (clients {server['cores_used_by_clients']}), {server['memory_mib']} MiB, "
+          f"{clients['bytes'] / 1e6:.0f} MB received, {clients['corrections']} corrections, {clients['deaths']} deaths, "
+          f"{clients['held_share']:.1%} of the time without terrain, {clients['late_client_ticks']} late client ticks")
+    for text in server['said'].values():
+        print('  | ' + text.strip().replace('\n', '\n  | '))
+    for why, count in clients['ends'].items():
+        print(f'  {count} × {why}')
+    if whole['result']['log_problems']['count']:
+        print(f"  {whole['result']['log_problems']['count']} warnings in the log, first: {whole['result']['log_problems']['first'][0]}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('list')
+    shown = commands.add_parser('show')
+    shown.add_argument('records', nargs='+')
+    run, again = commands.add_parser('run'), commands.add_parser('again')
+    run.add_argument('workloads', nargs='+', choices=WORKLOADS)
+    run.add_argument('--players', type=int, nargs='+', default=[50])
+    run.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='change a field of the workload')
+    again.add_argument('record')
+    for each in (run, again):
+        each.add_argument('--server', action='append', default=[], metavar='NAME=PATH')
+        each.add_argument('--java', default='java -Xms4G -Xmx4G', help='what starts a jar')
+        each.add_argument('--accept-eula', action='store_true', help="you accept Minecraft's EULA for these servers")
+        each.add_argument('--keep', action='store_true', help='keep the world and the log')
+    options = parser.parse_args()
+
+    if options.command == 'list':
+        for name, work in WORKLOADS.items():
+            print(f"{name:10} {work['about']}")
+        return
+    if options.command == 'show':
+        for path in options.records:
+            show(path)
+        return
+
+    subprocess.run(['cargo', 'build', '--release', '--quiet'], cwd=ROOT / 'bench/swarm', check=True,
+                   env=os.environ | {'CARGO_TARGET_DIR': str(TARGET)})
+    servers = [each.split('=', 1) for each in options.server]
+    if options.command == 'again':
+        old = json.loads(pathlib.Path(options.record).read_text())
+        works = [old['workload']]
+        servers = servers or [[old['target']['kind'], old['target']['path']]]
+    else:
+        changes = {key: json.loads(value) for key, value in (each.split('=', 1) for each in options.set)}
+        works = [workload(name, players, changes) for name in options.workloads for players in options.players]
+    if not servers:
+        parser.error('--server is needed')
+    for work in works:
+        for kind, target in servers:
+            record(work, kind, target, options)
+
+
+if __name__ == '__main__':
+    main()

@@ -14,7 +14,6 @@ defmodule Valimc.Player.Hand do
     Food,
     Items,
     ItemUse,
-    Mining,
     Noise
   }
 
@@ -159,7 +158,7 @@ defmodule Valimc.Player.Hand do
 
   defp water?(%{player: player}) do
     with %{miss: false, position: position} <- Buckets.aim(player, :empty),
-         true <- Mining.inside_border?(position) do
+         true <- Valimc.Admin.Protection.may_interact?(player.uuid, position) do
       BlockFacts.fluid(Buckets.block_at(player.dimension, position)).kind == :water
     else
       _ -> false

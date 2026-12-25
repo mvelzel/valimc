@@ -43,8 +43,8 @@ defmodule Valimc.Commands.Functions do
     end
   end
 
-  @doc "The permission level of a function's commands (vanilla's default `function-permission-level`)."
-  def level, do: 2
+  @doc "The permission level of a function's commands (`function-permission-level`)."
+  def level, do: Valimc.config(:function_level)
 
   @doc """
   The names to complete a function with, with those of tags and functions that

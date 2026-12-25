@@ -21,9 +21,11 @@ defmodule Valimc.Admin.Properties do
     {"allow-flight", :allow_flight, :boolean},
     {"broadcast-console-to-ops", :broadcast_console_to_ops, :boolean},
     {"broadcast-rcon-to-ops", :broadcast_rcon_to_ops, :boolean},
+    {"bug-report-link", :bug_report_link, :text},
     {"chat-spam-threshold-seconds", :chat_spam_seconds, :integer},
     {"command-spam-threshold-seconds", :command_spam_seconds, :integer},
     {"difficulty", :difficulty, {:one_of, @difficulties}},
+    {"enable-code-of-conduct", :code_of_conduct, :boolean},
     {"enable-query", :query, :boolean, "VALIMC_QUERY"},
     {"enable-rcon", :rcon, :boolean, "VALIMC_RCON"},
     {"enable-status", :enable_status, :boolean},
@@ -35,7 +37,10 @@ defmodule Valimc.Admin.Properties do
     {"gamemode", :default_game_mode, {:one_of, @modes}, "VALIMC_GAME_MODE"},
     {"generate-structures", :generate_structures, :boolean},
     {"generator-settings", :generator_settings, :json},
+    {"hardcore", :hardcore, :boolean},
     {"hide-online-players", :hide_online_players, :boolean},
+    {"initial-disabled-packs", :initial_disabled_packs, :names},
+    {"initial-enabled-packs", :initial_enabled_packs, :names},
     {"level-name", :world_path, :text, "VALIMC_WORLD"},
     {"level-seed", :seed, :seed, "VALIMC_SEED"},
     {"level-type", :level_type, :lower},
@@ -54,6 +59,12 @@ defmodule Valimc.Admin.Properties do
     {"rate-limit", :rate_limit, :integer},
     {"rcon.password", :rcon_password, :text},
     {"rcon.port", :rcon_port, :integer},
+    {"require-resource-pack", :require_resource_pack, :boolean},
+    {"resource-pack", :resource_pack, :text},
+    {"resource-pack-hash", :resource_pack_hash, :text},
+    {"resource-pack-id", :resource_pack_id, :text},
+    {"resource-pack-prompt", :resource_pack_prompt, :text},
+    {"resource-pack-sha1", :resource_pack_sha1, :text},
     {"server-ip", :ip, :address, "VALIMC_BIND"},
     {"server-port", :port, :integer, "VALIMC_PORT"},
     {"simulation-distance", :simulation_distance, {:clamp, 2, 32}},
@@ -86,6 +97,13 @@ defmodule Valimc.Admin.Properties do
   @doc "Read the settings into the application's configuration, before anything starts."
   def load!(environment \\ System.get_env()) do
     {path, file} = file!(environment)
+
+    given =
+      for {property, key, _type, variable} <- settings(),
+          environment[variable] != nil or file[property] != nil,
+          do: key
+
+    put(:given_settings, given)
 
     for {property, key, type, variable} <- settings() do
       case {environment[variable], file[property]} do
@@ -136,6 +154,11 @@ defmodule Valimc.Admin.Properties do
   def value(:text, text), do: {:ok, text}
   def value(:lower, text), do: {:ok, String.downcase(text)}
   def value(:json, text), do: {:ok, if(text == "", do: "{}", else: text)}
+
+  def value(:names, text),
+    do:
+      {:ok, for(name <- String.split(text, ","), name = String.trim(name), name != "", do: name)}
+
   def value(:boolean, text), do: {:ok, String.downcase(text) == "true"}
 
   def value(:integer, text) do

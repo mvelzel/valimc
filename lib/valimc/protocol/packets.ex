@@ -44,6 +44,7 @@ defmodule Valimc.Protocol.Packets do
     )
   end
 
+  @doc "What a client learns of the registries, in configuration."
   def configuration do
     registries =
       for {name, entries} <- Enum.sort(Data.registries()) do
@@ -58,13 +59,12 @@ defmodule Valimc.Protocol.Packets do
         )
       end
 
-    [packet("update_enabled_features", [<<1>>, Wire.string("minecraft:vanilla")], :configuration)] ++
-      registries ++
-      [
-        packet("update_tags", Data.tags_payload(), :configuration),
-        packet("finish_configuration", <<>>, :configuration)
-      ]
+    registries ++ [packet("update_tags", Data.tags_payload(), :configuration)]
   end
+
+  def features,
+    do:
+      packet("update_enabled_features", [<<1>>, Wire.string("minecraft:vanilla")], :configuration)
 
   def teleport(player, teleport_id, {dx, dy, dz} \\ {0.0, 0.0, 0.0}) do
     %{x: x, y: y, z: z, yaw: yaw, pitch: pitch} = player

@@ -14,7 +14,7 @@ defmodule Valimc.Net.Link do
   `{:player_out, items}`: frames to write and view changes (the player's
   pose and teleport state, a view reset on respawn or travel), in order.
   """
-  alias Valimc.Data.Grid
+  alias Valimc.Data.{Grid, Latency}
   require Logger
   alias Valimc.Protocol.Codec
   alias Valimc.Protocol.{Data, EntityPackets, ItemTypes, Packets, Wire}
@@ -190,7 +190,9 @@ defmodule Valimc.Net.Link do
       end)
 
   # The session has handled the inputs up to `mark`: the socket is read on.
-  def info({:input_mark, mark}, state) do
+  def info({:input_mark, {mark, sent}, handled}, state) do
+    Latency.record(:handled, sent, handled)
+    Latency.record(:answered, handled)
     full = window_full?(state)
     state = %{state | inputs_handled: mark}
 
@@ -224,7 +226,10 @@ defmodule Valimc.Net.Link do
 
     Valimc.Session.Messages.guard(state, fn ->
       Process.send_after(self(), :publish_movement, 50)
-      {:noreply, replicate(state)}
+      started = Latency.now()
+      state = replicate(state)
+      Latency.record(:view, started)
+      {:noreply, state}
     end)
   end
 
@@ -259,7 +264,7 @@ defmodule Valimc.Net.Link do
     if id == @player_action, do: hold_break(payload)
     forward(state, {:input, id, payload})
     inputs = state.inputs + 1
-    if rem(inputs, @input_mark) == 0, do: forward(state, {:input_mark, inputs})
+    if rem(inputs, @input_mark) == 0, do: forward(state, {:input_mark, {inputs, Latency.now()}})
     %{state | inputs: inputs}
   end
 

@@ -1,7 +1,8 @@
 # `server.properties`, the server list and the query protocol (VMC-010h) against
 # vanilla (`ServerSettingsOracle`).
 alias Valimc.Admin.Properties
-alias Valimc.Net.{Query, Status}
+alias Valimc.Net.{Query, Status, Welcome}
+alias Valimc.Protocol.Wire
 
 [path] = System.argv()
 oracle = path |> File.read!() |> :json.decode()
@@ -38,6 +39,10 @@ values =
             # An address as given, and JSON that vanilla reads leniently.
             {type, _} when type in [:address, :json] ->
               :ok
+
+            {:names, {:ok, names}} ->
+              {:ok, vanilla} = Properties.value(:names, vanilla[property])
+              same.(names, vanilla, about)
 
             {{:clamp, low, high}, {:ok, value}} ->
               same.(
@@ -112,7 +117,49 @@ Enum.reduce(oracle["query"]["steps"], {Query.new(), 1_000_000}, fn step, {state,
   {state, now}
 end)
 
+# What a client is offered before it plays (VMC-054a).
+Logger.configure(level: :none)
+keys = Map.new(Properties.settings(), fn {property, key, type, _} -> {property, {key, type}} end)
+
+offered = &if(&1 != :null, do: hex.(&1))
+
+# The prompt's fields have no order that counts, and a text alone is one with only that.
+prompt = fn bytes ->
+  case Valimc.Data.NBT.decode(bytes) do
+    {:ok, {:string, _} = text} -> {:compound, %{"text" => text}}
+    {:ok, component} -> component
+  end
+end
+
+pack = fn
+  nil ->
+    nil
+
+  <<id::binary-size(16), rest::binary>> ->
+    {url, rest} = Wire.take_string(rest)
+    {hash, <<required, asks, text::binary>>} = Wire.take_string(rest)
+    {id, url, hash, required, if(asks == 1, do: prompt.(text), else: text)}
+end
+
+for row <- oracle["welcome"] do
+  for {_, {key, :text}} <- keys, key != :rcon_password, do: Application.put_env(:valimc, key, "")
+
+  for {property, text} <- row["settings"] do
+    {key, type} = keys[property]
+    {:ok, value} = Properties.value(type, text)
+    Application.put_env(:valimc, key, value)
+  end
+
+  bytes = fn packet -> packet && IO.iodata_to_binary(elem(packet, 1)) end
+  asked = Welcome.read()
+  same.(pack.(bytes.(asked.pack)), pack.(offered.(row["pack"])), row)
+  same.(bytes.(asked.links), offered.(row["links"]), row)
+end
+
+for row <- oracle["conduct"], do: same.(Welcome.plain(row["file"]), row["text"], row)
+
 IO.puts(
   "#{length(oracle["files"])} files with #{values} settings, #{length(oracle["status"])} statuses, " <>
-    "#{length(oracle["legacy"])} old pings and #{length(oracle["query"]["steps"])} queries are vanilla's"
+    "#{length(oracle["legacy"])} old pings, #{length(oracle["query"]["steps"])} queries, " <>
+    "#{length(oracle["welcome"])} offers and #{length(oracle["conduct"])} codes of conduct are vanilla's"
 )

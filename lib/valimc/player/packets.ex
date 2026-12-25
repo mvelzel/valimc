@@ -11,7 +11,8 @@ defmodule Valimc.Player.Packets do
     levels = Valimc.World.Dimension.ids()
 
     Packets.packet("login", [
-      <<player.entity_id::signed-32, 0>>,
+      <<player.entity_id::signed-32>>,
+      Wire.bool(Valimc.World.Settings.get(:hardcore)),
       Wire.varint(length(levels)),
       Enum.map(levels, &Wire.string(Valimc.World.Dimension.name(&1))),
       Wire.varint(Valimc.config(:max_players)),

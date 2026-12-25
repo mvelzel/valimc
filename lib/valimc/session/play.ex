@@ -430,6 +430,7 @@ defmodule Valimc.Session.Play do
         state
         |> Map.replace(wanted, settings.view_distance)
         |> Map.put(:chat_visibility, settings.chat_visibility)
+        |> Map.put(:language, settings.language)
         |> Valimc.Player.Avatar.take(settings)
 
       {:error, _} ->

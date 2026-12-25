@@ -22,7 +22,7 @@ defmodule Valimc.Session.Messages do
   import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
 
   alias Valimc.Menus.Inventory
-  alias Valimc.Data.Metrics
+  alias Valimc.Data.{Latency, Metrics}
   alias Valimc.Player.Input
   alias Valimc.World
   alias Valimc.World.TickClock
@@ -314,6 +314,7 @@ defmodule Valimc.Session.Messages do
            |> Valimc.Player.Lodged.tick()
            |> Vitals.continue_life()
            |> Valimc.Player.Riding.tick()
+           |> Valimc.Player.Floating.tick()
            |> Valimc.Player.Pearls.tick()
            |> Valimc.Player.Camera.tick()
            |> Valimc.Player.Portals.tick()
@@ -424,7 +425,7 @@ defmodule Valimc.Session.Messages do
   # its share of the group's time waits for its next ticks.
   def info({:input_mark, mark}, state) do
     if state.input_spent < @input_share,
-      do: send(state.connection, {:input_mark, mark})
+      do: send(state.connection, {:input_mark, mark, Latency.now()})
 
     {:noreply, %{state | input_held: if(state.input_spent < @input_share, do: nil, else: mark)}}
   end
@@ -527,7 +528,7 @@ defmodule Valimc.Session.Messages do
     state = %{state | input_spent: max(state.input_spent - @input_share, 0)}
 
     if state.input_held && state.input_spent < @input_share do
-      send(state.connection, {:input_mark, state.input_held})
+      send(state.connection, {:input_mark, state.input_held, Latency.now()})
       %{state | input_held: nil}
     else
       state

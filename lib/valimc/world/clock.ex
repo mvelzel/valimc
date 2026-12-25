@@ -132,7 +132,7 @@ defmodule Valimc.World.Clock do
         table = :ets.new(__MODULE__, table_opts)
 
         state = %{
-          data: data,
+          data: configured(data),
           table: table,
           store: store,
           revision: 0,
@@ -161,6 +161,18 @@ defmodule Valimc.World.Clock do
         {:stop, {:clock_load_failed, reason}}
     end
   end
+
+  # What `server.properties` says at every start: the difficulty, locked or not
+  # (`DedicatedServer.initServer`), and how far a border can reach (`max-world-size`).
+  defp configured(data) do
+    level = Enum.find_index(~w(peaceful easy normal hard)a, &(&1 == Valimc.config(:difficulty)))
+    level = if Valimc.World.Settings.get(:hardcore), do: 3, else: level
+    data = if level, do: elem(change(data, {:difficulty, level, true}), 1), else: data
+    borders = Map.new(data.borders, fn {dimension, border} -> {dimension, limited(border)} end)
+    %{data | borders: borders}
+  end
+
+  defp limited(border), do: %{border | absolute_max: Valimc.config(:max_world_size)}
 
   @impl true
   def handle_call(:snapshot, _, state), do: {:reply, state.data, state}
@@ -201,6 +213,9 @@ defmodule Valimc.World.Clock do
   defp change(data, {:difficulty, level}), do: change(data, {:difficulty, level, false})
 
   defp change(data, {:difficulty, level, force}) do
+    # A hardcore world is hard, whatever is asked (`MinecraftServer.setDifficulty`).
+    level = if Valimc.World.Settings.get(:hardcore), do: 3, else: level
+
     with {:ok, difficulty} <- Difficulty.change(data.difficulty, level, force),
          do: {:ok, %{data | difficulty: difficulty}}
   end
@@ -372,7 +387,7 @@ defmodule Valimc.World.Clock do
   defp border_of(borders, dimension) do
     cond do
       Map.has_key?(borders, dimension) -> borders[dimension]
-      dimension in ClockRecord.dimensions() -> Border.new()
+      dimension in ClockRecord.dimensions() -> limited(Border.new())
       true -> :unknown_dimension
     end
   end

@@ -49,6 +49,9 @@ defmodule Valimc.Net.LoginFlow do
   # login continues once it has left, as vanilla waits for it.
   defp join(player, attempts) do
     case PlayerList.join(player, Valimc.Admin.Login.bypasses_limit?(player)) do
+      :ok ->
+        Valimc.World.TickRate.wake()
+
       {:error, {:duplicate, old}} when attempts > 0 ->
         ref = Process.monitor(old)
         reason = Valimc.Text.translatable("multiplayer.disconnect.duplicate_login")
@@ -164,6 +167,12 @@ defmodule Valimc.Net.LoginFlow do
 
         {:ok, storage, snapshot} ->
           mode = snapshot.game_mode || player.game_mode
+
+          mode =
+            if Valimc.config(:force_game_mode),
+              do: %{mode | current: player.game_mode.current},
+              else: mode
+
           abilities = GameMode.abilities(mode, snapshot.flying)
           {:ok, velocity} = Kinetics.restore_velocity(snapshot.velocity)
 

@@ -9,8 +9,7 @@ which goes before the file: `spawn-protection` is `VALIMC_SPAWN_PROTECTION`, `rc
 
 | Setting | Variable, where it has another name | ValiMC's default |
 |---|---|---|
-| `server-ip` | `VALIMC_PROPERTIES` | The settings file; `server.properties` where the server runs by default |
-| `VALIMC_BIND` | `127.0.0.1`; empty in the file is every address |
+| `server-ip` | `VALIMC_BIND` | `127.0.0.1`; empty in the file is every address |
 | `server-port` | `VALIMC_PORT` | |
 | `level-name` | `VALIMC_WORLD` | |
 | `level-seed` | `VALIMC_SEED` | |
@@ -20,10 +19,22 @@ which goes before the file: `spawn-protection` is `VALIMC_SPAWN_PROTECTION`, `rc
 | `white-list` | | `false` |
 | `max-players` | | `512` |
 
-A new world beside such a file is vanilla's terrain, without one it is flat. The server
+A new world beside such a file is vanilla's terrain, without one it is flat. `hardcore` counts only
+when the world is made. The server
 list shows the `server-icon.png` (64 × 64) beside the file. Which settings do nothing, and why, is in
-[VMC-010h](tickets/VMC-010h.md). `/whitelist on`, `/setidletimeout` and their like save their choice
-in the world, which goes before both.
+[VMC-010h](tickets/VMC-010h.md).
+
+`/whitelist on` and `/setidletimeout` save their choice in the world, which goes before both.
+`gamemode` and `difficulty` work the other way round, as in vanilla: given, they are the world's at
+every start, whatever `/defaultgamemode` and `/difficulty` said before; not given, the world keeps its own.
+`spawn-protection` keeps everyone who is no operator from changing blocks around the world spawn
+once the server has an operator, and not while every player is one (`VALIMC_OPERATORS=*`).
+
+Before they play, clients can be asked two things. `enable-code-of-conduct` shows the text in the
+folder `codeofconduct` beside the settings file: a `.txt` per language (`en_us.txt`), and `en_us` for
+who has no text of their own. `resource-pack` offers a pack by its address, with `resource-pack-sha1` and
+`resource-pack-prompt`; `require-resource-pack` turns away who rejects it. `bug-report-link` is a
+link in the pause screen.
 
 ## Variables
 

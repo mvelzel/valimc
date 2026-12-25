@@ -585,7 +585,7 @@ defmodule Valimc.World.Section.Shots do
         Valimc.World.Sounds.play(cell, "minecraft:block.amethyst_block.chime", :block, 1.0, pitch)
         state
 
-      is_integer(block) and shatters?(block, entry.body) ->
+      is_integer(block) and shatters?(block, entry.body) and may_reach?(entry.body, cell) ->
         shatter(state, cell, block)
 
       true ->
@@ -603,7 +603,7 @@ defmodule Valimc.World.Section.Shots do
     block = Rules.hopper_block(state, cell)
 
     if block != nil and not Valimc.Data.BlockFacts.air?(block) and
-         (interacts or Lightable.candle?(block)),
+         (Lightable.candle?(block) or (interacts and may_reach?(entry.body, cell))),
        do: elem(Rules.rule_run(state, %{actions: [{:ignite, cell}], lit_by: lighter(entry)}), 0),
        else: state
   end
@@ -716,6 +716,12 @@ defmodule Valimc.World.Section.Shots do
     broken and Valimc.Data.EntityTypes.tag?(type, "impact_projectiles") and
       Valimc.World.GameRules.get(:projectiles_can_break_blocks) and may_break?(data[:owner])
   end
+
+  # `Projectile.mayInteract` of a player's.
+  defp may_reach?(%{data: %{owner: %{player: true, uuid: uuid}}}, cell),
+    do: Valimc.Admin.Protection.may_interact?(uuid, cell)
+
+  defp may_reach?(_body, _cell), do: true
 
   defp speed(%{velocity: {x, y, z}}), do: :math.sqrt(x * x + y * y + z * z)
 

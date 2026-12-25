@@ -4,7 +4,7 @@ defmodule Valimc.Net.Serverbound do
   alias Valimc.Protocol.{Data, Encryption, Packets, SignedChat, Wire}
   alias Valimc.Session.ChatWindow
 
-  alias Valimc.Net.LoginFlow
+  alias Valimc.Net.{LoginFlow, Welcome}
 
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, reject: 2]
@@ -106,11 +106,7 @@ defmodule Valimc.Net.Serverbound do
     end
   end
 
-  def handle_packet(%{phase: :login, step: :ack} = state, 3, <<>>) do
-    state = %{state | phase: :configuration, step: :known_packs}
-    send_packets(state, [Packets.known_packs()])
-    state
-  end
+  def handle_packet(%{phase: :login, step: :ack} = state, 3, <<>>), do: Welcome.greet(state)
 
   def handle_packet(%{phase: :configuration} = state, id, payload) do
     case {Data.name(:configuration, :serverbound, id), state.step} do
@@ -125,7 +121,19 @@ defmodule Valimc.Net.Serverbound do
           do: reject(state, "The vanilla 26.3 core data pack is required")
 
         send_packets(state, Packets.configuration())
-        %{state | step: :finish}
+        Welcome.next(state)
+
+      {"accept_code_of_conduct", :code_of_conduct} when payload == <<>> ->
+        Welcome.next(state, :code_of_conduct)
+
+      {"resource_pack", _} ->
+        Welcome.pack_answer(state, payload)
+
+      {"keep_alive", _} ->
+        case {payload, state.keepalive} do
+          {<<id::signed-64>>, {id, _sent}} -> %{state | keepalive: nil}
+          _ -> reject(state, "Invalid keepalive")
+        end
 
       {"finish_configuration", :finish} when payload == <<>> ->
         LoginFlow.enter_world(state)
@@ -156,6 +164,9 @@ defmodule Valimc.Net.Serverbound do
         state
         |> Valimc.Session.Play.packet("client_information", payload)
         |> Valimc.Net.Link.forward_input(id, payload)
+
+      "resource_pack" ->
+        Welcome.pack_answer(state, payload)
 
       nil ->
         reject(state, "Unknown packet ID")

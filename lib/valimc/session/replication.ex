@@ -381,7 +381,8 @@ defmodule Valimc.Session.Replication do
 
   @doc """
   Whether the player sees an entity at `{x, z}` whose type vanilla tracks `range`
-  chunks away (VMC-070): within `min(range, view distance)` chunks horizontally,
+  chunks away (VMC-070): within `min(range, view distance)` chunks horizontally, the
+  range scaled by `entity-broadcast-range-percentage`,
   in a tracked chunk. Vanilla also waits until that chunk was sent; entities
   and players here are tracked only in sent chunks (`entity_chunks/2`).
   """
@@ -389,7 +390,7 @@ defmodule Valimc.Session.Replication do
   def sees?(_state, _at, 0), do: false
 
   def sees?(%{view: {_, distance} = view} = state, {x, z}, range) do
-    limit = 16 * min(range, distance)
+    limit = reach(range, distance)
     dx = x - state.player.x
     dz = z - state.player.z
 
@@ -399,9 +400,18 @@ defmodule Valimc.Session.Replication do
 
   def sees?(_state, _at, _range), do: false
 
+  @scale {__MODULE__, :entity_scale}
+
+  @doc "Publishes `entity-broadcast-range-percentage`, read for every entity a player may see."
+  def scale_entities(percentage), do: :persistent_term.put(@scale, percentage)
+
+  # `getEffectiveRange`, in blocks.
+  defp reach(range, distance),
+    do: min(div(16 * range * :persistent_term.get(@scale, 100), 100), 16 * distance)
+
   @doc "The sent chunks that may hold entities tracked `range` chunks away."
   def entity_chunks(%{view: {_, distance}} = state, range) do
-    limit = 16 * min(range, distance)
+    limit = reach(range, distance)
     %{x: x, z: z} = state.player
     {cx0, cz0} = Grid.chunk_key(x - limit, z - limit)
     {cx1, cz1} = Grid.chunk_key(x + limit, z + limit)

@@ -4,6 +4,7 @@ defmodule Valimc.Commands.Spark do
   alias Valimc.Commands.Feedback
   alias Valimc.Commands.Parser.Tree
   alias Valimc.Commands.Parser.Tree.Node
+  alias Valimc.Data.Latency
   alias Valimc.Text
   alias Valimc.Commands.SparkStyle, as: Style
 
@@ -239,6 +240,8 @@ defmodule Valimc.Commands.Spark do
           )
         )
     end
+
+    latencies(source, Map.get(Profiler.health(), :latency_ms, %{}))
   end
 
   defp dispatch(["tickmonitor"], flags, source) do
@@ -298,6 +301,28 @@ defmodule Valimc.Commands.Spark do
       source,
       "/spark processes [--sort memory|mailbox|reductions] · /spark heapsummary · /spark ets · /spark schedulers · /spark gc · /spark activity"
     )
+  end
+
+  # What the server itself adds to a player's ping, stage by stage (VMC-056f).
+  defp latencies(_source, stages) when stages == %{}, do: :ok
+
+  defp latencies(source, stages) do
+    say(source, "Server's share in the last minute (med/95%ile/99%ile/max ms):")
+
+    for stage <- Latency.stages(), values = stages[stage] do
+      times =
+        Enum.map(
+          [values.p50, values.p95, values.p99, values.max],
+          &Style.text("#{Float.round(&1, 1)}", "green")
+        )
+
+      say(
+        source,
+        Style.text("  #{stage} ")
+        |> Text.append(Style.values(times, "/"))
+        |> Text.append(Style.text("  (#{values.count})", "dark_gray"))
+      )
+    end
   end
 
   defp tps(source, h) do

@@ -33,6 +33,8 @@ public final class ServerSettingsOracle {
     out.add("status", status());
     out.add("legacy", legacy());
     out.add("query", query());
+    out.add("welcome", welcome());
+    out.add("conduct", conduct());
     Files.writeString(Path.of(args[0]), out.toString());
     System.exit(0);
   }
@@ -300,5 +302,66 @@ public final class ServerSettingsOracle {
     var out = new JsonObject();
     out.add("steps", steps);
     return out;
+  }
+
+  // The resource pack and the link a client is offered for settings of every kind (VMC-054a).
+  private static JsonArray welcome() throws Exception {
+    var rows = new JsonArray();
+    var links = DedicatedServer.class.getDeclaredMethod("createServerLinks", DedicatedServerSettings.class);
+    links.setAccessible(true);
+    while (rows.size() < 300) {
+      var settings = new Properties();
+      settings.setProperty("resource-pack", pick("", "https://a.example/pack.zip", "pack é", "http://b.example/"));
+      settings.setProperty("resource-pack-id", pick("", "", "5b4d2c1a-0f3e-4d5c-8b7a-69788796a5b4", "1-2-3-4-5", "none"));
+      settings.setProperty("resource-pack-sha1", pick("", "da39a3ee5e6b4b0d3255bfef95601890afd80709", "DA39", "not one"));
+      if (RANDOM.nextInt(3) == 0) settings.setProperty("resource-pack-hash", pick("", "00ff", "da39a3ee5e6b4b0d3255bfef95601890afd80709"));
+      settings.setProperty("require-resource-pack", pick("true", "false", "yes"));
+      settings.setProperty("resource-pack-prompt", pick("", "\"Take it\"", "{\"text\":\"Gold\",\"color\":\"gold\",\"bold\":true}",
+          "[\"a\",{\"translate\":\"gui.yes\"}]", "{\"text\":", "plain", "{\"none\":1}", "7", "[]"));
+      settings.setProperty("bug-report-link", pick("", "https://a.example/bugs?x=1#y", "HTTP://b.example", "ftp://c.example", "d.example", "https://e e", "mailto:f@g.example"));
+      var row = new JsonObject();
+      var given = new JsonObject();
+      for (var name : new TreeSet<>(settings.stringPropertyNames())) given.addProperty(name, settings.getProperty(name));
+      row.add("settings", given);
+      var path = Files.createTempFile("server", ".properties");
+      try (var writer = Files.newBufferedWriter(path)) { settings.store(writer, null); }
+      var read = new DedicatedServerSettings(path);
+      Files.delete(path);
+      row.addProperty("pack", read.getProperties().serverResourcePackInfo.map(info -> bytes(
+          net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket.STREAM_CODEC,
+          new net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket(
+              info.id(), info.url(), info.hash(), info.isRequired(), Optional.ofNullable(info.prompt())))).orElse(null));
+      var link = (ServerLinks) links.invoke(null, read);
+      row.addProperty("links", link.isEmpty() ? null : bytes(
+          net.minecraft.network.protocol.common.ClientboundServerLinksPacket.STREAM_CODEC,
+          new net.minecraft.network.protocol.common.ClientboundServerLinksPacket(link.untrust())));
+      rows.add(row);
+    }
+    return rows;
+  }
+
+  private static <T> String bytes(net.minecraft.network.codec.StreamCodec<ByteBuf, T> codec, T packet) {
+    var buffer = Unpooled.buffer();
+    codec.encode(buffer, packet);
+    return HEX.formatHex(ByteBufUtil.getBytes(buffer));
+  }
+
+  // A code of conduct as a client gets it.
+  private static JsonArray conduct() throws Exception {
+    var rows = new JsonArray();
+    for (int i = 0; i < 200; i++) {
+      var text = new StringBuilder();
+      for (int part = RANDOM.nextInt(12); part > 0; part--)
+        text.append(pick("Be kind.", "§6", "§K", "§z", "§", "é", " ", "\n", "\r\n", "\r", "\n\n", "\t"));
+      var path = Files.createTempFile("conduct", ".txt");
+      Files.writeString(path, text);
+      var lines = String.join("\n", Files.readAllLines(path, StandardCharsets.UTF_8));
+      Files.delete(path);
+      var row = new JsonObject();
+      row.addProperty("file", text.toString());
+      row.addProperty("text", net.minecraft.util.StringUtil.stripColor(lines));
+      rows.add(row);
+    }
+    return rows;
   }
 }

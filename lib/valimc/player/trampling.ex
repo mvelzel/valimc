@@ -1,13 +1,14 @@
 defmodule Valimc.Player.Trampling do
   @moduledoc """
   A player's landing that tramples farmland (VMC-039a, `FarmlandBlock.fallOn`
-  with `Valimc.Blocks.Farmland.tramples?/4`; a player may always trample, as
-  ValiMC has no spawn protection): the farmland's owner turns it to dirt,
+  with `Valimc.Blocks.Farmland.tramples?/4`, but where the spawn is protected
+  from the player): the farmland's owner turns it to dirt,
   then a player standing in the dirt's top sixteenth goes up onto it
   (`Block.pushEntitiesUp`, a teleport that keeps its motion). Turtle eggs a
   player lands or stands on may lose one (VMC-043e, `TurtleEggBlock`), and
   redstone ore it stands on lights up (VMC-005e, `RedStoneOreBlock.stepOn`).
   """
+  alias Valimc.Admin.Protection
   alias Valimc.Blocks.Farmland
   alias Valimc.Data.{Grid, PlayerPose}
   alias Valimc.World.Region
@@ -24,6 +25,7 @@ defmodule Valimc.Player.Trampling do
     {:ok, size} = PlayerPose.dimensions(state.player.pose)
 
     with true <- Farmland.tramples?(block, distance, {size["width"], size["height"]}, roll()),
+         false <- Protection.protected?(state.player.uuid, cell),
          {:ok, owner} <-
            Valimc.World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
          {:ok, 1} <- Region.bucket(owner, {:trample, cell}) do
@@ -65,7 +67,8 @@ defmodule Valimc.Player.Trampling do
   end
 
   defp crush(state, {x, _, z} = cell, odds) do
-    with {:ok, owner} <-
+    with false <- Protection.protected?(state.player.uuid, cell),
+         {:ok, owner} <-
            Valimc.World.existing_owner(Grid.section(state.player.dimension, Grid.chunk_key(x, z))),
          do: Region.crush_egg(owner, cell, odds)
   end

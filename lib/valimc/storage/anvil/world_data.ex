@@ -91,12 +91,15 @@ defmodule Valimc.Storage.Anvil.WorldData do
     {clock_rules, rules} = Map.split(read.rules, Map.keys(GameRules.clock()))
     clock_rule = &Map.get(clock_rules, &1, GameRules.default(&1))
 
-    :ok =
-      Settings.write(base, %{
-        spawn: spawn,
-        default_game_mode: Enum.at(@modes, int(level["GameType"], 0)) || :survival,
-        game_rules: rules
-      })
+    settings = %{
+      spawn: spawn,
+      default_game_mode: Enum.at(@modes, int(level["GameType"], 0)) || :survival,
+      game_rules: rules
+    }
+
+    hardcore = hardcore?(level["difficulty_settings"])
+    settings = if hardcore, do: Map.put(settings, :hardcore, true), else: settings
+    :ok = Settings.write(base, settings)
 
     record = %{
       game_time: time,
@@ -284,6 +287,9 @@ defmodule Valimc.Storage.Anvil.WorldData do
 
   defp difficulty(_none), do: %Difficulty{level: 2}
 
+  defp hardcore?({:compound, settings}), do: flag(settings["hardcore"]) == true
+  defp hardcore?(_none), do: false
+
   # ## Export
 
   @doc """
@@ -343,12 +349,13 @@ defmodule Valimc.Storage.Anvil.WorldData do
       kept =
         case fields["difficulty_settings"] do
           {:compound, kept} -> kept
-          _ -> %{"hardcore" => tag(false)}
+          _ -> %{}
         end
 
       difficulty = %{
         "difficulty" => {:string, Enum.at(@difficulties, record.difficulty.level)},
-        "locked" => tag(record.difficulty.locked)
+        "locked" => tag(record.difficulty.locked),
+        "hardcore" => tag(Map.get(settings, :hardcore, false))
       }
 
       {:ok,

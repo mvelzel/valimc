@@ -4,7 +4,7 @@ defmodule Valimc.Protocol.Codec do
   writes, inbound rate windows and protocol-correct rejection. Connection state
   is passed in; nothing here owns a process.
   """
-  alias Valimc.Data.Metrics
+  alias Valimc.Data.{Latency, Metrics}
   alias Valimc.Protocol.{Encryption, Packets, Wire}
 
   # A session its group hosts (VMC-077i3) has no socket: its client output
@@ -99,13 +99,15 @@ defmodule Valimc.Protocol.Codec do
         do: crypt_bytes(state.cipher, :encrypt, IO.iodata_to_binary(frames)),
         else: frames
 
-    started = System.monotonic_time(:millisecond)
+    started = Latency.now()
 
     case :gen_tcp.send(state.socket, bytes) do
       :ok ->
         Metrics.add(:bytes_sent, size)
         Metrics.add(:packets_sent, length(frames))
-        if System.monotonic_time(:millisecond) - started > 100, do: slow!(state)
+        ended = Latency.now()
+        Latency.record(:written, started, ended)
+        if ended - started > 100_000, do: slow!(state)
         :ok
 
       {:error, reason} ->

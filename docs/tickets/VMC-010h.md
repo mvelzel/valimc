@@ -1,6 +1,6 @@
 # VMC-010h — The settings of `server.properties`
 
-Status: In progress
+Status: Awaiting client
 Milestone: M7
 Depends on: VMC-010, VMC-009. Slice 010h of [VMC-098](VMC-098.md).
 
@@ -31,10 +31,20 @@ pings and 90 queries to the real query thread are vanilla's (stage `server_setti
 
 ## 010h2 — What the settings change in the world
 
-`force-gamemode`, `allow-flight`, `spawn-protection`, `pause-when-empty-seconds`,
-`op-permission-level`, `function-permission-level`, `max-chained-neighbor-updates`, `max-world-size`,
-`entity-broadcast-range-percentage`, `difficulty`, `initial-enabled-packs` and
-`initial-disabled-packs`.
+- **`gamemode` and `difficulty`**, given, are the world's at every start; without them it keeps its own.
+  `force-gamemode` gives them to whoever joins, and `/defaultgamemode` then changes everyone.
+- **`spawn-protection`** (`Admin.Protection`, vanilla's `mayInteract` together with the world border):
+  breaking, using and placing with vanilla's red line, buckets and bottles, trampling, dousing,
+  spawn eggs, what a player's projectile lights or breaks, paintings, frames, cushions, knots and
+  armour stands.
+- **`allow-flight`** (`Player.Floating`): 80 ticks in the air without falling disconnect, 160 of a boat.
+- **`pause-when-empty-seconds`** (`World.TickRate`): the clock and every section stand still until a
+  player joins. The owner looks once a second instead of counting ticks. Benchmarks and tests run without.
+- `function-permission-level`, `max-chained-neighbor-updates` (in the block engine),
+  `max-world-size` (every border's reach), `entity-broadcast-range-percentage` and the packs of a
+  world that never chose any.
+
+Decided: with every player an operator (`VALIMC_OPERATORS=*`, the development server) nothing is protected.
 
 ## Without effect, with the reason
 
@@ -43,4 +53,5 @@ pings and 90 queries to the real query thread are vanilla's (stage `server_setti
   restarted by its supervisor and the rest plays on.
 - `sync-chunk-writes`, `region-file-compression`, `use-native-transport`, `status-heartbeat-interval`:
   about vanilla's own files, sockets and management port.
-- `hardcore` is 010i; the resource pack, code of conduct and report link are 054a.
+
+`hardcore` is [010i](VMC-010i.md); the resource pack, code of conduct and report link are [054a](VMC-054a.md).

@@ -87,6 +87,10 @@ defmodule Valimc.Net.Connection do
        owner_monitor: nil,
        phase: :handshake,
        step: nil,
+       # When a deadline of the login counts, and the language its client speaks
+       # (`Valimc.Net.Welcome`).
+       login_until: 0,
+       language: "en_us",
        threshold: nil,
        protocol: nil,
        buffer: <<>>,
@@ -161,6 +165,8 @@ defmodule Valimc.Net.Connection do
        pose_sources: %{},
        jobs: Jobs.new(),
        motion_window: nil,
+       # How long it hangs in the air (`Valimc.Player.Floating`).
+       floating: Valimc.Player.Floating.none(),
        simulation_clock: nil,
        # `:manual` (tests): only explicit `{:player_tick, token}` messages tick (VMC-073).
        player_ticks: :timer,
