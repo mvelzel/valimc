@@ -1,8 +1,11 @@
 defmodule Valimc.Net.Serverbound do
   @moduledoc "Serverbound packet handling for every protocol phase, routed to the owning domain modules (VMC-069)."
 
+  require Logger
+  alias Valimc.Data.NBT
   alias Valimc.Protocol.{Data, Encryption, Packets, SignedChat, Wire}
   alias Valimc.Session.ChatWindow
+  alias Valimc.Text.Identifier
 
   alias Valimc.Net.{LoginFlow, Welcome}
 
@@ -144,6 +147,12 @@ defmodule Valimc.Net.Serverbound do
       {"custom_payload", _} ->
         state
 
+      {"custom_click_action", _} ->
+        custom_click(state, payload)
+
+      {"cookie_response", _} ->
+        unasked(state)
+
       _ ->
         reject(state, "Unexpected configuration packet")
     end
@@ -167,6 +176,12 @@ defmodule Valimc.Net.Serverbound do
 
       "resource_pack" ->
         Welcome.pack_answer(state, payload)
+
+      "custom_click_action" ->
+        custom_click(state, payload)
+
+      "cookie_response" ->
+        unasked(state)
 
       nil ->
         reject(state, "Unknown packet ID")
@@ -199,6 +214,31 @@ defmodule Valimc.Net.Serverbound do
     do: Valimc.Session.Play.handle(state, id, payload)
 
   def handle_packet(state, _, _), do: reject(state, "Unexpected protocol state")
+
+  # What vanilla lets a `custom` click hold.
+  @clicked %{bytes: 32_768, nodes: 4096, depth: 16, duplicates: :replace}
+
+  # A `custom` action of a dialog or a text (VMC-054b): vanilla logs it and does no more.
+  defp custom_click(state, payload) do
+    {id, payload} = Wire.take_string(payload)
+    {size, payload} = Wire.take_varint(payload)
+
+    with true <- size in 0..65_536 and size == byte_size(payload),
+         {:ok, id} <- Identifier.parse(id),
+         {:ok, held} <- held(payload) do
+      Logger.debug(fn -> "Custom click action #{id} with #{inspect(held, limit: 20)}" end)
+      state
+    else
+      _ -> reject(state, "Invalid custom click action")
+    end
+  end
+
+  defp held(<<0>>), do: {:ok, nil}
+  defp held(payload), do: NBT.decode(payload, @clicked)
+
+  # Nobody here asks a client for a cookie.
+  defp unasked(state),
+    do: reject(state, Valimc.Text.message("multiplayer.disconnect.unexpected_query_response"))
 
   # The older clients have other names for it.
   defp outdated(version) when version < 754, do: "multiplayer.disconnect.outdated_client"

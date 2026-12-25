@@ -12,6 +12,7 @@ defmodule Valimc.World.BlockEntities do
   last ran at (VMC-053r2, `Valimc.World.Section.CommandBlocks`); neither is
   stored.
   """
+  use Valimc.Data.Tags
   alias Valimc.Storage.Anvil.BlockEntity
   alias Valimc.Data.{Blocks, NBT}
   alias Valimc.Blocks.BlockEntityTypes, as: Types
@@ -34,15 +35,21 @@ defmodule Valimc.World.BlockEntities do
         )
 
   # Blocks whose block entity stays when one becomes another of the family
-  # (`shouldChangedStateKeepBlockEntity`): weathering, waxing, scraping.
-  @families for {suffix, family} <- [
-                  {"copper_golem_statue", :statue},
-                  {"copper_chest", :copper_chest}
-                ],
-                id <- 0..(Blocks.block_count() - 1),
-                String.ends_with?(Blocks.name(id), suffix),
-                into: %{},
-                do: {id, family}
+  # (`shouldChangedStateKeepBlockEntity`): weathering, waxing, scraping. A
+  # statue asks `#copper_golem_statues` of what it was. A copper chest would ask
+  # `#copper_chests`, but keeps what it holds whatever a pack puts there.
+  [statues, chests] =
+    for suffix <- ["copper_golem_statue", "copper_chest"],
+        do:
+          for(
+            id <- 0..(Blocks.block_count() - 1),
+            String.ends_with?(Blocks.name(id), suffix),
+            do: id
+          )
+
+  @statues statues
+  @chests chests
+  tagged(statues(tags), do: ids(tags, "block", "copper_golem_statues"))
 
   defstruct entries: %{}, editors: %{}, runs: %{}
 
@@ -227,16 +234,18 @@ defmodule Valimc.World.BlockEntities do
 
   # An entry the previous block did not have was put ahead of its own block (an
   # end gateway's).
-  defp keeps?(previous, block, nil), do: family(previous) == family(block)
+  defp keeps?(previous, block, nil), do: family?(previous, block)
 
   defp keeps?(previous, block, entry) do
     Types.type_id(block) == entry.type and
-      (family(previous) == family(block) or Types.type_id(previous) != entry.type)
+      (family?(previous, block) or Types.type_id(previous) != entry.type)
   end
 
-  defp family(state) do
-    id = Blocks.block_id(state)
-    Map.get(@families, id, id)
+  defp family?(previous, block) do
+    {old, new} = {Blocks.block_id(previous), Blocks.block_id(block)}
+
+    old == new or (new in @statues and old in statues()) or
+      (new in @chests and old in @chests)
   end
 
   @doc "Positions of entries in chunk `{cx, cz}`."

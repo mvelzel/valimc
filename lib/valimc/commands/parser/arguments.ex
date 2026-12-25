@@ -7,7 +7,7 @@ defmodule Valimc.Commands.Parser.Arguments do
   """
   alias Valimc.Data.Float32
   alias Valimc.Commands.Parser.{BlockInput, Coordinates, ItemInput}
-  alias Valimc.Text.{Identifier, Selector}
+  alias Valimc.Text.{Dialog, Identifier, Selector}
   alias Valimc.Text.{Error, Reader}
   alias Valimc.Protocol.Registries
 
@@ -308,25 +308,29 @@ defmodule Valimc.Commands.Parser.Arguments do
   def parse("minecraft:column_pos", _props, reader, _source), do: Coordinates.column_pos(reader)
   def parse("minecraft:dimension", _props, reader, _source), do: Identifier.read(reader)
 
-  # `ResourceOrIdArgument.DialogArgument`: a registered dialog; inline dialogs are refused.
+  # `ResourceOrIdArgument.DialogArgument`: a registered dialog, or one written here.
   def parse("minecraft:dialog", _props, reader, _source) do
     if Reader.can_read?(reader) and Reader.peek(reader) in [?{, ?[, ?", ?'] do
-      {_tag, after_tag} = Valimc.Text.Snbt.parse(reader)
-      Error.throw!(Error.unsupported("Inline dialogs are not supported yet", after_tag))
+      {tag, after_tag} = Valimc.Text.Snbt.parse(reader)
+
+      case Dialog.canonical(tag) do
+        {:ok, dialog} ->
+          {dialog, after_tag}
+
+        {:error, reason} ->
+          Error.fail_at!("argument.resource_or_id.failed_to_parse", [reason], after_tag)
+      end
     else
       {id, after_id} = Identifier.read(reader)
 
-      case Valimc.Protocol.Data.find_registry_id("minecraft:dialog", id) do
-        nil ->
+      if Valimc.Protocol.Data.find_registry_id("minecraft:dialog", id),
+        do: {{:ref, id}, after_id},
+        else:
           Error.fail_at!(
             "argument.resource_or_id.no_such_element",
             [id, "minecraft:dialog"],
             after_id
           )
-
-        network_id ->
-          {{id, network_id}, after_id}
-      end
     end
   end
 

@@ -4,7 +4,7 @@ What the server costs now, how it compares with vanilla and Pumpkin where the
 work was matched, and how to measure it again. A ticket that changed a cost holds
 its own before and after; this page holds the current state only.
 
-Every number is from one development Mac (Apple M4, four fast and six slow cores, OTP 29.1.1). It
+Every number is from one development Mac (Apple M4, four fast and six slow cores, OTP 29.2.1). It
 is faster per core than a small VPS, so none of them is a capacity promise. They
 serve to compare revisions on the same host.
 
@@ -96,11 +96,11 @@ another server yet: nothing here supports a claim to be the fastest.
 
 ```sh
 export MIX_ENV=bench
-python3 scripts/heavy.py mix run --no-start bench/survival_group.exs WORLD OUT.json 1|8|raid [TICKS]
-python3 scripts/heavy.py mix run --no-start bench/tick_budget.exs prepare TEMPLATE
-python3 scripts/heavy.py elixir --erl "+S 2:2 +SDcpu 2:2" -S mix run --no-start \
+python3 scripts/heavy.py --measure mix run --no-start bench/survival_group.exs WORLD OUT.json 1|8|raid [TICKS]
+python3 scripts/heavy.py --measure mix run --no-start bench/tick_budget.exs prepare TEMPLATE
+python3 scripts/heavy.py --measure elixir --erl "+S 2:2 +SDcpu 2:2" -S mix run --no-start \
   bench/tick_budget.exs run TEMPLATE OUT.json mobs|explore 30
-VALIMC_PORT=0 python3 scripts/heavy.py mix run bench/worldgen_live.exs OUT.json 4 3
+VALIMC_PORT=0 python3 scripts/heavy.py --measure mix run bench/worldgen_live.exs OUT.json 4 3
 ```
 
 - The `bench` environment has the release's full Rust profile; dev and test builds

@@ -5,7 +5,7 @@
 
 use super::facts::{Category, Count, Spawner, TypeFacts, CATEGORIES};
 use super::level::WORLD_SURFACE;
-use super::rules::World;
+use super::rules::{Player, World};
 use crate::column::MIN_Y;
 use crate::worldgen::random::Random;
 
@@ -49,13 +49,26 @@ pub struct SpawnState<'l> {
 /// `distanceManager.hasPlayersNearby`: any player's chunk within eight
 /// chunks (chessboard), spectators included.
 fn near_spawn_tracker(world: &World, chunk: (i32, i32)) -> bool {
-    world.players.iter().any(|p| {
-        let (cx, cz) = (
-            (p.pos[0].floor() as i32) >> 4,
-            (p.pos[2].floor() as i32) >> 4,
-        );
-        (cx - chunk.0).abs() <= 8 && (cz - chunk.1).abs() <= 8
-    })
+    world
+        .stands
+        .iter()
+        .any(|&(cx, cz)| (cx - chunk.0).abs() <= 8 && (cz - chunk.1).abs() <= 8)
+}
+
+/// The chunks players stand in, each once: a crowd's are few.
+pub fn stands(players: &[Player]) -> Vec<(i32, i32)> {
+    let mut chunks: Vec<(i32, i32)> = players
+        .iter()
+        .map(|p| {
+            (
+                (p.pos[0].floor() as i32) >> 4,
+                (p.pos[2].floor() as i32) >> 4,
+            )
+        })
+        .collect();
+    chunks.sort_unstable();
+    chunks.dedup();
+    chunks
 }
 
 /// `getPlayersCloseForSpawning`: players that are not spectators within 128
@@ -78,11 +91,7 @@ pub fn near<'w>(world: &'w World, chunk: (i32, i32)) -> impl Iterator<Item = usi
 /// (`getNaturalSpawnChunkCount`).
 pub fn spawnable_chunks(world: &World) -> i32 {
     let mut chunks = std::collections::HashSet::new();
-    for p in &world.players {
-        let (cx, cz) = (
-            (p.pos[0].floor() as i32) >> 4,
-            (p.pos[2].floor() as i32) >> 4,
-        );
+    for &(cx, cz) in &world.stands {
         for dx in -8..=8 {
             for dz in -8..=8 {
                 chunks.insert((cx + dx, cz + dz));
@@ -168,7 +177,9 @@ impl<'l> SpawnState<'l> {
     /// `canSpawnForCategoryLocal`.
     pub fn local(&self, world: &World, category: Category, chunk: (i32, i32)) -> bool {
         let max = world.facts.category(category).max;
-        near(world, chunk).any(|i| self.local[i][category.index()] < max)
+        // Where every player has all it may, no distance is worth measuring.
+        self.local.iter().any(|n| n[category.index()] < max)
+            && near(world, chunk).any(|i| self.local[i][category.index()] < max)
     }
 
     /// `canSpawn`: the potential's energy change within the type's budget.

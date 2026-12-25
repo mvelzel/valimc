@@ -133,7 +133,7 @@ fn can_float_or_amphibious(s: &Search) -> bool {
 
 /// The evaluator's `getFloorLevel(pos)`: in a floatable fluid, half up it.
 pub(super) fn floor_level(s: &Search, x: i32, y: i32, z: i32) -> f64 {
-    if can_float_or_amphibious(s) && s.level.water(x, y, z) {
+    if can_float_or_amphibious(s) && s.level.fluid_in(x, y, z, s.mob.floatable) {
         y as f64 + 0.5
     } else {
         s.level.floor(x, y, z)
@@ -166,8 +166,8 @@ pub(super) fn start(s: &mut Search) -> usize {
             start_y += 1;
         }
         start_y -= 1;
-    } else if mob.can_float && mob.in_water {
-        while s.level.water(bx, start_y, bz) {
+    } else if mob.can_float && mob.floating {
+        while s.level.fluid_in(bx, start_y, bz, s.mob.floatable) {
             start_y += 1;
         }
         start_y -= 1;

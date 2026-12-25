@@ -15,6 +15,9 @@ defmodule Valimc.World.Scoreboard do
   (`Scoreboard.Saved`) is written by a task a second after a change, and no
   more than a twentieth of the time when it takes long, and at shutdown.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   use GenServer
   alias Valimc.World.Scoreboard.{Board, Criteria, Saved}
 

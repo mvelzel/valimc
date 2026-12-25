@@ -14,23 +14,21 @@ defmodule Valimc.World.PhantomSpawner do
   Vanilla's countdown is the level's; here each group with players counts
   down on its own, as the cat spawner does.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid, JavaRandom}
   alias Valimc.Entity.{Body, Store}
   alias Valimc.World.GameRules
 
   @phantom "minecraft:phantom"
-  @tags Valimc.Protocol.Data.tags()["minecraft:block"]
-  @prevent MapSet.new(@tags["minecraft:prevent_mob_spawning_inside"])
+  tagged(prevent(tags), do: MapSet.new(ids(tags, "block", "prevent_mob_spawning_inside")))
   # `EntityType.isBlockDangerous` for a phantom: burning blocks, wither
   # roses, berry bushes, cacti and powder snow.
-  @dangerous MapSet.new(
-               @tags["minecraft:fire"] ++
-                 Enum.map(
-                   ~w(lava magma_block lava_cauldron wither_rose sweet_berry_bush cactus powder_snow),
-                   &Blocks.id/1
-                 )
-             )
-  @campfires MapSet.new(@tags["minecraft:campfires"])
+  @burning Enum.map(
+             ~w(lava magma_block lava_cauldron wither_rose sweet_berry_bush cactus powder_snow),
+             &Blocks.id/1
+           )
+  tagged(dangerous(tags), do: MapSet.new(ids(tags, "block", "fire") ++ @burning))
+  tagged(campfires(tags), do: MapSet.new(ids(tags, "block", "campfires")))
 
   @doc """
   One tick of the spawner for `group` (with `rest`, its players as `{x, y,
@@ -126,12 +124,12 @@ defmodule Valimc.World.PhantomSpawner do
     block = Blocks.block_id(state)
 
     not BlockFacts.flag?(state, :full_collision) and not BlockFacts.flag?(state, :signal_source) and
-      BlockFacts.fluid(state).kind == :empty and not MapSet.member?(@prevent, block) and
-      not MapSet.member?(@dangerous, block) and not lit_campfire?(state, block)
+      BlockFacts.fluid(state).kind == :empty and not MapSet.member?(prevent(), block) and
+      not MapSet.member?(dangerous(), block) and not lit_campfire?(state, block)
   end
 
   defp lit_campfire?(state, block),
-    do: MapSet.member?(@campfires, block) and {"lit", "true"} in Blocks.properties(state)
+    do: MapSet.member?(campfires(), block) and {"lit", "true"} in Blocks.properties(state)
 
   # `canSeeSky`: full sky light at the player's block.
   defp sees_sky?(group, {x, _, z} = pos) do

@@ -20,7 +20,8 @@ defmodule Valimc.Blocks.Loot do
   alias Valimc.Blocks.CookingRecipes
   alias Valimc.Menus.Recipes
   alias Valimc.Native
-  alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes}
+  alias Valimc.Data.{TagFacts, Tags}
+  alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes, Registries}
 
   @doc "The native loot registry, parsed from the facts on first use."
   def registry do
@@ -55,25 +56,31 @@ defmodule Valimc.Blocks.Loot do
   end
 
   @doc """
-  Loads the tables of the world's data packs, `%{id => JSON}`, beside vanilla's or
-  instead of them (VMC-053r3). What the evaluator cannot run is left out and
-  given back as `[{id, reason}]`; one of vanilla's stays as it was then. Without
-  any, now and before, nothing is read.
+  Reads the tables of the world's data packs, `%{id => JSON}`, beside vanilla's or
+  instead of them (VMC-053r3), under `tags` and the furnace results `smelting`.
+  Gives `{commit, refused}`: `commit.()` puts them in use, and what the evaluator
+  cannot run is left out and given back as `[{id, reason}]`; one of vanilla's stays
+  as it was then. Where nothing changes nothing is read.
 
   `elsewhere`, `{given, tables, run}`, is an evaluator for what this one does not know
   (`Valimc.Commands.LootData`): `tables.(refused)` names those of the tables it runs
   instead, `run.(table, call)` draws one, and `given` is what they depend on.
   """
-  def publish(files, elsewhere \\ {nil, fn _refused -> [] end, nil}) do
-    {given, tables_elsewhere, run} = elsewhere
-    # What a furnace makes is a pack's to change too (VMC-008a).
-    smelting = CookingRecipes.smelting()
-    plain = {%{}, CookingRecipes.smelting(Recipes.vanilla()), nil}
+  def prepare(
+        files,
+        elsewhere \\ {nil, fn _refused -> [] end, nil},
+        tags \\ Tags.current(),
+        smelting \\ CookingRecipes.smelting()
+      ) do
+    {depends, tables_elsewhere, run} = elsewhere
+    # What a furnace makes and what is in a tag is a pack's to change too.
+    plain = {%{}, CookingRecipes.smelting(Recipes.vanilla()), Tags.vanilla(), nil}
+    given = {files, smelting, tags, depends}
 
-    if {files, smelting, given} == :persistent_term.get({__MODULE__, :given}, plain) do
-      []
+    if given == :persistent_term.get({__MODULE__, :given}, plain) do
+      {fn -> :ok end, []}
     else
-      registries = registries()
+      registries = registries(tags, smelting)
       vanilla = Valimc.Data.Facts.read!("loot/tables.json")
 
       {tables, refused} =
@@ -94,21 +101,36 @@ defmodule Valimc.Blocks.Loot do
       {:ok, registry} = Native.loot_registry(tables, registries)
 
       others = MapSet.new(tables_elsewhere.(refused))
-      put(registry, Map.merge(tables, Map.take(read, MapSet.to_list(others))))
-      sequences(files)
+      known = Map.merge(tables, Map.take(read, MapSet.to_list(others)))
+      sequences = sequences(files)
+      elsewhere = if MapSet.size(others) > 0, do: {others, run}
 
-      # Every process is looked through when a term changes, so only then.
-      others = if MapSet.size(others) > 0, do: {others, run}
+      commit = fn ->
+        put(registry, known)
+        replace(:sequences, sequences, %{})
+        replace(:elsewhere, elsewhere, nil)
+        :persistent_term.put({__MODULE__, :given}, given)
+        :ok
+      end
 
-      if others != :persistent_term.get({__MODULE__, :elsewhere}, nil),
-        do: :persistent_term.put({__MODULE__, :elsewhere}, others)
-
-      :persistent_term.put({__MODULE__, :given}, {files, smelting, given})
-      refused |> Enum.reject(fn {id, _} -> elsewhere?(id) end) |> Enum.sort()
+      {commit, refused |> Enum.reject(fn {id, _} -> id in others end) |> Enum.sort()}
     end
   end
 
-  @doc "Whether `table` is drawn by the other evaluator (`publish/2`)."
+  # Every process is looked through when a term changes, so only then.
+  defp replace(key, value, default) do
+    if value != :persistent_term.get({__MODULE__, key}, default),
+      do: :persistent_term.put({__MODULE__, key}, value)
+  end
+
+  @doc "`prepare/4`, put in use at once: what is refused."
+  def publish(files, elsewhere \\ {nil, fn _refused -> [] end, nil}) do
+    {commit, refused} = prepare(files, elsewhere)
+    :ok = commit.()
+    refused
+  end
+
+  @doc "Whether `table` is drawn by the other evaluator (`prepare/4`)."
   def elsewhere?(table), do: elsewhere(table) != nil
 
   # The one lookup that a world without such tables pays.
@@ -120,13 +142,9 @@ defmodule Valimc.Blocks.Loot do
   end
 
   defp sequences(files) do
-    own =
-      for {id, bytes} <- files, {:ok, %{} = table} <- [JSON.decode(bytes)], into: %{} do
-        {id, named(table["random_sequence"])}
-      end
-
-    if own != :persistent_term.get({__MODULE__, :sequences}, %{}),
-      do: :persistent_term.put({__MODULE__, :sequences}, own)
+    for {id, bytes} <- files, {:ok, %{} = table} <- [JSON.decode(bytes)], into: %{} do
+      {id, named(table["random_sequence"])}
+    end
   end
 
   @doc """
@@ -207,35 +225,29 @@ defmodule Valimc.Blocks.Loot do
   defp named(other), do: other
 
   @doc """
-  The structures of a structure tag (`minecraft:eye_of_ender_located`), as
-  the loot facts carry them for exploration maps; read on first use. A list of names
+  The structures of a structure tag (`minecraft:eye_of_ender_located`); a list of names
   stands for itself.
   """
-  def structure_tag(tag) do
-    tags =
-      case :persistent_term.get({__MODULE__, :structure_tags}, nil) do
-        nil ->
-          tags =
-            Valimc.Data.Facts.read!("loot/registries.json")["tags"][
-              "minecraft:worldgen/structure"
-            ]
+  def structure_tag(names) when is_list(names), do: names
+  def structure_tag(tag), do: Registries.members("minecraft:worldgen/structure", tag)
 
-          :persistent_term.put({__MODULE__, :structure_tags}, tags)
-          tags
+  # The tags evaluation reads.
+  @tagged ~w(minecraft:enchantment minecraft:instrument minecraft:worldgen/biome
+             minecraft:worldgen/structure minecraft:item minecraft:entity_type)
 
-        tags ->
-          tags
-      end
+  @doc """
+  What evaluation reads: the loot registries with the tags of `tags`, the
+  furnace results `smelting` and the trades.
+  """
+  def registries(tags \\ Tags.current(), smelting \\ CookingRecipes.smelting()) do
+    tags = Tags.complete(tags)
 
-    if is_list(tag), do: tag, else: Map.get(tags, tag, [])
+    "loot/registries.json"
+    |> TagFacts.read!(tags)
+    |> Map.put("tags", Map.new(@tagged, &{&1, Registries.named(&1, tags[&1])}))
+    |> Map.put("smelting", smelting)
+    |> Map.put("trades", TagFacts.read!("loot/trades.json", tags))
   end
-
-  @doc "What evaluation reads: the loot registries, the furnace results and the trades."
-  def registries,
-    do:
-      Valimc.Data.Facts.read!("loot/registries.json")
-      |> Map.put("smelting", CookingRecipes.smelting())
-      |> Map.put("trades", Valimc.Data.Facts.read!("loot/trades.json"))
 
   @doc """
   The components `table` copies from its block entity onto what it drops

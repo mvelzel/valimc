@@ -3,17 +3,14 @@ import com.mojang.serialization.JsonOps;
 import java.nio.file.*;
 import java.util.*;
 import net.minecraft.core.registries.*;
-import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.repository.ServerPacksSource;
-import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.world.item.crafting.*;
 
 /**
  * Every recipe of vanilla's own pack as its data form, in the order vanilla
  * registers them, and what each item leaves behind when it is crafted with
- * (VMC-033i); and vanilla's item tags as its pack writes them (VMC-008a).
+ * (VMC-033i).
  *
- *     RecipesOracle OUT TAGS
+ *     RecipesOracle OUT
  */
 public class RecipesOracle {
   public static void main(String[] args) throws Exception {
@@ -62,22 +59,6 @@ public class RecipesOracle {
       } else text.append(entry.getValue());
     }
     Files.writeString(Path.of(args[0]), text.append("}\n"));
-    var tags = new TreeMap<String, JsonElement>();
-    var vanilla = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource().fullResources()));
-    for (var file : vanilla.listResources("tags/item", id -> true).entrySet())
-      try (var reader = file.getValue().openAsReader()) {
-        var form = JsonParser.parseReader(reader).getAsJsonObject();
-        if (!form.keySet().equals(Set.of("values"))) throw new AssertionError(file.getKey() + " says more than its values");
-        tags.put(file.getKey().withPath(path -> path.replaceAll("^tags/item/|\\.json$", "")).toString(), form.get("values"));
-      }
-    text = new StringBuilder("{\"version\":\"26.3\",\n\"data_version\":5023,\n\"server_sha1\":\"33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c\",\n\"tags\":{");
-    var separator = "\n";
-    for (var tag : tags.entrySet()) {
-      text.append(separator).append(new JsonPrimitive(tag.getKey())).append(":").append(tag.getValue());
-      separator = ",\n";
-    }
-    Files.writeString(Path.of(args[1]), text.append("\n}}\n"));
-    if (tags.isEmpty()) throw new AssertionError("No item tags");
-    System.out.println("PASS: " + tags.size() + " item tags, " + recipes.size() + " recipes and " + remainders.size() + " crafting remainders.");
+    System.out.println("PASS: " + recipes.size() + " recipes and " + remainders.size() + " crafting remainders.");
   }
 }

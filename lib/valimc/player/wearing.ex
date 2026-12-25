@@ -60,7 +60,7 @@ defmodule Valimc.Player.Wearing do
   defp allowed?(nil), do: true
 
   defp allowed?({:tag, tag}),
-    do: Valimc.Data.EntityTypes.id("player") in Registries.tag("minecraft:entity_type", tag)
+    do: Valimc.Data.EntityTypes.id("player") in Registries.members("minecraft:entity_type", tag)
 
   defp allowed?(types), do: "minecraft:player" in types
 

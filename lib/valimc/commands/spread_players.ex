@@ -8,7 +8,7 @@ defmodule Valimc.Commands.SpreadPlayers do
   """
   alias Valimc.Commands.{Entities, Feedback, Remote, Source, Targets}
   alias Valimc.Data.{BlockFacts, Float32, Grid}
-  alias Valimc.Protocol.Data
+  alias Valimc.Protocol.Registries
   alias Valimc.Text
   alias Valimc.Text.{Error, Number}
   alias Valimc.World.{Dimension, Scoreboard, View}
@@ -223,5 +223,5 @@ defmodule Valimc.Commands.SpreadPlayers do
   defp footing?(nil), do: false
 
   defp footing?(state),
-    do: Valimc.Data.Blocks.block_id(state) in Data.tags()["minecraft:block"][@footing]
+    do: Valimc.Data.Blocks.block_id(state) in Registries.members("minecraft:block", @footing)
 end

@@ -230,7 +230,7 @@ fn can_teleport(t: &Turn, to: [i32; 3]) -> bool {
         && t.level
             .block([to[0], to[1] - 1, to[2]])
             .and_then(|s| facts.blocks.block_id(s))
-            .is_some_and(|id| facts.block_tag(id, "minecraft:leaves"));
+            .is_some_and(|id| facts.blocks.leaves(id));
     if leaves {
         return false;
     }

@@ -5,10 +5,11 @@
 #   mix run --no-start scripts/check_pack_recipes.exs PACKS.json
 alias Valimc.Blocks.{Brewing, Campfire, Cooking, CookingRecipes}
 alias Valimc.Commands.Datapacks
+alias Valimc.Data.Tags
 alias Valimc.Menus.{Crafting, Recipes, Smithing}
 alias Valimc.Player.RecipeBook
 alias Valimc.Protocol.{Data, ItemStack}
-alias Valimc.Storage.DataPack
+alias Valimc.Storage.{DataPack, PackTags}
 
 defmodule Maps do
   @moduledoc "Vanilla's side has maps 0 to 9."
@@ -20,6 +21,7 @@ defmodule Maps do
 end
 
 Valimc.Menus.MapItems.install!(Maps)
+:ok = Application.ensure_loaded(:valimc)
 Logger.configure(level: :none)
 [path] = System.argv()
 
@@ -133,6 +135,7 @@ read = fn
 end
 
 base = Path.join(System.tmp_dir!(), "valimc-pack-recipes-#{System.unique_integer([:positive])}")
+System.at_exit(fn _ -> File.rm_rf(base) end)
 vanilla = %DataPack{id: "vanilla", name: "vanilla"}
 
 counts =
@@ -147,10 +150,13 @@ counts =
     end
 
     packs = [vanilla | DataPack.discover(base)]
-    refused = for {name, _reason} <- Datapacks.recipes(packs), do: name
+    Tags.publish(Tags.prepare(PackTags.load(packs)))
+    {recipes, bad} = Datapacks.recipes(packs)
+    Recipes.use_table(recipes)
+    refused = for {name, _reason} <- bad, do: name
 
     if refused != world["refused"] do
-      reasons = Datapacks.recipes(packs) |> Enum.filter(&(elem(&1, 0) not in world["refused"]))
+      reasons = Enum.filter(bad, &(elem(&1, 0) not in world["refused"]))
       taken = world["refused"] -- refused
 
       texts =
@@ -195,7 +201,9 @@ counts =
   end
 
 # Without packs the recipes are vanilla's own again.
-[] = Datapacks.recipes([vanilla])
+Tags.publish(Tags.prepare(PackTags.load([vanilla])))
+{recipes, []} = Datapacks.recipes([vanilla])
+Recipes.use_table(recipes)
 true = Recipes.table() == Recipes.vanilla()
 File.rm_rf!(base)
 

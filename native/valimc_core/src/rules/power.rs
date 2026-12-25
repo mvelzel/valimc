@@ -159,6 +159,8 @@ pub struct PowerFacts {
     pub hook: u16,
     /// `BlockTags.WALLS` (fence gates).
     walls: crate::worldgen::blocks::BlockSet,
+    /// `BlockTags.RAILS`: what rails join.
+    pub rails: crate::worldgen::blocks::BlockSet,
     /// Per state, its analog output: -1 none, -2 its block entity's, else
     /// the value.
     analog: Vec<i8>,
@@ -176,6 +178,7 @@ impl PowerFacts {
             tripwire: table.block("tripwire")?,
             hook: table.block("tripwire_hook")?,
             walls: table.tag("minecraft:walls")?.clone(),
+            rails: table.tag("minecraft:rails")?.clone(),
             ..PowerFacts::default()
         };
         for entry in json.field("components")?.as_array()? {

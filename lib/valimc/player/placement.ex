@@ -12,6 +12,7 @@ defmodule Valimc.Player.Placement do
   portals light them in a task (`Valimc.World.Portal.Items`), since a portal's
   frame may span sections.
   """
+  use Valimc.Data.Tags
   alias Valimc.Admin.Protection
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Cushion, Hanging}
@@ -39,11 +40,7 @@ defmodule Valimc.Player.Placement do
   @end_crystal Valimc.Protocol.Data.item("end_crystal")
   @armor_stand Valimc.Protocol.Data.item("armor_stand")
   @mud Valimc.Data.Blocks.default_state("mud")
-  @muddies for block <-
-                 Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:convertible_to_mud"),
-               state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(block)),
-               into: MapSet.new(),
-               do: state
+  tagged(muddies(tags), do: MapSet.new(block_states(tags, "convertible_to_mud")))
 
   @shears Valimc.Protocol.Data.item("shears")
   @cropped "minecraft:block.growing_plant.crop"
@@ -373,7 +370,10 @@ defmodule Valimc.Player.Placement do
          (Map.get(request, :on_water, false) or
             (Mining.reachable?(state, request.position) and
                Valimc.Living.Interaction.valid_hit?(request.position, request.cursor))) do
-      %{boxes: [box(state.player) | peer_boxes(state)], chunks: near_chunks(state.player)}
+      %{
+        boxes: [box(state.player) | peer_boxes(state, request.position)],
+        chunks: near_chunks(state.player)
+      }
     end
   end
 
@@ -385,13 +385,25 @@ defmodule Valimc.Player.Placement do
   end
 
   # Placement is obstructed by every nearby living player that is not a
-  # spectator (vanilla's `isUnobstructed`), the placing player included.
-  defp peer_boxes(state) do
-    for pid <- Valimc.Player.PlayerList.around(state.player),
-        pid != state.connection,
-        {:ok, peer} <- [Valimc.Player.PlayerList.get(pid)],
-        peer.game_mode.current != :spectator and peer.living.health.value > 0,
-        do: box(peer)
+  # spectator (vanilla's `isUnobstructed`), the placing player included: the
+  # group hosts all who stand there. What is placed is at most two blocks from
+  # the block clicked, and an unscaled player not a block wide or two high.
+  defp peer_boxes(%{player: %{uuid: own, dimension: dimension}}, {x, y, z}) do
+    boxes = fn group ->
+      {for(
+         {uuid, %{session: %{player: peer}}} <- group.players,
+         uuid != own and peer.dimension == dimension,
+         (abs(peer.x - x) < 5 and abs(peer.y - y) < 5 and abs(peer.z - z) < 5) or
+           peer.living.attributes != %{},
+         peer.game_mode.current != :spectator and peer.living.health.value > 0,
+         do: box(peer)
+       ), group}
+    end
+
+    case Valimc.Player.Host.inline(boxes) do
+      {:ok, boxes} -> boxes
+      :none -> []
+    end
   end
 
   defp box(player) do
@@ -415,7 +427,7 @@ defmodule Valimc.Player.Placement do
 
     state =
       with %{} <- command.body,
-           true <- block != nil and MapSet.member?(@muddies, block),
+           true <- block != nil and MapSet.member?(muddies(), block),
            {:ok, owner} <- owner(request.position),
            {:ok, result} when result > 0 <-
              Region.bucket(owner, {:edit, request.position, block, @mud, nil, [:updates]}) do
@@ -1056,16 +1068,14 @@ defmodule Valimc.Player.Placement do
     end
   end
 
-  @guarded MapSet.new(
-             Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:guarded_by_piglins"]
-           )
+  tagged(guarded(tags), do: MapSet.new(ids(tags, "block", "guarded_by_piglins")))
 
   @doc """
   Breaking what piglins guard angers those around, whoever breaks it
   (`Block.playerWillDestroy`).
   """
   def anger_guards(owner, block, player) do
-    if MapSet.member?(@guarded, Valimc.Data.Blocks.block_id(block)),
+    if MapSet.member?(guarded(), Valimc.Data.Blocks.block_id(block)),
       do: Region.mob_event(owner, {:anger, {:player, player}, false})
   end
 

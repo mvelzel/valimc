@@ -10,7 +10,6 @@ defmodule Valimc.Protocol.Instruments do
   @instruments Map.new(@facts["instruments"], fn {name, i} ->
                  {name, %{name: name, sound: i["sound"], range: i["range"], ticks: i["ticks"]}}
                end)
-  @goats Map.take(@facts, ["regular", "screaming", "default"])
   @component "minecraft:instrument"
 
   @doc "The instrument `stack` plays, or nil."
@@ -35,6 +34,10 @@ defmodule Valimc.Protocol.Instruments do
     end
   end
 
-  @doc "The instruments of a plain and a screaming goat's horns, and a bare horn's."
-  def goats, do: @goats
+  @doc "The instruments of a plain and a screaming goat's horns under `tags`, and a bare horn's."
+  def goats(tags),
+    do:
+      "protocol/instruments.json"
+      |> Valimc.Data.TagFacts.read!(tags)
+      |> Map.take(["regular", "screaming", "default"])
 end

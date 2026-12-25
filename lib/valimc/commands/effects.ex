@@ -7,6 +7,7 @@ defmodule Valimc.Commands.Effects do
   alias Valimc.Commands.{Feedback, Source, Targets}
   alias Valimc.Text
   alias Valimc.Protocol.{Packets, Wire}
+  alias Valimc.Text.Dialog
 
   @sources ~w(master music record weather block hostile neutral player ambient voice ui)
 
@@ -171,11 +172,10 @@ defmodule Valimc.Commands.Effects do
   def dialog(%{literals: ["show"]} = arguments, source), do: dialog_show(arguments, source)
   def dialog(%{literals: ["clear"]} = arguments, source), do: dialog_clear(arguments, source)
 
-  defp dialog_show(%{"targets" => selector, "dialog" => {_id, network_id}}, source) do
+  defp dialog_show(%{"targets" => selector, "dialog" => dialog}, source) do
     targets = Targets.required_players(source, selector)
-
-    for target <- targets,
-        do: deliver(target, Packets.packet("show_dialog", Wire.varint(network_id + 1)))
+    packet = Dialog.show(dialog)
+    for target <- targets, do: deliver(target, packet)
 
     Feedback.targets(source, targets, "commands.dialog.show")
     length(targets)

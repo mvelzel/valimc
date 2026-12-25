@@ -439,6 +439,17 @@ fn ceiling(w: &World, p: [i32; 3], cells: i32) -> Result<f64, Unreadable> {
     Ok(f64::INFINITY)
 }
 
+/// `#portals` (flag bit 53).
+const PORTAL: u64 = 1 << 53;
+
+/// Whether a vehicle at `at` stands in a portal: its riders get off as from
+/// one that is gone (`LivingEntity.dismountVehicle`).
+pub fn in_portal(w: &World, at: [f64; 3]) -> bool {
+    let [x, y, z] = at.map(|v| v.floor() as i32);
+    let state = w.source.state(x, y, z);
+    state.is_some_and(|s| w.facts.flags(s) & PORTAL != 0)
+}
+
 /// `LivingEntity.dismountVehicle` from a vehicle that is gone: where the
 /// rider is, no lower than the vehicle's feet, moved to the nearest place
 /// within its own size where it fits (`findFreePosition`).

@@ -26,4 +26,16 @@ defmodule Valimc.World.TickClock do
   end
 
   def advance(%__MODULE__{}, _, _), do: :stale
+
+  @doc "One tick now, for an owner whose ticks another's drives: `{next, lateness}`."
+  def step(%__MODULE__{} = clock, now) when is_integer(now) do
+    next = %{
+      clock
+      | token: {clock.epoch, make_ref()},
+        deadline: now + Valimc.World.TickRate.interval(),
+        tick: clock.tick + 1
+    }
+
+    {next, max(trunc(now - clock.deadline), 0)}
+  end
 end

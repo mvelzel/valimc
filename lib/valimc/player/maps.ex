@@ -5,14 +5,15 @@ defmodule Valimc.Player.Maps do
   owner to read (`Valimc.World.Maps`), which marks the player, draws what a
   hand holds and sends the packets. A player without maps costs a comparison.
   """
+  use Valimc.Data.Tags
   alias Valimc.Menus.{Inventory, MapItems}
   alias Valimc.Player.Hand
-  alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
+  alias Valimc.Protocol.{ItemStack, ItemTypes}
   alias Valimc.World.{Dimension, Maps}
   alias Valimc.World.Maps.MapData
 
   @empty ItemTypes.id("map")
-  @hiding MapSet.new(Data.tags()["minecraft:item"]["minecraft:map_invisibility_equipment"])
+  tagged(hiding(tags), do: MapSet.new(ids(tags, "item", "map_invisibility_equipment")))
 
   # What the vanilla player ticks: armour, storage and hotbar, the off hand.
   @slots 5..45
@@ -79,7 +80,7 @@ defmodule Valimc.Player.Maps do
   defp marks(stack), do: ItemStack.component(stack, "minecraft:map_decorations") || []
 
   defp hiding?(nil), do: false
-  defp hiding?(%{item_id: id}), do: MapSet.member?(@hiding, id)
+  defp hiding?(%{item_id: id}), do: MapSet.member?(hiding(), id)
 
   @doc "The player leaves the game with its maps."
   def leave(%{carried_maps: %{maps: maps}} = state),

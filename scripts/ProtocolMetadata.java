@@ -50,12 +50,11 @@ public class ProtocolMetadata {
         for (int i = 0; i < names.size(); i++) ids.put(names.get(i), i);
       } else continue; // World-generation registries are not synchronized.
       Map<String, List<Integer>> entries = new TreeMap<>();
-      // Sorted, but where the client shows a tag in its own order: a loom's patterns
-      // (its buttons count in it), a tooltip's enchantments, the creative menu's horns.
+      // In vanilla's own order, which the client shows (a loom's buttons, a tooltip's
+      // enchantments) and random picks count in.
       loaded.forEach((tag, holders) -> entries.put(tag.location().toString(), holders.stream()
         .map(h -> Objects.requireNonNull(ids.get(h.unwrapKey().orElseThrow().identifier().toString())))
-        .distinct().sorted(Set.of("banner_pattern", "instrument").contains(key.identifier().getPath()) || tag.location().getPath().equals("tooltip_order")
-          ? (a, b) -> 0 : Comparator.<Integer>naturalOrder()).toList()));
+        .distinct().toList()));
       tags.put(key.identifier().toString(), entries);
     }
     if (tags.getOrDefault("minecraft:item", Map.of()).isEmpty()) throw new IllegalStateException("No vanilla item tags loaded");

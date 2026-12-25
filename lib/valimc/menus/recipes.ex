@@ -5,7 +5,7 @@ defmodule Valimc.Menus.Recipes do
   world's data packs make of them (VMC-008a).
 
   `table/0` is an immutable `Valimc.Menus.Recipes.Table` that everyone reads.
-  Vanilla's is compiled in; one with packs is published by `publish/2` when the
+  Vanilla's is compiled in; one with packs is put in use by `use_table/1` when the
   packs are read.
   """
   use Valimc.Data.Facts, "crafting/vanilla_recipes.json"
@@ -33,12 +33,12 @@ defmodule Valimc.Menus.Recipes do
   def names, do: @names
 
   @doc """
-  Uses the recipes `files`, by name the JSON of a pack or `:vanilla` for one of
+  Reads the recipes `files`, by name the JSON of a pack or `:vanilla` for one of
   vanilla's own, instead of those before. `tags` are the item tags with the packs'
-  (`%{tag => ids}`). What cannot be used is left out and given back as `[{name,
-  reason}]`.
+  (`%{tag => ids}`). Gives `{table, refused}` for `use_table/1`: what cannot be
+  used is left out and given back as `[{name, reason}]`.
   """
-  def publish(files, tags) do
+  def build(files, tags) do
     forms = Valimc.Data.Facts.read!("crafting/vanilla_recipes.json")["recipes"]
 
     {recipes, refused} =
@@ -49,15 +49,16 @@ defmodule Valimc.Menus.Recipes do
         end
       end)
 
-    :persistent_term.put(@key, Table.build(recipes))
-    Enum.sort(refused)
+    {Table.build(recipes), Enum.sort(refused)}
   end
 
-  @doc "Uses vanilla's own recipes."
-  def reset do
+  @doc "Puts a table of `build/2` or `vanilla/0` in use."
+  def use_table(table) when table == @vanilla do
     :persistent_term.erase(@key)
     :ok
   end
+
+  def use_table(table), do: :persistent_term.put(@key, table)
 
   defp read(name, :vanilla, forms, tags), do: Parser.parse(name, Map.fetch!(forms, name), tags)
 

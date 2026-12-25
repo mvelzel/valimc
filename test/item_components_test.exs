@@ -138,13 +138,7 @@ defmodule Valimc.Protocol.ItemComponentsTest do
 
   test "unsupported contents never enter accepted stacks; malformed supported forms fail" do
     unsupported = [
-      {:compound, %{"nbt" => {:string, "x"}, "entity" => {:string, "@s"}}},
-      {:compound,
-       %{
-         "text" => {:string, "A"},
-         "click_event" =>
-           {:compound, %{"action" => {:string, "show_dialog"}, "dialog" => {:compound, %{}}}}
-       }}
+      {:compound, %{"nbt" => {:string, "x"}, "entity" => {:string, "@s"}}}
     ]
 
     for tag <- unsupported do

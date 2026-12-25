@@ -19,6 +19,7 @@ defmodule Valimc.Blocks.FallingBlock do
     and land here as the others do.
   """
   use Valimc.Blocks.Behaviour
+  use Valimc.Data.Tags
   alias Valimc.Data.{BlockFacts, Blocks}
 
   @powder "ConcretePowderBlock"
@@ -34,6 +35,8 @@ defmodule Valimc.Blocks.FallingBlock do
     end
   end
 
+  tagged(fire(tags), do: Map.from_keys(ids(tags, "block", "fire"), true))
+
   @doc """
   `FallingBlock.isFree`: air, fire, a liquid or a replaceable state; a
   falling block falls into it and does not land on it.
@@ -41,7 +44,7 @@ defmodule Valimc.Blocks.FallingBlock do
   def free?(state),
     do:
       BlockFacts.air?(state) or BlockFacts.flag?(state, :replaceable) or
-        BlockFacts.flag?(state, :liquid)
+        BlockFacts.flag?(state, :liquid) or is_map_key(fire(), Blocks.block_id(state))
 
   @doc "Whether `state` is concrete powder."
   def powder?(state), do: Blocks.class(state) == @powder

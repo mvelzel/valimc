@@ -478,18 +478,23 @@ defmodule Valimc.Player.Movement do
   def broadcast_player_packet(state, packet) do
     framed = {state.threshold, IO.iodata_to_binary(Packets.frame(packet, state.threshold))}
 
-    for pid <- PlayerList.around(state.player),
-        pid != state.connection,
-        do:
-          Valimc.Player.PlayerList.deliver(
-            pid,
-            {:player_packet, state.connection, state.player.entity_id, packet, framed}
-          )
+    Valimc.World.Outbox.around(
+      state.player,
+      {:player_packet, state.connection, state.player.entity_id, packet, framed}
+    )
 
     state
   end
 
+  # The session's own group needs no watching: it goes down with it.
   def monitor_pose_sources(state, sources) do
+    case Enum.reject(sources, fn {pid, _} -> pid == self() end) do
+      [] when state.pose_sources == %{} -> state
+      sources -> watch_pose_sources(state, sources)
+    end
+  end
+
+  defp watch_pose_sources(state, sources) do
     owners = MapSet.new(sources)
 
     retained =

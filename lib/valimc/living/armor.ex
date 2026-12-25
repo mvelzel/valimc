@@ -9,6 +9,7 @@ defmodule Valimc.Living.Armor do
   `:feet`, `:mainhand`, `:offhand`); `equipment/1` reads it from a player
   inventory and `put_equipment/2` writes worn armor back.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.Float32
   use Valimc.Data.Facts, "protocol/item_armor_wear.json"
   alias Valimc.Living.Durability
@@ -33,10 +34,7 @@ defmodule Valimc.Living.Armor do
                   {Map.fetch!(%{"5" => :head, "6" => :chest, "7" => :legs, "8" => :feet}, slot),
                    event}
                 end)
-  @freeze_immune Valimc.Protocol.Data.tags()["minecraft:item"][
-                   "minecraft:freeze_immune_wearables"
-                 ]
-                 |> MapSet.new()
+  tagged(freeze_immune(tags), do: MapSet.new(ids(tags, "item", "freeze_immune_wearables")))
 
   # Inventory slots of the equipment, and the slots of the default attribute facts.
   @armor_slots [head: 5, chest: 6, legs: 7, feet: 8]
@@ -153,7 +151,7 @@ defmodule Valimc.Living.Armor do
       Enum.any?(Keyword.keys(@armor_slots), fn slot ->
         case equipment[slot] do
           nil -> false
-          stack -> MapSet.member?(@freeze_immune, stack.item_id)
+          stack -> MapSet.member?(freeze_immune(), stack.item_id)
         end
       end)
 

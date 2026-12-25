@@ -12,17 +12,21 @@ defmodule Valimc.Blocks.Sign do
   alias Valimc.Protocol.{Data, ItemData, ItemStack}
   alias Valimc.Text.{Codec, Render}
 
-  @tags Data.tags()["minecraft:block"]
-  @kinds for {tag, kind} <- [
-               {"minecraft:standing_signs", :standing},
-               {"minecraft:wall_signs", :wall},
-               {"minecraft:ceiling_hanging_signs", :ceiling},
-               {"minecraft:wall_hanging_signs", :wall_hanging}
+  @classes Blocks.classes()
+  @kinds for {class, kind} <- [
+               {"StandingSignBlock", :standing},
+               {"WallSignBlock", :wall},
+               {"CeilingHangingSignBlock", :ceiling},
+               {"WallHangingSignBlock", :wall_hanging}
              ],
-             block <- @tags[tag],
+             block <- Map.fetch!(@classes, class),
              into: %{},
              do: {block, kind}
-  @hanging_items MapSet.new(Data.tags()["minecraft:item"]["minecraft:hanging_signs"])
+  # `HangingSignItem`.
+  @hanging_items MapSet.new(
+                   @classes["CeilingHangingSignBlock"],
+                   &Data.item("minecraft:" <> Blocks.name(&1))
+                 )
 
   @glow_ink Data.item("glow_ink_sac")
   @ink Data.item("ink_sac")
@@ -186,7 +190,7 @@ defmodule Valimc.Blocks.Sign do
 
   @doc """
   What a use of a side does by its lines' click events, in order:
-  `{:command, text}`, `:dialog` and `:custom`.
+  `{:command, text}`, `{:dialog, dialog}` and `:custom`, which does nothing.
   """
   def clicks(side) do
     for {:compound, %{"click_event" => {:compound, event}}} <- side.messages,
@@ -197,7 +201,7 @@ defmodule Valimc.Blocks.Sign do
   defp click(%{"action" => {:string, "run_command"}, "command" => {:string, command}}),
     do: [{:command, command}]
 
-  defp click(%{"action" => {:string, "show_dialog"}}), do: [:dialog]
+  defp click(%{"action" => {:string, "show_dialog"}, "dialog" => dialog}), do: [{:dialog, dialog}]
   defp click(%{"action" => {:string, "custom"}}), do: [:custom]
   defp click(_), do: []
 

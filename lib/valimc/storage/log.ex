@@ -40,6 +40,9 @@ defmodule Valimc.Storage.Log do
   to it on the way. Worlds written before this log (per-region `r.X.Z/` logs,
   `players/wal.<n>/`) are refused (D4).
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   alias Valimc.Data.Grid
   use GenServer, restart: :temporary
   require Logger

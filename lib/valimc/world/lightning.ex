@@ -12,6 +12,7 @@ defmodule Valimc.World.Lightning do
   trap (`spawn_mobs`): its bolt only shows, and a skeleton horse is left
   there to wait for a player (VMC-046c4).
   """
+  use Valimc.Data.Tags
   import Bitwise, only: [>>>: 2]
   alias Valimc.Data.{BlockFacts, Box, Grid, JavaRandom}
   alias Valimc.Entity.{Body, LightningBolt, Store}
@@ -20,7 +21,7 @@ defmodule Valimc.World.Lightning do
   alias Valimc.World.{Climate, Dimension, GameRules, NearDifficulty, Pois, Region, View}
 
   @rod "minecraft:lightning_rod"
-  @rods MapSet.new(Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:lightning_rods"])
+  tagged(rods(tags), do: MapSet.new(ids(tags, "block", "lightning_rods")))
   @reach 128
   # A player this near (blocks to the chunk's middle, across) lets it thunder.
   @near 128
@@ -170,7 +171,7 @@ defmodule Valimc.World.Lightning do
 
   @doc "Whether block state `state` is a lightning rod."
   def rod?(nil), do: false
-  def rod?(state), do: MapSet.member?(@rods, Valimc.Data.Blocks.block_id(state))
+  def rod?(state), do: MapSet.member?(rods(), Valimc.Data.Blocks.block_id(state))
 
   # The level around a struck column as its published chunks show it.
   defp level(view, {x, z}, living, stores) do

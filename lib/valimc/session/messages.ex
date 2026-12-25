@@ -261,125 +261,47 @@ defmodule Valimc.Session.Messages do
 
   def info({:DOWN, ref, :process, _, _}, state), do: {:noreply, forget_pose_source(state, ref)}
 
+  # The player's part of its group's tick (`Valimc.Player.Host.tick/1`), after
+  # the world's, as vanilla ticks its connections after its levels.
+  def info(:tick, %{phase: :play, simulation_clock: %TickClock{} = clock} = state) do
+    guard(state, fn ->
+      state =
+        if state.player_ticks == :manual do
+          state
+        else
+          {next, late} = TickClock.step(clock, System.monotonic_time(:millisecond))
+          player_tick(state, next, late)
+        end
+
+      {:noreply, movement_tick(state)}
+    end)
+  end
+
+  def info(:tick, state), do: {:noreply, state}
+
+  # A tick by hand (tests): each token runs once.
   def info(
         {:player_tick, token},
         %{phase: :play, simulation_clock: %TickClock{} = clock} = state
       ) do
     guard(state, fn ->
       case TickClock.advance(clock, token, System.monotonic_time(:millisecond)) do
-        {:ok, next, late, delay} ->
-          schedule_player_tick(state, next, delay)
-          Metrics.add(:player_ticks)
-          if late > 0, do: Metrics.add(:player_tick_lateness_ms, late)
-
-          living = Valimc.Living.tick(state.player.living, state.life_stage == :alive)
-          ended = state.player.living.health.death_ticks < 20 and living.health.death_ticks == 20
-          player = %{state.player | living: living}
-          # The death animation's end removes the body (`tickDeath`): its effects act.
-          if ended, do: Vitals.death_effects(%{state | player: player})
-
-          state = %{
-            state
-            | player: player,
-              simulation_clock: next,
-              simulation_due: true,
-              air_policy: Valimc.Living.Air.policy(player.living.effects),
-              # Base-step damage precedes expiry; retain only its relevant level
-              # while bounded geometry samples coalesce to the latest admitted tick.
-              environment_effects: Map.take(player.living.effects, [@resistance])
-          }
-
-          idle!(state)
-          state = Vitals.tick_burning(state)
-          state = Vitals.tick_effects(state)
-
-          {:noreply,
-           state
-           |> Vitals.apply_void_damage()
-           |> Vitals.apply_wall_damage()
-           |> ItemUse.tick_item_use()
-           |> Valimc.Player.Attack.tick()
-           |> Valimc.Player.Impulse.tick()
-           |> Valimc.Player.Cooldowns.tick()
-           |> Valimc.Player.Enchantments.tick()
-           |> Vitals.tick_food()
-           |> Vitals.reset_effect_fall()
-           |> Valimc.Player.Omens.tick()
-           |> Valimc.Player.Warnings.tick()
-           |> Valimc.Player.Noise.tick()
-           |> Mining.tick_mining()
-           |> Menus.check_table_menu()
-           |> Valimc.Player.Sleep.tick()
-           |> Valimc.Player.Shoulders.tick()
-           |> Valimc.Player.Lodged.tick()
-           |> Vitals.continue_life()
-           |> Valimc.Player.Riding.tick()
-           |> Valimc.Player.Floating.tick()
-           |> Valimc.Player.Pearls.tick()
-           |> Valimc.Player.Camera.tick()
-           |> Valimc.Player.Portals.tick()
-           |> Valimc.Player.Travel.tick()
-           |> Statistics.tick()
-           |> Advancements.tick()
-           |> Valimc.Player.Scores.tick()
-           |> Valimc.Player.Maps.tick()
-           |> Valimc.Player.Compasses.tick()
-           |> Movement.sample_pose()}
-
-        {:early, next, delay} ->
-          schedule_player_tick(state, next, delay)
-          {:noreply, %{state | simulation_clock: next}}
-
-        :stale ->
-          {:noreply, state}
+        {:ok, next, late, _delay} -> {:noreply, player_tick(state, next, late)}
+        {:early, next, _delay} -> {:noreply, %{state | simulation_clock: next}}
+        :stale -> {:noreply, state}
       end
     end)
   end
 
   def info({:player_tick, _}, state), do: {:noreply, state}
 
-  # The session's 50 ms work (its connection replicates the view on the same
-  # timer): input and equipment, the pose, its own flags, and the items and
-  # orbs it touches.
-  def info(:publish_movement, %{phase: :play} = state) do
-    guard(state, fn ->
-      state = release_input(state)
-
-      state =
-        Movement.update_player_input(
-          ItemUse.publish_equipment(state),
-          Input.tick(state.player.input)
-        )
-        |> Movement.sample_pose()
-
-      state =
-        if state.player_flags_view != Valimc.Player.Packets.shared_flags(state.player) do
-          send_packets(state, [Valimc.Player.Packets.player_flags(state.player)])
-          %{state | player_flags_view: Valimc.Player.Packets.shared_flags(state.player)}
-        else
-          state
-        end
-
-      # Its own effect swirls, which it sees from behind.
-      particles = Valimc.Living.Effects.particles(state.player.living.effects)
-
-      state =
-        if state.effect_particles_view != particles do
-          send_packets(state, [Valimc.Player.Packets.player_effect_particles(state.player)])
-          %{state | effect_particles_view: particles}
-        else
-          state
-        end
-
-      {touching, cache} = touching(state)
-      state = Items.pickup(%{state | pickup_cache: cache}, touching)
-      state = Valimc.Player.Projectiles.pickup(state, touching)
-      state = Items.collect_experience(state, touching)
-      {:noreply, Valimc.Player.Waypoint.tick(state)}
-    end)
-  end
+  def info(:publish_movement, %{phase: :play} = state),
+    do: guard(state, fn -> {:noreply, movement_tick(state)} end)
 
   def info(:publish_movement, state), do: {:noreply, state}
+
+  # Blocks around the player changed since the connection's last tick.
+  def info(:blocks_changed, state), do: {:noreply, Events.blocks_changed(state)}
 
   # The session entered play at its group (`Valimc.Net.Link`): a cursor
   # or grid left from a lost connection returns, and a death continues.
@@ -410,14 +332,13 @@ defmodule Valimc.Session.Messages do
   # order between the group's ticks, as vanilla's server thread runs queued
   # packet tasks between ticks. The time they take is the player's to spend:
   # see `info({:input_mark, _}, _)`.
-  def info({:input, id, payload}, state) do
+  def info({:inputs, inputs}, state) do
     started = System.monotonic_time(:microsecond)
 
-    guard(state, fn ->
-      state = Valimc.Session.Play.handle(state, id, payload)
+    with {:noreply, state} <- inputs(state, inputs) do
       spent = System.monotonic_time(:microsecond) - started
       {:noreply, %{state | input_spent: min(state.input_spent + spent, @input_debt)}}
-    end)
+    end
   end
 
   # The connection sends no more input than fits its window until this mark
@@ -522,6 +443,20 @@ defmodule Valimc.Session.Messages do
     {:noreply, state}
   end
 
+  # A packet that ends the session leaves what those before it did. What one
+  # did to players acts before the next is read.
+  defp inputs(state, []), do: {:noreply, state}
+
+  defp inputs(state, [{id, payload} | rest]) do
+    with {:noreply, state} <-
+           guard(state, fn -> {:noreply, Valimc.Session.Play.handle(state, id, payload)} end) do
+      if rest != [] and
+           Valimc.Player.Host.after_effects(state.player.uuid, {:inputs, rest}) == :ok,
+         do: {:noreply, state},
+         else: inputs(state, rest)
+    end
+  end
+
   defp release_input(%{input_spent: 0} = state), do: state
 
   defp release_input(state) do
@@ -535,11 +470,97 @@ defmodule Valimc.Session.Messages do
     end
   end
 
-  # Manual clocks (tests) tick only on explicit messages.
-  defp schedule_player_tick(%{player_ticks: :manual}, _next, _delay), do: :ok
+  defp player_tick(state, next, late) do
+    Metrics.add(:player_ticks)
+    if late > 0, do: Metrics.add(:player_tick_lateness_ms, late)
 
-  defp schedule_player_tick(state, next, delay),
-    do: Process.send_after(state.connection, {:player_tick, next.token}, delay)
+    living = Valimc.Living.tick(state.player.living, state.life_stage == :alive)
+    ended = state.player.living.health.death_ticks < 20 and living.health.death_ticks == 20
+    player = %{state.player | living: living}
+    # The death animation's end removes the body (`tickDeath`): its effects act.
+    if ended, do: Vitals.death_effects(%{state | player: player})
+
+    state = %{
+      state
+      | player: player,
+        simulation_clock: next,
+        simulation_due: true,
+        air_policy: Valimc.Living.Air.policy(player.living.effects),
+        # Base-step damage precedes expiry; retain only its relevant level
+        # while bounded geometry samples coalesce to the latest admitted tick.
+        environment_effects: Map.take(player.living.effects, [@resistance])
+    }
+
+    idle!(state)
+
+    state
+    |> Vitals.tick_burning()
+    |> Vitals.tick_effects()
+    |> Vitals.apply_void_damage()
+    |> Vitals.apply_wall_damage()
+    |> ItemUse.tick_item_use()
+    |> Valimc.Player.Attack.tick()
+    |> Valimc.Player.Impulse.tick()
+    |> Valimc.Player.Cooldowns.tick()
+    |> Valimc.Player.Enchantments.tick()
+    |> Vitals.tick_food()
+    |> Vitals.reset_effect_fall()
+    |> Valimc.Player.Omens.tick()
+    |> Valimc.Player.Warnings.tick()
+    |> Valimc.Player.Noise.tick()
+    |> Mining.tick_mining()
+    |> Menus.check_table_menu()
+    |> Valimc.Player.Sleep.tick()
+    |> Valimc.Player.Shoulders.tick()
+    |> Valimc.Player.Lodged.tick()
+    |> Vitals.continue_life()
+    |> Valimc.Player.Riding.tick()
+    |> Valimc.Player.Floating.tick()
+    |> Valimc.Player.Pearls.tick()
+    |> Valimc.Player.Camera.tick()
+    |> Valimc.Player.Portals.tick()
+    |> Valimc.Player.Travel.tick()
+    |> Statistics.tick()
+    |> Advancements.tick()
+    |> Valimc.Player.Scores.tick()
+    |> Valimc.Player.Maps.tick()
+    |> Valimc.Player.Compasses.tick()
+    |> Movement.sample_pose()
+  end
+
+  # What follows the player's movement each tick: input and equipment, the
+  # pose, its own flags, and the items and orbs it touches.
+  defp movement_tick(state) do
+    state = release_input(state)
+
+    state =
+      Movement.update_player_input(
+        ItemUse.publish_equipment(state),
+        Input.tick(state.player.input)
+      )
+      |> Movement.sample_pose()
+
+    state =
+      if state.player_flags_view != Valimc.Player.Packets.shared_flags(state.player) do
+        send_packets(state, [Valimc.Player.Packets.player_flags(state.player)])
+        %{state | player_flags_view: Valimc.Player.Packets.shared_flags(state.player)}
+      else
+        state
+      end
+
+    # Its own effect swirls, which it sees from behind.
+    particles = Valimc.Living.Effects.particles(state.player.living.effects)
+
+    state =
+      if state.effect_particles_view != particles do
+        send_packets(state, [Valimc.Player.Packets.player_effect_particles(state.player)])
+        %{state | effect_particles_view: particles}
+      else
+        state
+      end
+
+    state |> touch() |> Valimc.Player.Waypoint.tick()
+  end
 
   @doc "A group the pose was sampled from went down: the pose is sampled again."
   def forget_pose_source(state, ref) do
@@ -567,12 +588,22 @@ defmodule Valimc.Session.Messages do
         )
   end
 
-  # The items and orbs within reach of a pickup: the chunks around the player.
-  defp touching(state) do
+  # The items, arrows and orbs within reach of a pickup: the chunks around the
+  # player.
+  defp touch(state) do
     %{x: x, z: z, dimension: dimension} = state.player
     {cx, cz} = Grid.chunk_key(x, z)
     chunks = for dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
-    sections = MapSet.new(chunks, &Grid.section(dimension, &1))
-    World.visible_entities(sections, chunks, state.pickup_cache)
+
+    case World.touches(dimension, chunks) do
+      views when views == %{} ->
+        state
+
+      views ->
+        state
+        |> Items.pickup(views)
+        |> Valimc.Player.Projectiles.pickup(views)
+        |> Items.collect_experience(views)
+    end
   end
 end

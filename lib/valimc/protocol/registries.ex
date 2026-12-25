@@ -33,14 +33,34 @@ defmodule Valimc.Protocol.Registries do
 
   @doc """
   The member ids of tag `id` in `registry`, or nil when no such tag exists. Points
-  of interest, which no client is told of, are members by name.
+  of interest are members by name.
   """
-  def tag("minecraft:point_of_interest_type", id) do
-    case for {name, %{tags: tags}} <- VillageFacts.pois(), id in tags, do: name do
-      [] -> nil
-      names -> Enum.sort(names)
-    end
-  end
+  def tag("minecraft:point_of_interest_type", id), do: VillageFacts.poi_tag(id)
 
   def tag(registry, id), do: get_in(Data.tags(), [registry, id])
+
+  @doc "`tags`, `%{tag => entries}` of `registry`, with the entries' names for their ids."
+  def named(registry, tags) do
+    Map.new(tags, fn {tag, entries} ->
+      {tag, Enum.map(entries, &if(is_integer(&1), do: name(registry, &1), else: &1))}
+    end)
+  end
+
+  defp name("minecraft:item", id), do: Valimc.Protocol.ItemTypes.item(id)["name"]
+  defp name("minecraft:block", id), do: "minecraft:" <> Valimc.Data.Blocks.name(id)
+  defp name("minecraft:entity_type", id), do: Valimc.Data.EntityTypes.name(id)
+  defp name("minecraft:potion", id), do: Valimc.Data.PotionTypes.name(id)
+
+  defp name("minecraft:fluid", id),
+    do:
+      elem(
+        {"minecraft:empty", "minecraft:flowing_water", "minecraft:water",
+         "minecraft:flowing_lava", "minecraft:lava"},
+        id
+      )
+
+  defp name(registry, id), do: Data.registry_name(registry, id)
+
+  @doc "The member ids of tag `id` in `registry`; none when no such tag exists."
+  def members(registry, id), do: tag(registry, id) || []
 end

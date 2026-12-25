@@ -24,7 +24,8 @@ import native_code
 GLOBAL = ['mix.exs', 'mix.lock', 'config/*', '.tool-versions', 'priv/version.json', 'native/Cargo.toml',
           'native/Cargo.lock', 'native/*/Cargo.toml', 'native/*/build.rs', 'scripts/check_vanilla.py',
           'scripts/oracle_cache.py', 'scripts/java_tool.py', 'scripts/java_runtime.py', 'scripts/pinned.py',
-          'scripts/run_checks.exs', 'research/mojang-version.json']
+          'scripts/run_checks.exs', 'scripts/compiled_check.exs',
+          'research/mojang-version.json']
 # Stages that start the application also depend on its startup.
 APP = ['lib/valimc/application.ex']
 # The TCP stage drives a whole server: these modules and everything they reach.

@@ -20,6 +20,7 @@ defmodule Valimc.Player.Advancements.Facts do
   alias Valimc.Protocol.Data
   alias Valimc.Text
   use Valimc.Data.Facts, "advancements/advancements.json"
+  use Valimc.Data.Tags
 
   plain = fn "minecraft:" <> name -> name end
   parents = Map.new(@facts["advancements"], &{&1["id"], &1["parent"]})
@@ -99,26 +100,32 @@ defmodule Valimc.Player.Advancements.Facts do
            )
            |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
 
-  @items for(
-           {_, _, [{:items, {:each, [{:item, [{:item_in, ids}]}]}}]} = listener <-
-             @listeners.inventory_changed,
-           id <- ids,
-           do: {id, listener}
-         )
-         |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  tagged(items(tags),
+    do:
+      for(
+        {_, _, [{:items, {:each, [{:item, [{:item_in, ids}]}]}}]} = listener <-
+          @listeners.inventory_changed,
+        id <- Predicate.members(ids, tags),
+        do: {id, listener}
+      )
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  )
 
   @inventory Enum.reject(
                @listeners.inventory_changed,
                &match?({_, _, [{:items, {:each, [{:item, [{:item_in, _}]}]}}]}, &1)
              )
 
-  @biomes for(
-            {_, _, [{:player, {:entity, [{:where, {:location, [{:biome, ids}]}}]}}]} = listener <-
-              @listeners.location,
-            id <- ids,
-            do: {id, listener}
-          )
-          |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  tagged(biomes(tags),
+    do:
+      for(
+        {_, _, [{:player, {:entity, [{:where, {:location, [{:biome, ids}]}}]}}]} = listener <-
+          @listeners.location,
+        id <- Predicate.members(ids, tags),
+        do: {id, listener}
+      )
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  )
 
   @location Enum.reject(
               @listeners.location,
@@ -201,13 +208,13 @@ defmodule Valimc.Player.Advancements.Facts do
   def recipe_listeners(name), do: more(:recipe_unlocked, Map.get(@recipes, name, []))
 
   @doc "The listeners for an item of id `item` in a slot that changed."
-  def item_listeners(item), do: Map.get(@items, item, [])
+  def item_listeners(item), do: Map.get(items(), item, [])
 
   @doc "The listeners for any change of the inventory."
   def inventory_listeners, do: more(:inventory_changed, @inventory)
 
   @doc "The listeners for the biome a player is in."
-  def biome_listeners(biome), do: Map.get(@biomes, biome, [])
+  def biome_listeners(biome), do: Map.get(biomes(), biome, [])
 
   @doc "The other listeners for where a player is."
   def location_listeners, do: more(:location, @location)

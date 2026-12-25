@@ -59,19 +59,15 @@ defmodule Valimc.Session.Events do
   def session(%{phase: :play} = state, {:loot_ready, position, request}),
     do: Menus.loot_ready(state, position, request)
 
-  # Blocks changed near the player: its pose is sampled again, and mining and
-  # an open block menu check their block.
-  def session(%{phase: :play} = state, event)
-      when is_tuple(event) and elem(event, 0) in [:block, :block_batch] do
-    state
-    |> Map.put(:pose_generation, state.pose_generation + 1)
-    |> Mining.mining_changed()
-    |> Menus.check_table_menu()
-  end
-
   # The rule changed: which results the crafting grid gives (VMC-033i).
   def session(%{phase: :play} = state, {:limited_crafting, _packet}),
     do: RecipeBook.limit(state)
+
+  # The packs changed the tags, which come before the recipes (VMC-008b1).
+  def session(%{phase: :play} = state, {:tags_reloaded}) do
+    send_packets(state, [Packets.update_tags()])
+    state
+  end
 
   # The packs were read again: what a client holds of the recipes (VMC-008a).
   def session(%{phase: :play} = state, {:recipes_reloaded}) do
@@ -80,6 +76,20 @@ defmodule Valimc.Session.Events do
   end
 
   def session(state, _), do: state
+
+  @doc """
+  Blocks changed near the player: its pose is sampled again, and mining and
+  an open block menu check their block.
+  """
+  def blocks_changed(%{phase: :play} = state) do
+    state
+    |> Map.put(:pose_generation, state.pose_generation + 1)
+    |> Mining.mining_changed()
+    |> Menus.check_table_menu()
+    |> Valimc.Player.Movement.sample_pose()
+  end
+
+  def blocks_changed(state), do: state
 
   def view(
         %{phase: :play} = state,
@@ -294,7 +304,8 @@ defmodule Valimc.Session.Events do
   end
 
   def view(%{phase: :play} = state, {:player_left, player}) do
-    state = untrack(state, player.entity_id)
+    sight = Valimc.Session.EntitySight.forget(state.entity_sight, player.entity_id)
+    state = untrack(%{state | entity_sight: sight}, player.entity_id)
     send_packets(state, [Packets.remove_info(player)])
     state
   end

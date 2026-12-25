@@ -1059,26 +1059,23 @@ fn apply_on_mob(rules: &Rules, mob: &mut NativeMob, action: enchant::Action) {
 }
 
 /// `Combat.hurt_mob/5`: a hit without attacker from the mob's own vitals
-/// (falls, fire, drowning): its events and whether it hurt. Its velocity
-/// stays as it was.
+/// (falls, fire, drowning): its events and whether it hurt. None of
+/// vanilla's of this kind pushes it (`#no_knockback`).
 pub fn hurt_mob(
     rules: &Rules,
     mob: &mut NativeMob,
     source: u16,
     amount: f64,
 ) -> (Vec<Event>, bool) {
-    let velocity = mob.body.velocity;
     let hit = Hit::new(source, amount);
-    let result = match hurt_body(rules, mob, None, &hit) {
+    match hurt_body(rules, mob, None, &hit) {
         None => {
             stir(rules, mob, &hit);
             repelled(rules, mob, &hit);
             (Vec::new(), false)
         }
         Some((events, outcome)) => (events, !outcome.turned),
-    };
-    mob.body.velocity = velocity;
-    result
+    }
 }
 
 /// `Combat.hit_body/3`: a hit that lands mid-tick (a mob's melee on a mob):
@@ -1094,8 +1091,8 @@ pub fn hit_body(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, b
     }
 }
 
-/// `Combat.hurt_body/3`: `hurtServer` on a mob at `at` (none where only
-/// knockback-free damage comes): its events and outcome, or None (nothing
+/// `Combat.hurt_body/3`: `hurtServer` on a mob at `at` (none where no
+/// one deals the damage from anywhere): its events and outcome, or None (nothing
 /// changed) when it is ignored.
 pub fn hurt_body(
     rules: &Rules,
@@ -1468,8 +1465,13 @@ fn knock(
             &body.mob,
             rules.living.attributes.knockback_resistance,
         );
-        body.velocity =
-            melee::knockback(body.velocity, body.on_ground, power, direction, resistance);
+        let mind = &mut body.mob.ai;
+        let draw = || {
+            mind.as_mut()
+                .map_or_else(super::living::math_random, |m| m.random.double())
+        };
+        let (velocity, on_ground) = (body.velocity, body.on_ground);
+        body.velocity = melee::knockback(velocity, on_ground, power, direction, resistance, draw);
     }
 }
 

@@ -169,7 +169,7 @@ defmodule Valimc.Blocks.Lock do
   end
 
   defp item?(nil, _stack), do: true
-  defp item?({:tag, tag}, stack), do: id(stack) in Registries.tag("minecraft:item", tag)
+  defp item?({:tag, tag}, stack), do: id(stack) in Registries.members("minecraft:item", tag)
   defp item?(names, stack), do: id(stack) in Enum.map(names, &ItemTypes.id/1)
 
   defp id(nil), do: ItemTypes.id("minecraft:air")
@@ -230,7 +230,7 @@ defmodule Valimc.Blocks.Lock do
   defp enchanted?(%{"enchantments" => set, "levels" => levels}, held) do
     names =
       case set do
-        {:tag, tag} -> Enum.map(Registries.tag("minecraft:enchantment", tag), &enchantment/1)
+        {:tag, tag} -> Enum.map(Registries.members("minecraft:enchantment", tag), &enchantment/1)
         names -> names
       end
 

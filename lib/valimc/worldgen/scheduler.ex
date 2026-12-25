@@ -41,6 +41,9 @@ defmodule Valimc.Worldgen.Scheduler do
   every start, removed at every stop, and a snapshot's chunks are restored
   into it rather than into memory.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   use GenServer, restart: :temporary
   require Logger
   alias Valimc.Worldgen.{Frontier, Pool}

@@ -16,6 +16,9 @@ defmodule Valimc.Net.Rcon do
   `command.failed`). A client silent for `rcon_idle_ms` (60 s) is closed, so
   idle sockets cannot hold every client slot (VMC-077a); vanilla has no limit.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   use GenServer
   require Logger
 

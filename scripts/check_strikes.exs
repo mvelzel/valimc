@@ -5,7 +5,7 @@
 import Bitwise
 alias Valimc.Data.{BlockFacts, JavaRandom}
 alias Valimc.Living.LocalDifficulty
-alias Valimc.World.{Climate, Lightning}
+alias Valimc.World.{Climate, Lightning, Pois}
 
 [filename] = System.argv()
 %{"cases" => cases} = JSON.decode!(File.read!(filename))
@@ -25,7 +25,12 @@ compare = fn scene ->
   ground = &top.(&1, &2, fn _ -> true end)
   sky = &top.(&1, &2, fn state -> BlockFacts.flag?(state, :solid_render) end)
   biome = Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", scene["biome"])
-  rods = for {position, state} <- cells, Lightning.rod?(state), do: position
+  # A rod that draws bolts is one by its point of interest, whatever is in `#lightning_rods`.
+  rods =
+    for {position, state} <- cells,
+        Pois.of_state(state) == "minecraft:lightning_rod",
+        do: position
+
   rods = Enum.sort_by(rods, fn {x, y, z} -> {x >>> 4, z >>> 4, y >>> 4, y, z, x} end)
 
   # The roll, then the chunk's position generator.

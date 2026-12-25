@@ -11,11 +11,11 @@ the slices behind these rows.
 
 | Area | Missing |
 |---|---|
-| Protocol | Resource packs, dialogs |
+| Protocol | Dialogs of data packs |
 | Entities | Small differences, each named in its slice of [VMC-097](tickets/done/VMC-097.md) |
 | Progress | Advancement criteria and statistics of the items above |
 | Commands | The slices of VMC-053 in [VMC-098](tickets/VMC-098.md) |
-| Data packs | Worldgen, functions, predicates, loot tables, item modifiers, slot sources, number providers, advancements and recipes work, with the tags these name; environment attributes, other uses of tags and other registries do not |
+| Data packs | Worldgen, functions, predicates, loot tables, item modifiers, slot sources, number providers, advancements, recipes and tags of every registry work, with the differences named in [VMC-008b3](tickets/VMC-008b3.md) and [VMC-008b4](tickets/done/VMC-008b4.md); environment attributes and other registries do not |
 | Extensions | An extension API; Java plugins and Bedrock are out of scope |
 
 New worlds are flat unless `generator` selects vanilla terrain; a world keeps the

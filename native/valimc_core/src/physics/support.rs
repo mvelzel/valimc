@@ -8,8 +8,8 @@ use super::facts::{Facts, Motion};
 use super::source::{BlockSource, Unreadable};
 use super::table::Context;
 
-/// `fences` (flag bit 47).
-pub const FENCE: u64 = 1 << 47;
+/// `#fences` (flag bit 54).
+pub const FENCE: u64 = 1 << 54;
 
 /// The block collider position under `test` nearest `position`'s centre
 /// distance, ties to the greater position (Y, then Z, then X).

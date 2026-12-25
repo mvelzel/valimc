@@ -46,15 +46,25 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Names, admission, lifecycle | `Player.PlayerList`, never on a movement or chat path |
 | Commands | A job per command (`Session.Commands`) or the console's or RCON client's process; a command block minecart's runs in a worker (`Section.CommandCarts`) |
 | Data packs, their functions and recipes | `Commands.Datapacks`, which publishes the functions compiled (`Commands.Functions`) and the one table of recipes that every work block reads (`Menus.Recipes`) |
+| Tags | `Data.Tags`: vanilla's compiled into the modules that name one (`tagged`), and one published term where packs change them. `Data.TagFacts` works out the generated facts vanilla makes of them. `Commands.Datapacks` has everything made of them built beside the game and swapped between two ticks of every group (`World.TagSwap`) |
 | `/schedule`, the load and tick functions | `Commands.GameLoop`, one task per tick at most, none in a world without them |
 | Encoding, transfers, login checks | Bounded worker pools |
 | Log and checkpoints | Log stripes (`Storage.Log`) and checkpoint tasks |
 | Profiling | One bounded observer behind a local LiveView endpoint ([profiling](profiling.md)) |
 
-Ingress is bounded by `active: :once`, rate windows, frame caps per phase, a heap limit
-and mailbox checks; an overloaded connection is shut down and still saves. Caps live in
+Ingress is bounded by `active: :once`, a window of packets waiting at the group, rate
+windows, frame caps per phase, a heap limit and a look at every connection's mailbox twice
+a second (`Player.Backlog`); an overloaded connection is shut down and still saves. Caps live in
 `config/config.exs`. Supervision is five domain supervisors under a `rest_for_one`
 root: infrastructure, storage, world, players, network.
+
+### Processes that wait
+
+A module with a `receive` of its own says `@compile :no_recv_opt`; the audit checks it.
+Erlang otherwise marks where in the mailbox a fresh reference was made, and in OTP up to
+29.2.1 a process that holds one such reference while it makes eight others can lose its
+messages or take the whole VM down ([VMC-057b](tickets/VMC-057b.md)). `GenServer.call` is
+safe: it holds one at a time.
 
 Errors are `{:error, {:retry | :reject | :conflict | :invalid, detail}}`, classified
 where they are made (`Data.Error`).
@@ -169,7 +179,12 @@ nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
   section; `Section.Shots` applies their hits.
 - **Replication.** The owner keeps one tracker per entity and encodes each change once for
   every observer, into one frame per section and tick. Connections keep which entities
-  they observe (`Session.EntityMembership`) and forward the frames without decoding.
+  they observe (`Session.EntitySight`), by a few numbers an entity published for that, and
+  forward the frames without decoding. A view is read only where one spawns or resyncs.
+- **Events.** Sounds, swings, changed blocks and what sessions send go through the group's
+  outbox (`World.Outbox`): noted once for each place or connection, and sent after the
+  callback, each connection's in one message that becomes one write. While more messages
+  wait it gathers for up to 5 ms.
 
 ## Chunks
 

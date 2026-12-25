@@ -6,10 +6,11 @@
 //! (VMC-044d6). `spawn_scene` and `spawn_patrol_scene` (parity builds) replay
 //! oracle scenes.
 
+use crate::installed::Cell;
 use crate::region::Region;
 use rustler::{NifMap, NifResult, ResourceArc};
 use std::collections::HashSet;
-use std::sync::{MutexGuard, OnceLock};
+use std::sync::MutexGuard;
 use valimc_core::column::ColumnStore;
 use valimc_core::physics::Aabb;
 use valimc_core::spawning::facts::Facts;
@@ -20,18 +21,15 @@ use valimc_core::spawning::spawner::{self, Spawned};
 use valimc_core::spawning::structures::{Area, Areas};
 use valimc_core::worldgen::random::Random;
 
-pub(crate) static SPAWN: OnceLock<Facts> = OnceLock::new();
+pub(crate) static SPAWN: Cell<Facts> = Cell::new();
 
-/// Install the spawn facts (`Valimc.Data.SpawnFacts.install!`); a second
-/// install keeps the first.
+/// Install the spawn facts (`Valimc.Data.SpawnFacts.install!`); later
+/// ones wait for `facts_commit`.
 #[rustler::nif(schedule = "DirtyCpu")]
 fn spawn_facts_install(facts: rustler::Term) -> NifResult<(rustler::Atom, bool)> {
     crate::reply((|| {
-        if SPAWN.get().is_some() {
-            return Ok(false);
-        }
         let json = crate::worldgen::json_of(facts)?;
-        Ok(SPAWN.set(Facts::parse(&json)?).is_ok())
+        Ok(SPAWN.install(Facts::parse(&json)?))
     })())
 }
 
@@ -126,6 +124,7 @@ pub(crate) fn world<'a>(
         seed: env.seed,
         slime_chance: env.slime_chance as f32,
         border: [env.border.0, env.border.1, env.border.2, env.border.3],
+        stands: valimc_core::spawning::spawner::stands(&players),
         players,
         bodies: std::cell::RefCell::new(bodies),
         resident,

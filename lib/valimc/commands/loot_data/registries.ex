@@ -3,9 +3,11 @@ defmodule Valimc.Commands.LootData.Registries do
   The names loot data takes from vanilla's registries, and the members of their
   tags in the order vanilla keeps them, which a random choice goes by.
   """
+  use Valimc.Data.Tags
   alias Valimc.Commands.LootData.Fields
-  alias Valimc.Data.{Blocks, BuiltinRegistries, EffectTypes, EntityTypes, Facts, PotionTypes}
+  alias Valimc.Data.{Blocks, BuiltinRegistries, EffectTypes, EntityTypes, PotionTypes, TagFacts}
   alias Valimc.Protocol.Data, as: Registry
+  alias Valimc.Protocol.Registries, as: TagRegistries
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @fluids ~w(minecraft:empty minecraft:flowing_water minecraft:water minecraft:flowing_lava
@@ -52,22 +54,11 @@ defmodule Valimc.Commands.LootData.Registries do
   def set!({:string, _} = tag, registry), do: [name!(tag, registry)]
   def set!(tag, registry), do: Fields.list!(tag, &name!(&1, registry))
 
-  @doc "The members of the tag `id`, or nil."
+  @doc "The members of the tag `id` as it is now, or nil."
   def tag(registry, id) do
-    case facts().tags[registry] do
-      nil ->
-        with ids when ids != nil <- Registry.tags()[registry][id],
-             do: Enum.map(ids, &member(registry, &1))
-
-      tags ->
-        tags[id]
-    end
+    with ids when ids != nil <- TagRegistries.tag(registry, id),
+         do: TagRegistries.named(registry, %{id => ids})[id]
   end
-
-  defp member("minecraft:block", id), do: "minecraft:" <> Blocks.name(id)
-  defp member("minecraft:fluid", id), do: Enum.at(@fluids, id)
-  defp member("minecraft:potion", id), do: PotionTypes.name(id)
-  defp member(registry, id), do: Registry.registry_name(registry, id)
 
   @doc "What the loot facts say of an enchantment: its items, levels and costs."
   def enchantment(id), do: facts().enchantments[id]
@@ -81,28 +72,18 @@ defmodule Valimc.Commands.LootData.Registries do
   @doc "Vanilla's own predicates and numbers, JSON by kind and name."
   def elements, do: facts().elements
 
-  defp facts do
-    case :persistent_term.get(__MODULE__, nil) do
-      nil ->
-        facts = Facts.read!("loot/registries.json")
+  tagged facts(tags) do
+    facts = TagFacts.read!("loot/registries.json", tags)
 
-        kept = %{
-          tags: facts["tags"],
-          enchantments: Map.new(facts["enchantments"], &{&1["id"], &1}),
-          order: Enum.map(facts["enchantments"], & &1["id"]),
-          instant: facts["instantaneous_effects"],
-          elements: %{
-            predicate: facts["predicates"],
-            int: facts["int_providers"] || %{},
-            float: facts["float_providers"] || %{}
-          }
-        }
-
-        :persistent_term.put(__MODULE__, kept)
-        kept
-
-      kept ->
-        kept
-    end
+    %{
+      enchantments: Map.new(facts["enchantments"], &{&1["id"], &1}),
+      order: Enum.map(facts["enchantments"], & &1["id"]),
+      instant: facts["instantaneous_effects"],
+      elements: %{
+        predicate: facts["predicates"],
+        int: facts["int_providers"] || %{},
+        float: facts["float_providers"] || %{}
+      }
+    }
   end
 end

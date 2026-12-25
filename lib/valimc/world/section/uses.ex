@@ -3,6 +3,7 @@ defmodule Valimc.World.Section.Uses do
   Item and empty-hand uses on this section's blocks that change the block or
   its entry: redstone, campfires, bells, harvests, item holders, shears.
   """
+  use Valimc.Data.Tags
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
   alias Valimc.Blocks.{Beehive, Lightable, Redstone}
@@ -12,10 +13,7 @@ defmodule Valimc.World.Section.Uses do
   alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers, GameEvents}
   alias Valimc.World.Section.{Hives, Machines, Menus, Rules}
 
-  @instruments Valimc.Protocol.Registries.tag(
-                 "minecraft:item",
-                 "minecraft:noteblock_top_instruments"
-               )
+  tagged(instruments(tags), do: ids(tags, "item", "noteblock_top_instruments"))
   @glass_bottle Valimc.Protocol.ItemTypes.id("glass_bottle")
 
   # A block menu's grant (VMC-077i3): opening, checking or refreshing a
@@ -33,7 +31,7 @@ defmodule Valimc.World.Section.Uses do
          true <- Redstone.usable?(Blocks.get(state.blocks, position)),
          note = Redstone.note_block?(Blocks.get(state.blocks, position)),
          # A mob head on its top is placed there (`NoteBlock.useItemOn`).
-         false <- note and grant[:face] == 1 and grant[:item] in @instruments do
+         false <- note and grant[:face] == 1 and grant[:item] in instruments() do
       facing = Enum.at([3, 4, 2, 5], Bitwise.band(floor((grant[:yaw] || 0.0) / 90.0 + 0.5), 3))
       action = {:use, position, facing, grant.mode != :adventure}
 

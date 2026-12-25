@@ -12,6 +12,7 @@ defmodule Valimc.Living.Weapons do
   with its item's defaults.
   """
   use Valimc.Data.Facts, "registry/combat_facts.json"
+  use Valimc.Data.Tags
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
@@ -169,7 +170,7 @@ defmodule Valimc.Living.Weapons do
             }}
          end)
   @player @facts["player_attributes"]
-  @swords MapSet.new(Valimc.Protocol.Data.tags()["minecraft:item"]["minecraft:swords"])
+  tagged(swords(tags), do: MapSet.new(ids(tags, "item", "swords")))
 
   @doc """
   The stock attribute modifiers `stack` adds while in `slot`, as
@@ -220,7 +221,7 @@ defmodule Valimc.Living.Weapons do
   def animation(stack), do: (stack && facts(stack.item_id).animation) || {:whack, 6}
 
   @doc "Whether `stack` is a sword (`#minecraft:swords`, which sweeps)."
-  def sword?(stack), do: stack != nil and MapSet.member?(@swords, stack.item_id)
+  def sword?(stack), do: stack != nil and MapSet.member?(swords(), stack.item_id)
 
   @doc "A player's base value of attribute `name` (`Player.createAttributes`)."
   def player_base(name), do: Map.fetch!(@player, name)

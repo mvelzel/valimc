@@ -112,6 +112,8 @@ fn mob(position: [f64; 3]) -> Mob {
         height: 1.95,
         on_ground: true,
         in_water: false,
+        floating: false,
+        floatable: FluidSet::new(&[1, 2]),
         step: 0.6,
         max_fall: 3,
         fall_distance: 0.0,
@@ -271,6 +273,7 @@ fn swimmers_stay_in_water_and_amphibians_enter_it() {
     fish.width = 0.5;
     fish.height = 0.3;
     fish.in_water = true;
+    fish.floating = true;
     fish.on_ground = false;
     fish.can_pass_doors = false;
     let swim = find(

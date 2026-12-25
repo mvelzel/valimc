@@ -14,7 +14,7 @@ use super::random::LegacyRandom;
 use crate::column::ColumnStore;
 use crate::facts::StateFacts;
 use crate::physics::collide;
-use crate::physics::facts::{Facts as PhysicsFacts, LAVA, WATER};
+use crate::physics::facts::{Facts as PhysicsFacts, FluidSet, LAVA, WATER};
 use crate::physics::source::BlockSource;
 use crate::physics::table::Context;
 use crate::physics::Aabb;
@@ -539,6 +539,12 @@ impl<'a> Level<'a> {
             LAVA => FluidKind::Lava,
             _ => FluidKind::Empty,
         }
+    }
+
+    /// Whether the fluid at a block is one of `set` (a fluid tag).
+    pub fn fluid_in(&self, p: [i32; 3], set: FluidSet) -> bool {
+        self.block(p)
+            .is_some_and(|s| set.holds(self.physics.fluid(s)))
     }
 
     /// Whether a state's fluid is a source.

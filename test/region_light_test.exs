@@ -200,6 +200,71 @@ defmodule Valimc.RegionLightTest do
            end)
   end
 
+  # The section east of `ctx.key`'s goes to its group, which is held up before it takes
+  # it; `late` lies east of that. The test, not the regionizer, moves sections.
+  defp moving(ctx) do
+    {rx, rz} = ctx.key
+    {x0, z0} = ctx.origin
+    size = Valimc.Data.Grid.region_size()
+    [moving, late] = keys = [{rx + 1, rz}, {rx + 2, rz}]
+
+    for key <- keys do
+      TestScope.isolate(key,
+        world_path: Valimc.config(:world_path, ctx.key),
+        region_ticks: :manual,
+        regionizer: false
+      )
+    end
+
+    on_exit(fn ->
+      for key <- keys, {pid, _} <- Valimc.TestWorld.registered(key), do: TestScope.kill(pid)
+    end)
+
+    {:ok, giver} = Valimc.TestWorld.owner(moving)
+    # `edge` is the last column of `moving`, west of `late`.
+    Map.merge(ctx, %{
+      moving: moving,
+      giver: giver,
+      late: late,
+      edge: x0 + 2 * size * 16 - 1,
+      z: z0 + 40
+    })
+  end
+
+  defp lit?(owner, {x, _, z} = position, level) do
+    level(image(owner, Valimc.Data.Grid.chunk_key(x, z)), :block, position) == level
+  end
+
+  test "a section that loads greets a neighbour on its way to another group", ctx do
+    %{edge: edge, z: z, giver: {giver, _}} = ctx = moving(ctx)
+    {target, _} = ctx.owner
+    set(ctx.giver, %{{edge, 70, z} => BlockRegistry.default_state("glowstone")})
+
+    :sys.suspend(target)
+    {:ok, [_]} = Region.hand_over(giver, target)
+    {:ok, neighbour} = Valimc.TestWorld.owner(ctx.late)
+    assert lit?(neighbour, {edge + 2, 70, z}, 0)
+    :sys.resume(target)
+
+    assert eventually(fn -> lit?(neighbour, {edge + 2, 70, z}, 13) end)
+  end
+
+  test "a block changed at the border of a section on its way to another group lights it", ctx do
+    %{edge: edge, z: z, giver: {giver, _}} = ctx = moving(ctx)
+    {target, _} = ctx.owner
+    {:ok, neighbour} = Valimc.TestWorld.owner(ctx.late)
+
+    :sys.suspend(target)
+    {:ok, [_]} = Region.hand_over(giver, target)
+    set(neighbour, %{{edge + 1, 70, z} => BlockRegistry.default_state("glowstone")})
+    :sys.resume(target)
+
+    assert eventually(fn ->
+             {:ok, moved} = Valimc.TestWorld.owner(ctx.moving)
+             elem(moved, 0) == target and lit?(moved, {edge - 1, 70, z}, 13)
+           end)
+  end
+
   test "a neighbour sends border light updates only for chunks a client asked for", ctx do
     {rx, rz} = ctx.key
     east = {rx + 1, rz}

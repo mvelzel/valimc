@@ -10,6 +10,9 @@ defmodule Valimc.Commands.BlockRuns do
   commands slower than a tick run less often and queue nothing; at most
   #{4096} other runs wait.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   use GenServer
   require Logger
   alias Valimc.Commands

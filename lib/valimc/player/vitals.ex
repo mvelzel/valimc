@@ -928,8 +928,18 @@ defmodule Valimc.Player.Vitals do
 
   # Health Boost's maximum health, Luck's luck and what only commands change
   # replicate when they do; a lower maximum clamps health
-  # (`onAttributeUpdated`).
+  # (`onAttributeUpdated`). They follow from the effects' levels and the
+  # player's own attributes, looked at anew only once those change.
   defp publish_effect_attributes_only(state) do
+    %{effects: effects, attributes: own} = state.player.living
+    from = {for({id, [{_, amplifier, _, _, _} | _]} <- effects, do: {id, amplifier}), own}
+
+    if state.effect_attributes_view != nil and state.effect_attributes_view.from == from,
+      do: state,
+      else: derive_effect_attributes(state, from)
+  end
+
+  defp derive_effect_attributes(state, from) do
     %{effects: effects, attributes: own} = state.player.living
 
     derived =
@@ -941,10 +951,12 @@ defmodule Valimc.Player.Vitals do
     view = Map.new(derived, fn {name, {_, base, modifiers}} -> {name, {base, modifiers}} end)
 
     previous =
-      state.effect_attributes_view || Map.new(@effect_only, fn {n, base} -> {n, {base, []}} end)
+      if state.effect_attributes_view,
+        do: state.effect_attributes_view.view,
+        else: Map.new(@effect_only, fn {n, base} -> {n, {base, []}} end)
 
     if view == previous do
-      state
+      %{state | effect_attributes_view: %{from: from, view: view}}
     else
       packets =
         for {name, _} <- @effect_only,
@@ -953,7 +965,7 @@ defmodule Valimc.Player.Vitals do
 
       send_packets(state, packets)
       state = put_max_health(state, Attributes.max_health(effects, own))
-      %{state | effect_attributes_view: view}
+      %{state | effect_attributes_view: %{from: from, view: view}}
     end
   end
 

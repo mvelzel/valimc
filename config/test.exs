@@ -15,6 +15,7 @@ config :valimc,
   game_rules: %{respawn_radius: 0},
   full_fsync: false,
   overload_kill_ms: 200,
+  max_mailbox: 256,
   operators: :all,
   # Nor do worlds without players stop.
   pause_when_empty_seconds: 0,

@@ -33,12 +33,13 @@ defmodule Valimc.World.Hoppers do
   least 25 chunks apart (`Regionizer`), so nothing a hopper reaches lies in
   another group.
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.{Chest, Composter, CookingBlocks, ItemTransfer, Machine}
   alias Valimc.World.Containers
   alias Valimc.Data.BlockFacts
-  alias Valimc.Protocol.Data
 
-  @not_blocking MapSet.new(Data.tags()["minecraft:block"]["minecraft:does_not_block_hoppers"])
+  tagged(not_blocking(tags), do: MapSet.new(ids(tags, "block", "does_not_block_hoppers")))
+
   @sides %{
     {0, -1, 0} => :down,
     {0, 1, 0} => :up,
@@ -293,7 +294,7 @@ defmodule Valimc.World.Hoppers do
 
         blocked =
           block != nil and BlockFacts.flag?(block, :full_collision) and
-            not MapSet.member?(@not_blocking, Valimc.Data.Blocks.block_id(block))
+            not MapSet.member?(not_blocking(), Valimc.Data.Blocks.block_id(block))
 
         if block == nil or blocked do
           {acc, false}

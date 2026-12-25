@@ -24,6 +24,9 @@ defmodule Valimc.Worldgen.Pool do
   bounds them.
   """
 
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
+
   @slots {__MODULE__, :slots}
   @size {__MODULE__, :size}
   @waiters Valimc.Worldgen.Pool.Waiters

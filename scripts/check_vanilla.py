@@ -27,7 +27,7 @@ import argparse, concurrent.futures as cf, contextlib, difflib, fcntl, fnmatch, 
     shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import heavy, java_tool, native_code, oracle_cache, stage_changes, toolchain
-from vanilla_stages import ALIASES, ESTIMATES, HELPERS, INPUTS, STAGES, THREADED
+from vanilla_stages import ALIASES, ESTIMATES, HELPERS, INPUTS, STAGES, TAGGED_CHECK, THREADED
 
 root = java_tool.root
 logs = root / '.local/vanilla-checks'
@@ -62,6 +62,11 @@ def names_of(kind, target, args):
     return [a[1:] for a in ([target] if kind == 'same' else []) + list(args) if a.startswith('@')]
 
 
+def classes(target, args):
+    """The oracles a step runs: `TagPack run DIR Oracle` runs another."""
+    return [target, args[2]] if target == 'TagPack' and args[0] == 'run' else [target]
+
+
 def related(a, b):
     return a == b or a.startswith(b + '/') or b.startswith(a + '/')
 
@@ -84,6 +89,7 @@ def plan(steps):
 def audit(sources):
     """Every oracle and checker is registered; inputs are declared; regeneration only feeds comparisons."""
     used = {step[1] for _, steps in STAGES for step in steps if step[0] in ('java', 'regen', 'check', 'app')}
+    used |= {step[3] for _, steps in STAGES for step in steps if step[1] == TAGGED_CHECK}
     problems = []
     problems += [f'UNREGISTERED: scripts/{p.name} is not in vanilla_stages.py'
                  for p in sorted((root / 'scripts').glob('*.java')) if p.stem not in used and p.stem not in HELPERS]
@@ -256,10 +262,10 @@ class Runner:
         threads = max(2, (os.cpu_count() or 2) - self.opts.jobs + 1)
         return [self.java, *java_tool.JVM_FLAGS, f'-XX:ActiveProcessorCount={threads}', '-cp', self.cp, target, *args]
 
-    def declared_inputs(self, target):
+    def declared_inputs(self, target, args):
         """(relative path, absolute path, digest) of every repo file the oracle may read."""
         out = []
-        for pattern in self.sources.declared(target):
+        for pattern in dict.fromkeys(p for name in classes(target, args) for p in self.sources.declared(name)):
             base, files = oracle_cache.expand(root, pattern, [heavy.main_checkout()])
             for relative in files:
                 with self.memo_guard:
@@ -268,26 +274,28 @@ class Runner:
         return out
 
     def key(self, target, args, given, work):
+        sources = [self.sources.closure_digest(name) for name in classes(target, args)]
         payload = {
             'format': oracle_cache.FORMAT, 'runtime': self.identity, 'class': target,
-            'sources': self.sources.closure_digest(target),
-            'inputs': [(relative, digest) for relative, _, digest in self.declared_inputs(target)],
-            'env': {name: os.environ.get(name) for name in self.sources.environment(target)},
+            'sources': sources[0] if len(sources) == 1 else sources,
+            'inputs': [(relative, digest) for relative, _, digest in self.declared_inputs(target, args)],
+            'env': {name: os.environ.get(name) for run in classes(target, args)
+                    for name in self.sources.environment(run)},
             'args': list(args),
             'given': {name: oracle_cache.tree_digest(work / name, work) for name in sorted(given)},
         }
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
-    def sandbox(self, work, index, target):
+    def sandbox(self, work, index, target, args):
         """A working directory holding only the oracle's declared repo inputs (as links), so an
         undeclared read fails instead of escaping the cache key."""
         cwd = work / f'.cwd-{index}'
         cwd.mkdir()
-        self.link_inputs(cwd, target)
+        self.link_inputs(cwd, target, args)
         return cwd
 
-    def link_inputs(self, cwd, target):
-        for relative, absolute, _ in self.declared_inputs(target):
+    def link_inputs(self, cwd, target, args):
+        for relative, absolute, _ in self.declared_inputs(target, args):
             link = cwd / relative
             link.parent.mkdir(parents=True, exist_ok=True)
             if not link.is_symlink():
@@ -323,7 +331,7 @@ class Runner:
             began = time.monotonic()
             before = scratch_state(work)
             with all_core if target in THREADED else contextlib.nullcontext():
-                result = subprocess.run(self.java_command(target, resolved), cwd=self.sandbox(work, index, target),
+                result = subprocess.run(self.java_command(target, resolved), cwd=self.sandbox(work, index, target, args),
                                         stdout=log, stderr=subprocess.STDOUT)
             if result.returncode:
                 return 'failed'
@@ -421,7 +429,7 @@ class Runner:
                     state.log.flush()
                     entries.append({'class': target, 'log': str(state.log_path),
                                     'args': [str(state.work / a[1:]) if a.startswith('@') else a for a in args]})
-                    self.link_inputs(cwd, target)
+                    self.link_inputs(cwd, target, args)
                 manifest, out = cwd / '.manifest.json', cwd / '.results.jsonl'
                 manifest.write_text(json.dumps(entries))
                 with (logs / f'jvm-{states[0].name}.log').open('w') as sink:
@@ -627,7 +635,8 @@ def schedule(names, steps_of, warm_guess, estimate, no_batch):
     def groupable(name):
         steps = steps_of.get(name)
         return (not no_batch and steps and warm_guess[name] and estimate[name] < SMALL_STAGE
-                and all(kind != 'app' and (kind not in ORACLE_KINDS or target not in THREADED)
+                # A tag pack changes the facts of a whole BEAM.
+                and all(kind != 'app' and target != TAGGED_CHECK and (kind not in ORACLE_KINDS or target not in THREADED)
                         for kind, target, *_ in steps))
     small = sorted((n for n in names if groupable(n)), key=estimate.get, reverse=True)
     units = [[n] for n in names if n not in small]

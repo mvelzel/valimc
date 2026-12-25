@@ -4,6 +4,9 @@ defmodule Valimc.Net.Auth.Discovery do
 
   @moduledoc "One cold refresh owner; immutable routes in ETS and bounded initial-ready subscriptions."
 
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
+
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
   def refresh, do: GenServer.cast(__MODULE__, :refresh)
 

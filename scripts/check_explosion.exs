@@ -31,9 +31,14 @@ for c <- raw["craters"] do
       -64,
       384,
       cond do
-        c["soft"] -> {:soft, Valimc.World.Explosion.wither_immune()}
-        c["spares"] -> {:spared, Valimc.Blocks.Rails.states()}
-        true -> {:spared, []}
+        c["soft"] ->
+          {:soft, Valimc.World.Explosion.__tagged__(:wither_immune, Valimc.Data.Tags.current())}
+
+        c["spares"] ->
+          {:spared, Valimc.Blocks.Rails.states()}
+
+        true ->
+          {:spared, []}
       end
     )
 

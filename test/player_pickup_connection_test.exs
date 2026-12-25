@@ -137,7 +137,7 @@ defmodule Valimc.PlayerPickupConnectionTest do
 
     wait(fn ->
       {:messages, messages} = Process.info(pid, :messages)
-      :publish_movement in messages
+      :replicate in messages
     end)
 
     beside = %{player | x: player.x + 3.0}

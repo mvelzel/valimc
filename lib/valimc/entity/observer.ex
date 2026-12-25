@@ -11,7 +11,7 @@ defmodule Valimc.Entity.Observer do
     spawn.
   - A tracked entity gets each later frame's packets, in tick order.
   - An entity seen under another owner or tracker (a handoff keeps its id; the reader
-    keeps the newer owner's view while both publish it) or in a region whose
+    keeps the newer owner's sight while both publish it) or in a region whose
     frames the observer fell behind on resyncs: an absolute position, its
     motion and metadata, never a respawn. A vehicle a player drives keeps
     the motion its driver's client gives it.
@@ -20,10 +20,11 @@ defmodule Valimc.Entity.Observer do
     its vehicle name them again (VMC-046a2).
   - An entity no longer visible is removed.
 
-  Membership changes arrive as the ids they touch
-  (`Valimc.Session.EntityMembership`): only those are examined, and the
-  entities waiting for a spawn's budget (`waiting`); `:all` examines every
-  desired and tracked one.
+  What it should observe comes as sights (`sight/2`) by id, with the ids
+  whose sight changed (`Valimc.Session.EntitySight`): only those are
+  examined, and the entities waiting for a spawn's budget (`waiting`); `:all`
+  examines every desired and tracked one. The views themselves it asks for
+  only where it spawns or resyncs one.
   """
   alias Valimc.Data.Grid
   alias Valimc.Protocol.{BossPackets, EntityPackets}
@@ -47,22 +48,36 @@ defmodule Valimc.Entity.Observer do
   def max_visible, do: @max_visible
 
   @doc """
-  Bring the observer toward `desired` views of any kind, examining the ids
-  `touched` (or `:all`). `frames` reads a region's frames after a tick
+  What an observer goes by of a published `view`, of the section `key`:
+  `{{key, chunk, epoch}, tracker, framed, generation, whether it is a player}`.
+  It stays the same while the entity moves in its chunk.
+  """
+  def sight(key, view) do
+    {{key, view.chunk, view.epoch}, view.tracker, framed(view), view.ownership_generation,
+     view.kind == :player}
+  end
+
+  @doc "Tells the map in an item frame (`Hanging.framed/1`) from another, 0 for none."
+  def framed(%{framed: framed}), do: 1 + :erlang.phash2(framed, 0xFFFFFFFE)
+  def framed(_view), do: 0
+
+  @doc """
+  Bring the observer toward the `desired` sights, examining the ids
+  `touched` (or `:all`). `views` reads the views of a list of ids, of those
+  there are; one missing is spawned or resynced once it is there. `frames` reads a region's frames after a tick
   (`Valimc.Entity.Publication.frames/2`): `fn region, last -> {:ok, newest,
   frames} | {:gap, newest} end`. Returns `{state, packets}`.
   """
-  def reconcile(state, desired, touched \\ :all, frames)
-
-  def reconcile(state, desired, touched, frames) when map_size(desired) <= @max_visible do
+  def reconcile(state, desired, touched, frames, views) when map_size(desired) <= @max_visible do
     bars = state.bars
-    {state, removed, resyncs} = membership(state, desired, touched)
+    {state, removed, changed} = membership(state, desired, touched)
 
     removal =
       if removed == [], do: [], else: [binary_packet(EntityPackets.remove(Enum.sort(removed)))]
 
-    {state, updates} = forward(state, desired, resyncs, frames)
-    {state, spawns} = spawn(state, desired)
+    {state, resyncs} = resee(state, changed, desired, views)
+    {state, updates} = forward(state, desired, resyncs, frames, views)
+    {state, spawns} = appear(state, desired, views)
     {state, gone(bars, removed) ++ removal ++ Enum.reverse(updates) ++ spawns}
   end
 
@@ -86,8 +101,8 @@ defmodule Valimc.Entity.Observer do
     end
   end
 
-  # Removals and resyncs among the examined ids; the others desired and not
-  # tracked wait for a spawn.
+  # Removals and changed sights among the examined ids; the others desired and
+  # not tracked wait for a spawn.
   defp membership(state, desired, :all) do
     {state, removed} =
       Enum.reduce(state.tracked, {state, []}, fn {id, entry}, {state, removed} ->
@@ -96,32 +111,31 @@ defmodule Valimc.Entity.Observer do
           else: {drop(state, id, entry), [id | removed]}
       end)
 
-    {state, resyncs} =
-      Enum.reduce(state.tracked, {state, []}, fn {id, entry}, acc ->
-        resync_changed(acc, id, entry, desired[id])
-      end)
+    changed = for {id, %{sight: sight}} <- state.tracked, desired[id] != sight, do: id
 
     waiting =
       for {id, _} <- desired, not is_map_key(state.tracked, id), into: MapSet.new(), do: id
 
-    {%{state | waiting: waiting}, removed, resyncs}
+    {%{state | waiting: waiting}, removed, changed}
   end
 
   defp membership(state, desired, touched) do
-    Enum.reduce(touched, {state, [], []}, fn id, {state, removed, resyncs} ->
+    Enum.reduce(touched, {state, [], []}, fn id, {state, removed, changed} ->
       case {state.tracked, desired} do
-        {%{^id => entry}, %{^id => view}} ->
-          {state, resyncs} = resync_changed({state, resyncs}, id, entry, view)
-          {state, removed, resyncs}
+        {%{^id => %{sight: sight}}, %{^id => sight}} ->
+          {state, removed, changed}
+
+        {%{^id => _}, %{^id => _}} ->
+          {state, removed, [id | changed]}
 
         {%{^id => entry}, _} ->
-          {drop(state, id, entry), [id | removed], resyncs}
+          {drop(state, id, entry), [id | removed], changed}
 
         {_, %{^id => _}} ->
-          {%{state | waiting: MapSet.put(state.waiting, id)}, removed, resyncs}
+          {%{state | waiting: MapSet.put(state.waiting, id)}, removed, changed}
 
         _ ->
-          {%{state | waiting: MapSet.delete(state.waiting, id)}, removed, resyncs}
+          {%{state | waiting: MapSet.delete(state.waiting, id)}, removed, changed}
       end
     end)
   end
@@ -130,13 +144,38 @@ defmodule Valimc.Entity.Observer do
   # new tracker (handed back to its section) or in another section: a player's
   # new section publishes it a tick before its position is there, and its
   # frames are then the new section's.
-  defp resync_changed({state, packets}, id, entry, view) do
-    state = frame(state, id, view)
+  defp resee(state, [], _desired, _views), do: {state, []}
 
-    if view.epoch == entry.epoch and view.tracker == entry.tracker and
-         region(view) == entry.region,
-       do: {state, packets},
-       else: resync(state, packets, id, view)
+  defp resee(state, changed, desired, views) do
+    {moved, other} =
+      Enum.split_with(changed, fn id ->
+        {place, tracker, framed, _, _} = desired[id]
+        {{_, _, epoch}, was, map, _, _} = state.tracked[id].sight
+
+        elem(place, 2) == epoch and tracker == was and framed == map and
+          region(elem(place, 1)) == state.tracked[id].region
+      end)
+
+    state = Enum.reduce(moved, state, &put_in(&2.tracked[&1].sight, desired[&1]))
+    views = if other == [], do: %{}, else: views.(other)
+
+    Enum.reduce(other, {state, []}, fn id, {state, packets} ->
+      case views do
+        %{^id => view} ->
+          entry = state.tracked[id]
+          state = frame(state, id, view)
+          sight = desired[id]
+
+          if view.epoch == entry.epoch and view.tracker == entry.tracker and
+               region(sight) == entry.region,
+             do: {put_in(state.tracked[id].sight, sight), packets},
+             else: resync(state, packets, id, view, sight)
+
+        # Its sight changes again with the chunk that has it.
+        _ ->
+          {state, packets}
+      end
+    end)
   end
 
   defp drop(state, id, entry) do
@@ -184,7 +223,7 @@ defmodule Valimc.Entity.Observer do
 
   # Each tracked region's frames; a region read for the first time starts
   # at its entities' oldest view, one the observer fell behind on resyncs.
-  defp forward(state, desired, resyncs, frames) do
+  defp forward(state, desired, resyncs, frames, views) do
     reads =
       Map.new(state.counts, fn {region, _} ->
         last =
@@ -199,15 +238,16 @@ defmodule Valimc.Entity.Observer do
     {state, packets} =
       Enum.reduce(reads, {state, resyncs}, fn
         {region, {:gap, _}}, {state, packets} ->
-          for({id, %{region: ^region}} <- state.tracked, do: id)
-          |> Enum.reduce({state, packets}, fn id, {state, packets} ->
-            resync(state, packets, id, desired[id])
+          ids = for {id, %{region: ^region}} <- state.tracked, do: id
+
+          Enum.reduce(views.(ids), {state, packets}, fn {id, view}, {state, packets} ->
+            resync(state, packets, id, view, desired[id])
           end)
 
         {region, {:ok, _, ticks}}, {state, packets} ->
           packets =
             Enum.reduce(ticks, packets, fn {tick, frame}, packets ->
-              forward(frame, tick, region, state.tracked, packets)
+              entries(frame, tick, region, state.tracked, packets)
             end)
 
           {state, packets}
@@ -223,7 +263,7 @@ defmodule Valimc.Entity.Observer do
 
   # A frame's entries (`Valimc.Entity.Tracking`) of the entities this
   # observer tracks from `region` since before `tick`, newest first.
-  defp forward(
+  defp entries(
          <<id::32-signed, packet::16, size::32, payload::binary-size(size), rest::binary>>,
          tick,
          region,
@@ -232,17 +272,17 @@ defmodule Valimc.Entity.Observer do
        ) do
     case tracked do
       %{^id => %{region: ^region, since: since}} when tick > since ->
-        forward(rest, tick, region, tracked, [{packet, payload} | packets])
+        entries(rest, tick, region, tracked, [{packet, payload} | packets])
 
       _ ->
-        forward(rest, tick, region, tracked, packets)
+        entries(rest, tick, region, tracked, packets)
     end
   end
 
-  defp forward(<<>>, _tick, _region, _tracked, packets), do: packets
+  defp entries(<<>>, _tick, _region, _tracked, packets), do: packets
 
-  defp resync(state, packets, id, view) do
-    entry = entry(view)
+  defp resync(state, packets, id, view, sight) do
+    entry = entry(view, sight)
     {x, y, z} = view.base
 
     entity = %{
@@ -268,21 +308,25 @@ defmodule Valimc.Entity.Observer do
   # New entities in id order, within the batch budget; the rest wait a pass.
   # A region first read for spawned entities starts after the oldest spawn's
   # tick; the frames up to each spawn's own tick are skipped by `since`.
-  defp spawn(%{waiting: waiting} = state, _desired) when map_size(waiting) == 0,
+  defp appear(%{waiting: waiting} = state, _desired, _views) when map_size(waiting) == 0,
     do: {state, []}
 
-  defp spawn(state, desired) do
-    state.waiting
-    |> Enum.sort()
+  defp appear(state, desired, views) do
+    waiting =
+      for id <- state.waiting,
+          is_map_key(desired, id),
+          not is_map_key(state.tracked, id),
+          do: id
+
+    state = %{state | waiting: MapSet.new(waiting)}
+    # Those not there yet do not keep all others waiting.
+    next = waiting |> Enum.sort() |> Enum.take(4 * @max_spawns)
+    seen = if next == [], do: %{}, else: views.(next)
+
+    next
     |> Enum.reduce_while({state, [], 0, 0, []}, fn id, {state, packets, spawned, bytes, riders} ->
-      view = desired[id]
-
-      cond do
-        view == nil or is_map_key(state.tracked, id) ->
-          {:cont,
-           {%{state | waiting: MapSet.delete(state.waiting, id)}, packets, spawned, bytes, riders}}
-
-        true ->
+      case seen do
+        %{^id => view} ->
           bundle = [view.spawn | List.wrap(view.metadata)]
           cost = Enum.reduce(bundle, 0, &(View.packet_bytes(&1) + &2))
 
@@ -290,7 +334,7 @@ defmodule Valimc.Entity.Observer do
           if spawned >= @max_spawns or (spawned > 0 and bytes + cost > @max_bytes) do
             {:halt, {state, packets, spawned, bytes, riders}}
           else
-            entry = entry(view)
+            entry = entry(view, desired[id])
             state = %{track(state, id, entry) | waiting: MapSet.delete(state.waiting, id)}
             state = state |> frame(id, view) |> bar(id, view)
 
@@ -301,10 +345,13 @@ defmodule Valimc.Entity.Observer do
              {%{state | regions: regions}, Enum.reverse(bundle, packets), spawned + 1,
               bytes + cost, rider(view, riders)}}
           end
+
+        _ ->
+          {:cont, {state, packets, spawned, bytes, riders}}
       end
     end)
     |> then(fn {state, packets, _, _, riders} ->
-      {state, whole(Enum.reverse(packets) ++ seated(state, desired, Enum.uniq(riders)))}
+      {state, whole(Enum.reverse(packets) ++ seated(state, desired, Enum.uniq(riders), views))}
     end)
   end
 
@@ -322,17 +369,30 @@ defmodule Valimc.Entity.Observer do
   end
 
   # The vehicles newly spawned riders sit in, with all who ride them.
-  defp seated(state, desired, vehicles) do
-    for id <- vehicles,
-        is_map_key(state.tracked, id),
-        %{passengers: [_ | _] = passengers} <- [desired[id]],
+  defp seated(_state, _desired, [], _views), do: []
+
+  defp seated(state, desired, vehicles, views) do
+    vehicles = Enum.filter(vehicles, &(is_map_key(state.tracked, &1) and is_map_key(desired, &1)))
+
+    for {id, %{passengers: [_ | _] = passengers}} <- views.(vehicles),
         do: binary_packet(EntityPackets.passengers(id, passengers))
   end
 
-  defp entry(view),
-    do: %{epoch: view.epoch, tracker: view.tracker, since: view.tick, region: region(view)}
+  defp entry(view, sight) do
+    %{
+      epoch: view.epoch,
+      tracker: view.tracker,
+      since: view.tick,
+      region: Grid.region_key(view.chunk),
+      sight: sight
+    }
+  end
 
-  defp region(view), do: Grid.region_key(view.chunk)
+  # The section whose frames move it. A chunk's still entities have a row of
+  # their own (`Publication`).
+  defp region({{_, chunk, _}, _, _, _, _}), do: region(chunk)
+  defp region({cx, cz, :still}), do: Grid.region_key({cx, cz})
+  defp region({_, _} = chunk), do: Grid.region_key(chunk)
 
   defp binary_packet({id, payload}), do: {id, IO.iodata_to_binary(payload)}
 end

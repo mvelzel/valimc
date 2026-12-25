@@ -95,12 +95,17 @@ defmodule LoomTrace do
   end
 end
 
+vanilla = Valimc.Data.Tags.current() == Valimc.Data.Tags.vanilla()
+
 for {item, patterns} <- facts["offers"] do
   stack = if item != "minecraft:air", do: ItemStack.new(item, 1)
   inputs = {ItemStack.new("white_banner", 1), ItemStack.new("red_dye", 1), stack}
   {_, offered} = Loom.slots_changed(Loom.fresh(), inputs)
 
-  if offered != patterns or (stack != nil and not Loom.may_place?(2, stack)),
+  # Under other tags an item may offer patterns and not go in.
+  refused = vanilla and stack != nil and not Loom.may_place?(2, stack)
+
+  if offered != patterns or refused,
     do: raise("#{item} offers #{inspect(offered)}, not #{inspect(patterns)}")
 end
 

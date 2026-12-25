@@ -1,17 +1,14 @@
 # VMC-053o: `/locate structure` finds what vanilla's `findNearestMapStructure`
 # finds (LocateOracle): per seed, position and target (every structure and
-# structure tag, tags through ValiMC's own command facts), the locate position
+# structure tag), the locate position
 # and structure, or nothing.
 [cases_path] = System.argv()
 cases = cases_path |> File.read!() |> JSON.decode!()
 
 {:ok, _} = Application.ensure_all_started(:crypto)
 
-facts =
-  Application.app_dir(:valimc, "priv/commands/facts.json") |> File.read!() |> JSON.decode!()
-
 members = fn
-  "#" <> tag -> Map.fetch!(facts["structure_tags"], tag)
+  "#" <> tag -> Map.fetch!(Valimc.Data.Tags.vanilla()["minecraft:worldgen/structure"], tag)
   id -> [id]
 end
 

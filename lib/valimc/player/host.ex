@@ -57,9 +57,9 @@ defmodule Valimc.Player.Host do
   alias Valimc.Data.Grid
   require Logger
   alias Valimc.Player.State, as: PlayerState
-  alias Valimc.Player.{Advancements, Noise, Statistics, Storage}
+  alias Valimc.Player.{Advancements, Noise, PlayerList, Statistics, Storage}
   alias Valimc.Protocol.Codec
-  alias Valimc.World.{GameEvents, PlayerTracker}
+  alias Valimc.World.{GameEvents, Outbox, PlayerTracker}
 
   @group {__MODULE__, :group}
   @acting {__MODULE__, :acting}
@@ -86,6 +86,21 @@ defmodule Valimc.Player.Host do
   @doc "The connection a running session callback acts for, or nil."
   def acting, do: Process.get(@acting)
 
+  @doc """
+  Run `message` for the player acting now after what its callback did to
+  others and itself, or `:none` when it did nothing that waits.
+  """
+  def after_effects(uuid, message) do
+    case Process.get(@group) do
+      %{player_pending: [_ | _]} = state ->
+        Process.put(@group, info(state, uuid, message))
+        :ok
+
+      _ ->
+        :none
+    end
+  end
+
   ## Group side
 
   @doc "Host `session` (a connection's login, or a transfer's player): `state`."
@@ -93,7 +108,7 @@ defmodule Valimc.Player.Host do
     uuid = session.player.uuid
     :ok = Storage.hold(session.storage)
     session = route(session, :adopted, [session])
-    send(session.connection, {:player_owner, uuid, self()})
+    Outbox.to(session.connection, {:player_owner, uuid, self()})
 
     entry = %{
       session: session,
@@ -138,15 +153,21 @@ defmodule Valimc.Player.Host do
       run(state, uuid, fn session ->
         case Valimc.Player.Calls.call(message, session) do
           {:reply, reply, next} ->
-            GenServer.reply(from, reply)
+            answer(from, reply)
             {:noreply, next}
 
           {:stop, reason, reply, next} ->
-            GenServer.reply(from, reply)
+            answer(from, reply)
             {:stop, reason, next}
         end
       end)
     end)
+  end
+
+  # Its caller finds sent what the call made the session tell others.
+  defp answer(from, reply) do
+    Outbox.flush()
+    GenServer.reply(from, reply)
   end
 
   @doc """
@@ -205,6 +226,18 @@ defmodule Valimc.Player.Host do
       true ->
         drop(item, state)
     end
+  end
+
+  @doc """
+  Each hosted player's tick, a part of its group's: no timers of its own that
+  would pile up at a group that falls behind (VMC-057b).
+  """
+  def tick(state) do
+    Enum.reduce(Map.keys(state.players), state, fn uuid, acc ->
+      if is_map_key(acc.players, uuid),
+        do: run(acc, uuid, &route(&1, :dispatch, [:tick, &1])),
+        else: acc
+    end)
   end
 
   ## Replication
@@ -458,7 +491,7 @@ defmodule Valimc.Player.Host do
         {:error, reason} ->
           Logger.error("Player state cannot be saved: #{inspect(reason)}")
           Process.demonitor(entry.monitor, [:flush])
-          send(session.connection, {:player_stop, "Player save failed"})
+          Outbox.to(session.connection, {:player_stop, "Player save failed"})
           leave(acc, uuid, session, nil, false)
       end
     end)
@@ -716,7 +749,7 @@ defmodule Valimc.Player.Host do
     Enum.reduce(moving, state, fn {uuid, %{entry: entry, copies: copies}}, acc ->
       Valimc.Data.Metrics.add(:player_handoffs_resumed)
       session = entry.session
-      send(session.connection, {:player_owner, uuid, self()})
+      Outbox.to(session.connection, {:player_owner, uuid, self()})
       entry = %{entry | monitor: Process.monitor(session.connection)}
       acc = %{acc | players: Map.put(acc.players, uuid, entry)}
 
@@ -724,7 +757,7 @@ defmodule Valimc.Player.Host do
         :overflow ->
           Logger.error("Player handoff failed with more than #{@copies} messages waiting")
           Process.demonitor(entry.monitor, [:flush])
-          send(session.connection, {:player_stop, "World owner restarted; please reconnect"})
+          Outbox.to(session.connection, {:player_stop, "World owner restarted; please reconnect"})
           leave(acc, uuid, session, nil, true)
 
         copies ->
@@ -761,6 +794,7 @@ defmodule Valimc.Player.Host do
     Codec.open_outbox()
     Process.put(@group, state)
     Process.put(@acting, session.connection)
+    PlayerList.hold()
 
     result =
       try do
@@ -803,6 +837,7 @@ defmodule Valimc.Player.Host do
       after
         Valimc.World.Dimension.put(group_dimension)
         Process.delete(@acting)
+        PlayerList.release()
       end
 
     state = Process.delete(@group)
@@ -878,7 +913,7 @@ defmodule Valimc.Player.Host do
 
       _ ->
         flush(session)
-        send(session.connection, {:player_stop, Codec.take_reason()})
+        Outbox.to(session.connection, {:player_stop, Codec.take_reason()})
         leave(state, uuid, session, nil, true)
     end
   end
@@ -887,7 +922,7 @@ defmodule Valimc.Player.Host do
     case Codec.take_outbox() do
       [] -> :ok
       nil -> :ok
-      items -> send(session.connection, {:player_out, Enum.reverse(items)})
+      items -> Outbox.to(session.connection, {:player_out, Enum.reverse(items)})
     end
   end
 

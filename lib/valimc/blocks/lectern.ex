@@ -17,11 +17,12 @@ defmodule Valimc.Blocks.Lectern do
     above its front half (`preRemoveSideEffects`).
   """
   use Valimc.Blocks.Behaviour
+  use Valimc.Data.Tags
   alias Valimc.Data.{Blocks, Float32}
-  alias Valimc.Protocol.{Data, ItemStack}
+  alias Valimc.Protocol.ItemStack
 
   @states Blocks.states("lectern")
-  @books MapSet.new(Data.tags()["minecraft:item"]["minecraft:lectern_books"])
+  tagged(books(tags), do: MapSet.new(ids(tags, "item", "lectern_books")))
   @steps %{"north" => {0, -1}, "south" => {0, 1}, "west" => {-1, 0}, "east" => {1, 0}}
 
   @impl true
@@ -35,7 +36,7 @@ defmodule Valimc.Blocks.Lectern do
   def has_book?(state), do: property(state, "has_book") == "true"
 
   @doc "Whether a stack goes on a lectern."
-  def book?(%ItemStack{item_id: id}), do: MapSet.member?(@books, id)
+  def book?(%ItemStack{item_id: id}), do: MapSet.member?(books(), id)
   def book?(_), do: false
 
   @doc """

@@ -20,6 +20,7 @@ defmodule Valimc.World.Growth do
   """
   use Valimc.Data.Facts, "physics/random_ticking.json"
   use Valimc.Data.Facts, file: "physics/growth.json", as: :growth_facts
+  use Valimc.Data.Tags
 
   alias Valimc.Data.Grid
   alias Valimc.World.{BoxEdit, Region, View}
@@ -178,9 +179,7 @@ defmodule Valimc.World.Growth do
 
   defp base, do: for(y <- Grid.min_y()..Grid.max_y(), do: Valimc.World.Chunk.base(y))
 
-  @corals Valimc.Protocol.Data.tags()["minecraft:worldgen/biome"][
-            "minecraft:produces_corals_from_bonemeal"
-          ]
+  tagged(corals(tags), do: ids(tags, "worldgen/biome", "produces_corals_from_bonemeal"))
 
   @doc """
   Whether bone meal on the water at `position` in `dimension` grows corals
@@ -189,7 +188,7 @@ defmodule Valimc.World.Growth do
   """
   def corals?(dimension, position) do
     case View.biome(View.new(dimension), position) do
-      {:ok, biome} -> biome in @corals
+      {:ok, biome} -> biome in corals()
       :error -> false
     end
   end

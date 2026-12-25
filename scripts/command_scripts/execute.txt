@@ -222,3 +222,10 @@ gamerule max_command_forks 65536
 kill @e
 execute run gamerule pvp
 execute run execute run gamerule pvp
+# Dialogs by name and written here (VMC-054b): read before anyone is looked for.
+dialog show @a server_links
+dialog show @a "minecraft:quick_actions"
+dialog show @a no:such
+dialog show @a {type:"notice",title:"Hello"}
+dialog show @a {type:"confirmation",title:"?",yes:{label:"Yes",action:{type:"run_command",command:"/say yes"}},no:{label:"No"}}
+dialog clear @a

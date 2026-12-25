@@ -66,8 +66,8 @@ pub fn emax(a: f64, b: f64) -> f64 {
 /// `Float.MAX_VALUE` widened.
 pub const FLOAT_MAX: f64 = 3.4028234663852886e38;
 
-/// A draw of `Math.random()`: vanilla's global random, which nothing in the
-/// world can observe (knockback's direction for a hit straight from above).
+/// A draw no one can foresee, for a mob without a random yet (knockback's
+/// direction for a hit straight from above).
 /// A per-thread xorshift seeded from the process's hash seed.
 pub fn math_random() -> f64 {
     use std::cell::Cell;

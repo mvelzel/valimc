@@ -14,6 +14,7 @@ defmodule Valimc.World.Section.Sculk do
   when the block has nothing more to do, and every second
   until then.
   """
+  use Valimc.Data.Tags
   import Valimc.World.Section
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Data.{Blocks, GameEvents, Grid, NBT}
@@ -69,13 +70,7 @@ defmodule Valimc.World.Section.Sculk do
                    },
                    facing
                  )}
-  @resonators for id <-
-                    Valimc.Protocol.Data.tags()["minecraft:block"][
-                      "minecraft:vibration_resonators"
-                    ],
-                  state <- Blocks.states(Blocks.name(id)),
-                  into: MapSet.new(),
-                  do: state
+  tagged(resonators(tags), do: MapSet.new(block_states(tags, "vibration_resonators")))
 
   # A listening block's events of its own cell that a sensor ignores.
   @own [:block_place, :block_destroy]
@@ -512,7 +507,7 @@ defmodule Valimc.World.Section.Sculk do
     for {dx, dy, dz} <- [{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}],
         at = {x + dx, y + dy, z + dz},
         block = Rules.hopper_block(state, at),
-        MapSet.member?(@resonators, block),
+        MapSet.member?(resonators(), block),
         do: {at, block}
   end
 

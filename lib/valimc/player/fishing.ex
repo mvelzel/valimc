@@ -6,6 +6,7 @@ defmodule Valimc.Player.Fishing do
   alone (`player.fishing`): one that went by itself is found missing at the
   next use, which then casts.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{Float32, Grid}
   alias Valimc.Entity.{FishingHook, Store}
   alias Valimc.Living.{Attributes, Enchant}
@@ -17,7 +18,7 @@ defmodule Valimc.Player.Fishing do
   alias Valimc.World.Region
 
   @rod ItemTypes.id("fishing_rod")
-  @fishes Valimc.Protocol.Registries.tag("minecraft:item", "minecraft:fishes")
+  tagged(fishes(tags), do: ids(tags, "item", "fishes"))
 
   def rod?(%ItemStack{item_id: @rod}), do: true
   def rod?(_), do: false
@@ -91,7 +92,7 @@ defmodule Valimc.Player.Fishing do
       do: Advancements.trigger(player.uuid, :fishing_rod_hooked, %{item: items})
 
     if reeled.caught do
-      for %{item_id: id} <- items, id in @fishes, do: Statistics.award(player.uuid, :fish_caught)
+      for %{item_id: id} <- items, id in fishes(), do: Statistics.award(player.uuid, :fish_caught)
     end
 
     state = if wear > 0, do: Placement.wear_held(state, hand, wear), else: state

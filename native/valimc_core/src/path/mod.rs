@@ -18,7 +18,7 @@ mod walk;
 
 use crate::physics::border::Border;
 use crate::physics::cells::CellMap;
-use crate::physics::facts::{Facts, LAVA as LAVA_FLUID, WATER};
+use crate::physics::facts::{Facts, FluidSet, LAVA as LAVA_FLUID};
 use crate::physics::source::{BlockSource, AIR};
 use crate::physics::Aabb;
 use crate::worldgen::random::Random;
@@ -120,8 +120,10 @@ pub struct Mob {
     pub width: f32,
     pub height: f32,
     pub on_ground: bool,
-    /// `isInWater` (and so `isInFloatableFluid`: the floatable fluid is water).
     pub in_water: bool,
+    /// `isInFloatableFluid`, one of `floatable` (`#entity_floatable`).
+    pub floating: bool,
+    pub floatable: FluidSet,
     /// `maxUpStep`.
     pub step: f32,
     /// `getMaxFallDistance`.
@@ -269,8 +271,8 @@ impl<'a> Level<'a> {
         self.facts.fluid(self.state(x, y, z)).kind
     }
 
-    fn water(&self, x: i32, y: i32, z: i32) -> bool {
-        self.fluid(x, y, z) == WATER
+    fn fluid_in(&self, x: i32, y: i32, z: i32, set: FluidSet) -> bool {
+        set.holds(self.facts.fluid(self.state(x, y, z)))
     }
 
     fn lava(&self, x: i32, y: i32, z: i32) -> bool {

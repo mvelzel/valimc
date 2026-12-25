@@ -18,6 +18,9 @@ defmodule Valimc.Commands.Source do
   `display`, and hears of successes and tells operators by its own game rules
   (`Valimc.Commands.Feedback`).
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   alias Valimc.Data.{Float32, Grid, Mth}
   alias Valimc.Commands.Parser.Coordinates
   alias Valimc.Text.Error

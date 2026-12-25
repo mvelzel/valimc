@@ -55,7 +55,8 @@ config :valimc,
   generate_structures: true,
   motd: "ValiMC · Elixir/OTP · 26.3 development server",
   max_packet_bytes: 2_097_152,
-  max_mailbox: 256,
+  # What may wait for a connection at two looks in a row (`Player.Backlog`).
+  max_mailbox: 4096,
   # Overloaded connections stop gracefully; a stuck one is killed after this delay.
   overload_kill_ms: 5_000,
   # The minimum heap in words of a region group hosting players (VMC-081b:

@@ -34,6 +34,7 @@ mod fluid_parity;
 #[cfg(feature = "parity")]
 mod growth_parity;
 mod hook;
+mod installed;
 mod light;
 mod loot;
 mod map;

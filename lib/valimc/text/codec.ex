@@ -16,14 +16,14 @@ defmodule Valimc.Text.Codec do
   - `check/1`, `identity_key/1` and the lore variants bound and validate item
     text (names, lore, books, signs). Texts are the same when their canonical
     forms are, so stacks whose text means the same compare equal. NBT contents
-    and dialogs written out in place are `:unsupported` on items. `take/1` and
-    `encode/1` read and write it on the wire.
+    are `:unsupported` on items. `take/1` and `encode/1` read and write it on
+    the wire.
 
   A client that cannot decode a text leaves the server, so everything a text
   holds is checked: addresses, commands, registry names, hovered items.
   """
   import Bitwise
-  alias Valimc.Text.Snbt
+  alias Valimc.Text.{Dialog, Snbt}
   alias Valimc.Data.{EntityTypes, NBT, UUID}
   alias Valimc.Protocol.{ComponentSchema, Data, ItemData, Wire}
 
@@ -93,6 +93,15 @@ defmodule Valimc.Text.Codec do
   end
 
   def decode_style(tag), do: {:error, "Not a map: #{Snbt.to_string(tag)}"}
+
+  @doc "A click event alone (`ClickEvent.CODEC`) as vanilla saves it: `{:ok, event}` or `{:error, message}`."
+  def click(tag) do
+    with nil <- click_event(tag), {:compound, event} = tag do
+      {:ok, {:compound, saved_click(event)}}
+    else
+      message -> {:error, message}
+    end
+  end
 
   @doc """
   A component as vanilla saves it (`decode/1`, then `CODEC`'s encoding): plain
@@ -178,6 +187,7 @@ defmodule Valimc.Text.Codec do
     |> Map.take(["action", @clicks[action] | if(action == "custom", do: ["payload"], else: [])])
     |> Map.new(fn
       {key, {:string, id}} when key in ["id", "dialog"] -> {key, {:string, font(id)}}
+      {"dialog", dialog} -> {"dialog", dialog |> Dialog.canonical() |> elem(1)}
       {"page", {_type, page}} -> {"page", {:int, page}}
       pair -> pair
     end)
@@ -653,8 +663,10 @@ defmodule Valimc.Text.Codec do
                 do: "Disallowed chat character: '#{<<char::utf8>>}'"
             end)
 
-          {:compound, _} when key == "dialog" ->
-            nil
+          {:compound, _} = dialog when key == "dialog" ->
+            with {:ok, _} <- Dialog.canonical(dialog),
+                 do: nil,
+                 else: ({:error, message} -> message)
 
           {:string, dialog} when key == "dialog" ->
             with {:ok, {:string, id}} <- identifier({:string, dialog}),
@@ -903,11 +915,7 @@ defmodule Valimc.Text.Codec do
   # A canonical text with its colours by value, as they compare. Refuses the
   # contents ValiMC does not hold on items.
   defp meaning({:compound, fields}) do
-    require!(
-      not is_map_key(fields, "nbt") and
-        not match?({:compound, %{"dialog" => {:compound, _}}}, fields["click_event"]),
-      :unsupported_text
-    )
+    require!(not is_map_key(fields, "nbt"), :unsupported_text)
 
     {:compound,
      Map.new(fields, fn

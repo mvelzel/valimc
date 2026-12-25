@@ -20,7 +20,7 @@ defmodule Valimc.Entity.MobFacts do
   ominous banner (`Valimc.Entity.Raiders`), installed as an item term, and
   each item's default death protection.
   """
-  alias Valimc.Data.{EffectTypes, EntityTypes, Facts}
+  alias Valimc.Data.{EffectTypes, EntityTypes, Facts, TagFacts, Tags}
   alias Valimc.Entity.Raiders
   alias Valimc.Living.Attributes
   alias Valimc.Native
@@ -41,34 +41,39 @@ defmodule Valimc.Entity.MobFacts do
   def install! do
     if not :persistent_term.get({__MODULE__, :installed}, false) do
       Valimc.Data.BlockFacts.install!()
-
-      {:ok, _} =
-        Native.mob_facts_init(ai_facts(), %{
-          ominous_banner: Raiders.ominous_banner(),
-          death_protection: death_protection()
-        })
-
-      {:ok, _} = Native.mob_living_facts_init(living_facts())
-      ai = Facts.read!("registry/ai_facts.json")
-
-      :ok =
-        Native.path_facts_init(
-          Base.decode16!(ai["path_type_states"], case: :lower),
-          Base.decode16!(ai["path_flags"], case: :lower)
-        )
-
+      install!(Tags.complete(Tags.current()))
       {:ok, _} = Native.mob_section_install(record_facts())
-      {flags, floor_states, floors, beds} = Valimc.Data.SleepFacts.native()
-      Native.mob_sleep_install(flags, floor_states, Enum.map(floors, &(&1 && &1 * 1.0)), beds)
       :persistent_term.put({__MODULE__, :installed}, true)
     end
 
     :ok
   end
 
+  @doc "Installs what depends on `tags`, in force from `Valimc.World.TagSwap.commit/2` on."
+  def install!(tags) do
+    {:ok, _} =
+      Native.mob_facts_init(ai_facts(tags), %{
+        ominous_banner: Raiders.ominous_banner(),
+        death_protection: death_protection()
+      })
+
+    {:ok, _} = Native.mob_living_facts_init(living_facts(tags))
+    ai = TagFacts.read!("registry/ai_facts.json", tags)
+
+    :ok =
+      Native.path_facts_init(
+        Base.decode16!(ai["path_type_states"], case: :lower),
+        Base.decode16!(ai["path_flags"], case: :lower)
+      )
+
+    {flags, floor_states, floors, beds} = Valimc.Data.SleepFacts.native(tags)
+    Native.mob_sleep_install(flags, floor_states, Enum.map(floors, &(&1 && &1 * 1.0)), beds)
+    :ok
+  end
+
   @doc "The AI facts' installer map: each file's decoded JSON, or the part the AI reads."
-  def ai_facts do
-    ai = Facts.read!("registry/ai_facts.json")
+  def ai_facts(tags) do
+    ai = TagFacts.read!("registry/ai_facts.json", tags)
     entities = Facts.read!("registry/entity_facts.json")
     combat = Facts.read!("registry/combat_facts.json")
 
@@ -91,13 +96,13 @@ defmodule Valimc.Entity.MobFacts do
       "entities" => Map.take(entities, ~w(types categories fields)),
       "effects" => Facts.read!("protocol/status_effects.json")["effects"],
       "effect_facts" => Facts.read!("protocol/effect_facts.json")["effects"],
-      "hostile" => Facts.read!("registry/hostile_facts.json"),
+      "hostile" => TagFacts.read!("registry/hostile_facts.json", tags),
       "animal" =>
-        Map.merge(Facts.read!("registry/animal_facts.json"), %{
+        Map.merge(TagFacts.read!("registry/animal_facts.json", tags), %{
           "sheep_mixes" => sheep_mixes(),
-          "goat_horns" => Valimc.Protocol.Instruments.goats()
+          "goat_horns" => Valimc.Protocol.Instruments.goats(tags)
         }),
-      "village" => Facts.read!("registry/village_facts.json"),
+      "village" => TagFacts.read!("registry/village_facts.json", tags),
       "compostable" => Valimc.Blocks.Composter.chances(),
       "combat" =>
         combat
@@ -106,11 +111,10 @@ defmodule Valimc.Entity.MobFacts do
       "attributes" => Facts.read!("protocol/attributes.json"),
       "items" => Facts.read!("protocol/items.json")["items"],
       "blocks" => Valimc.Data.Blocks.native_facts(),
-      "tags" => Data.tags(),
+      "tags" => Tags.networked(tags),
       "registries" => Data.registries(),
       "climates" => climates,
-      "structure_tags" =>
-        Facts.read!("loot/registries.json")["tags"]["minecraft:worldgen/structure"],
+      "structure_tags" => tags["minecraft:worldgen/structure"],
       "outlines" =>
         Map.take(Facts.read!("physics/outlines.json"), ~w(palette states offsets visual)),
       "potions" => Map.take(Facts.read!("protocol/potions.json"), ~w(potions)),
@@ -147,7 +151,7 @@ defmodule Valimc.Entity.MobFacts do
   end
 
   @doc "The living rules' installer map: each file's decoded JSON, or the part the rules read."
-  def living_facts do
+  def living_facts(tags) do
     blocks = Facts.read!("registry/block_facts.json")
 
     defaults = Facts.read!("protocol/item_defaults.json")["items"]
@@ -163,7 +167,7 @@ defmodule Valimc.Entity.MobFacts do
       "kinetic_defaults" => present.("minecraft:kinetic_weapon"),
       "combat_items" => Facts.read!("registry/combat_facts.json")["items"],
       "landing" => Map.put(blocks["columns"]["landing"], "state_count", blocks["state_count"]),
-      "water_breathers" => Valimc.Data.SpawnFacts.water_breathers()
+      "water_breathers" => TagFacts.names(tags, "entity_type", "can_breathe_under_water")
     }
   end
 

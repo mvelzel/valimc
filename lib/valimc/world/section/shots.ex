@@ -4,6 +4,7 @@ defmodule Valimc.World.Section.Shots do
   VMC-044d3, `World.Projectiles`), and the attacks by which mobs start them:
   what each hits is hurt here, a player through the group's sessions.
   """
+  use Valimc.Data.Tags
   import Valimc.World.Section
   alias Valimc.{Native, World}
   alias Valimc.Blocks.Lightable
@@ -201,6 +202,8 @@ defmodule Valimc.World.Section.Shots do
       _ -> {flying, state}
     end
   end
+
+  tagged(fires(tags), do: ids(tags, "block", "fire"))
 
   @doc "The projectile `uuid`, whose journey found no way, flies on."
   def travelled(state, uuid) do
@@ -630,7 +633,7 @@ defmodule Valimc.World.Section.Shots do
           not is_integer(block) ->
             {edits, events}
 
-          Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(block)) in ["fire", "soul_fire"] ->
+          Valimc.Data.Blocks.block_id(block) in fires() ->
             {Map.put(edits, cell, Valimc.Blocks.after_removal(block)), events}
 
           Lightable.lit?(block) and Lightable.candle?(block) ->

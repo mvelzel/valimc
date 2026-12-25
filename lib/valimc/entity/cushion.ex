@@ -7,12 +7,13 @@ defmodule Valimc.Entity.Cushion do
 
   It lies exactly where it was put, on whatever has an outline just below it.
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.Placement
-  alias Valimc.Data.{BlockFacts, Blocks, Box, ComponentTypes, SleepFacts}
+  alias Valimc.Data.{BlockFacts, Box, ComponentTypes, SleepFacts}
   alias Valimc.Entity.{Body, Creation, Hanging}
   alias Valimc.Living.DamageSource
   alias Valimc.Physics.Clip
-  alias Valimc.Protocol.{ItemStack, ItemTypes, Registries}
+  alias Valimc.Protocol.{ItemStack, ItemTypes}
 
   @type_name "minecraft:cushion"
   @colours for {_, name} <- Enum.sort(ComponentTypes.enum("dye_color")), do: name
@@ -29,15 +30,8 @@ defmodule Valimc.Entity.Cushion do
   # How far past the point clicked the ray goes (`COLLISION_SHAPE_RAYCAST_EPSILON`).
   @past 0.001
 
-  tagged = fn tag ->
-    for id <- Registries.tag("minecraft:block", tag),
-        state <- Blocks.states(Blocks.name(id)),
-        into: MapSet.new(),
-        do: state
-  end
-
-  @fire tagged.("minecraft:fire")
-  @hollow tagged.("minecraft:cushion_uses_collision_shape")
+  tagged(fire(tags), do: MapSet.new(block_states(tags, "fire")))
+  tagged(hollow(tags), do: MapSet.new(block_states(tags, "cushion_uses_collision_shape")))
 
   def type, do: @type_name
   def colours, do: @colours
@@ -82,7 +76,7 @@ defmodule Valimc.Entity.Cushion do
   # one clicked inside takes the cushion on its floor
   # (`recalculateContextForSpecialCollisionShapes`).
   defp clicked(state, cell, eye, face, at) do
-    if MapSet.member?(@hollow, state) do
+    if MapSet.member?(hollow(), state) do
       {ex, ey, ez} = eye
       {ax, ay, az} = at
       {dx, dy, dz} = {ax - ex, ay - ey, az - ez}
@@ -198,7 +192,7 @@ defmodule Valimc.Entity.Cushion do
 
     cond do
       fluid.kind == :lava and y < cy + top - @same -> :lava
-      Enum.any?(inner(box(at)), &MapSet.member?(@fire, read.(&1))) -> :in_fire
+      Enum.any?(inner(box(at)), &MapSet.member?(fire(), read.(&1))) -> :in_fire
       true -> nil
     end
   end

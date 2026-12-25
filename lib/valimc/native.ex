@@ -15,6 +15,9 @@ defmodule Valimc.Native do
   generation jobs through their low-priority background twins (VMC-081c); a NIF
   with a dirty twin is called through `dispatch/3`.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   use Rustler,
     otp_app: :valimc,
     crate: "valimc_nif",
@@ -560,6 +563,10 @@ defmodule Valimc.Native do
 
   ## Natural spawning (VMC-042a)
 
+  @doc "Puts the facts installed since the start in force in one step (`Valimc.World.TagSwap`)."
+  def facts_commit, do: :erlang.nif_error(:nif_not_loaded)
+  @doc "Frees the facts replaced longer than a minute ago; how many are left."
+  def facts_retire, do: :erlang.nif_error(:nif_not_loaded)
   def spawn_facts_install(_facts), do: :erlang.nif_error(:nif_not_loaded)
   def mob_world_spawn(_world, _request), do: :erlang.nif_error(:nif_not_loaded)
   def mob_world_spawn_dirty(_world, _request), do: :erlang.nif_error(:nif_not_loaded)

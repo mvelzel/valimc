@@ -134,8 +134,12 @@ if wrong != [], do: raise("uses differ: #{inspect(Enum.take(wrong, 20))}")
 wrong = for row <- facts["clicks"], CheckSpectators.click(row) != List.last(row), do: row
 if wrong != [], do: raise("#{length(wrong)} clicks differ: #{inspect(Enum.take(wrong, 5))}")
 
+alias Valimc.Entity.Publication
+alias Valimc.Session.EntitySight
+
 for [viewer, spectator, away, shown] <- facts["seen"],
-    Valimc.Net.Link.shown?(%{spectator: spectator, away: away}, viewer) != shown,
+    flags = Publication.flags(%{kind: :player, spectator: spectator, away: away}),
+    EntitySight.shown?(%{id: 1, spectator: viewer}, 2, flags) != shown,
     do: raise("seen differs: #{inspect({viewer, spectator, away, shown})}")
 
 ours =

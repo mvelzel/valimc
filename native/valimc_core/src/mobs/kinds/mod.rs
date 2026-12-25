@@ -139,8 +139,6 @@ pub struct KindMotion {
     pub unpricked: bool,
     /// A fluid is shallow to it up to its eyes (a breeze).
     pub wades: bool,
-    /// It rises in a fluid while it carries someone (`#can_float_while_ridden`).
-    pub buoyant: bool,
     /// It is pushed while it carries someone (`isPushable`; not a horse).
     pub pushable_ridden: bool,
     /// Nothing it is in slows it (`makeStuckInBlock`: a wither).
@@ -170,7 +168,6 @@ impl Default for KindMotion {
             slow_down: 0.8,
             unpricked: false,
             wades: false,
-            buoyant: false,
             pushable_ridden: true,
             unstuck: false,
             liquid_jump: None,

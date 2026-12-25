@@ -6,20 +6,22 @@ defmodule Valimc.Player.Eating do
   (`FoodProperties.onConsume`), and chorus fruit's teleport
   (`TeleportRandomlyConsumeEffect`).
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{BlockFacts, Blocks, Float32}
   alias Valimc.Living.{FoodItems, PlayerBody}
   alias Valimc.Physics.{BorderSnapshot, CollisionContext, Kernel}
   alias Valimc.Player.{Movement, Noise, Riding, Teleports, Use}
-  alias Valimc.Protocol.{EntityPackets, ItemStack, Packets, Registries}
+  alias Valimc.Protocol.{EntityPackets, ItemStack, Packets}
   alias Valimc.World.{Clock, Dimension, GameEvents, Sounds, View}
   import Bitwise
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
-  @landings MapSet.new(Registries.tag("minecraft:block", "minecraft:entities_can_teleport_to"))
+  tagged(landings(tags), do: MapSet.new(ids(tags, "block", "entities_can_teleport_to")))
   # Vanilla's own data puts nothing in it.
-  @avoided MapSet.new(
-             Registries.tag("minecraft:block", "minecraft:consumable_does_not_teleport_to") || []
-           )
+  tagged(avoided(tags),
+    do: MapSet.new(ids(tags, "block", "consumable_does_not_teleport_to"))
+  )
+
   @diameter 16.0
   @tries 16
 
@@ -126,7 +128,7 @@ defmodule Valimc.Player.Eating do
   defp ground(view, {bx, by, bz}, y, min_y) when by > min_y do
     case View.block(view, {bx, by - 1, bz}) do
       block when is_integer(block) ->
-        if MapSet.member?(@landings, Blocks.block_id(block)),
+        if MapSet.member?(landings(), Blocks.block_id(block)),
           do: {y, block},
           else: ground(view, {bx, by - 1, bz}, y - 1.0, min_y)
 
@@ -138,7 +140,7 @@ defmodule Valimc.Player.Eating do
   defp ground(_view, _cell, _y, _min_y), do: nil
 
   defp avoided?(block),
-    do: is_integer(block) and MapSet.member?(@avoided, Blocks.block_id(block))
+    do: is_integer(block) and MapSet.member?(avoided(), Blocks.block_id(block))
 
   defp wet?(view, cell) do
     block = View.block(view, cell)

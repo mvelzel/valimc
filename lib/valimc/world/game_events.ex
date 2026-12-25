@@ -24,10 +24,11 @@ defmodule Valimc.World.GameEvents do
   where it has one, `careful` whether it steps carefully and `dampens`
   whether it makes no vibrations.
   """
+  use Valimc.Data.Tags
   import Bitwise, only: [>>>: 2]
   alias Valimc.Data.Grid
 
-  @wool MapSet.new(Valimc.Protocol.Data.tags()["minecraft:item"]["minecraft:dampens_vibrations"])
+  tagged(wool(tags), do: MapSet.new(ids(tags, "item", "dampens_vibrations")))
 
   @index {__MODULE__, :index}
   @heard {__MODULE__, :heard}
@@ -439,7 +440,7 @@ defmodule Valimc.World.GameEvents do
 
   defp player(_entry), do: nil
 
-  defp dampens?(%{kind: :item, stack: %{item_id: id}}), do: MapSet.member?(@wool, id)
+  defp dampens?(%{kind: :item, stack: %{item_id: id}}), do: MapSet.member?(wool(), id)
   defp dampens?(%{body: %{type: "minecraft:warden"}}), do: true
   defp dampens?(_entry), do: false
 

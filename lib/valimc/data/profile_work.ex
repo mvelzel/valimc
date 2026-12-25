@@ -36,6 +36,7 @@ defmodule Valimc.Data.ProfileWork do
     :pistons,
     :hoppers,
     :cooking,
+    :players,
     :lifecycle,
     :transfers,
     :commit_prepare,

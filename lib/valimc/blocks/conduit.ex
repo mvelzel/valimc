@@ -3,11 +3,11 @@ defmodule Valimc.Blocks.Conduit do
   Conduits (`ConduitBlockEntity`, VMC-045d), pure: the frame around one, how
   far it reaches, the effect it gives and the box it looks for a target in.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{BlockFacts, Blocks, EffectTypes}
-  alias Valimc.Protocol.Data
 
   @states Blocks.states("conduit")
-  @frame MapSet.new(Data.tags()["minecraft:block"]["minecraft:conduit_effect_block"])
+  tagged(frame(tags), do: MapSet.new(ids(tags, "block", "conduit_effect_block")))
   @active 16
   @hunts 42
   @hunt_range 8
@@ -50,7 +50,7 @@ defmodule Valimc.Blocks.Conduit do
   defp count(nil, _), do: {:halt, :unknown}
 
   defp count(state, count),
-    do: {:cont, if(MapSet.member?(@frame, Blocks.block_id(state)), do: count + 1, else: count)}
+    do: {:cont, if(MapSet.member?(frame(), Blocks.block_id(state)), do: count + 1, else: count)}
 
   @doc "Whether a conduit with a frame of `size` works, and whether it hunts."
   def active?(size), do: size >= @active

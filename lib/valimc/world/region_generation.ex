@@ -128,14 +128,12 @@ defmodule Valimc.World.RegionGeneration do
 
   @doc "The absent chunks of loading `tickets` and urgent calls: `chunk => urgent?`."
   def wanted(%__MODULE__{} = gen, %Tickets{} = tickets) do
-    wanted =
-      for set <- Tickets.loading(tickets), chunk <- set, into: %{}, do: {chunk, false}
-
-    gen.urgent
-    |> Enum.into(wanted, &{&1, true})
-    |> Map.filter(fn {chunk, _} ->
-      absent?(gen, chunk) and not MapSet.member?(gen.failed, chunk)
-    end)
+    for chunk <- gen.absent,
+        urgent <- [MapSet.member?(gen.urgent, chunk)],
+        urgent or Tickets.loaded?(tickets, chunk),
+        not MapSet.member?(gen.failed, chunk),
+        into: %{},
+        do: {chunk, urgent}
   end
 
   @doc "Tell the scheduler what the region wants now, if that changed."

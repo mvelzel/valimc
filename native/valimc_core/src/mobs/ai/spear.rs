@@ -317,7 +317,6 @@ pub fn use_tick(t: &mut Turn, stack: &Value, used: i32) {
                     && relative >= c.relative as f64 * factor
             })
         };
-        let dismounts = holds(&spear.dismount) && target.riding;
         let (knocks, hurts) = (holds(&spear.knockback), holds(&spear.damage));
         if !(holds(&spear.dismount) || knocks || hurts) {
             continue;
@@ -329,6 +328,9 @@ pub fn use_tick(t: &mut Turn, stack: &Value, used: i32) {
         else {
             continue;
         };
+        let kept = "minecraft:cannot_be_dismounted_by_item_usage";
+        let dismounts =
+            holds(&spear.dismount) && target.riding && !rules.facts.entity_tag(target_type, kept);
         let Some(mut hit) = combat::mob_blow(&rules, t.mob, t.id, target_type, Some(damage)) else {
             return;
         };

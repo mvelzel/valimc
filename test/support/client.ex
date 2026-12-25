@@ -1175,7 +1175,7 @@ defmodule Valimc.TestPlayer do
           deadline: System.monotonic_time(:millisecond) + 60_000
       }
 
-      %{s | simulation_clock: clock}
+      %{s | simulation_clock: clock, player_ticks: :manual}
     end)
   end
 

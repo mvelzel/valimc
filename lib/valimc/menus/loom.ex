@@ -8,19 +8,22 @@ defmodule Valimc.Menus.Loom do
   `{index, patterns}`, the chosen one's place among those offered (-1 for
   none), as the client counts its buttons.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.Blocks
-  alias Valimc.Protocol.{Data, ItemStack, Registries}
+  alias Valimc.Protocol.{Data, ItemStack}
 
   @most 6
   @patterns "minecraft:banner_patterns"
   @provides "minecraft:provides_banner_patterns"
-  @dyes MapSet.new(Registries.tag("minecraft:item", "minecraft:loom_dyes"))
-  @items MapSet.new(Registries.tag("minecraft:item", "minecraft:loom_patterns"))
+  tagged(dyes(tags), do: MapSet.new(ids(tags, "item", "loom_dyes")))
+  tagged(items(tags), do: MapSet.new(ids(tags, "item", "loom_patterns")))
   @names List.to_tuple(Data.registries()["minecraft:banner_pattern"])
-  @tags Map.new(Data.tags()["minecraft:banner_pattern"], fn {tag, ids} ->
-          {tag, Enum.map(ids, &elem(@names, &1))}
-        end)
-  @free Map.fetch!(@tags, "minecraft:no_item_required")
+  tagged(patterns(tags),
+    do:
+      Map.new(Map.get(tags, "minecraft:banner_pattern", %{}), fn {tag, ids} ->
+        {tag, Enum.map(ids, &elem(@names, &1))}
+      end)
+  )
 
   # `BannerItem`: the items that place a standing banner, and their colour.
   @banners for id <- 0..(Blocks.block_count() - 1),
@@ -44,10 +47,10 @@ defmodule Valimc.Menus.Loom do
   def may_place?(0, stack), do: banner(stack) != nil
 
   def may_place?(1, %{item_id: item} = stack),
-    do: MapSet.member?(@dyes, item) and ItemStack.has_component?(stack, "minecraft:dye")
+    do: MapSet.member?(dyes(), item) and ItemStack.has_component?(stack, "minecraft:dye")
 
   def may_place?(2, %{item_id: item} = stack),
-    do: MapSet.member?(@items, item) and ItemStack.has_component?(stack, @provides)
+    do: MapSet.member?(items(), item) and ItemStack.has_component?(stack, @provides)
 
   @doc "The choice of a menu that has just opened."
   def fresh, do: {0, []}
@@ -76,11 +79,11 @@ defmodule Valimc.Menus.Loom do
     if length(layers(banner)) >= @most, do: {-1, offered}, else: {index, offered}
   end
 
-  defp offered(nil), do: @free
+  defp offered(nil), do: Map.get(patterns(), "minecraft:no_item_required", [])
 
   defp offered(item) do
     case ItemStack.component(item, @provides) do
-      {:tag, tag} -> Map.get(@tags, tag, [])
+      {:tag, tag} -> Map.get(patterns(), tag, [])
       patterns when is_list(patterns) -> patterns
       nil -> []
     end

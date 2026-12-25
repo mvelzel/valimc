@@ -1001,8 +1001,16 @@ impl Kind for Zombie {
         }
     }
 
-    fn wants(&self, _t: &Turn, item: i32) -> bool {
-        item != self.parts.glow_ink
+    fn wants(&self, t: &Turn, item: i32) -> bool {
+        item != self.parts.glow_ink && self.can_hold(t, item)
+    }
+
+    /// A baby on a chicken leaves it its eggs.
+    fn can_hold(&self, t: &Turn, item: i32) -> bool {
+        let body = &t.mob.body;
+        !(body.mob.riding.vehicle_id.is_some()
+            && flag(&body.data, "baby")
+            && t.level.facts.item_tag(item, "minecraft:eggs"))
     }
 
     fn baby(&self, body: &Body) -> bool {

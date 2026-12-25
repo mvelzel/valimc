@@ -120,7 +120,9 @@ fn vehicle_exit<'a>(
         border: extra(extra_t, [at[0], at[2]]).border,
         solids: Vec::new(),
     };
-    let place = if let Ok((x, z)) = way.decode::<(i32, i32)>() {
+    let place = if vehicle::in_portal(&world, at) {
+        vehicle::stranded(&world, at[1], &rider).map(|p| (p, None))
+    } else if let Ok((x, z)) = way.decode::<(i32, i32)>() {
         vehicle::cart_exit(&world, size.1, at, [x, z], &rider)
     } else if let Ok((_, yaw)) = way.decode::<(Atom, f64)>() {
         vehicle::animal_exit(&world, size, at, yaw as f32, &rider)

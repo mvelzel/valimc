@@ -371,7 +371,7 @@ defmodule Valimc.Commands.Targets do
   defp predicate?({:type, type, inverted}, entity), do: type == type_of(entity) != inverted
 
   defp predicate?({:type_tag, tag, inverted}, entity) do
-    members = Registries.tag("minecraft:entity_type", tag) || []
+    members = Registries.members("minecraft:entity_type", tag)
     Valimc.Data.EntityTypes.id(type_of(entity)) in members != inverted
   end
 

@@ -311,7 +311,9 @@ defmodule Valimc.NativeMobRegressionTest do
       source: DamageSource.new(:player_attack),
       amount: 100.0,
       attacker: killer,
-      direct: killer
+      direct: killer,
+      # A push from nowhere draws its direction from the mob's random.
+      position: {2.5, 64.0, 0.5}
     }
 
     assert hurt(ref, hit) == {true, true, 0.0}
