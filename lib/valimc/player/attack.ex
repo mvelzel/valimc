@@ -127,7 +127,7 @@ defmodule Valimc.Player.Attack do
                 state
 
               type == "minecraft:leash_knot" ->
-                Region.hurt_entity(owner, view.uuid, %{knot: true})
+                Region.hurt_entity(owner, view.uuid, brush(state))
                 state
 
               true ->
@@ -136,9 +136,7 @@ defmodule Valimc.Player.Attack do
 
           # No attack of one on a painting, a frame or a cushion (`BlockAttachedEntity`).
           {:ok, %{type: type} = view, owner} when type in @attached ->
-            me = attacker(state, Inventory.held(state.inventory, :main))
-            hit = %{source: DamageSource.new(:player_attack), amount: 0.0, attacker: me}
-            Region.hurt_entity(owner, view.uuid, hit)
+            Region.hurt_entity(owner, view.uuid, brush(state))
             state
 
           # An interaction notes who (`Interaction.skipAttackInteraction`,
@@ -744,6 +742,12 @@ defmodule Valimc.Player.Attack do
     Movement.broadcast_player_packet(state, packet)
     send_packets(state, [packet])
     state
+  end
+
+  # A player's hit on what only breaks (`BlockAttachedEntity`).
+  defp brush(state) do
+    me = attacker(state, Inventory.held(state.inventory, :main))
+    %{source: DamageSource.new(:player_attack), amount: 0.0, attacker: me}
   end
 
   @doc false

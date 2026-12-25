@@ -390,7 +390,7 @@ defmodule Valimc.World.Region do
         entries,
         entities \\ [],
         spill \\ false,
-        data \\ {%{}, %{}}
+        data \\ {%{}, %{}, false}
       )
       when is_pid(pid) do
     call(

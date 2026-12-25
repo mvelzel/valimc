@@ -4340,13 +4340,15 @@ defmodule Valimc.World.RegionData do
     knot =
       with {:ok, {_, id, _}} <- Store.find(store, uuid),
            %{body: %Body{type: @knot} = body, entity: e} <- store.entries[id],
-           false <- Tags.spared?(body.preserved, hit.source, hit[:attacker]),
-           do: {id, e}
+           do: {id, e, Tags.spared?(body.preserved, hit.source, hit[:attacker])}
 
     case knot do
       # A fence knot breaks (VMC-043c3, `BlockAttachedEntity.hurtServer`): its
       # mobs let go on their next tick.
-      {id, e} when is_integer(id) ->
+      {_id, _e, true} ->
+        {{:ok, %{hurt: false}}, state}
+
+      {id, e, false} ->
         pos = {floor(e.x), floor(e.y), floor(e.z)}
         state = state |> remove_entry(id) |> Leashes.knot_sound(pos, "minecraft:item.lead.untied")
         {{:ok, %{hurt: true}}, state}
