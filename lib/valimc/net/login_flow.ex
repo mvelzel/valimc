@@ -1,6 +1,9 @@
 defmodule Valimc.Net.LoginFlow do
   @moduledoc "Login and world entry: finishing login, loading a saved player, starting the session and entering the world (VMC-069)."
 
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
+
   require Logger
 
   alias Valimc.Protocol.{

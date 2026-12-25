@@ -7,8 +7,10 @@
     python3 bench/swarm.py show RECORD.json...
     python3 bench/swarm.py list
 
-A server is a name and what starts it: `valimc=` a release directory (`mix release`), any
-other name a server jar. Each run makes a new world in a new directory, writes one
+A server is a name and what starts it: `valimc=` a release directory (`mix release`), `steel=`
+and `pumpkin=` their programs, any other name a server jar. On a Mac every server but ValiMC
+runs where no other computer reaches it and it reaches none: SteelMC listens on every address
+and Pumpkin reports home. Each run makes a new world in a new directory, writes one
 `server.properties` that every server reads, joins the clients of `bench/swarm`, lets them
 play until the views are there and the warm-up is over, and measures. What the clients saw
 is comparable between servers. `/tick query` is each server's own count of its ticks: a
@@ -18,11 +20,16 @@ The record holds the workload, the settings, the revision and the host with the 
 in `bench/results/swarm/`, so `again` needs nothing else. Nothing here names a winner: read
 [measurements](../docs/performance.md) before comparing.
 """
-import argparse, datetime, hashlib, json, os, pathlib, platform, re, shutil, socket, struct, subprocess, sys, tempfile, time
+import argparse, datetime, gzip, hashlib, json, os, pathlib, platform, re, shutil, socket, struct, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / 'bench/results/swarm'
 TARGET = ROOT / 'native/target/swarm'
+# Minecraft 26.3's.
+DATA_VERSION = 5023
+# Nothing leaves this computer (macOS).
+NO_NETWORK = ('(version 1)(allow default)(deny network-outbound)'
+              '(allow network-outbound (remote ip "localhost:*"))(allow network-outbound (remote unix))')
 
 # On vanilla's flat world the ground ends below y -60.
 FLAT = {'level-type': 'minecraft:flat'}
@@ -80,6 +87,148 @@ def properties(work, port, rcon):
         'view-distance': work['view'], 'simulation-distance': work.get('simulation', 10),
         'level-seed': '20261225', 'level-name': 'world',
     } | work.get('properties', {})
+
+
+def steel_files(folder, settings):
+    """SteelMC's own files for the same settings; whoever joins may use every command."""
+    config = folder / 'config'
+    config.mkdir()
+    flat = settings.get('level-type') == 'minecraft:flat'
+    (config / 'config.toml').write_text(f'''[server]
+server_port = {settings['server-port']}
+max_players = {settings['max-players']}
+view_distance = {settings['view-distance']}
+simulation_distance = {settings['simulation-distance']}
+online_mode = false
+encryption = false
+allow_flight = true
+motd = "Swarm"
+use_favicon = false
+favicon = "config/favicon.png"
+enforce_secure_chat = false
+max_chained_neighbor_updates = 1000000
+allow_extended_view_distance = false
+
+[server.compression]
+threshold = 256
+level = 4
+''')
+    (config / 'worlds.toml').write_text(f'''save_path = "saves"
+seed = "{settings['level-seed']}"
+default_gamemode = "{settings['gamemode']}"
+difficulty = "{settings['difficulty']}"
+
+[storage]
+type = "steel:disk"
+
+[player_storage]
+type = "steel:disk"
+
+[domains.minecraft]
+default = true
+
+[[domains.minecraft.worlds]]
+name = "overworld"
+generator = "minecraft:{'flat' if flat else 'overworld'}"
+default = true
+''')
+    (config / 'permission').mkdir()
+    (config / 'permission/groups.toml').write_text('''default_groups = ["owners"]
+op_group = "owners"
+command_block_groups = ["owners"]
+
+[groups.owners]
+priority = 0
+inherits = []
+allow = ["#minecraft:owners", "#minecraft:admins", "#minecraft:gamemasters", "#minecraft:moderators", "#minecraft:all"]
+deny = []
+metadata = []
+''')
+
+
+def pumpkin_files(folder, settings):
+    """Pumpkin's one file; it fills in what is missing. A flat world it makes only from a
+    world that says so."""
+    (folder / 'pumpkin.toml').write_text(f'''seed = "{settings['level-seed']}"
+default_difficulty = "Normal"
+default_gamemode = "Survival"
+spawn_protection = 0
+
+[networking.java]
+address = "127.0.0.1:{settings['server-port']}"
+encryption = false
+online_mode = false
+max_players = {settings['max-players']}
+view_distance = {settings['view-distance']}
+simulation_distance = {settings['simulation-distance']}
+
+[networking.java.compression]
+enabled = true
+threshold = 256
+level = 4
+
+[networking.bedrock]
+enabled = false
+
+[commands]
+use_tty = false
+default_op_level = 4
+
+[plugins]
+enabled = false
+
+[telemetry]
+enabled = false
+
+[update_checker]
+enabled = false
+''')
+    if settings.get('level-type') == 'minecraft:flat':
+        place = folder / 'world/data/minecraft'
+        place.mkdir(parents=True)
+        dimension = lambda kind, generator: {'type': f'minecraft:{kind}', 'generator': generator}
+        noise = lambda name, source: {'type': 'minecraft:noise', 'settings': f'minecraft:{name}', 'biome_source': source}
+        flat = {'type': 'minecraft:flat', 'settings': {
+            'biome': 'minecraft:plains', 'features': False, 'lakes': False,
+            'layers': [{'block': 'minecraft:bedrock', 'height': 1}, {'block': 'minecraft:dirt', 'height': 2},
+                       {'block': 'minecraft:grass_block', 'height': 1}],
+            'structure_overrides': ['minecraft:strongholds', 'minecraft:villages']}}
+        write_nbt(place / 'world_gen_settings.dat', {'DataVersion': DATA_VERSION, 'data': {
+            'seed': Long(settings['level-seed']), 'generate_features': True, 'bonus_chest': False,
+            'dimensions': {
+                'minecraft:overworld': dimension('overworld', flat),
+                'minecraft:the_nether': dimension('the_nether', noise('nether', {
+                    'type': 'minecraft:multi_noise', 'preset': 'minecraft:nether'})),
+                'minecraft:the_end': dimension('the_end', noise('end', {'type': 'minecraft:the_end'}))}}})
+
+
+REWRITES = {'steel': steel_files, 'pumpkin': pumpkin_files}
+
+
+class Long(int):
+    pass
+
+
+def write_nbt(path, value):
+    text = lambda word: struct.pack('>H', len(word)) + word.encode()
+
+    def tag(value):
+        if isinstance(value, bool):
+            return 1, struct.pack('>b', value)
+        if isinstance(value, Long):
+            return 4, struct.pack('>q', value)
+        if isinstance(value, int):
+            return 3, struct.pack('>i', value)
+        if isinstance(value, str):
+            return 8, text(value)
+        if isinstance(value, list):
+            parts = [tag(each) for each in value]
+            return 9, struct.pack('>bi', parts[0][0] if parts else 0, len(parts)) + b''.join(body for _, body in parts)
+        parts = [(name, *tag(each)) for name, each in value.items()]
+        return 10, b''.join(bytes([kind]) + text(name) + body for name, kind, body in parts) + b'\0'
+
+    kind, body = tag(value)
+    path.write_bytes(gzip.compress(bytes([kind]) + text('') + body))
 
 
 def offline_uuid(name):
@@ -151,15 +300,35 @@ def start(kind, target, folder, java, cores):
         environment |= {'RELEASE_NODE': 'swarm@127.0.0.1', 'VALIMC_CONSOLE': 'false', 'VALIMC_WORLD': 'world'}
         if cores:
             environment['ERL_FLAGS'] = f'+S {cores}:{cores} +SDcpu {cores}:{cores}'
+    elif kind in REWRITES:
+        if cores:
+            sys.exit(f'{kind} takes the cores it finds; limit the host instead')
+        command = [str(pathlib.Path(target).resolve())]
     else:
         if not (folder / 'eula.txt').exists():
             sys.exit('Another server starts only once its EULA is accepted: --accept-eula says so.')
         if cores:
             java = [*java, f'-XX:ActiveProcessorCount={cores}']
         command = [*java, '-jar', str(pathlib.Path(target).resolve()), 'nogui']
+    if kind != 'valimc' and sys.platform == 'darwin':
+        library = TARGET / 'only_here.dylib'
+        subprocess.run(['cc', '-O2', '-dynamiclib', '-o', library, ROOT / 'bench/swarm/only_here.c'], check=True)
+        command = ['sandbox-exec', '-p', NO_NETWORK, '/usr/bin/env', f'DYLD_INSERT_LIBRARIES={library}', *command]
     log = (folder / 'server.log').open('w')
-    return subprocess.Popen(command, cwd=folder, env=environment, stdin=subprocess.DEVNULL,
+    return subprocess.Popen(command, cwd=folder, env=environment, stdin=subprocess.PIPE, text=True,
                             stdout=log, stderr=subprocess.STDOUT)
+
+
+def typed(server, folder, command):
+    """A command on the server's own console, and what it wrote in the next second."""
+    log = folder / 'server.log'
+    before = log.stat().st_size
+    server.stdin.write(command + '\n')
+    server.stdin.flush()
+    time.sleep(1)
+    with log.open('rb') as written:
+        written.seek(before)
+        return re.sub('\x1b\\[[0-9;]*m', '', written.read().decode(errors='replace'))
 
 
 def ready(server, port, folder):
@@ -167,7 +336,7 @@ def ready(server, port, folder):
         if server.poll() is not None:
             sys.exit('The server ended:\n' + (folder / 'server.log').read_text()[-3000:])
         try:
-            return Rcon(port).socket.close()
+            return socket.create_connection(('127.0.0.1', port), 5).close()
         except OSError:
             time.sleep(0.25)
     sys.exit('The server did not start in five minutes')
@@ -186,13 +355,16 @@ def play(work, kind, target, options):
             (place / 'ops.json').write_text(json.dumps(operators))
     if options.accept_eula:
         (folder / 'eula.txt').write_text('eula=true\n')
+    if kind in REWRITES:
+        REWRITES[kind](folder, settings)
     (folder / 'workload.json').write_text(json.dumps(work))
 
     server = start(kind, target, folder, options.java.split(), options.cores)
     swarm = None
     try:
-        ready(server, rcon_port, folder)
-        console = lambda command: Rcon(rcon_port).run(command)
+        typing = kind in REWRITES
+        ready(server, port if typing else rcon_port, folder)
+        console = lambda command: typed(server, folder, command) if typing else Rcon(rcon_port).run(command)
         for command in work.get('first_commands', []):
             console(command)
         swarm = subprocess.Popen(
@@ -226,7 +398,11 @@ def play(work, kind, target, options):
             'load_average': os.getloadavg(),
         }
         console('stop')
-        server.wait(timeout=120)
+        server.stdin.close()
+        try:
+            server.wait(timeout=120 if kind not in REWRITES else 20)
+        except subprocess.TimeoutExpired:
+            print('  still running after its stop')
         result['log_problems'] = problems(folder / 'server.log')
         return settings, result, folder
     finally:

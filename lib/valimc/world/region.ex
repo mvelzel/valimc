@@ -32,6 +32,9 @@ defmodule Valimc.World.Region do
   splits groups. A group that crashes takes its sections down; each is
   admitted again from its log.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   alias Valimc.Native
 
   alias Valimc.World.{

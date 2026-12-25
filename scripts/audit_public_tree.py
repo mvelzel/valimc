@@ -30,13 +30,23 @@ def conflicts():
     return [f"{name}: unresolved merge conflict" for name in found.splitlines()]
 
 
+def lossy_receives():
+    """Modules that wait for messages themselves but still let Erlang mark its place in the
+    mailbox: OTP up to 29.2.1 loses messages or crashes when such marks run out
+    (VMC-057b)."""
+    return [f"{path.relative_to(ROOT)}: `receive` without `@compile :no_recv_opt`"
+            for path in sorted((ROOT / "lib").rglob("*.ex"))
+            if re.search(r"(?m)^[^#\n]*\breceive do\b", text := path.read_text())
+            and "@compile :no_recv_opt" not in text]
+
+
 def audit():
     tracked = subprocess.check_output(["git", "ls-files", "--cached", "-z"], cwd=ROOT)
     candidates = subprocess.check_output(
         ["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=ROOT)
     indexed = set(tracked.decode().split("\0")) - {""}
     names = sorted(indexed | (set(candidates.decode().split("\0")) - {""}))
-    failures = conflicts()
+    failures = conflicts() + lossy_receives()
     for name in names:
         contents = None
         if name.endswith(".java"):

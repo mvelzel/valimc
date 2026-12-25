@@ -14,6 +14,9 @@ defmodule Valimc.Net.Link do
   `{:player_out, items}`: frames to write and view changes (the player's
   pose and teleport state, a view reset on respawn or travel), in order.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   alias Valimc.Data.{Grid, Latency}
   require Logger
   alias Valimc.Protocol.Codec

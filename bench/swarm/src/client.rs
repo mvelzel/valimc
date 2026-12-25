@@ -428,6 +428,10 @@ impl<'a> Client<'a> {
                 self.send("client_command", &[0]);
             }
             "ping" => self.send("pong", body),
+            // What the server answers to the workload's commands.
+            "system_chat" if self.index == 0 && std::env::var_os("SWARM_TRACE").is_some() => {
+                eprintln!("told {}", readable(body));
+            }
             _ => {}
         }
     }
@@ -506,7 +510,9 @@ impl<'a> Client<'a> {
 
     /// One tick of a client.
     fn act(&mut self, now: Instant) {
-        for answer in std::mem::take(&mut self.accept) {
+        // Vanilla and ValiMC wait for the last one only, and Pumpkin ends a connection that
+        // answers an earlier one.
+        if let Some(answer) = std::mem::take(&mut self.accept).pop() {
             self.send("accept_teleportation", &answer);
         }
         if !self.viewed {

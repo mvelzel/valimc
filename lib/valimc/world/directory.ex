@@ -23,6 +23,9 @@ defmodule Valimc.World.Directory do
   costs no backoff. A section that ran longer, or stopped normally, starts a
   new record. Admission errors are values.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   @table Valimc.RegionRoutes
   @first_backoff_ms 50
   @poison_after 5

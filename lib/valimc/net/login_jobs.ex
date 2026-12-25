@@ -8,6 +8,9 @@ defmodule Valimc.Net.LoginJobs do
   abrupt socket loss frees its slot at once. Admission is a call bounded by
   `:admission_call_ms`: a stalled pool refuses rather than blocking a login.
   """
+
+  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
+  @compile :no_recv_opt
   use GenServer
   alias Valimc.Protocol.Encryption
 
