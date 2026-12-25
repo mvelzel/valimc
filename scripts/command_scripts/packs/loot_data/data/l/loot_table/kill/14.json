@@ -1,0 +1,28 @@
+{
+  "random_sequence": "l:c/30",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": {
+            "type": "copy_custom_data",
+            "source": {
+              "type": "context",
+              "target": "this"
+            },
+            "ops": [
+              {
+                "source": "Sheared",
+                "target": "s",
+                "op": "replace"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

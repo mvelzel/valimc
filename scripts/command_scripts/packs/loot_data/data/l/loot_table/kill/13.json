@@ -1,0 +1,30 @@
+{
+  "random_sequence": "l:c/29",
+  "pools": [
+    {
+      "rolls": 2,
+      "entries": [
+        {
+          "type": "item",
+          "name": "stone",
+          "modifier": {
+            "type": "copy_custom_data",
+            "source": "this",
+            "ops": [
+              {
+                "source": "Color",
+                "target": "c",
+                "op": "replace"
+              },
+              {
+                "source": "Tags[]",
+                "target": "t",
+                "op": "append"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

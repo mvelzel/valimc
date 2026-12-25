@@ -272,9 +272,11 @@ defmodule Valimc.World.Section do
     stacks =
       with true <- drops and death.loot_table != nil and not death.loot.baby,
            seed = loot_seed(death),
+           # Who died and by whose hand is for the tables of packs (VMC-053r4b).
+           loot = Map.merge(death.loot, Map.take(death, [:type, :uuid, :killer])),
            # The killing player's luck (`withLuck`).
            {:ok, stacks} <-
-             Valimc.Blocks.Loot.entity_drops(death.loot_table, seed, death.position, death.loot,
+             Valimc.Blocks.Loot.entity_drops(death.loot_table, seed, death.position, loot,
                luck: Map.get(death, :luck, 0.0)
              ) do
         stacks
