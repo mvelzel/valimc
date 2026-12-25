@@ -160,6 +160,13 @@ defmodule Valimc.Entity.Body do
   # An armour stand is no `Mob`: it has nothing to finish (VMC-051c2).
   def spawned(@stand = type, _reason), do: new(type)
 
+  # A warden a shrieker summoned emerges from the start: its first spawn packet
+  # tells so, and may leave before the tick that finishes its spawn.
+  def spawned("minecraft:warden" = type, :triggered = reason) do
+    with {:ok, %__MODULE__{mob: %Mob{} = mob} = body} <- new(type),
+         do: {:ok, %{body | data: %{body.data | pose: :emerging}, mob: %{mob | finalize: reason}}}
+  end
+
   def spawned(type, reason) do
     with {:ok, %__MODULE__{mob: %Mob{} = mob} = body} <- new(type),
          do: {:ok, %{body | mob: %{mob | finalize: reason}}}
@@ -299,8 +306,10 @@ defmodule Valimc.Entity.Body do
 
   @doc """
   The type's spawn data (`getAddEntityPacket`): a falling block's state, a
-  frame's facing, a projectile's owner, else 0.
+  frame's facing, a projectile's owner, whether a warden emerges (its family's
+  `spawn_data` in Rust, for who sees it before its section tracked it), else 0.
   """
+  def spawn_data(%Valimc.Entity.NativeBody{data: %{pose: :emerging}}), do: 1
   def spawn_data(%Valimc.Entity.NativeBody{}), do: 0
   def spawn_data(%__MODULE__{type: @falling, data: %{block_state: state}}), do: state
 
