@@ -1933,6 +1933,8 @@ STAGES += [('tag_facts_mining_tools', [
 STAGES += [('environment_facts', [
     ('regen', 'EnvironmentOracle', 'facts', '@environment.json'),
     ('same', '@environment.json', 'priv/registry/environment.json'),
+    ('regen', 'EnvironmentOracle', 'biomes', '@biome_attributes.json'),
+    ('same', '@biome_attributes.json', 'priv/registry/biome_attributes.json'),
 ])]
 STAGES += [('registry_pack', [
     ('java', 'RegistryPack', 'cases', '@cases.json', '11', '400'),
@@ -1944,4 +1946,6 @@ STAGES += [('registry_pack', [
     ('check', 'check_enchantment_effects.exs', '@effects.json', '@world'),
     ('java', 'TransformOracle', '@world/datapacks/registries', '@transforms.json'),
     ('check', 'check_transformers.exs', '@transforms.json', '@world'),
+    ('java', 'EnvironmentOracle', 'values', '@world/datapacks/registries', '@attributes.json', '11', '6000'),
+    ('check', 'check_attributes.exs', '@attributes.json', '@world'),
 ])]

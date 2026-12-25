@@ -544,7 +544,7 @@ impl<W: World> Engine<'_, W> {
         match self.wild_kind(state) {
             Some(Kind::Sponge) if self.wild_kind(old) != Some(Kind::Sponge) => self.absorb(pos),
             // `WetSpongeBlock.onPlace`: dry at once where water evaporates.
-            Some(Kind::WetSponge) if self.options.water_evaporates => {
+            Some(Kind::WetSponge) if self.here(|a| &a.water_evaporates, pos) => {
                 self.set_block(pos, self.rules.wild.sponge, ALL, UPDATE_LIMIT);
                 self.report.events.push((pos, SPONGE_DRIED, 0));
                 let pitch = (1.0 + self.world.next_float() * 0.2) * 0.7;
@@ -1022,7 +1022,7 @@ impl<W: World> Engine<'_, W> {
     /// tells those of its state around it, the nearer the sooner. A potted one
     /// (`FlowerPotBlock.randomTick`) tells nobody.
     fn turn_blossom(&mut self, pos: [i32; 3], state: u16, open: bool, potted: bool, drawn: bool) {
-        if self.redstone.blossoms_open.unwrap_or(open) == open {
+        if self.here(|a| &a.eyeblossoms, pos).unwrap_or(open) == open {
             return;
         }
         let rules = self.rules;

@@ -176,16 +176,12 @@ pub fn broadcast(t: &mut Turn, list: Mem, change: Change) {
 
 // ## Turning
 
-/// `isConverting`: outside the dimensions that are safe for it (by
-/// `EnvironmentAttributes.PIGLINS_ZOMBIFY`), unless immune.
+/// `isConverting`: where piglins zombify (`EnvironmentAttributes.PIGLINS_ZOMBIFY`), unless
+/// immune.
 pub fn turning(t: &Turn) -> bool {
-    let safe = &t.level.facts.hostile.piglins_safe;
-    let here = t.level.dimension.as_str();
     !flag(t.data(), "immune")
         && !t.mob.body.mob.no_ai
-        && !safe
-            .iter()
-            .any(|d| d.strip_prefix("minecraft:") == Some(here))
+        && t.level.here(|a| &a.piglins_zombify, t.pos())
 }
 
 /// Counts a tick of a mob that is turning; whether it turns now.

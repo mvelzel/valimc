@@ -25,6 +25,7 @@ defmodule Valimc.World.Section.Hives do
   alias Valimc.Player.Advancements
 
   alias Valimc.World.{
+    Attributes,
     BlockEntities,
     Clock,
     Explosion,
@@ -275,19 +276,19 @@ defmodule Valimc.World.Section.Hives do
           tick >= hive.sound or Enum.any?(hive.bees, &(tick >= due(hive, &1))),
           do: position
 
-    stay = stay?(state.dimension)
-    state = Enum.reduce(Enum.sort(working), state, &serve(&2, &1, tick, stay))
+    state = Enum.reduce(Enum.sort(working), state, &serve(&2, &1, tick))
     %{state | hives: %{state.hives | wake: wake(state.hives.hives, tick + 1)}}
   end
 
   # `serverTick`.
-  defp serve(state, position, tick, stay) do
+  defp serve(state, position, tick) do
     hive = state.hives.hives[position]
     block = Valimc.World.Blocks.get(state.blocks, position)
 
     state =
-      with false <- stay or not Beehive.hive?(block),
+      with true <- Beehive.hive?(block),
            {[_ | _] = due, _} <- Enum.split_with(hive.bees, &(tick >= due(hive, &1))),
+           false <- stay?(state, position),
            {:ok, state} <- free(state, position, block, hive, due, :tick) do
         state
       else
@@ -305,12 +306,8 @@ defmodule Valimc.World.Section.Hives do
     end
   end
 
-  @doc "`EnvironmentAttributes.BEES_STAY_IN_HIVE`: at night and in any rain."
-  def stay?(dimension) do
-    dimension == :overworld and
-      (Clock.weather().rain_level > 0.0 or
-         Valimc.Data.AnimalFacts.bees_stay?(Clock.day_ticks()))
-  end
+  defp stay?(state, position),
+    do: Attributes.at(state.dimension, "minecraft:gameplay/bees_stay_in_hive", position)
 
   defp sound(state, {x, _, z} = at, name) do
     packet = Sounds.packet("minecraft:block.beehive." <> name, :block, at, seed())
@@ -532,7 +529,7 @@ defmodule Valimc.World.Section.Hives do
 
     with true <- Beehive.hive?(block),
          %{bees: [_ | _] = bees} = hive <- state.hives.hives[position],
-         false <- why == :released and stay?(state.dimension),
+         false <- why == :released and stay?(state, position),
          why =
            if(why == :emergency, do: {:emergency, towards(state, position, player)}, else: why),
          {:ok, state} <- free(state, position, block, hive, bees, why) do

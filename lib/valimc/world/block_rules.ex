@@ -163,7 +163,7 @@ defmodule Valimc.World.BlockRules do
     `%{speed:, mask:}`: `speed` draws in each section with randomly ticking
     cells of this section's chunks in `mask` (bit `z * 8 + x`);
   - `level`: the level around the run (`level/1`);
-  - `options`: the level settings' bits (`Valimc.Blocks.Fluids.options/3`, and 16
+  - `options`: the level settings' bits (`Valimc.Blocks.Fluids.options/3`, and 8
     for the `tnt_explodes` game rule);
   - `redstone`: `%{time:, day: {ticks, rain, thunder}, toggles: [{position,
     when}], entities: [{min, max, kind}], pending: [{position, block}],
@@ -484,8 +484,9 @@ defmodule Valimc.World.BlockRules do
   `snow_height` (the `max_snow_accumulation_height` game rule), `difficulty` (its id), `dimension`,
   `zoom_seed` (`BiomeManager`'s), `fire_radius` (the
   `fire_spread_radius_around_player` game rule: fire spreads that near a
-  player, anywhere at -1), `spread_vines` (that game rule) and the
-  `players`' positions, or those as `positions/1` packs them.
+  player, anywhere at -1), `spread_vines` (that game rule), `attributes`
+  (`Valimc.World.Attributes.for_blocks/2`'s) and the `players`' positions, or
+  those as `positions/1` packs them.
   """
   def level(level) do
     dimension = Map.get(level, :dimension, :overworld)
@@ -503,8 +504,34 @@ defmodule Valimc.World.BlockRules do
       Map.get(level, :zoom_seed, 0)::64-signed, Climate.plains()::16,
       Map.get(level, :fire_radius, 128)::32-signed,
       Valimc.config(:max_chained_updates)::32-signed, div(byte_size(players), 24)::32,
-      players::binary>>
+      players::binary, attributes(Map.get(level, :attributes, %{}))::binary>>
   end
+
+  # As `rules.rs`'s `level` reads them; what is left out is as it is without a sky.
+  defp attributes(given) do
+    [
+      <<Map.get(given, :sky_darken, 0)>>,
+      attribute(Map.get(given, :sun_angle, 0.0), &<<&1::float-32>>),
+      attribute(Map.get(given, :eyeblossoms, "default"), &<<tri_state(&1)>>),
+      attribute(Map.get(given, :creakings, false), &<<tri_state(&1)>>),
+      attribute(Map.get(given, :water_evaporates, false), &<<tri_state(&1)>>),
+      attribute(Map.get(given, :fire_burnout, false), &<<tri_state(&1)>>)
+    ]
+    |> IO.iodata_to_binary()
+  end
+
+  defp attribute({value, elsewhere}, pack),
+    do: [
+      pack.(value),
+      <<length(elsewhere)::16>>
+      | for({biome, value} <- elsewhere, do: [<<biome::16>>, pack.(value)])
+    ]
+
+  defp attribute(value, pack), do: attribute({value, []}, pack)
+
+  defp tri_state(value) when value in [true, "true"], do: 1
+  defp tri_state(value) when value in [false, "false"], do: 0
+  defp tri_state("default"), do: 2
 
   @doc "Positions as `level/1` takes them."
   def positions(list),
@@ -529,10 +556,7 @@ defmodule Valimc.World.BlockRules do
     containers = Map.get(context, :containers, [])
     frames = Map.get(context, :frames, [])
 
-    {day, rain, thunder} = Map.get(context, :day, {0, 0.0, 0.0})
-
-    <<Map.get(context, :time, 0)::64-signed, day::64-signed, rain::float-32, thunder::float-32,
-      length(toggles)::32,
+    <<Map.get(context, :time, 0)::64-signed, length(toggles)::32,
       for({p, at} <- toggles, into: <<>>, do: <<pos(p)::binary, at::64-signed>>)::binary,
       Enum.reduce(entities, 0, fn
         {:packed, n, _}, count -> count + n

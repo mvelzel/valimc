@@ -56,7 +56,7 @@ pub struct World<'a> {
     /// 0 peaceful .. 3 hard.
     pub difficulty: i32,
     pub seed: i64,
-    pub slime_chance: f32,
+    pub slime_chance: crate::attribute::Attribute<f32>,
     /// The world border's `[min x, min z, max x, max z]`.
     pub border: [f64; 4],
     pub players: Vec<Player>,
@@ -445,7 +445,7 @@ impl World<'_> {
         if surface
             && p[1] > 50
             && p[1] < 70
-            && random.next_float() < self.slime_chance
+            && random.next_float() < *self.slime_chance.at(|| Some(self.level.noise_biome(p)))
             && self.raw(p, self.darken) <= random.next_int_bounded(8)
         {
             return self.mob_rule(kind, p, Why::Natural);

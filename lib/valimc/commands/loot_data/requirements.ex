@@ -6,6 +6,7 @@ defmodule Valimc.Commands.LootData.Requirements do
   enchantments are there before those.
   """
   alias Valimc.Commands.LootData
+  alias Valimc.Data.Environment
   alias Valimc.Text
 
   @entity ~w(this_entity origin)
@@ -57,6 +58,12 @@ defmodule Valimc.Commands.LootData.Requirements do
   defp needs({:table_bonus, _, _}), do: "tool"
   defp needs({:source, _}), do: ["origin", "damage_source"]
   defp needs({:place, _, _}), do: "origin"
+
+  defp needs({:attribute, name, _}), do: needs({:attribute, name})
+
+  defp needs({:attribute, name}),
+    do: if(Environment.attribute(name)["positional"], do: "origin", else: [])
+
   defp needs({:enchantment_active, _}), do: "enchantment_active"
   defp needs({:enchanted_chance, _, _, _}), do: "attacking_entity"
   defp needs(:survives_explosion), do: "explosion_radius"

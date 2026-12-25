@@ -94,9 +94,8 @@ pub fn local(t: &Turn) -> LocalDifficulty {
         None => {
             let [x, _, z] = t.pos().map(|v| v.floor() as i32);
             let inhabited = t.level.environment.inhabited((x >> 4, z >> 4));
-            // The moon goes through its phases over the overworld only.
-            let moon = !t.level.fixed_time;
-            LocalDifficulty::at(t.level.difficulty, t.level.day, inhabited, moon)
+            let moon = t.level.here(|a| &a.moon, t.pos());
+            LocalDifficulty::new(t.level.difficulty, t.level.day, inhabited, moon)
         }
     }
 }

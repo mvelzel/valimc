@@ -13,8 +13,8 @@ defmodule Valimc.PackRegistriesTest do
   alias Valimc.Player.GameMode
   alias Valimc.Protocol.{Packets, Wire}
   alias Valimc.Storage.SavedBiomes
-  alias Valimc.{TestClient, TestPlayer}
-  alias Valimc.World.{Blocks, Clock, ClockRecord, Dimension, TagSwap}
+  alias Valimc.{TestClient, TestPlayer, TestScope, TestWait}
+  alias Valimc.World.{Attributes, Blocks, Clock, ClockRecord, Dimension, TagSwap}
 
   defp pack!(base, files) do
     meta = %{"pack" => %{"description" => "", "min_format" => 121, "max_format" => 121}}
@@ -229,6 +229,53 @@ defmodule Valimc.PackRegistriesTest do
       refute command(ctx, "time query time") =~ "250"
 
       assert Dimension.facts(:the_nether).coordinate_scale == 2.0
+    end
+
+    @tag :capture_log
+    test "a pack's timeline lets monsters burn at night, and loot can ask for it", ctx do
+      pack!(ctx.base, [
+        {"data/t/timeline/hot.json",
+         %{
+           "clock" => "overworld",
+           "period_ticks" => 100,
+           "tracks" => %{
+             "gameplay/monsters_burn" => %{"keyframes" => [%{"ticks" => 0, "value" => true}]},
+             # They burn where it is light alone.
+             "gameplay/sky_light_level" => %{"keyframes" => [%{"ticks" => 0, "value" => 15}]}
+           }
+         }},
+        {"data/minecraft/tags/timeline/in_overworld.json", %{"values" => ["t:hot"]}}
+      ])
+
+      check = """
+      execute if predicate {type:"environment_attribute_check",\
+      attribute:"gameplay/monsters_burn",value:true}
+      """
+
+      TestScope.isolate(TestScope.neighborhood(ctx.key), item_simulation: true)
+      TestPlayer.save(ctx, ctx.pose, Inventory.new())
+      {_client, _pid} = TestPlayer.login(ctx)
+      %{clocks: %{"minecraft:overworld" => ticks}} = Attributes.moment(:overworld)
+      command(ctx, "time set midnight")
+      on_exit(fn -> command(ctx, "time set #{ticks}") end)
+      assert command(ctx, String.trim(check)) == "Test failed"
+
+      swap = &TagSwap.commit(TagSwap.prepare(&1), fn -> :ok end)
+      swap.(Datapacks.tags_at_start!(ctx.base))
+      on_exit(fn -> swap.(Tags.vanilla()) end)
+      assert command(ctx, String.trim(check)) == "Test passed"
+
+      assert command(ctx, "summon zombie ~ ~2 ~2 {NoAI:1b,Tags:[hot]}") =~ "Summoned"
+      zombie = "@e[tag=hot,limit=1,distance=..9]"
+
+      burns? = fn ->
+        case Regex.run(~r/(-?\d+)s/, command(ctx, "data get entity #{zombie} Fire")) do
+          [_, ticks] -> String.to_integer(ticks) > 0
+          _ -> false
+        end
+      end
+
+      TestWait.until(burns?)
     end
 
     @tag :capture_log

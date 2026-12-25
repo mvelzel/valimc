@@ -6,6 +6,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.Data.Grid
 
   alias Valimc.World.{
+    Attributes,
     BlockBodies,
     BlockEntities,
     Clock,
@@ -3710,30 +3711,27 @@ defmodule Valimc.World.RegionData do
   # What behaviours' random ticks read of the world (VMC-043e: the turtle
   # egg hatch chance of this dimension's clock now; VMC-032c4: open containers).
   defp tick_context(state) do
-    dimension = Valimc.World.Dimension.name(state.dimension)
-
     viewers = state.container_viewers
 
     %{
       hatch_chance:
-        Valimc.World.Spawning.turtle_hatch_chance(dimension, Valimc.World.Clock.day_ticks()),
+        &Attributes.at(state.dimension, "minecraft:gameplay/turtle_egg_hatch_chance", &1),
       # Whether anyone has the container at a position open (VMC-032c4: a
       # copper chest weathers only when nobody does).
       viewed?: &ContainerViewers.viewed?(viewers, &1),
       # In 2000, that a nether portal's tick lets a zombified piglin out
       # (VMC-031d), with a player within 128 blocks of the chunk's centre.
-      piglin_chance: piglin_chance(dimension),
+      piglin_chance: &piglin_chance(state.dimension, &1),
       spawns_near?: &spawns_near?(state.player_targets, &1)
     }
   end
 
-  defp piglin_chance("minecraft:overworld") do
-    if Valimc.World.GameRules.get(:spawn_mobs) and Valimc.World.GameRules.get(:spawn_monsters),
-      do: elem(Valimc.World.Clock.difficulty(), 0).level,
-      else: 0
+  defp piglin_chance(dimension, position) do
+    if Valimc.World.GameRules.get(:spawn_mobs) and Valimc.World.GameRules.get(:spawn_monsters) and
+         Attributes.at(dimension, "minecraft:gameplay/nether_portal_spawns_piglin", position),
+       do: elem(Valimc.World.Clock.difficulty(), 0).level,
+       else: 0
   end
-
-  defp piglin_chance(_dimension), do: 0
 
   # `ChunkMap.anyPlayerCloseEnoughForSpawning`.
   defp spawns_near?(players, {x, _, z}) do

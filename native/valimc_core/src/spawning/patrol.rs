@@ -2,19 +2,12 @@
 //! `PatrolSpawner.tick` after it chose a spot near a player, over a group's
 //! sections or an oracle's scene. The Elixir spawner (`Valimc.World.
 //! PatrolSpawner`) draws the timer, the player and the spot, and asks the
-//! village and the early-game timeline; this reads the blocks.
+//! village and the environment attribute; this reads the blocks.
 
 use super::facts::TypeFacts;
 use super::level::MOTION_BLOCKING_NO_LEAVES;
 use super::rules::World;
 use crate::worldgen::random::Random;
-
-/// `environmentAttributes().getValue(CAN_PILLAGER_PATROL_SPAWN, pos)`'s
-/// biome layer: the noise biome at the spot allows patrols (mushroom fields
-/// do not).
-pub fn biome_allows(world: &World, p: [i32; 3]) -> bool {
-    !world.facts.biome(world.level.noise_biome(p)).no_patrols
-}
 
 /// The members of a patrol of `size` from spot `p` (the player's height),
 /// with the level random's draws: each stands on the column's

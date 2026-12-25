@@ -144,7 +144,8 @@ impl<W: World> Engine<'_, W> {
         )?;
         let source = at(root, UP);
         let above = self.world.get(source);
-        let mud = table.block_of(above) == self.rules.wild.mud && !self.options.water_evaporates;
+        let mud = table.block_of(above) == self.rules.wild.mud
+            && !self.here(|a| &a.water_evaporates, source);
         let fluid = if mud { FLUID_WATER } else { table.fluid(above) };
         Some((source, above, fluid))
     }

@@ -23,7 +23,18 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
-  alias Valimc.World.{BlockBatch, Clock, EntityPortals, Explosion, GameEvents, Hearts, Jobs}
+
+  alias Valimc.World.{
+    Attributes,
+    BlockBatch,
+    Clock,
+    EntityPortals,
+    Explosion,
+    GameEvents,
+    Hearts,
+    Jobs
+  }
+
   alias Valimc.World.Projectiles
   require Hearts
   alias Valimc.World.Scoreboard.Allies
@@ -32,7 +43,6 @@ defmodule Valimc.World.Section.Shots do
     Arena,
     Fishing,
     Hangings,
-    Hives,
     ItemSpawners,
     Pearls,
     Plans,
@@ -124,7 +134,7 @@ defmodule Valimc.World.Section.Shots do
         Enum.sort(projectiles),
         part_targets,
         Clock.border_snapshot(),
-        state.dimension == :the_nether
+        Attributes.fast_lava?(state.dimension)
       )
 
     {difficulty, _} = Clock.difficulty()
@@ -1503,33 +1513,24 @@ defmodule Valimc.World.Section.Shots do
   def native_level(dimension, tick) do
     {min_y, height} = Valimc.World.Dimension.bounds(dimension)
     {difficulty, _} = Valimc.World.Clock.difficulty()
-    day = Clock.day_ticks()
-    name = Valimc.World.Dimension.name(dimension)
-    overworld = dimension == :overworld
-
-    %{rain_level: rain, thunder_level: thunder} =
-      if overworld, do: Clock.weather(), else: %{rain_level: 0.0, thunder_level: 0.0}
-
+    moment = Attributes.moment(dimension)
     {zoom_seed, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)
 
-    thunder = Valimc.Data.Float32.round(thunder * rain)
-    darken = Valimc.World.Spawning.darken(name, day, rain, thunder)
+    darken = Attributes.sky_darken(dimension, moment)
 
     border = Valimc.World.Clock.border_snapshot()
-    fixed_time = Valimc.Data.SleepFacts.dimension(dimension).fixed_time
+    fixed_time = Valimc.World.Dimension.facts(dimension).fixed_time
 
     %{
       time: tick || 0,
-      day: day,
+      day: Clock.day_ticks(),
       difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
       darken: darken,
       bright: not fixed_time and darken < 4,
-      thundering: thunder > 0.9,
+      thundering: moment.thunder > 0.9,
       fixed_time: fixed_time,
-      monsters_burn: overworld and Valimc.Data.HostileFacts.monsters_burn?(day),
-      cat_gift: if(overworld, do: Valimc.Data.AnimalFacts.cat_gift(day), else: 0.0),
-      raining: overworld and Clock.weather().wet,
-      bees_stay: Hives.stay?(dimension),
+      attributes: Attributes.for_mobs(dimension, moment),
+      raining: Attributes.weather?(dimension) and Clock.overworld_weather().wet,
       halloween: halloween?(),
       mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
       mob_drops: Valimc.World.GameRules.get(:mob_drops),

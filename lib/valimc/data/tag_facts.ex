@@ -562,7 +562,7 @@ defmodule Valimc.Data.TagFacts do
   # What only elements decide.
   def patch(file, facts, _tags)
       when file in ~w(physics/block_transformers.json physics/jukebox_songs.json registry/combat_facts.json
-                      registry/enchantments.json registry/environment.json
+                      registry/biome_attributes.json registry/enchantments.json registry/environment.json
                       registry/hanging_facts.json worldgen/biomes.json),
       do: facts
 

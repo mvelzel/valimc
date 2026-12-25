@@ -266,7 +266,7 @@ defmodule Valimc.Player.Mining do
     %{
       above: blocks[{x, y + 1, z}],
       below: blocks[{x, y - 1, z}],
-      evaporates: Valimc.Blocks.Fluids.evaporates?(Valimc.World.Dimension.facts(dimension).type)
+      evaporates: Valimc.World.Attributes.evaporates?(dimension, {x, y, z})
     }
   end
 

@@ -207,9 +207,6 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
         "effect_modifiers": {{"minecraft:speed": [["minecraft:movement_speed", "minecraft:effect.speed",
           "add_multiplied_total", ["3fc99999a0000000"]]]}},
         "sounds": {{}}, "water_sensitive": ["minecraft:blaze"],
-        "snow_golem_melts": {{"biomes": [], "dimensions": []}},
-        "piglins_safe": ["minecraft:the_nether"],
-        "monsters_burn": {{"period": 24000, "keyframes": [{{"ticks": 0, "value": true}}]}},
         "villager_types": {{}}, "default_villager_type": "minecraft:plains",
         "villager_type_ids": [], "professions": []
       }},
@@ -220,7 +217,7 @@ pub(crate) fn mob_facts_with(types: &str, tags: &str) -> MobFacts {
       }},
       "village": {{
         "poi_types": {{}}, "professions": [], "villager_types": [], "villager_type_by_biome": {{}},
-        "schedules": {{"minecraft:overworld": {{"adult": [], "baby": []}}}}, "sounds": {{}}
+        "sounds": {{}}
       }}
     }}"#,
         fire = ids(&["on_fire", "in_fire", "lava", "hot_floor", "campfire"]),
@@ -572,14 +569,14 @@ fn air_falls_knockback_difficulty_and_explosions() {
     assert!((x - 1.0).abs() < 1e-6 && z.abs() < 1e-3);
 
     use super::super::level::Difficulty;
-    let d = difficulty::LocalDifficulty::at(Difficulty::Hard, 3_600_000, 3_600_000, true);
+    let d = difficulty::LocalDifficulty::new(Difficulty::Hard, 3_600_000, 3_600_000, 0.5);
     assert!(d.effective > 4.0 && d.special() == 1.0);
     assert_eq!(
-        difficulty::LocalDifficulty::at(Difficulty::Peaceful, 0, 0, true).effective,
+        difficulty::LocalDifficulty::new(Difficulty::Peaceful, 0, 0, 1.0).effective,
         0.0
     );
     assert_eq!(
-        difficulty::LocalDifficulty::at(Difficulty::Normal, 0, 0, true).effective,
+        difficulty::LocalDifficulty::new(Difficulty::Normal, 0, 0, 1.0).effective,
         1.5
     );
 
@@ -919,7 +916,7 @@ struct Sunny {
 }
 
 impl Sky for Sunny {
-    fn monsters_burn(&self) -> bool {
+    fn monsters_burn(&self, _position: [f64; 3]) -> bool {
         true
     }
     fn light(&self, _p: [i32; 3]) -> f64 {

@@ -156,8 +156,19 @@ defmodule Valimc.World.View do
     {zoom_seed, _} =
       Valimc.World.Spec.client_info(Valimc.World.Spec.current(), view.dimension)
 
-    {:ok, {qx, qy, qz}} = Native.biome_zoom(zoom_seed, x, y, z)
+    {:ok, quart} = Native.biome_zoom(zoom_seed, x, y, z)
+    quart_biome(view, quart)
+  end
 
+  def biome(_view, _position), do: :error
+
+  @doc "`biome/2` without the zoom (`BiomeManager.getNoiseBiomeAtPosition`)."
+  def plain_biome(%__MODULE__{supplied: nil} = view, {x, y, z}),
+    do: quart_biome(view, {bsr(floor(x), 2), bsr(floor(y), 2), bsr(floor(z), 2)})
+
+  def plain_biome(_view, _position), do: :error
+
+  defp quart_biome(view, {qx, qy, qz}) do
     case entry(view, {bsr(qx, 2), bsr(qz, 2)}) do
       :unavailable ->
         :error
@@ -172,8 +183,6 @@ defmodule Valimc.World.View do
         end
     end
   end
-
-  def biome(_view, _position), do: :error
 
   @doc "The state at a position, or nil where it cannot be read."
   def block(view, position) do

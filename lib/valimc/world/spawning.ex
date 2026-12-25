@@ -18,8 +18,8 @@ defmodule Valimc.World.Spawning do
   its own; the generated chunks' creatures (`generated/3`) draw from each
   chunk's decoration seed, as vanilla's do.
 
-  The sky darkening (`darken/4`) follows vanilla's environment attributes:
-  the dimension's sky light level, the day timeline and the weather.
+  How dark the sky is and where slimes come at the surface are environment
+  attributes (`Valimc.World.Attributes`), and so is what spawns in a biome.
 
   Inside structures (VMC-042b) the spawns follow their overrides: the
   starts a chunk references whose structures override spawns stay with the
@@ -47,7 +47,7 @@ defmodule Valimc.World.Spawning do
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Native
   alias Valimc.Protocol.Data
-  alias Valimc.World.{Clock, Dimension, GameEvents, GameRules}
+  alias Valimc.World.{Attributes, Clock, Dimension, GameEvents, GameRules}
 
   @doc "Install the spawn kernel's facts once per VM (after the block facts)."
   def install! do
@@ -128,28 +128,6 @@ defmodule Valimc.World.Spawning do
   ## The sky
 
   @doc """
-  `skyDarken` (`updateSkyBrightness`): 15 less the dimension's sky light
-  level after its day timeline at `ticks` of its clock and the weather's
-  `rain` and `thunder` levels (vanilla's `getRainLevel` and
-  `getThunderLevel`, the latter already scaled by the rain).
-  """
-  def darken(dimension, ticks, rain, thunder) do
-    facts = SpawnFacts.dimension(dimension)
-    level = Float32.round(facts["sky_light_level"])
-
-    level =
-      case facts["tracks"]["sky_light_level"] do
-        nil -> level
-        track -> Float32.round(level * sample(track, ticks))
-      end
-
-    rain = Float32.round(rain - thunder)
-    level = if rain > 0, do: lerp(rain, level, lerp(0.3125, level, 4.0)), else: level
-    level = if thunder > 0, do: lerp(thunder, level, lerp(0.52734375, level, 4.0)), else: level
-    trunc(Float32.round(15.0 - level))
-  end
-
-  @doc """
   `Level.isDarkOutside` in `dimension` (an atom) now: its time is not fixed
   and the sky darkens by at least 4 (VMC-040a: beds sleep when dark).
   """
@@ -160,69 +138,8 @@ defmodule Valimc.World.Spawning do
   is fixed (`isBrightOutside` and `isDarkOutside` are both false there).
   """
   def sky(dimension) do
-    if Valimc.Data.SleepFacts.dimension(dimension).fixed_time do
-      nil
-    else
-      %{rain_level: rain, thunder_level: thunder} = weather(dimension)
-      darken(Dimension.name(dimension), Clock.day_ticks(), rain, Float32.round(thunder * rain))
-    end
-  end
-
-  @doc "The surface slime chance at `ticks` of the dimension's clock (the moon timeline)."
-  def slime_chance(dimension, ticks) do
-    case SpawnFacts.dimension(dimension)["tracks"]["surface_slime_spawn_chance"] do
-      nil -> 0.0
-      track -> max(0.0, sample(track, ticks))
-    end
-  end
-
-  @doc """
-  `EnvironmentAttributes.TURTLE_EGG_HATCH_CHANCE` at `ticks` of the
-  dimension's clock: the timeline's value (the night's 1.0) or its default
-  0.002, whichever is greater (VMC-043e).
-  """
-  def turtle_hatch_chance(dimension, ticks) do
-    default = Float32.round(0.002)
-
-    case SpawnFacts.dimension(dimension)["tracks"]["turtle_egg_hatch_chance"] do
-      nil -> default
-      track -> max(default, sample(track, ticks))
-    end
-  end
-
-  # `Mth.lerp(float, float, float)`.
-  defp lerp(delta, a, b),
-    do: Float32.round(a + Float32.round(delta * Float32.round(b - a)))
-
-  # `KeyframeTrackSampler.sample` over a looping track.
-  defp sample(%{"keyframes" => frames, "period" => period, "ease" => ease}, ticks) do
-    [{first_t, first} | _] = frames = Enum.map(frames, fn [t, v] -> {t, Float32.round(v)} end)
-    {last_t, last} = List.last(frames)
-
-    segments =
-      [{last, last_t - period, first, first_t}] ++
-        (frames
-         |> Enum.chunk_every(2, 1, :discard)
-         |> Enum.map(fn [{a, x}, {b, y}] -> {x, a, y, b} end)) ++
-        [{last, last_t, first, first_t + period}]
-
-    t = Integer.mod(ticks, period)
-
-    {from_v, from, to_v, to} =
-      Enum.find(segments, List.last(segments), fn {_, _, _, b} -> t < b end)
-
-    cond do
-      t <= from ->
-        from_v
-
-      t >= to ->
-        to_v
-
-      true ->
-        alpha = Float32.round(Float32.round((t - from) * 1.0) / (to - from))
-        eased = if ease == "constant", do: 0.0, else: alpha
-        lerp(eased, from_v, to_v)
-    end
+    unless Dimension.facts(dimension).fixed_time,
+      do: Attributes.sky_darken(dimension, Attributes.moment(dimension))
   end
 
   ## A tick
@@ -234,9 +151,7 @@ defmodule Valimc.World.Spawning do
   def environment(dimension) do
     name = Dimension.name(dimension)
     facts = Dimension.facts(dimension)
-    ticks = Clock.day_ticks()
-    %{rain_level: rain, thunder_level: thunder} = weather(dimension)
-    thunder = Float32.round(thunder * rain)
+    moment = Attributes.moment(dimension)
     {difficulty, _} = Clock.difficulty()
     {x0, z0, x1, z1} = Valimc.World.Border.bounds(Clock.border(name))
     {zoom, seed} = seeds(dimension)
@@ -247,16 +162,18 @@ defmodule Valimc.World.Spawning do
       seed: seed,
       sea_level: facts.sea_level,
       max_y: facts.min_y + facts.height - 1,
-      darken: darken(name, ticks, rain, thunder),
-      thundering: dimension == :overworld and thunder > 0.9,
+      darken: Attributes.sky_darken(dimension, moment),
+      thundering: moment.thunder > 0.9,
       difficulty: difficulty.level,
-      slime_chance: slime_chance(name, ticks),
+      slime_chance:
+        Attributes.everywhere_in(
+          facts.type,
+          "minecraft:gameplay/surface_slime_spawn_chance",
+          moment
+        ),
       border: {x0, z0, x1, z1}
     }
   end
-
-  defp weather(:overworld), do: Clock.weather()
-  defp weather(_dimension), do: %{rain_level: 0.0, thunder_level: 0.0}
 
   defp seeds(dimension) do
     {zoom, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)

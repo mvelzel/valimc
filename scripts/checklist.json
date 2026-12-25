@@ -825,10 +825,10 @@
 }},
 "consume_effect_type": {"all": {"tested": "item_use"}},
 "context_float_provider_type": {"all": {"tested": "command_scripts"}, "entries": {
-"environment_attribute": {"missing": "environment attributes", "in": "VMC-053"}
+"environment_attribute": {"tested": "command_scripts"}
 }},
 "context_int_provider_type": {"all": {"tested": "command_scripts"}, "entries": {
-"environment_attribute": {"missing": "environment attributes", "in": "VMC-053"}
+"environment_attribute": {"tested": "command_scripts"}
 }},
 "context_key_set": {"all": {"none": "counted by what uses it"}},
 "creative_mode_tab": {"all": {"none": "the client's"}},
@@ -938,7 +938,7 @@
 "int_provider_type": {"all": {"none": "counted by what uses it"}},
 "item": {"all": {"tested": "item_metadata"}},
 "loot_condition_type": {"all": {"tested": "command_scripts"}, "entries": {
-"environment_attribute_check": {"missing": "environment attributes", "in": "VMC-053"}
+"environment_attribute_check": {"tested": "command_scripts"}
 }},
 "loot_function_type": {"all": {"tested": "loot"}, "entries": {
 "copy_custom_data": {"tested": "command_scripts"},

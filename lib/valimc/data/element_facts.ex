@@ -14,7 +14,7 @@ defmodule Valimc.Data.ElementFacts do
   def files,
     do:
       ~w(loot/registries.json physics/block_transformers.json physics/jukebox_songs.json protocol/instruments.json
-           registry/ai_facts.json registry/animal_facts.json registry/combat_facts.json
+           registry/ai_facts.json registry/animal_facts.json registry/biome_attributes.json registry/combat_facts.json
            registry/enchantments.json registry/environment.json registry/hanging_facts.json
            worldgen/biomes.json)
 
@@ -84,6 +84,19 @@ defmodule Valimc.Data.ElementFacts do
               )
         }
       end)
+
+    biomes
+  end
+
+  def patch("registry/biome_attributes.json", facts, tags) do
+    %{"biomes" => biomes} =
+      map(
+        %{"biomes" => facts},
+        "biomes",
+        tags,
+        "minecraft:worldgen/biome",
+        &(&1["attributes"] || %{})
+      )
 
     biomes
   end

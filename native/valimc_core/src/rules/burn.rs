@@ -204,7 +204,7 @@ impl<W: World> Engine<'_, W> {
                 }
             }
         }
-        let damp = self.increased_burnout(pos);
+        let damp = self.here(|a| &a.fire_burnout, pos);
         let sooner = if damp { 50 } else { 0 };
         for (d, chance) in BURNS {
             self.burn_out(at(pos, d), chance - sooner, age);

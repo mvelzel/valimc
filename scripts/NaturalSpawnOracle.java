@@ -97,96 +97,9 @@ public class NaturalSpawnOracle {
 
   // ---------------------------------------------------------------- facts
 
-  static JsonArray count(IntProvider p) {
-    var a = new JsonArray();
-    if (p instanceof ConstantInt c) { a.add("constant"); a.add(c.value()); a.add(c.value()); }
-    else if (p instanceof UniformInt u) { a.add("uniform"); a.add(u.minInclusive()); a.add(u.maxInclusive()); }
-    else throw new IllegalStateException("count provider " + p);
-    return a;
-  }
-
-  static JsonArray spawners(net.minecraft.util.random.WeightedList<MobSpawnSettings.SpawnerData> list) {
-    var out = new JsonArray();
-    for (Weighted<MobSpawnSettings.SpawnerData> w : list.unwrap()) {
-      var a = new JsonArray(); a.add(id(w.value().type())); a.add(w.weight());
-      for (var e : count(w.value().count())) a.add(e);
-      out.add(a);
-    }
-    return out;
-  }
-
-  static JsonObject settings(MobSpawnSettings s) {
-    var spawns = new JsonObject();
-    for (var c : MobCategory.values())
-      if (s.definedCategories().contains(c)) spawns.add(c.getSerializedName(), spawners(s.getMobsInCategory(c)));
-    var costs = new JsonObject();
-    new TreeMap<String, MobSpawnSettings.MobSpawnCost>(
-        s.allSpawnCosts().entrySet().stream().collect(java.util.stream.Collectors.toMap(e -> id(e.getKey()), Map.Entry::getValue)))
-      .forEach((k, v) -> { var a = new JsonArray(); a.add(v.energyBudget()); a.add(v.charge()); costs.add(k, a); });
-    var out = new JsonObject(); out.add("spawns", spawns); out.add("costs", costs);
-    return out;
-  }
-
-  @SuppressWarnings({"unchecked", "rawtypes"})
-  static JsonObject track(Object attributeTrack) throws Exception {
-    var t = (net.minecraft.world.timeline.AttributeTrack) attributeTrack;
-    var k = t.argumentTrack();
-    var frames = new JsonArray();
-    for (Object o : k.keyframes()) {
-      var f = (net.minecraft.util.Keyframe) o; var a = new JsonArray(); a.add(f.ticks());
-      a.add(f.value() instanceof Boolean b ? (b ? 1.0 : 0.0) : ((Number) f.value()).doubleValue()); frames.add(a);
-    }
-    var out = new JsonObject();
-    out.add("ease", net.minecraft.util.EasingType.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, k.easingType()).getOrThrow());
-    out.add("keyframes", frames);
-    return out;
-  }
-
   static Probe factsLevel() throws Exception { return probe(new Scene("facts", "minecraft:overworld", "minecraft:plains")); }
 
   static void facts(Path out) throws Exception {
-    var biomes = new TreeMap<String, JsonElement>();
-    var biomeRegistry = registries.lookupOrThrow(Registries.BIOME);
-    biomeRegistry.listElements().forEach(h -> {
-      var b = h.value();
-      var s = b.getAttributes().applyModifier(EnvironmentAttributes.NATURAL_MOB_SPAWNS, MobSpawnSettings.EMPTY);
-      var o = settings(s);
-      o.addProperty("creature_probability",
-          (double) b.getAttributes().applyModifier(EnvironmentAttributes.CREATURE_WORLD_GEN_SPAWN_PROBABILITY,
-              EnvironmentAttributes.CREATURE_WORLD_GEN_SPAWN_PROBABILITY.defaultValue()));
-      // VMC-044d6: where patrols may not come (mushroom fields).
-      if (!b.getAttributes().applyModifier(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN, true)) o.addProperty("patrols", false);
-      // VMC-044e1: where a raid may not start.
-      if (!b.getAttributes().applyModifier(EnvironmentAttributes.CAN_START_RAID, true)) o.addProperty("raids", false);
-      biomes.put(h.key().identifier().toString(), o);
-    });
-
-    var dimensions = new TreeMap<String, JsonElement>();
-    for (var h : registries.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().toList()) {
-      DimensionType d = h.value();
-      var o = new JsonObject();
-      // VMC-044e1: `can_start_raid` (`Raids.createOrExtendRaid`).
-      o.addProperty("can_start_raid", d.attributes().applyModifier(EnvironmentAttributes.CAN_START_RAID,
-          EnvironmentAttributes.CAN_START_RAID.defaultValue()));
-      o.addProperty("sky_light_level", (double) d.attributes().applyModifier(EnvironmentAttributes.SKY_LIGHT_LEVEL,
-          EnvironmentAttributes.SKY_LIGHT_LEVEL.defaultValue()));
-      var tracks = new JsonObject();
-      for (var timeline : d.timelines()) {
-        Map<?, ?> map = (Map<?, ?>) field(net.minecraft.world.timeline.Timeline.class, "tracks").get(timeline.value());
-        var period = timeline.value().periodTicks().orElse(0);
-        for (var e : map.entrySet()) {
-          var name = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getKey((net.minecraft.world.attribute.EnvironmentAttribute<?>) e.getKey()).toString();
-          if (!name.equals("minecraft:gameplay/sky_light_level") && !name.equals("minecraft:gameplay/surface_slime_spawn_chance")
-              && !name.equals("minecraft:gameplay/turtle_egg_hatch_chance")
-              && !name.equals("minecraft:gameplay/can_pillager_patrol_spawn")) continue;
-          var t = track(e.getValue()); t.addProperty("period", period);
-          tracks.add(name.substring("minecraft:gameplay/".length()), t);
-        }
-      }
-      o.add("tracks", tracks);
-      dimensions.put(h.key().identifier().toString(), o);
-    }
-
     var level = factsLevel();
     var types = new TreeMap<String, JsonElement>();
     var immuneTags = new ArrayList<net.minecraft.tags.TagKey<Block>>();
@@ -266,12 +179,10 @@ public class NaturalSpawnOracle {
     root.addProperty("version", "26.3");
     root.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
     root.addProperty("state_count", n);
-    root.add("biomes", JSON.toJsonTree(biomes));
-    root.add("dimensions", JSON.toJsonTree(dimensions));
     root.add("types", JSON.toJsonTree(types));
     root.add("states", states);
     Files.writeString(out, new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n");
-    System.out.println("PASS: spawn facts for " + biomes.size() + " biomes, " + dimensions.size() + " dimensions, "
+    System.out.println("PASS: spawn facts for "
         + types.size() + " spawning types, " + n + " states.");
   }
 

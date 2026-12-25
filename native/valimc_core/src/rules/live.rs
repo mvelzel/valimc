@@ -313,13 +313,6 @@ pub struct Input<'a> {
     /// The game time, and the torches' recent toggles.
     pub time: i64,
     pub toggles: &'a [([i32; 3], i64)],
-    /// `skyDarken` and `SUN_ANGLE` (degrees) for daylight detectors.
-    pub sky_darken: i32,
-    pub sun_angle: f32,
-    /// Whether eyeblossoms are open now (`EYEBLOSSOM_OPEN`), where the day says.
-    pub blossoms_open: Option<bool>,
-    /// `CREAKING_ACTIVE`.
-    pub creakings: bool,
     /// One sky light for every cell instead of the stores' (parity scenes,
     /// whose stores hold no light).
     pub sky: Option<i32>,
@@ -696,10 +689,6 @@ pub fn run_ticking(
     engine.redstone.time = input.time;
     engine.redstone.toggles = input.toggles.to_vec();
     engine.redstone.entities = input.entities.to_vec();
-    engine.redstone.sky_darken = input.sky_darken;
-    engine.redstone.sun_angle = input.sun_angle;
-    engine.redstone.blossoms_open = input.blossoms_open;
-    engine.redstone.creakings = input.creakings;
     engine.redstone.tnt_explodes = input.options.tnt_explodes;
     engine.pistons.events = input.events.iter().copied().collect();
     engine.pistons.handling_tick = input.handling_tick;

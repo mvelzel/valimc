@@ -15,18 +15,7 @@ defmodule Valimc.Data.SpawnFacts do
   registry ids and tags.
   """
   use Valimc.Data.Facts, "registry/spawn_facts.json"
-  alias Valimc.Data.EntityTypes
-
-  @dimensions @facts["dimensions"]
-
-  @doc "A dimension's spawn facts (string keys), or nil."
-  def dimension(name), do: @dimensions[name]
-
-  @doc """
-  Whether a raid may start in dimension type `name` (its `can_start_raid`
-  attribute, VMC-044e1; no vanilla biome changes it).
-  """
-  def can_start_raid?(name), do: get_in(@dimensions, [name, "can_start_raid"]) != false
+  alias Valimc.Data.{AttributeValues, EntityTypes}
 
   @valid_spawn Base.decode16!(@facts["states"]["valid_spawn"], case: :lower)
 
@@ -72,10 +61,31 @@ defmodule Valimc.Data.SpawnFacts do
          })}
       end
 
+    attributes = Valimc.Data.TagFacts.read!("registry/biome_attributes.json", tags)
+
     biomes =
-      for {name, biome} <- @facts["biomes"],
-          into: %{},
-          do: {name, Map.put(biome, "id", Map.fetch!(biome_ids, name))}
+      for {name, id} <- biome_ids, into: %{} do
+        said = attributes[name] || %{}
+        spawns = AttributeValues.alone("minecraft:gameplay/natural_mob_spawns", said)
+
+        {name,
+         %{
+           "id" => id,
+           "creature_probability" =>
+             AttributeValues.alone(
+               "minecraft:gameplay/creature_world_gen_spawn_probability",
+               said
+             ),
+           "spawns" =>
+             Map.new(spawns["spawns_by_category"], fn {category, list} ->
+               {category, Enum.map(list, &[&1["type"], &1["weight"], &1["count"]])}
+             end),
+           "costs" =>
+             Map.new(spawns["spawn_costs"], fn {type, cost} ->
+               {type, [cost["energy_budget"], cost["charge"]]}
+             end)
+         }}
+      end
 
     %{
       "categories" => categories,

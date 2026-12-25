@@ -317,10 +317,14 @@ fn remote(t: &mut Turn, uuid: Uuid, change: Remember) {
     });
 }
 
-/// `updateActivityFromSchedule` at the day's scheduled activity.
+/// `updateActivityFromSchedule`: what the attribute of its age says.
 fn schedule(t: &mut Turn) {
-    let scheduled = t.level.facts.village.scheduled(t.level.day, baby(t.data()));
-    if let Some(a) = Activity::of(scheduled) {
+    let scheduled = if baby(t.data()) {
+        t.level.here(|a| &a.baby_villager, t.pos())
+    } else {
+        t.level.here(|a| &a.villager, t.pos())
+    };
+    if let Some(a) = Activity::of(&scheduled) {
         t.update_from_schedule(a);
     }
 }
@@ -1257,11 +1261,9 @@ impl Villager {
         )
     }
 
-    /// A villager's activity at day time `day` by its schedule
-    /// (`registerBrainGoals`' and the brain update's), started at game time
-    /// `time`: what an oracle's seeded brain starts with.
-    pub fn start(facts: &MobFacts, brain: &mut Brain, data: &FamilyData, day: i64, time: i64) {
-        let scheduled = facts.village.scheduled(day, baby(data));
+    /// The `scheduled` activity of a villager (`registerBrainGoals`' and the brain
+    /// update's), started at game time `time`: what an oracle's seeded brain starts with.
+    pub fn start(brain: &mut Brain, scheduled: &str, time: i64) {
         if let Some(a) = Activity::of(scheduled) {
             brain.schedule(time, a);
         }

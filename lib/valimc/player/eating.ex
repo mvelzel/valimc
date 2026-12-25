@@ -86,9 +86,8 @@ defmodule Valimc.Player.Eating do
   end
 
   defp somewhere(%{x: x, y: y, z: z, dimension: dimension}) do
-    {min_y, height} = Dimension.bounds(dimension)
     # `getLogicalHeight`: nothing takes anybody over the Nether's roof.
-    height = if dimension == :the_nether, do: 128, else: height
+    %{min_y: min_y, logical_height: height} = Dimension.facts(dimension)
     away = fn -> (:rand.uniform() - 0.5) * @diameter end
     {x + away.(), (y + away.()) |> max(min_y * 1.0) |> min(min_y + height - 1.0), z + away.()}
   end

@@ -96,7 +96,7 @@ impl<W: World> Engine<'_, W> {
                 if growth.smothers_grass[self.world.get(above) as usize] {
                     return Plan::set(pos, growth.dirt, ALL);
                 }
-                if self.raw_brightness(above, self.redstone.sky_darken) < 9 {
+                if self.raw_brightness(above, self.level.attributes.sky_darken) < 9 {
                     return Plan::default();
                 }
                 let grass = table.default_state_of(table.block_of(state));

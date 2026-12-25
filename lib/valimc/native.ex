@@ -151,6 +151,8 @@ defmodule Valimc.Native do
   def snapshot_revisions(_snapshot), do: :erlang.nif_error(:nif_not_loaded)
   def map_draw(_colours, _snapshots, _holder, _markers), do: :erlang.nif_error(:nif_not_loaded)
 
+  def ease(_name, _points, _alpha), do: :erlang.nif_error(:nif_not_loaded)
+
   def biome_temperature(_temperature, _frozen, _x, _y, _z, _sea_level),
     do: :erlang.nif_error(:nif_not_loaded)
 
@@ -244,8 +246,6 @@ defmodule Valimc.Native do
     do: :erlang.nif_error(:nif_not_loaded)
 
   def growth_trees(_rules, _worldgen, _cases), do: :erlang.nif_error(:nif_not_loaded)
-
-  def redstone_day(_rules, _samples), do: :erlang.nif_error(:nif_not_loaded)
 
   def light_sky(_region, _sky), do: :erlang.nif_error(:nif_not_loaded)
   def light_init(_region, _absent), do: :erlang.nif_error(:nif_not_loaded)

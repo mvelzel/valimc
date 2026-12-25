@@ -26,9 +26,7 @@ import java.lang.reflect.*;
  * of vanilla: every point-of-interest type with its block states, tickets
  * and valid range, and the POI type tags; each profession's held and
  * acquirable job sites, secondary POI blocks and work sound, in registry
- * order; the villager type each biome gives; the villager and baby schedule
- * (the `villager_activity` attributes) of every dimension over a day as
- * runs of `[from tick, activity]`; and the sound ids the family plays.
+ * order; the villager type each biome gives; and the sound ids the family plays.
  * `cases OUT` ticks vanilla villagers with their own brains over block
  * scenes holding beds, job sites and bells (vanilla's `PoiManager` over
  * them), from a day tick on, the schedule from the overworld's timelines:
@@ -91,7 +89,6 @@ public class VillageOracle {
     lookup.lookupOrThrow(Registries.BIOME).listElementIds().sorted(Comparator.comparing(k -> k.identifier().toString()))
         .forEach(k -> byBiome.addProperty(k.identifier().toString(), VillagerType.byBiome(lookup.lookupOrThrow(Registries.BIOME).getOrThrow(k)).identifier().toString()));
     out.add("villager_type_by_biome", byBiome);
-    out.add("schedules", schedules(lookup));
     var sounds = new JsonObject();
     var names = new TreeSet<String>(SOUNDS);
     for (var p : BuiltInRegistries.VILLAGER_PROFESSION) if (p.workSound() != null) names.add(p.workSound().location().toString());
@@ -122,39 +119,6 @@ public class VillageOracle {
     out.add("villager_composts", composts);
     return out;
   }
-
-  /** Each dimension type's villager and baby villager activity over a day, as change points. */
-  static JsonObject schedules(HolderLookup.Provider lookup) {
-    var out = new JsonObject();
-    var dims = lookup.lookupOrThrow(Registries.DIMENSION_TYPE);
-    for (var key : dims.listElementIds().sorted(Comparator.comparing(k -> k.identifier().toString())).toList()) {
-      var dim = dims.getOrThrow(key);
-      long[] ticks = {0};
-      net.minecraft.world.clock.ClockManager clocks = clock -> new net.minecraft.world.clock.ClockInstance() {
-        public long totalTicks() { return ticks[0]; }
-        public float partialTick() { return 0; }
-        public float rate() { return 1; }
-        public boolean isPaused() { return false; }
-      };
-      var builder = EnvironmentAttributeSystem.builder().addConstantLayer(dim.value().attributes());
-      for (var t : dim.value().timelines()) builder.addTimelineLayer(t, clocks);
-      var system = builder.build();
-      var o = new JsonObject();
-      for (var attribute : List.of(EnvironmentAttributes.VILLAGER_ACTIVITY, EnvironmentAttributes.BABY_VILLAGER_ACTIVITY)) {
-        var runs = new JsonArray(); String last = null;
-        for (long t = 0; t < 24000; t++) {
-          ticks[0] = t + 24000L * 5;
-          system.invalidateTickCache();
-          var value = system.getDimensionValue(attribute).getName();
-          if (!value.equals(last)) { var r = new JsonArray(); r.add(t); r.add(value); runs.add(r); last = value; }
-        }
-        o.add(attribute == EnvironmentAttributes.VILLAGER_ACTIVITY ? "adult" : "baby", runs);
-      }
-      out.add(key.identifier().toString(), o);
-    }
-    return out;
-  }
-
 
   // ---- cases ----
 

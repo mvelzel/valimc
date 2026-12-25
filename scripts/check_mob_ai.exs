@@ -1573,7 +1573,11 @@ scene_level = fn c ->
     difficulty: String.to_existing_atom(c["difficulty"] || "normal"),
     darken: 0,
     bright: c["day"] == true,
-    monsters_burn: c["day"] == true,
+    attributes: %{
+      monsters_burn: c["day"] == true,
+      piglins_zombify: scene_dimension.(c) != :the_nether,
+      snow_golem_melts: scene_dimension.(c) == :the_nether
+    },
     halloween: false,
     mob_griefing: c["mob_griefing"] != false,
     # While TNT explodes a sulfur cube may be lit (VMC-043m6).
@@ -2139,7 +2143,7 @@ checked =
               Map.merge(level0, %{
                 time: 1001 + tick,
                 raining: sky["raining"] == true,
-                bees_stay: sky["bees_stay"] == true
+                attributes: Map.put(level0.attributes, :bees_stay, sky["bees_stay"] == true)
               }),
             hives: Map.to_list(Process.get(:hives)),
             players: players,

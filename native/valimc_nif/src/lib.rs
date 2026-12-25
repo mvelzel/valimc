@@ -91,6 +91,7 @@ mod atoms {
         locate,
         out_of_region,
         invalid_y,
+        unknown_ease,
         invalid_state,
         invalid_positions,
         memory_budget,

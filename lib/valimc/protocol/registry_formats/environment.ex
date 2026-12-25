@@ -157,6 +157,14 @@ defmodule Valimc.Protocol.RegistryFormats.Environment do
 
   # ## Values
 
+  @doc "A value of the attribute `name` alone, as plain terms: `{:ok, value}` or `{:error, reason}`."
+  def attribute_value(name, json) do
+    case attempt(fn -> value(name, json) end) do
+      {:ok, tag} -> {:ok, plain(tag)}
+      {:refused, reason} -> {:error, reason}
+    end
+  end
+
   defp value(name, json) do
     facts = Environment.attribute(name)
     tag = of_type(facts["type"], json)

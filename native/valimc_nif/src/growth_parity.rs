@@ -13,9 +13,11 @@ use crate::facts::FLAGS;
 use crate::rules::BlockRules;
 use rustler::{Atom, ResourceArc};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use valimc_core::attribute::BlockAttributes;
 use valimc_core::column::{ColumnStore, HEIGHT};
 use valimc_core::rules::fluid::BREAK;
 use valimc_core::rules::live::{self, Action, Input, Outcome};
+use valimc_core::rules::weather::Level;
 use valimc_core::worldgen::random::Random;
 
 /// A scene action: tick, kind (0 set, 1 a random tick, 2 bone meal, 3 a block transformer),
@@ -130,6 +132,13 @@ fn growth_scene(
     for &(x, y, z, state) in &cells {
         scene.set([x, y, z], state)?;
     }
+    let level = Level {
+        attributes: BlockAttributes {
+            sky_darken: darken,
+            ..BlockAttributes::default()
+        },
+        ..Level::default()
+    };
     let mut random = Random::legacy(seed);
     let absent = HashSet::new();
     let mut out = Vec::new();
@@ -144,7 +153,7 @@ fn growth_scene(
             actions,
             ticks,
             sky: Some(sky),
-            sky_darken: darken,
+            level: Some(&level),
             ..Input::default()
         };
         let stores: Vec<&ColumnStore> = scene.stores.iter().collect();

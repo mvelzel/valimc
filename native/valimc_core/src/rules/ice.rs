@@ -69,7 +69,7 @@ impl<W: World> Engine<'_, W> {
         let ice = self.rules.ice;
         if self.world.next_int(3) == 0 || self.fewer_frosted(pos, 4) {
             let age = int(&self.rules.table, state, "age");
-            let brightness = self.raw_brightness(pos, self.redstone.sky_darken);
+            let brightness = self.raw_brightness(pos, self.level.attributes.sky_darken);
             if brightness > 11 - age - ice.dampening && self.slightly_melt(pos, state) {
                 for d in 0..6 {
                     let beside = at(pos, d);
@@ -155,7 +155,7 @@ impl<W: World> Engine<'_, W> {
     /// water (`setBlockAndUpdate`), which then hears of itself
     /// (`neighborChanged(pos, water)`).
     pub(super) fn melt_ice(&mut self, pos: [i32; 3]) {
-        if self.options.water_evaporates {
+        if self.here(|a| &a.water_evaporates, pos) {
             let air = self.rules.table.remains[self.world.get(pos) as usize];
             self.set_block(pos, air, ALL, UPDATE_LIMIT);
         } else {

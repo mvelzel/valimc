@@ -11,7 +11,6 @@ use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::families::Condition;
 use crate::mobs::facts::MobFacts;
-use crate::mobs::living::difficulty::moon_brightness;
 use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::term::{Atom, Value};
 use crate::physics::cells::CellMap;
@@ -152,7 +151,7 @@ pub fn pick_variant(t: &mut Turn, registry: &str) -> Option<String> {
     let list = facts.animal.variants.get(registry)?;
     let block = t.block();
     let biome = t.level.biome(block);
-    let moon = moon_brightness(t.level.day);
+    let moon = t.level.here(|a| &a.moon, t.pos());
     let holds = |c: &Condition| match c {
         Condition::Biomes(tag) => facts.biome_in(Some(biome), tag),
         Condition::BiomeList(names) => names.iter().any(|n| n == t.level.biome_name(block)),

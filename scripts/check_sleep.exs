@@ -199,7 +199,7 @@ for row <- raw["anchors"] do
   "minecraft:" <> dimension = row["dimension"]
 
   works =
-    Valimc.Data.SleepFacts.dimension(String.to_existing_atom(dimension)).respawn_anchor_works
+    Valimc.World.Attributes.anchor_works?(String.to_existing_atom(dimension), at)
 
   [main, off] =
     for hand <- ["main", "off"] do

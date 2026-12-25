@@ -8,7 +8,7 @@ defmodule Valimc.World.Climate do
   is the native `Biome.getTemperature`.
   """
   use Valimc.Data.Tags
-  alias Valimc.Data.{Facts, Registries, TagFacts}
+  alias Valimc.Data.{Registries, TagFacts}
   alias Valimc.Native
 
   @registry "minecraft:worldgen/biome"
@@ -34,18 +34,16 @@ defmodule Valimc.World.Climate do
 
   @doc """
   Every biome by id as the block rules read it: `[temperature, frozen modifier?,
-  precipitation?, whether fire dies sooner there]`.
+  precipitation?]`.
   """
   def native(tags) do
     biomes = TagFacts.read!("worldgen/biomes.json", tags)
-    burnout = Facts.read!("physics/fire.json")["increased_burnout"]
 
     for name <- Registries.names(tags, @registry), biome = biomes[name] do
       [
         biome["temperature"] * 1.0,
         biome["temperature_modifier"] == "frozen",
-        biome["has_precipitation"],
-        name in burnout
+        biome["has_precipitation"]
       ]
     end
   end

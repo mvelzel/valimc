@@ -25,7 +25,7 @@ defmodule Valimc.World.BlockBodies do
   alias Valimc.Data.{BlockFacts, Blocks, Grid}
   alias Valimc.Entity.Body
   alias Valimc.Physics.Kernel
-  alias Valimc.World.{Dimension, View}
+  alias Valimc.World.{Attributes, Dimension, View}
 
   @types ["minecraft:tnt", "minecraft:falling_block"]
   @kinds %{"minecraft:tnt" => :tnt, "minecraft:falling_block" => :falling_block}
@@ -70,7 +70,7 @@ defmodule Valimc.World.BlockBodies do
          body.data.fall_distance * 1.0, Map.fetch!(@kinds, body.type)}
       end)
 
-    fast_lava = Dimension.current() == :the_nether
+    fast_lava = Attributes.fast_lava?(Dimension.current())
     {:ok, results} = Kernel.block_bodies(View.new(), inputs, border, fast_lava)
 
     Enum.flat_map(Enum.zip(bodies, results), fn {{id, %{entity: e, body: body} = entry}, result} ->

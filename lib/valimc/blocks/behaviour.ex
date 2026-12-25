@@ -25,7 +25,7 @@ defmodule Valimc.Blocks.Behaviour do
               [tuple()]
   @doc """
   `random_tick/4` with the region's `context` (VMC-043e: `hatch_chance`,
-  the turtle egg hatch chance of its dimension now), optional: an owner
+  how likely a turtle egg cracks at a position now), optional: an owner
   calls it in place of `random_tick/4` where it is defined.
   """
   @callback random_tick(

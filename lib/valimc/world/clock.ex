@@ -75,6 +75,20 @@ defmodule Valimc.World.Clock do
     end
   end
 
+  @doc "The ticks of every clock by its name, which timelines and conditions read."
+  def ticks do
+    case :ets.lookup(__MODULE__, :clocks) do
+      [{:clocks, ticks}] -> ticks
+      [] -> %{}
+    end
+  end
+
+  @doc "The weather of the dimensions that have any."
+  def overworld_weather do
+    [{:weather, view}] = :ets.lookup(__MODULE__, :weather)
+    view
+  end
+
   defp overworld_ticks(%{clocks: clocks}) do
     case clocks["minecraft:overworld"] do
       %{total_ticks: ticks} -> ticks
@@ -381,7 +395,8 @@ defmodule Valimc.World.Clock do
       {:weather_clear, clear_weather(state.table)},
       {:difficulty, difficulty},
       {:survival, {state.data.difficulty.level, state.data.natural_regeneration}},
-      {:day, overworld_ticks(state.data)}
+      {:day, overworld_ticks(state.data)},
+      {:clocks, Map.new(state.data.clocks, fn {name, clock} -> {name, clock.total_ticks} end)}
       | borders
     ])
   end

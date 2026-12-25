@@ -63,9 +63,7 @@ import net.minecraft.world.ticks.TickPriority;
  *   button and tripwire state (their entity checks); `instruments`: the note block instruments;
  *   `sound_ids`: every sound's registry id; `analog`: every block with an analog output, its
  *   signal per state or `entity`, and whether its removal tells comparators; `plays`: the sounds other
- *   blocks play in the rules (VMC-031d); `day`: the overworld's `EYEBLOSSOM_OPEN` steps, its
- *   `SKY_LIGHT_LEVEL` (the dimension's value, the day timeline's multiplier keyframes and the
- *   weather's alpha blends) and `SUN_ANGLE` keyframes with their cubic Bezier easing.
+ *   blocks play in the rules (VMC-031d).
  * - `day OUT`: `Level.skyDarken` and `SUN_ANGLE` from vanilla's own samplers, modifiers and
  *   weather lerps: every tick of a day in clear weather, then random times, rain and thunder.
  * - `scenes OUT [SCENES [SEED]]`: circuits over a probe level whose block ticks are vanilla's own
@@ -355,7 +353,7 @@ public class RedstoneOracle {
     }
     var analog=analogFacts(lookup);var pistons=pistonFacts();
     var result=new JsonObject();result.add("components",components);result.add("bounds",bounds);
-    result.add("instruments",instruments);result.add("sound_ids",soundIds);result.add("plays",plays);result.add("analog",analog);result.add("pistons",pistons);result.add("day",dayFacts(lookup));
+    result.add("instruments",instruments);result.add("sound_ids",soundIds);result.add("plays",plays);result.add("analog",analog);result.add("pistons",pistons);
     Files.writeString(Path.of(out),new GsonBuilder().disableHtmlEscaping().create().toJson(result)+"\n");
     System.out.println("PASS: redstone facts for "+components.size()+" components "+counts+", "+bounds.size()+" bounds, "
       +instruments.size()+" instruments, "+analog.size()+" analog outputs, "+pistons.getAsJsonObject("reactions").size()+" push reactions, the overworld day");
@@ -464,49 +462,6 @@ public class RedstoneOracle {
         net.minecraft.sounds.SoundEvents.SCULK_BLOCK_SPREAD,net.minecraft.sounds.SoundEvents.SCULK_SENSOR_PLACE,net.minecraft.sounds.SoundEvents.SCULK_SHRIEKER_PLACE,
         net.minecraft.sounds.SoundEvents.RESIN_PLACE,net.minecraft.sounds.SoundEvents.COMPOSTER_READY,net.minecraft.sounds.SoundEvents.WET_SPONGE_DRIES))out.add(sound(s));
     return out;
-  }
-
-  static JsonObject dayFacts(HolderLookup.Provider lookup)throws Exception{
-    var timeline=overworldDay(lookup);var tracks=tracks(timeline);
-    var sky=tracks.get(EnvironmentAttributes.SKY_LIGHT_LEVEL);var sun=tracks.get(EnvironmentAttributes.SUN_ANGLE);
-    if(!sky.modifier().equals(net.minecraft.world.attribute.modifier.FloatModifier.MULTIPLY))throw new AssertionError("sky light modifier "+sky.modifier());
-    if(!(sky.argumentTrack().easingType()==net.minecraft.util.EasingType.LINEAR))throw new AssertionError("sky light easing");
-    var day=new JsonObject();day.addProperty("period",timeline.periodTicks().orElseThrow());
-    day.addProperty("base",overworldBase(lookup));
-    var skyJson=new JsonObject();skyJson.add("keyframes",keyframes(sky.argumentTrack()));day.add("sky_light_level",skyJson);
-    var sunJson=new JsonObject();sunJson.add("keyframes",keyframes(sun.argumentTrack()));
-    var easing=sun.argumentTrack().easingType();
-    if(!(easing instanceof net.minecraft.util.EasingType.CubicBezier bezier))throw new AssertionError("sun easing "+easing);
-    var controls=field(bezier,net.minecraft.util.EasingType.CubicBezier.class,"controls");var c=new JsonArray();
-    for(var name:List.of("x1","y1","x2","y2"))c.add((float)controls.getClass().getMethod(name).invoke(controls));
-    sunJson.add("bezier",c);day.add("sun_angle",sunJson);
-    // When eyeblossoms open and close (VMC-031d): a step at each keyframe.
-    var blossoms=new JsonArray();
-    for(var frame:tracks.get(EnvironmentAttributes.EYEBLOSSOM_OPEN).argumentTrack().keyframes()){
-      var f=new JsonArray();f.add(frame.ticks());f.add(((net.minecraft.util.TriState)frame.value()).toBoolean(false));blossoms.add(f);
-    }
-    day.add("eyeblossoms",blossoms);
-    // When creaking hearts wake (VMC-043m4).
-    var creakings=new JsonArray();
-    for(var frame:tracks.get(EnvironmentAttributes.CREAKING_ACTIVE).argumentTrack().keyframes()){
-      var f=new JsonArray();f.add(frame.ticks());f.add((Boolean)frame.value());creakings.add(f);
-    }
-    day.add("creakings",creakings);
-    day.add("rain",blend(WeatherAttributes.RAIN));day.add("thunder",blend(WeatherAttributes.THUNDER));
-    return day;
-  }
-
-  static JsonArray keyframes(KeyframeTrack<?> track){
-    var out=new JsonArray();
-    for(var frame:track.keyframes()){var f=new JsonArray();f.add(frame.ticks());f.add((Float)frame.value());out.add(f);}
-    return out;
-  }
-
-  static JsonArray blend(EnvironmentAttributeMap weather){
-    var entry=weather.get(EnvironmentAttributes.SKY_LIGHT_LEVEL);
-    var argument=(net.minecraft.world.attribute.modifier.FloatWithAlpha)entry.argument();
-    if(!entry.modifier().equals(net.minecraft.world.attribute.modifier.FloatModifier.ALPHA_BLEND))throw new AssertionError("weather modifier");
-    var out=new JsonArray();out.add(argument.value());out.add(argument.alpha());return out;
   }
 
   /** `skyDarken` and `SUN_ANGLE` from vanilla's samplers, modifiers and weather lerps. */

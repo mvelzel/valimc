@@ -172,12 +172,11 @@ for %{"rain" => rain, "thunder" => thunder, "darken" => darken} <- rows do
   got =
     for t <- 0..23_999,
         do:
-          Valimc.World.Spawning.darken(
-            "minecraft:overworld",
-            t + 72_000,
-            rain * 1.0,
-            thunder * 1.0
-          )
+          Valimc.World.Attributes.sky_darken(:overworld, %{
+            clocks: %{"minecraft:overworld" => t + 72_000},
+            rain: rain * 1.0,
+            thunder: thunder * 1.0
+          })
 
   case Enum.find(Enum.zip([0..23_999, got, want]), fn {_, a, b} -> a != b end) do
     nil ->

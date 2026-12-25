@@ -239,8 +239,9 @@ fn wants_in(t: &mut Turn) -> bool {
     if int(t.data(), "stay_out") > 0 || pollinating(t) || stung(t) || t.target().is_some() {
         return false;
     }
-    let wants =
-        flag(t.data(), "nectar") || int(t.data(), "since_pollination") > 3600 || t.level.bees_stay;
+    let wants = flag(t.data(), "nectar")
+        || int(t.data(), "since_pollination") > 3600
+        || t.level.here(|a| &a.bees_stay, t.pos());
     wants && !valid_hive(t).is_some_and(|h| fire_near(t.level, h))
 }
 

@@ -10,7 +10,7 @@ defmodule Valimc.Commands.LootData.Numbers do
   import Bitwise
   import Valimc.Commands.LootData.Fields
   alias Valimc.Commands.LootData
-  alias Valimc.Commands.LootData.{Conditions, Context, Draws, Floats}
+  alias Valimc.Commands.LootData.{Attributes, Conditions, Context, Draws, Floats}
   alias Valimc.Data.{Mth, NBT}
   alias Valimc.Text.NbtPath
   alias Valimc.World.{CommandStorage, Scoreboard}
@@ -134,8 +134,14 @@ defmodule Valimc.Commands.LootData.Numbers do
      optional!(fields, "fallback", zero, read)}
   end
 
-  defp shared("environment_attribute", _fields, _read, _zero),
-    do: refuse!("environment attributes are not supported")
+  defp shared("environment_attribute", fields, _read, zero) do
+    {types, kind} =
+      if is_float(zero),
+        do: {~w(float angle_degrees integer), "a float"},
+        else: {~w(integer), "an integer"}
+
+    {:attribute, required!(fields, "attribute", &Attributes.number!(&1, types, kind))}
+  end
 
   defp shared(kind, fields, read, _zero) when kind in @pairs, do: pair(kind, fields, read)
   defp shared(kind, _fields, _read, _zero), do: refuse!("there is no number #{kind}")
@@ -269,6 +275,8 @@ defmodule Valimc.Commands.LootData.Numbers do
   defp ask_int!({:ref, _, id}, context), do: LootData.fetch!(:int, id) |> ask_int!(context)
   defp ask_int!({:from_float, input}, context), do: input |> ask_float!(context) |> whole!()
 
+  defp ask_int!({:attribute, name}, context), do: Attributes.ask(name, context)
+
   defp ask_int!({:binomial, n, p}, context) do
     n = ask_int!(n, context)
     p = ask_float!(p, context)
@@ -371,6 +379,9 @@ defmodule Valimc.Commands.LootData.Numbers do
   defp ask_float!(number, _context) when is_float(number) or is_atom(number), do: number
   defp ask_float!({:ref, _, id}, context), do: LootData.fetch!(:float, id) |> ask_float!(context)
   defp ask_float!({:from_int, input}, context), do: Floats.round(ask_int!(input, context) * 1.0)
+
+  defp ask_float!({:attribute, name}, context),
+    do: Floats.round(Attributes.ask(name, context) * 1.0)
 
   defp ask_float!({:enchantment_level, value}, context),
     do: level(value, context[:enchantment_level] || 0)

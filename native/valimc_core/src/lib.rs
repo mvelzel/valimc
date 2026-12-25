@@ -2,8 +2,10 @@
 //! `valimc_nif` crate exposes it to Elixir owners.
 #![cfg_attr(valimc_coverage, feature(coverage_attribute))]
 
+pub mod attribute;
 pub mod cell_count;
 pub mod column;
+pub mod ease;
 pub mod facts;
 pub mod flags;
 pub mod hash;

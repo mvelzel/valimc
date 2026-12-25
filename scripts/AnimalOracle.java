@@ -173,26 +173,6 @@ public class AnimalOracle {
       flowers.add(id.toString(), effects);
     });
     out.add("stew_flowers", flowers);
-    // How likely a cat's gift is over the overworld's day
-    // (`EnvironmentAttributes.CAT_WAKING_UP_GIFT_CHANCE`, 0 by default): its
-    // track in the day timeline, which holds each keyframe until the next.
-    try (var reader = resources.getResourceOrThrow(Identifier.parse("minecraft:timeline/day.json")).openAsReader()) {
-      var day = JsonParser.parseReader(reader).getAsJsonObject();
-      var track = day.getAsJsonObject("tracks").getAsJsonObject("minecraft:gameplay/cat_waking_up_gift_chance");
-      if (!track.get("ease").getAsString().equals("constant") || !track.get("modifier").getAsString().equals("maximum"))
-        throw new IllegalStateException("unexpected gift track " + track);
-      var gift = new JsonObject(); gift.addProperty("period", day.get("period_ticks").getAsInt());
-      gift.add("keyframes", track.get("keyframes"));
-      out.add("cat_gift", gift);
-      // When bees stay in their hives (`EnvironmentAttributes.BEES_STAY_IN_HIVE`,
-      // false by default): its track, held the same way.
-      var home = day.getAsJsonObject("tracks").getAsJsonObject("minecraft:gameplay/bees_stay_in_hive");
-      if (home.has("ease") || !home.get("modifier").getAsString().equals("or"))
-        throw new IllegalStateException("unexpected bee track " + home);
-      var stay = new JsonObject(); stay.addProperty("period", day.get("period_ticks").getAsInt());
-      stay.add("keyframes", home.get("keyframes"));
-      out.add("bees_stay", stay);
-    }
     var variants = new JsonObject();
     for (var key : VARIANTS) {
       var list = new JsonArray();

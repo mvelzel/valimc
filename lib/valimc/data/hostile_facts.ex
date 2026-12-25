@@ -3,8 +3,7 @@ defmodule Valimc.Data.HostileFacts do
   What the Elixir side reads of the overworld hostiles' facts (VMC-043b,
   `priv/registry/hostile_facts.json`, `HostileOracle facts`): the default
   equipment drop chance, where equippable items are worn, the attribute
-  modifiers effects give, the villager types' and professions' network ids
-  and when the day lets monsters burn. Native mobs read the whole file
+  modifiers effects give and the villager types' and professions' network ids. Native mobs read the whole file
   (`Valimc.Entity.MobFacts`).
   """
   use Valimc.Data.Facts, "registry/hostile_facts.json"
@@ -14,10 +13,6 @@ defmodule Valimc.Data.HostileFacts do
                   <<f::float-32>> = <<bits::signed-32>>
                   f
                 end).(@facts["drop_chance"])
-  @burn @facts["monsters_burn"]
-  @burn_period @burn["period"]
-  @burn_frames Enum.map(@burn["keyframes"], &{&1["ticks"], &1["value"]})
-
   tagged(worn(tags),
     do:
       Map.new(
@@ -44,19 +39,6 @@ defmodule Valimc.Data.HostileFacts do
 
   @doc "`DropChances.DEFAULT_EQUIPMENT_DROP_CHANCE`."
   def drop_chance, do: @drop_chance
-
-  @doc """
-  Whether monsters burn at `ticks` of the overworld clock (the day
-  timeline's `monsters_burn`: each keyframe holds until the next, looping).
-  """
-  def monsters_burn?(ticks) do
-    t = Integer.mod(ticks, @burn_period)
-    {_, last} = List.last(@burn_frames)
-
-    Enum.reduce(@burn_frames, last, fn {at, value}, held ->
-      if t >= at, do: value, else: held
-    end)
-  end
 
   @water_sensitive MapSet.new(@facts["water_sensitive"])
 

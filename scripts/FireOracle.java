@@ -32,8 +32,7 @@ import net.minecraft.world.ticks.LevelTicks;
 /**
  * Fire (VMC-031c), from pinned 26.3. Two modes:
  *
- * - `facts OUT`: `odds`: per block that burns its ignite and burn odds (`FireBlock.setFlammable`);
- *   `increased_burnout`: the biomes that set `increased_fire_burnout`; no dimension type sets it.
+ * - `facts OUT`: `odds`: per block that burns its ignite and burn odds (`FireBlock.setFlammable`).
  * - `scenes OUT [SCENES [SEED]]`: whole fires over a probe level whose block and fluid ticks are
  *   vanilla's own `LevelTicks` (FluidOracle's), fire's ticks included. Scenes straddle chunk and
  *   8 x 8 chunk section lines and two biomes: woods, houses, netherrack and magma floors, lava
@@ -112,19 +111,11 @@ public class FireOracle {
       if((i>0)!=(b>0))throw new AssertionError("half flammable "+block);
       if(i>0){var row=new JsonArray();row.add(i);row.add(b);odds.add(BuiltInRegistries.BLOCK.getKey(block).getPath(),row);}
     }
-    var attribute=EnvironmentAttributes.INCREASED_FIRE_BURNOUT;
-    if(attribute.defaultValue()||attribute.isFullResolutionBiomes())throw new AssertionError("increased_fire_burnout");
-    for(var entry:FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().toList())
-      if(entry.value().attributes().contains(attribute))throw new AssertionError("a dimension burns out sooner "+entry.key());
-    var biomes=new TreeSet<String>();
-    for(var biome:FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.BIOME).listElements().toList())
-      if(biome.value().getAttributes().applyModifier(attribute,false))biomes.add(biome.key().identifier().toString());
-    if(odds.size()<150||biomes.isEmpty())throw new AssertionError("thin facts: "+odds.size()+" blocks, "+biomes);
+    if(odds.size()<150)throw new AssertionError("thin facts: "+odds.size()+" blocks");
     var result=FluidOracle.stamped(Block.BLOCK_STATE_REGISTRY.size());result.remove("state_count");
-    var names=new JsonArray();biomes.forEach(names::add);
-    result.add("increased_burnout",names);result.add("odds",odds);
+    result.add("odds",odds);
     Files.writeString(Path.of(out),new Gson().toJson(result)+"\n");
-    System.out.println("PASS: "+odds.size()+" blocks burn; fire burns out sooner in "+biomes.size()+" biomes");
+    System.out.println("PASS: "+odds.size()+" blocks burn");
   }
 
   static final class Scene {

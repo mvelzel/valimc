@@ -210,9 +210,6 @@ pub struct BiomeFacts {
     pub tropical_any_height: bool,
     pub frequent_drowned: bool,
     pub surface_slimes: bool,
-    /// `gameplay/can_pillager_patrol_spawn` is false here (VMC-044d6:
-    /// mushroom fields).
-    pub no_patrols: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -504,7 +501,6 @@ impl Facts {
                 ),
                 frequent_drowned: tagged("minecraft:more_frequent_drowned_spawns", id),
                 surface_slimes: tagged("minecraft:allows_surface_slime_spawns", id),
-                no_patrols: b.get("patrols").map(|v| v.as_bool()).transpose()? == Some(false),
                 ..BiomeFacts::default()
             };
             for (category, list) in object(b.field("spawns")?)? {
@@ -584,7 +580,6 @@ fn spawners(list: &Json, by_name: &HashMap<String, u16>) -> Result<(Vec<Spawner>
         let kind = *by_name
             .get(s[0].as_str()?)
             .ok_or_else(|| format!("a spawn list names unknown {:?}", s[0]))?;
-        // What packs write in full, vanilla's in short.
         let count = match &s[2] {
             Json::String(form) if form == "constant" => IntProvider::Constant(s[3].as_i32()?),
             Json::String(_) => IntProvider::Uniform(s[3].as_i32()?, s[4].as_i32()?),

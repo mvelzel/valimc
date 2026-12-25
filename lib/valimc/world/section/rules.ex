@@ -16,6 +16,7 @@ defmodule Valimc.World.Section.Rules do
   alias Valimc.Txn.Permits
 
   alias Valimc.World.{
+    Attributes,
     BlockBatch,
     BlockEntities,
     BlockRules,
@@ -100,12 +101,9 @@ defmodule Valimc.World.Section.Rules do
     # them first), so they need not be kept.
     toggles = Enum.filter(state.torch_toggles, fn {_, at} -> state.game_tick - at <= 60 end)
     {outputs, containers, frames} = comparator_context(state)
-    weather = Clock.weather()
 
     %{
       time: state.game_tick,
-      # What detectors, saplings, frosted ice and creaking hearts read of the sky.
-      day: {Clock.day_ticks(), weather.rain_level, weather.thunder_level},
       toggles: toggles,
       entities: entities,
       pending: pending,
@@ -651,14 +649,14 @@ defmodule Valimc.World.Section.Rules do
 
   defp put_cooldown(containers, _position, _revision, _entry), do: {:ok, containers}
 
-  # The rules' level settings: the dimension's fluid attributes, the source
+  # The rules' level settings: how lava flows in the dimension, the source
   # conversion game rules and whether TNT explodes (VMC-047a).
   defp fluid_options(state) do
     Valimc.Blocks.Fluids.options(
-      Valimc.World.Dimension.facts(state.dimension).type,
+      Attributes.fast_lava?(state.dimension),
       Valimc.World.GameRules.get(:water_source_conversion),
       Valimc.World.GameRules.get(:lava_source_conversion)
-    ) ||| if(Valimc.World.GameRules.get(:tnt_explodes), do: 16, else: 0)
+    ) ||| if(Valimc.World.GameRules.get(:tnt_explodes), do: 8, else: 0)
   end
 
   # The level around a run (`BlockRules.level/1`, VMC-031c).
@@ -666,8 +664,7 @@ defmodule Valimc.World.Section.Rules do
     {difficulty, _} = Clock.difficulty()
     {zoom_seed, _} = Spec.client_info(Spec.current(), state.dimension)
 
-    # Weather falls in the overworld alone (`Level.canHaveWeather`).
-    raining = Clock.weather().wet and state.dimension == :overworld
+    raining = Attributes.weather?(state.dimension) and Clock.overworld_weather().wet
 
     %{
       raining: raining,
@@ -678,7 +675,8 @@ defmodule Valimc.World.Section.Rules do
       zoom_seed: zoom_seed,
       fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
       spread_vines: Valimc.World.GameRules.get(:spread_vines),
-      players: positions(state.player_targets)
+      players: positions(state.player_targets),
+      attributes: Attributes.for_blocks(state.dimension, Attributes.moment(state.dimension))
     }
   end
 
@@ -701,8 +699,7 @@ defmodule Valimc.World.Section.Rules do
 
   @doc "Whether it thunders in the section's dimension (`Level.isThundering`)."
   def thundering?(state) do
-    %{rain_level: rain, thunder_level: thunder} = Clock.weather()
-    state.dimension == :overworld and thunder * rain > 0.9
+    Attributes.moment(state.dimension).thunder > 0.9
   end
 
   # A run's sounds and the block events it ran (VMC-047a, VMC-048b), to the
