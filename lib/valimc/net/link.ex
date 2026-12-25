@@ -39,6 +39,7 @@ defmodule Valimc.Net.Link do
     :auth_job,
     :window,
     :packets,
+    :packet_rate,
     :inputs,
     :inputs_handled,
     :view_distance_after,
@@ -68,6 +69,7 @@ defmodule Valimc.Net.Link do
     :difficulty_view,
     :border_view,
     :chest_lids,
+    :chat_window,
     :scoreboard_version,
     :locator_bar,
     :outbound
@@ -77,7 +79,7 @@ defmodule Valimc.Net.Link do
   @tick_ms 50
   @input_mark 32
   @input_window 64
-  @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending]
+  @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending, :chat_visibility]
   @player_keys [:pid, :uuid, :name, :entity_id, :x, :y, :z, :yaw, :pitch, :dimension]
 
   # Region events (`Valimc.World.publish/2`) a session acts on too.

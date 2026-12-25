@@ -93,11 +93,11 @@ defmodule Valimc.ConnectionTest do
 
     Client.send_packet(client, :play, "chat", [
       Wire.string("hi \u00a7cred"),
-      <<0::64, 0::64, 0, 0, 0, 0, 0>>
+      <<0::64, 0::64, 0, 0, 0::24, 0>>
     ])
 
     {body, _} = Client.await(client, :play, "disconnect")
-    assert :binary.match(body, "Illegal characters") != :nomatch
+    assert :binary.match(body, "multiplayer.disconnect.illegal_characters") != :nomatch
   end
 
   test "unreachable block actions cannot allocate regions" do

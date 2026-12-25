@@ -77,6 +77,8 @@ config :valimc,
   compression_threshold: 256,
   encrypt_login: false,
   online_mode: false,
+  # In online mode, players must sign their chat (`enforce-secure-profile`, VMC-009).
+  enforce_secure_profile: true,
   default_game_mode: :creative,
   # Command operators (VMC-053): player names, or :all on a local test server.
   operators: [],
@@ -86,6 +88,20 @@ config :valimc,
   white_list: false,
   enforce_whitelist: false,
   accepts_transfers: false,
+  # The settings of `server.properties` (VMC-010h, `Valimc.Admin.Properties`): the
+  # server list, the query protocol, limits on what a client sends, the log.
+  # Their file's folder, which may hold a `server-icon.png`.
+  server_folder: ".",
+  enable_status: true,
+  hide_online_players: false,
+  query: false,
+  query_port: 25_565,
+  chat_spam_seconds: 10,
+  command_spam_seconds: 10,
+  rate_limit: 0,
+  prevent_proxy_connections: false,
+  log_ips: true,
+  broadcast_console_to_ops: true,
   # VMC-010g: RCON, off unless enabled and given a password.
   rcon: false,
   rcon_port: 25_575,

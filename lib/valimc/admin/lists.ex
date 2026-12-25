@@ -70,8 +70,11 @@ defmodule Valimc.Admin.Lists do
   @doc "Resolves a typed name to `{:ok, %{uuid, name}}` or `:unknown` (`argument.player.unknown`)."
   def resolve(name), do: GenServer.call(__MODULE__, {:resolve, name})
 
-  @doc "A login: remember the profile in the name cache (and grant pending operators)."
-  def remember(uuid, name), do: GenServer.cast(__MODULE__, {:remember, uuid, name})
+  @doc """
+  A login: remember the profile in the name cache (and grant pending operators).
+  Returns the name it had there, or `name` for a new one.
+  """
+  def remember(uuid, name), do: GenServer.call(__MODULE__, {:remember, uuid, name})
 
   def add_ops(profiles, level), do: GenServer.call(__MODULE__, {:add_ops, profiles, level})
   def remove_ops(profiles), do: GenServer.call(__MODULE__, {:remove_ops, profiles})
@@ -236,8 +239,8 @@ defmodule Valimc.Admin.Lists do
 
   def handle_call({:entries, kind}, _from, state), do: {:reply, Map.fetch!(state, kind), state}
 
-  @impl true
-  def handle_cast({:remember, uuid, name}, state) do
+  def handle_call({:remember, uuid, name}, _from, state) do
+    former = Enum.find_value(state.cache, name, fn {_, row} -> row.uuid == uuid && row.name end)
     state = cache(state, %{uuid: uuid, name: name})
     key = String.downcase(name)
 
@@ -250,7 +253,7 @@ defmodule Valimc.Admin.Lists do
         _ -> state
       end
 
-    {:noreply, state}
+    {:reply, former, state}
   end
 
   @impl true

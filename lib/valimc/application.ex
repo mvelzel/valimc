@@ -26,6 +26,7 @@ defmodule Valimc.Application do
 
   @impl true
   def start(_type, _args) do
+    Valimc.Admin.Properties.load!()
     raise_open_files_limit()
     Valimc.Protocol.Data.load!()
     Valimc.World.Chunk.load!()
@@ -46,6 +47,7 @@ defmodule Valimc.Application do
     Valimc.World.GameTick.init!()
     Valimc.World.Waypoints.init!()
     Valimc.Storage.Log.init!()
+    Valimc.Net.Status.init!()
 
     if not Valimc.Player.GameMode.valid?(Valimc.config(:default_game_mode)),
       do: raise("Invalid default game mode")
@@ -131,11 +133,12 @@ defmodule Valimc.Application do
     ]
 
     # VMC-010f: the console reads standard input once the server listens.
-    # VMC-010g: RCON, when enabled.
+    # VMC-010g: RCON, when enabled. VMC-010h: the query protocol, when enabled.
     network =
       [Valimc.Net.Listener, Valimc.Net.ProfileWeb] ++
         if(Valimc.config(:console), do: [Valimc.Net.Console], else: []) ++
-        if(Valimc.config(:rcon), do: [Valimc.Net.Rcon], else: [])
+        if(Valimc.config(:rcon), do: [Valimc.Net.Rcon], else: []) ++
+        if(Valimc.config(:query), do: [Valimc.Net.Query], else: [])
 
     Supervisor.start_link(
       [

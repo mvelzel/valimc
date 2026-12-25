@@ -43,10 +43,10 @@ defmodule Valimc.Net.LoginJobs do
         Encryption.accept_response(pair, challenge, body)
       end)
 
-  @doc "Ask the session service whether `name` joined with `digest`."
-  def session(owner, token, name, digest) do
+  @doc "Ask the session service whether `name` joined with `digest`, from `address` unless nil."
+  def session(owner, token, name, digest, address) do
     service = Valimc.config(:session_service)
-    start(:session, owner, token, &service.lookup(name, digest, &1))
+    start(:session, owner, token, &service.lookup(name, digest, address, &1))
   end
 
   defp start(kind, owner, token, work) do

@@ -458,7 +458,7 @@ defmodule Valimc.Player.Riding do
     Noise.make_near(state.player, :entity_dismount, at)
     let_go(state, vehicle, others)
     player = alone(state, state.player)
-    way = with {:beside, yaw} <- way, do: {:beside, yaw, not state.left_handed}
+    way = with {:beside, yaw} <- way, do: {:beside, yaw, not state.player.left_handed}
 
     heights =
       if way == :gone, do: [Keyword.fetch!(@poses, :standing)], else: Keyword.values(@poses)

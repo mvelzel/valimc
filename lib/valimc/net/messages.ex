@@ -28,22 +28,23 @@ defmodule Valimc.Net.Messages do
     {:noreply, %{state | active: true}}
   end
 
-  def info({:tcp, socket, data}, %{socket: socket} = state) do
-    Messages.guard(state, fn ->
-      state = reset_window(state)
-      bytes = state.bytes + byte_size(data)
+  # The first bytes of a server list from before Minecraft 1.7, as vanilla takes them:
+  # what came at once. No answer means that it is a handshake.
+  def info(
+        {:tcp, socket, <<254, _::binary>> = data},
+        %{socket: socket, phase: :handshake, buffer: <<>>} = state
+      ) do
+    case Valimc.config(:enable_status) && Valimc.Net.Status.legacy(data) do
+      {:ok, answer} ->
+        :gen_tcp.send(socket, answer)
+        {:stop, :normal, state}
 
-      if byte_size(state.buffer) + byte_size(data) > Valimc.Net.Connection.frame_limit(state) + 5,
-        do: reject(state, "Receive buffer exceeded")
-
-      data = crypt_bytes(state.cipher, :decrypt, data)
-
-      Valimc.Net.Connection.consume(
-        %{state | buffer: state.buffer <> data, bytes: bytes, active: false},
-        64
-      )
-    end)
+      _ ->
+        received(data, state)
+    end
   end
+
+  def info({:tcp, socket, data}, %{socket: socket} = state), do: received(data, state)
 
   def info(:drain, state),
     do:
@@ -83,7 +84,11 @@ defmodule Valimc.Net.Messages do
             digest = Encryption.server_hash(secret, state.key_public)
             token = make_ref()
 
-            case Valimc.Net.LoginJobs.session(self(), token, state.login_name, digest) do
+            address =
+              if Valimc.config(:prevent_proxy_connections),
+                do: Valimc.Admin.Login.address(state.socket)
+
+            case Valimc.Net.LoginJobs.session(self(), token, state.login_name, digest, address) do
               {:ok, job} ->
                 timeout = max(job.deadline - System.monotonic_time(:millisecond), 0)
                 timer = Process.send_after(self(), {:session_deadline, token}, timeout)
@@ -264,5 +269,22 @@ defmodule Valimc.Net.Messages do
     state = %{state | chest_lids: lids}
 
     {:noreply, Messages.forget_pose_source(state, ref)}
+  end
+
+  defp received(data, state) do
+    Messages.guard(state, fn ->
+      state = reset_window(state)
+      bytes = state.bytes + byte_size(data)
+
+      if byte_size(state.buffer) + byte_size(data) > Valimc.Net.Connection.frame_limit(state) + 5,
+        do: reject(state, "Receive buffer exceeded")
+
+      data = crypt_bytes(state.cipher, :decrypt, data)
+
+      Valimc.Net.Connection.consume(
+        %{state | buffer: state.buffer <> data, bytes: bytes, active: false},
+        64
+      )
+    end)
   end
 end

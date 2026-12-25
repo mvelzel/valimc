@@ -105,7 +105,8 @@ defmodule Valimc.Player.Level do
           Valimc.Player.Packets.player_pose(player),
           Valimc.Player.Packets.player_environment(player),
           Valimc.Player.Packets.player_flags(player),
-          Valimc.Player.Packets.player_shoulders(player)
+          Valimc.Player.Packets.player_shoulders(player),
+          Valimc.Player.Packets.player_model(player)
         ]
 
     attributes =

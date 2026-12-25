@@ -8,9 +8,10 @@ defmodule Valimc.Session.Play do
   view distance (`packet/3`).
   """
 
-  alias Valimc.Protocol.{ClientCommand, ClientInformation, ClientTick, Data, Packets, Wire}
+  alias Valimc.Protocol.{ClientCommand, ClientInformation, ClientTick, Data, Packets}
+  alias Valimc.Protocol.{SignedChat, Wire}
 
-  alias Valimc.Session.{ChunkSender, Commands, Replication}
+  alias Valimc.Session.{Chat, ChunkSender, Commands, Replication}
   alias Valimc.Player.Placement
   alias Valimc.Player.Menus
   alias Valimc.Player.CreativeInventory
@@ -152,10 +153,9 @@ defmodule Valimc.Session.Play do
 
         case state.keepalive do
           {^id, sent} ->
-            Valimc.Data.ProfileTicks.rtt(
-              state.connection,
-              System.monotonic_time(:millisecond) - sent
-            )
+            rtt = System.monotonic_time(:millisecond) - sent
+            Valimc.Data.ProfileTicks.rtt(state.connection, rtt)
+            PlayerList.answered(state.connection, rtt)
 
             %{state | keepalive: nil}
 
@@ -373,13 +373,11 @@ defmodule Valimc.Session.Play do
         Valimc.Player.Attack.punch(state)
 
       "chat" ->
-        {message, _metadata} = Wire.take_string(payload, 256)
-        legal!(state, message)
-        state = Commands.throttle(state, :chat_throttle)
-        name = Valimc.Player.Scores.name(state.player)
-        line = Text.translatable("chat.type.text", [name, Text.literal(message)])
-        PlayerList.broadcast({:chat, Text.encode(line)})
-        state
+        legal!(state, payload.content)
+        Chat.say(state, payload)
+
+      "chat_session_update" ->
+        Chat.open(state, SignedChat.take_session(payload))
 
       "set_game_rule" ->
         case decode_game_rules(payload) do
@@ -393,31 +391,14 @@ defmodule Valimc.Session.Play do
         Commands.suggest(state, id, text)
 
       "chat_command" ->
-        {command, <<>>} = Wire.take_string(payload, 256)
-        run_command(state, command)
+        {command, <<>>} = Wire.take_string(payload)
+        legal!(state, command)
+        state |> Commands.throttle(:command_throttle) |> Chat.command(command)
 
+      # A command with text its player signs (`/say`, `/msg`, a kick's reason).
       "chat_command_signed" ->
-        # Commands with a signable `message` argument (`/say`, `/msg`, `/kick`
-        # reasons). ValiMC has no secure chat sessions yet (VMC-009): argument
-        # signatures and last-seen acknowledgements are read and not verified.
-        {command, payload} = Wire.take_string(payload, 256)
-        <<_timestamp::signed-64, _salt::signed-64, payload::binary>> = payload
-        {count, payload} = Wire.take_varint(payload)
-        if count not in 0..8, do: reject(state, "Invalid command signatures")
-
-        payload =
-          Enum.reduce(1..count//1, payload, fn _, payload ->
-            {_name, <<_signature::binary-size(256), rest::binary>>} =
-              Wire.take_string(payload, 16)
-
-            rest
-          end)
-
-        {_offset, <<_acknowledged::binary-size(3), _checksum, rest::binary>>} =
-          Wire.take_varint(payload)
-
-        if rest != <<>>, do: reject(state, "Invalid signed command")
-        run_command(state, command)
+        legal!(state, payload.command)
+        state |> Commands.throttle(:command_throttle) |> Chat.signed_command(payload)
 
       "seen_advancements" ->
         case Wire.take_varint(payload) do
@@ -437,15 +418,19 @@ defmodule Valimc.Session.Play do
     end
   end
 
-  # The view distance the client asks for, in configuration and whenever it changes
-  # in play (VMC-070); vanilla's tracking clamps it to the server's. In play the
-  # connection keeps that and the session its main hand (VMC-046c2).
+  # The client's settings, in configuration and whenever they change in play. In
+  # play the connection keeps the view distance (VMC-070, vanilla's tracking clamps
+  # it to the server's), the session what others see of the player, and both which
+  # messages the client wants.
   def client_information(state, payload) do
     case ClientInformation.decode(payload) do
-      {:ok, %{view_distance: distance, main_hand: hand}} ->
-        state = Map.replace(state, :left_handed, hand == 0)
+      {:ok, settings} ->
         wanted = if state.phase == :play, do: :next_view_distance, else: :requested_view_distance
-        Map.replace(state, wanted, distance)
+
+        state
+        |> Map.replace(wanted, settings.view_distance)
+        |> Map.put(:chat_visibility, settings.chat_visibility)
+        |> Valimc.Player.Avatar.take(settings)
 
       {:error, _} ->
         reject(state, "Invalid client information")
@@ -473,16 +458,11 @@ defmodule Valimc.Session.Play do
     end
   end
 
-  defp run_command(state, command) do
-    legal!(state, command)
-    state |> Commands.throttle(:command_throttle) |> Commands.command(command)
-  end
-
   # Vanilla `isChatMessageIllegal`, for chat and commands alike: section signs,
   # control characters and DEL end the session.
   defp legal!(state, text) do
     if String.match?(text, ~r/[\x{A7}\x{00}-\x{1F}\x{7F}]/u),
-      do: reject(state, "Illegal characters in chat")
+      do: reject(state, Text.message("multiplayer.disconnect.illegal_characters"))
   end
 
   # `ServerboundSetGameRulePacket`: a list of (rule key, value text), bounded

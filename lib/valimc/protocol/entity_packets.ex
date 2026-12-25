@@ -317,7 +317,9 @@ defmodule Valimc.Protocol.EntityPackets do
               :arrow_count,
               :stinger_count,
               :shoulder_left,
-              :shoulder_right
+              :shoulder_right,
+              :skin_parts,
+              :main_hand
             ] or name == :shulker_attach_face do
     fact = EntityTypes.field(name)
 
@@ -331,7 +333,8 @@ defmodule Valimc.Protocol.EntityPackets do
                :blaze_flags,
                :arrow_flags,
                :arrow_pierce_level,
-               :trident_loyalty
+               :trident_loyalty,
+               :skin_parts
              ] ->
           check(is_integer(value) and value in 0..255, "invalid shared flags")
           <<value>>
@@ -374,6 +377,10 @@ defmodule Valimc.Protocol.EntityPackets do
         name when name in [:shoulder_left, :shoulder_right] ->
           check(value == nil or (is_integer(value) and value >= 0), "invalid shoulder parrot")
           Wire.varint(if value, do: value + 1, else: 0)
+
+        # `HumanoidArm`.
+        :main_hand ->
+          if value == :left, do: <<0>>, else: <<1>>
 
         # An optional text component (a name tag's, VMC-042a).
         :custom_name ->

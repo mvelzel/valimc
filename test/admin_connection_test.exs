@@ -126,7 +126,7 @@ defmodule Valimc.AdminConnectionTest do
     guest = join(name("guest"))
     burst.(guest)
     {body, _} = Client.await(guest, :play, "disconnect")
-    assert :binary.match(body, "spamming") != :nomatch
+    assert :binary.match(body, "disconnect.spam") != :nomatch
   end
 
   test "a second login of the same profile replaces the first" do

@@ -24,12 +24,19 @@ defmodule Valimc.Player.Presence do
     )
 
     message =
-      Text.translatable("multiplayer.player.joined", [name(player)]) |> Text.color("yellow")
+      if String.downcase(player.name) == String.downcase(player.former_name),
+        do: Text.translatable("multiplayer.player.joined", [name(player)]),
+        else:
+          Text.translatable("multiplayer.player.joined.renamed", [
+            name(player),
+            player.former_name
+          ])
+
+    message = Text.color(message, "yellow")
 
     Logger.info(Render.string(message))
-    packet = Packets.chat(Text.encode(message))
-    Valimc.Protocol.Codec.send_packets(state, [packet])
-    Valimc.Player.PlayerList.broadcast({:packet, packet}, state.connection)
+    Valimc.Protocol.Codec.send_packets(state, [Packets.chat(Text.encode(message))])
+    Valimc.Player.PlayerList.broadcast({:chat, Text.encode(message)}, state.connection)
     state
   end
 
@@ -47,7 +54,7 @@ defmodule Valimc.Player.Presence do
     Logger.info("#{player.name} lost connection: #{Render.string(reason)}")
     message = Text.translatable("multiplayer.player.left", [name(player)]) |> Text.color("yellow")
     Logger.info(Render.string(message))
-    Valimc.Player.PlayerList.broadcast({:packet, Packets.chat(Text.encode(message))}, self())
+    Valimc.Player.PlayerList.broadcast({:chat, Text.encode(message)}, self())
   end
 
   def left(_state, _exit_reason), do: :ok
@@ -55,7 +62,8 @@ defmodule Valimc.Player.Presence do
   defp name(player), do: Valimc.Player.Scores.name(player)
 
   defp address(socket) when is_port(socket) do
-    case :inet.peername(socket) do
+    case Valimc.config(:log_ips) && :inet.peername(socket) do
+      false -> "IP hidden"
       {:ok, {{a, b, c, d}, port}} -> "/#{a}.#{b}.#{c}.#{d}:#{port}"
       _ -> "local"
     end

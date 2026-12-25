@@ -193,6 +193,12 @@ defmodule Valimc.Protocol.Packets do
   def unload({x, z}), do: packet("forget_level_chunk", <<z::signed-32, x::signed-32>>)
   def chat(text), do: packet("system_chat", [Wire.text_component(text), <<0>>])
 
+  @doc "What the server says of itself: its message of the day, and its icon (a PNG) or nil."
+  def server_data(motd, icon) do
+    icon = if icon, do: [1, Wire.varint(byte_size(icon)), icon], else: 0
+    packet("server_data", [Wire.text_component(motd), icon])
+  end
+
   @doc "A message above the hotbar (`sendOverlayMessage`: system chat as an overlay)."
   def overlay(text), do: packet("system_chat", [Wire.text_component(text), <<1>>])
 

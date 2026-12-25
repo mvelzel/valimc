@@ -5,6 +5,9 @@ end
 [path | output] = System.argv()
 lines = File.read!(path) |> String.split("\n", trim: true)
 
+# The pings of the tab list, which a running server's player list owns.
+:ets.new(Valimc.Latencies, [:named_table])
+
 encoded =
   for line <- lines do
     %{"body" => body, "expected" => expected} = :json.decode(line)
@@ -14,7 +17,8 @@ encoded =
     actual_keys = Enum.map(actual.properties, &{&1.name, &1.value, &1.signature}) |> Enum.sort()
     expected_keys = Enum.map(expected["properties"], &AuthProfileCheck.key/1) |> Enum.sort()
     true = actual_keys == expected_keys
-    {_, info} = Valimc.Player.Packets.player_info(actual)
+    player = Map.merge(actual, %{pid: self(), skin_parts: 0})
+    {_, info} = Valimc.Player.Packets.player_info(player)
 
     login =
       IO.iodata_to_binary([

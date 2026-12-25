@@ -578,6 +578,8 @@ public class EntityOracle {
     // VMC-043h: ocelots, parrots, and a player's shoulders.
     fields.put("ocelot_trusting", field(net.minecraft.world.entity.animal.feline.Ocelot.class, "DATA_TRUSTING"));
     fields.put("parrot_variant", field(net.minecraft.world.entity.animal.parrot.Parrot.class, "DATA_VARIANT_ID"));
+    fields.put("main_hand", field(net.minecraft.world.entity.Avatar.class, "DATA_PLAYER_MAIN_HAND"));
+    fields.put("skin_parts", field(net.minecraft.world.entity.Avatar.class, "DATA_PLAYER_MODE_CUSTOMISATION"));
     fields.put("shoulder_left", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_LEFT"));
     fields.put("shoulder_right", field(net.minecraft.world.entity.player.Player.class, "DATA_SHOULDER_PARROT_RIGHT"));
     // VMC-043i: foxes, pandas and polar bears.

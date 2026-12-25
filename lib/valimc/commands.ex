@@ -207,6 +207,9 @@ defmodule Valimc.Commands do
     end
   end
 
+  @doc "The texts of `input` a player signs (`Dispatcher.signable/1`)."
+  def signable(input, source), do: Dispatcher.signable(Dispatcher.parse(root(), input, source))
+
   @doc """
   Parses `input` for `source`: `{:ok, handler, arguments, context}` or
   `{:error, error}`. The arguments carry the parsed path's literals after the

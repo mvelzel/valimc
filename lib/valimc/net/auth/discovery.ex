@@ -7,10 +7,11 @@ defmodule Valimc.Net.Auth.Discovery do
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
   def refresh, do: GenServer.cast(__MODULE__, :refresh)
 
-  def endpoint(deadline) do
+  @doc "The address of the route `name` (`DiscoveryDocument`), waiting for the first document."
+  def endpoint(deadline, name \\ :verify) do
     case if(System.monotonic_time(:millisecond) < deadline, do: publication(), else: nil) do
-      %{ready: true, endpoint: uri} -> route(uri)
-      %{owner: owner, ready: false} -> await_initial(owner, deadline)
+      %{ready: true, routes: routes} -> route(routes[name])
+      %{owner: owner, ready: false} -> await_initial(owner, deadline, name)
       _ -> {:error, :discovery_unavailable}
     end
   end
@@ -27,23 +28,23 @@ defmodule Valimc.Net.Auth.Discovery do
   defp route(uri) when is_binary(uri), do: {:ok, uri}
   defp route(_), do: {:error, :discovery_unavailable}
 
-  defp await_initial(owner, deadline) do
+  defp await_initial(owner, deadline, name) do
     token = make_ref()
     ref = Process.monitor(owner)
     {:ok, _} = Registry.register(Valimc.Auth.DiscoveryWaiters, :initial, token)
 
     try do
       case publication() do
-        %{owner: ^owner, ready: true, endpoint: uri} ->
-          route(uri)
+        %{owner: ^owner, ready: true, routes: routes} ->
+          route(routes[name])
 
         %{owner: ^owner, ready: false} ->
           receive do
             {:discovery_ready, ^token} ->
               case publication() do
-                %{owner: ^owner, ready: true, endpoint: uri} ->
+                %{owner: ^owner, ready: true, routes: routes} ->
                   if System.monotonic_time(:millisecond) < deadline,
-                    do: route(uri),
+                    do: route(routes[name]),
                     else: {:error, :discovery_unavailable}
 
                 _ ->
@@ -77,7 +78,7 @@ defmodule Valimc.Net.Auth.Discovery do
       enabled: enabled,
       ready: not enabled,
       loaded: false,
-      endpoint: nil,
+      routes: %{},
       failures: 0,
       job: nil,
       timer: nil,
@@ -166,10 +167,8 @@ defmodule Valimc.Net.Auth.Discovery do
 
     state =
       case result do
-        {:ok, uri} ->
-          if uri == nil or DiscoveryDocument.valid_endpoint?(uri),
-            do: %{state | endpoint: uri, loaded: true, failures: 0},
-            else: state
+        {:ok, routes} ->
+          %{state | routes: routes, loaded: true, failures: 0}
 
         _ ->
           state
@@ -197,7 +196,7 @@ defmodule Valimc.Net.Auth.Discovery do
     do:
       :ets.insert(
         state.table,
-        {:route, %{owner: self(), ready: state.ready, endpoint: state.endpoint}}
+        {:route, %{owner: self(), ready: state.ready, routes: state.routes}}
       )
 
   @impl true

@@ -1310,6 +1310,16 @@ STAGES = [
         ('java', 'DiscoveryOracle', '@discovery.jsonl'),
         ('check', 'check_discovery.exs', '@discovery.jsonl'),
     ]),
+    # VMC-009: keys, chains, what each client saw, and the packets of every message.
+    ('signed_chat', [
+        ('java', 'SignedChatOracle', '@signed-chat.json'),
+        ('check', 'check_signed_chat.exs', '@signed-chat.json'),
+    ]),
+    # VMC-010h: `server.properties`, the server list and the query protocol.
+    ('server_settings', [
+        ('java', 'ServerSettingsOracle', '@server-settings.json'),
+        ('check', 'check_server_settings.exs', '@server-settings.json'),
+    ]),
     ('auth_profile', [
         ('java', 'AuthProfileOracle', '@auth-profiles.jsonl'),
         ('check', 'check_auth.exs', '@auth-profiles.jsonl', '@auth-elixir.jsonl'),

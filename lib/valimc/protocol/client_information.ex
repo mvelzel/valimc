@@ -3,10 +3,14 @@ defmodule Valimc.Protocol.ClientInformation do
   The client's settings (`client_information`, configuration and play), as
   vanilla 26.3's `ClientInformation`: language (at most 16 characters), requested
   view distance (a signed byte), chat visibility, chat colours, skin parts, main
-  hand, text filtering, server listing and particles. Only the view distance is
-  used so far (VMC-070); the rest is decoded for later slices.
+  hand, text filtering, server listing and particles. The server uses the view
+  distance, the chat visibility (`:full`, `:system` or `:hidden`), the skin parts, the
+  main hand and the listing.
   """
   alias Valimc.Protocol.Wire
+
+  # `ChatVisiblity`; an unknown one counts as the first (`ByIdMap.WRAP`).
+  @visibility {:full, :system, :hidden}
 
   def decode(payload) when is_binary(payload) and byte_size(payload) <= 69 do
     with {:ok, size, rest} when size <= 48 <- Wire.read_varint(payload),
@@ -21,7 +25,7 @@ defmodule Valimc.Protocol.ClientInformation do
        %{
          language: language,
          view_distance: view_distance,
-         chat_visibility: chat_visibility,
+         chat_visibility: elem(@visibility, Integer.mod(chat_visibility, 3)),
          chat_colors: chat_colors != 0,
          skin_parts: skin_parts,
          main_hand: main_hand,

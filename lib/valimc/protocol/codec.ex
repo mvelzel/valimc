@@ -174,11 +174,30 @@ defmodule Valimc.Protocol.Codec do
     throw({:disconnect, message, state})
   end
 
+  @doc """
+  Start counting anew in a new second. A client over `rate-limit` packets a second, averaged
+  as vanilla does (`RateKickingConnection`), is disconnected; 0 is no limit.
+  """
   def reset_window(state) do
     now = System.monotonic_time(:second)
 
-    if now == state.window,
-      do: state,
-      else: %{state | window: now, packets: 0, bytes: 0, logical_bytes: 0}
+    if now == state.window do
+      state
+    else
+      rate = 0.25 * state.packets + 0.75 * state.packet_rate
+      limit = Valimc.config(:rate_limit)
+
+      if limit > 0 and rate > limit do
+        Valimc.Data.LogLimit.warning(:packet_rate, fn ->
+          "Player exceeded rate-limit (sent #{rate} packets per second)"
+        end)
+
+        reject(state, Valimc.Text.message("disconnect.exceeded_packet_rate"))
+      end
+
+      # The seconds without any packet.
+      rate = rate * :math.pow(0.75, now - state.window - 1)
+      %{state | window: now, packets: 0, packet_rate: rate, bytes: 0, logical_bytes: 0}
+    end
   end
 end

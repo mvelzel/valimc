@@ -105,8 +105,9 @@ defmodule Valimc.Commands.Feedback do
 
   # `broadcastToAdmins`: other operators see `[Name: message]`, and a player's
   # broadcast is also logged to the console (`log_admin_commands`).
-  # `shouldInformAdmins`: RCON's `broadcast-rcon-to-ops`, else the game rule.
+  # `shouldInformAdmins`: the settings of RCON and the console, else the game rule.
   defp inform_admins?(%Source{kind: :rcon}), do: Valimc.config(:broadcast_rcon_to_ops) != false
+  defp inform_admins?(%Source{kind: :console}), do: Valimc.config(:broadcast_console_to_ops)
   defp inform_admins?(_source), do: GameRules.get(:send_command_feedback)
 
   defp admins(%Source{silent: true}, _component), do: :ok
