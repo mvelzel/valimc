@@ -12,19 +12,19 @@ defmodule Valimc.World.Footsteps do
   listeners does none of it. Players' moves come with their packets
   (`Valimc.Player.Noise`), through the same `stride/2`.
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.Rails
   alias Valimc.Data.{BlockFacts, Float32}
   alias Valimc.Entity.{Body, Cart, NativeBody, Store}
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.{GameEvents, View}
 
-  @climbable MapSet.new(
-               for id <- Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:climbable"],
-                   name = Valimc.Data.Blocks.name(id),
-                   name <- [name, "powder_snow"],
-                   state <- Valimc.Data.Blocks.states(name),
-                   do: state
-             )
+  tagged(climbable(tags),
+    do:
+      MapSet.new([
+        Valimc.Data.Blocks.default_state("powder_snow") | block_states(tags, "climbable")
+      ])
+  )
 
   # `Entity.getMovementEmission` NONE: these land, but make no step.
   @silent ~w(minecraft:shulker minecraft:end_crystal minecraft:tnt minecraft:falling_block)
@@ -126,7 +126,7 @@ defmodule Valimc.World.Footsteps do
 
       landing = if move.ground and fall > 0, do: [{:hit_ground, move.block}], else: []
       fall = if move.ground or move.wet, do: 0.0, else: fall
-      climbing = MapSet.member?(@climbable, move.block || 0)
+      climbing = MapSet.member?(climbable(), move.block || 0)
       level = Float32.round(:math.sqrt(dx * dx + dz * dz) * 0.6000000238418579)
       whole = Float32.round(:math.sqrt(dx * dx + dy * dy + dz * dz) * 0.6000000238418579)
 

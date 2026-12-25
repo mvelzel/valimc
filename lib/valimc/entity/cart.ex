@@ -12,10 +12,11 @@ defmodule Valimc.Entity.Cart do
   A minecart never runs vanilla's `baseTick`: its fire does not burn down nor
   hurt it, only what it touches and lava do.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{EntityTypes, Float32, NBT}
   alias Valimc.Entity.{ItemBurning, Vehicle}
   alias Valimc.Living.Burning
-  alias Valimc.Protocol.{ItemTypes, Registries}
+  alias Valimc.Protocol.ItemTypes
   alias Valimc.Text.{Reader, Snbt}
 
   # The height of the block in it (`getDefaultDisplayOffset`), its slots and
@@ -34,7 +35,7 @@ defmodule Valimc.Entity.Cart do
                type != "minecraft:spawner_minecart",
                into: %{},
                do: {ItemTypes.id(type), type}
-  @fuels Registries.tag("minecraft:item", "minecraft:furnace_minecart_fuel")
+  tagged(fuels(tags), do: ids(tags, "item", "furnace_minecart_fuel"))
 
   # `MinecartFurnace`: what one item burns, and the most it holds.
   @fuel 3600
@@ -322,7 +323,7 @@ defmodule Valimc.Entity.Cart do
   `from`, whom it leaves behind, or `:refused`.
   """
   def fuel(%{data: %{fuel: fuel} = data}, {x, _, z}, stack, {px, _, pz}) do
-    if stack != nil and stack.item_id in @fuels and fuel + @fuel <= @full,
+    if stack != nil and stack.item_id in fuels() and fuel + @fuel <= @full,
       do: {:ok, %{data | fuel: fuel + @fuel, push_x: x - px, push_y: 0.0, push_z: z - pz}},
       else: :refused
   end

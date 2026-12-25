@@ -12,17 +12,21 @@ defmodule Valimc.Blocks.Sign do
   alias Valimc.Protocol.{Data, ItemData, ItemStack}
   alias Valimc.Text.{Codec, Render}
 
-  @tags Data.tags()["minecraft:block"]
-  @kinds for {tag, kind} <- [
-               {"minecraft:standing_signs", :standing},
-               {"minecraft:wall_signs", :wall},
-               {"minecraft:ceiling_hanging_signs", :ceiling},
-               {"minecraft:wall_hanging_signs", :wall_hanging}
+  @classes Blocks.classes()
+  @kinds for {class, kind} <- [
+               {"StandingSignBlock", :standing},
+               {"WallSignBlock", :wall},
+               {"CeilingHangingSignBlock", :ceiling},
+               {"WallHangingSignBlock", :wall_hanging}
              ],
-             block <- @tags[tag],
+             block <- Map.fetch!(@classes, class),
              into: %{},
              do: {block, kind}
-  @hanging_items MapSet.new(Data.tags()["minecraft:item"]["minecraft:hanging_signs"])
+  # `HangingSignItem`.
+  @hanging_items MapSet.new(
+                   @classes["CeilingHangingSignBlock"],
+                   &Data.item("minecraft:" <> Blocks.name(&1))
+                 )
 
   @glow_ink Data.item("glow_ink_sac")
   @ink Data.item("ink_sac")

@@ -8,9 +8,10 @@ defmodule Valimc.Blocks.TurtleEgg do
   `crush/2`.
   """
   use Valimc.Blocks.Behaviour
+  use Valimc.Data.Tags
   alias Valimc.Data.{Blocks, Float32}
 
-  @sand MapSet.new(Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:sand"])
+  tagged(sand(tags), do: MapSet.new(ids(tags, "block", "sand")))
 
   @doc "A random tick with the region's `context` (its `hatch_chance`)."
   @impl true
@@ -63,7 +64,7 @@ defmodule Valimc.Blocks.TurtleEgg do
       )
 
   defp sand?(nil), do: false
-  defp sand?(state), do: MapSet.member?(@sand, Blocks.block_id(state))
+  defp sand?(state), do: MapSet.member?(sand(), Blocks.block_id(state))
 
   @doc """
   `destroyEgg`/`decreaseEggs` of eggs at `state` an entity crushed: one

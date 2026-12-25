@@ -53,7 +53,7 @@ public class HandUseOracle {
     public boolean removeBlock(BlockPos pos,boolean moved){state=state.getFluidState().createLegacyBlock();return true;}
     public boolean addFreshEntity(Entity e){woken=true;return true;}
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos pos){
-      return state.is(net.minecraft.tags.BlockTags.COPPER_GOLEM_STATUES)?new Statue(pos,state):null;
+      return state.getBlock() instanceof CopperGolemStatueBlock?new Statue(pos,state):null;
     }
     public void playSound(Entity except,BlockPos pos,SoundEvent s,SoundSource source,float volume,float pitch){
       if(except!=null||source!=SoundSource.BLOCKS||volume!=1f||pitch!=1f)throw new IllegalStateException("sound");

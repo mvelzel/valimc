@@ -733,6 +733,14 @@ STAGES = [
         ('java', 'PackRecipesOracle', '@pack-recipes.json'),
         ('check', 'check_pack_recipes.exs', '@pack-recipes.json'),
     ]),
+    # VMC-008b1: the tags random data packs make of every registry, and the packet with them.
+    ('pack_tags', [
+        ('regen', 'TagFilesOracle', '@tag-files.json', '@server-tags.json'),
+        ('same', '@tag-files.json', 'priv/registry/tag_files.json'),
+        ('same', '@server-tags.json', 'priv/registry/server_tags.json'),
+        ('java', 'PackTagsOracle', '@pack-tags.json'),
+        ('check', 'check_pack_tags.exs', '@pack-tags.json'),
+    ]),
     # VMC-034p: a stonecutter's menu, and the recipes a client holds for its work blocks.
     ('stonecutter', [
         ('java', 'StonecutterOracle', '@stonecutter.json', '@stonecutter-packet.txt'),
@@ -1784,9 +1792,8 @@ STAGES = [
     ]),
     # VMC-033i: every recipe as vanilla writes it, the book's packets and clicks in it.
     ('recipes', [
-        ('regen', 'RecipesOracle', '@recipes.json', '@item-tags.json'),
+        ('regen', 'RecipesOracle', '@recipes.json'),
         ('same', '@recipes.json', 'priv/crafting/vanilla_recipes.json'),
-        ('same', '@item-tags.json', 'priv/crafting/item_tags.json'),
     ]),
     # VMC-033j: what every crafting recipe makes of random grids, and clicks on it.
     ('crafting', [
@@ -1823,3 +1830,23 @@ STAGES = [
         ('check', 'check_player_experience.exs', '@player-experience.json'),
     ]),
 ]
+
+# VMC-008b1: stages that hold as well where a data pack changed nearly every tag. `TagPack`
+# runs the oracle on a jar with the pack's tags for vanilla's, `with_tag_pack.exs` the check
+# in a server that loaded the pack: stage `tagged_NAME`.
+TAGGED = ('beacons', 'loom', 'springs', 'hand_use', 'lectern', 'shelves', 'explosion', 'combat',
+          'fishing', 'boats', 'hoppers', 'enchantment_effects', 'cooking_fuel', 'locks')
+TAGGED_CHECK = 'with_tag_pack.exs'
+
+
+def tagged(steps):
+    pack = '@world/datapacks/tags'
+    yield 'java', 'TagPack', 'make', pack, '7'
+    for kind, target, *args in steps:
+        if kind == 'java':
+            yield kind, 'TagPack', 'run', pack, target, *args
+        elif kind == 'check':
+            yield kind, TAGGED_CHECK, '@world', target, *args
+
+
+STAGES += [(f'tagged_{name}', list(tagged(steps))) for name, steps in STAGES if name in TAGGED]

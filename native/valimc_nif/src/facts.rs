@@ -2,9 +2,9 @@
 //! `Valimc.Registry.BlockFacts.install!`: the storage flags, the light facts
 //! and the per-state facts worldgen's block table reads all come from it.
 
+use crate::installed::Cell;
 use crate::{atoms, done};
 use rustler::{Atom, Binary, NifMap, NifResult, Term};
-use std::sync::OnceLock;
 use valimc_core::light::LightFacts;
 use valimc_core::map::MapColours;
 use valimc_core::physics::facts::{
@@ -17,20 +17,21 @@ use valimc_core::physics::Aabb;
 use valimc_core::physics::VoxelShape;
 use valimc_core::{BlockFlags, StateFacts};
 
-pub(crate) static FLAGS: OnceLock<BlockFlags> = OnceLock::new();
-pub(crate) static LIGHT: OnceLock<LightFacts> = OnceLock::new();
-pub(crate) static MAP: OnceLock<MapColours> = OnceLock::new();
-pub(crate) static STATES: OnceLock<StateFacts> = OnceLock::new();
-pub(crate) static PHYSICS: OnceLock<physics::Facts> = OnceLock::new();
+pub(crate) static FLAGS: Cell<BlockFlags> = Cell::new();
+pub(crate) static LIGHT: Cell<LightFacts> = Cell::new();
+pub(crate) static MAP: Cell<MapColours> = Cell::new();
+pub(crate) static STATES: Cell<StateFacts> = Cell::new();
+pub(crate) static PHYSICS: Cell<physics::Facts> = Cell::new();
 /// The states whose cells chunk packets carry as block entities (owned
 /// carriers and those without data), by state id (VMC-081c2).
-pub(crate) static CARRIERS: OnceLock<Vec<bool>> = OnceLock::new();
+pub(crate) static CARRIERS: Cell<Vec<bool>> = Cell::new();
 
-/// Install the block-entity carrier states once (later calls keep the first
-/// set, which block data fixes).
+/// Install the block-entity carrier states, which block data fixes.
 #[rustler::nif]
 fn carriers_install(states: Vec<u16>) -> Atom {
-    let _ = CARRIERS.set(valimc_core::column::state_set(&states));
+    if CARRIERS.get().is_none() {
+        CARRIERS.install(valimc_core::column::state_set(&states));
+    }
     atoms::ok()
 }
 
@@ -351,19 +352,18 @@ struct Columns<'a> {
     physics: Physics<'a>,
 }
 
-/// Install the facts; a second install of the same table is a no-op.
+/// Install the facts; a later table waits for `facts_commit`.
 #[rustler::nif]
 fn block_facts_init(columns: Columns) -> NifResult<Atom> {
     done(install(&columns))
 }
 
 fn install(columns: &Columns) -> Result<(), Atom> {
-    if let Some(installed) = STATES.get() {
-        return if installed.state_count() == columns.heightmaps.len() {
-            Ok(())
-        } else {
-            Err(atoms::flags_mismatch())
-        };
+    if STATES
+        .get()
+        .is_some_and(|installed| installed.state_count() != columns.heightmaps.len())
+    {
+        return Err(atoms::flags_mismatch());
     }
     let faces = &columns.light_faces;
     let (classes, occludes) = (&columns.light_classes, &columns.light_occludes);
@@ -418,10 +418,14 @@ fn install(columns: &Columns) -> Result<(), Atom> {
     if light.state_count() != states.state_count() || map.state_count() != states.state_count() {
         return Err(atoms::invalid_state());
     }
-    FLAGS.get_or_init(|| states.storage_flags());
-    LIGHT.get_or_init(|| light);
-    MAP.get_or_init(|| map);
-    STATES.get_or_init(|| states);
-    PHYSICS.get_or_init(|| physics);
+    FLAGS.install(states.storage_flags());
+    // Neither light nor colours ask for a tag.
+    if LIGHT.get().is_none() {
+        LIGHT.install(light);
+        MAP.install(map);
+    }
+    PHYSICS.install(physics);
+    // Last: a table is installed once its states are.
+    STATES.install(states);
     Ok(())
 }

@@ -8,7 +8,6 @@ defmodule Valimc.Worldgen do
   compiled functions for a noise settings entry (`valimc_core::worldgen`).
   """
   alias Valimc.Native
-  alias Valimc.Protocol.Data
   alias Valimc.Data.{BlockFacts, Blocks}
 
   @facts ~w(noises density_functions noise_settings biome_parameters material_rules
@@ -68,7 +67,7 @@ defmodule Valimc.Worldgen do
     tags =
       case dir && File.read(Path.join(dir, "tags.json")) do
         {:ok, text} -> JSON.decode!(text)
-        _ -> Data.tags()
+        _ -> Valimc.Data.Tags.vanilla()
       end
 
     facts =

@@ -16,12 +16,13 @@ defmodule Valimc.Blocks.ChiseledBookshelf do
     take them out; breaking spills them.
   """
   use Valimc.Blocks.Behaviour
+  use Valimc.Data.Tags
   alias Valimc.Blocks.SlotHit
   alias Valimc.Data.Blocks
   alias Valimc.Protocol.{Data, ItemStack}
 
   @states Blocks.states("chiseled_bookshelf")
-  @books MapSet.new(Data.tags()["minecraft:item"]["minecraft:bookshelf_books"])
+  tagged(books(tags), do: MapSet.new(ids(tags, "item", "bookshelf_books")))
   @enchanted Data.item("enchanted_book")
 
   @impl true
@@ -32,7 +33,7 @@ defmodule Valimc.Blocks.ChiseledBookshelf do
   def bookshelf?(state), do: is_integer(state) and state in @states
 
   @doc "Whether a stack goes on a chiseled bookshelf (`acceptsItemType`)."
-  def book?(%ItemStack{item_id: id}), do: MapSet.member?(@books, id)
+  def book?(%ItemStack{item_id: id}), do: MapSet.member?(books(), id)
   def book?(_), do: false
 
   @doc "The slot a click on `face` at `cursor` hits, or nil."

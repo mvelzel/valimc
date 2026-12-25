@@ -47,6 +47,7 @@ defmodule Valimc.World.Explosion do
   One without `rails`, a lit TNT minecart's, passes through rails and what
   they lie on and leaves them (`MinecartTNT.shouldBlockExplode`).
   """
+  use Valimc.Data.Tags
   import Bitwise
   alias Valimc.Blocks.{Lightable, MiningLoot, Rails, Redstone}
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Grid}
@@ -100,27 +101,20 @@ defmodule Valimc.World.Explosion do
   ]
 
   # `#blocks_wind_charge_explosions`.
-  @windproof Valimc.Protocol.Data.tags()["minecraft:block"][
-               "minecraft:blocks_wind_charge_explosions"
-             ]
-             |> Enum.flat_map(&Enum.to_list(Blocks.states(Blocks.name(&1))))
-             |> Enum.sort()
+  tagged(windproof(tags), do: Enum.sort(block_states(tags, "blocks_wind_charge_explosions")))
   # `#redirectable_projectile`: one an explosion pushes is its source's now.
-  @redirectable ~w(minecraft:fireball minecraft:wind_charge minecraft:breeze_wind_charge)
+  tagged(redirectable(tags),
+    do:
+      MapSet.new(
+        ids(tags, "entity_type", "redirectable_projectile"),
+        &Valimc.Data.EntityTypes.name/1
+      )
+  )
 
   @tnt_offset Float32.round(0.98) * 0.0625
   @air Blocks.default_state("air")
 
-  @wither_immune for(
-                   block <-
-                     Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:wither_immune"),
-                   state <- Blocks.states(Blocks.name(block)),
-                   do: state
-                 )
-                 |> Enum.sort()
-
-  @doc "The states a wither cannot break (`#wither_immune`), in order."
-  def wither_immune, do: @wither_immune
+  tagged(wither_immune(tags), do: Enum.sort(block_states(tags, "wither_immune")))
 
   @doc """
   A primed TNT's explosion at its position `{x, y, z}` (`PrimedTnt.explode`:
@@ -260,8 +254,8 @@ defmodule Valimc.World.Explosion do
 
     resist =
       cond do
-        explosion.wind != false -> {:only, @windproof}
-        explosion.soft -> {:soft, @wither_immune}
+        explosion.wind != false -> {:only, windproof()}
+        explosion.soft -> {:soft, wither_immune()}
         explosion.rails -> {:spared, []}
         true -> {:spared, Rails.states()}
       end
@@ -332,7 +326,8 @@ defmodule Valimc.World.Explosion do
       kind == :item and not moves_blocklike?(explosion) ->
         {:push, {0.0, 0.0, 0.0}}
 
-      match?(%{body: %Body{type: type}} when type in @redirectable, entry) ->
+      match?(%{body: %Body{}}, entry) and
+          MapSet.member?(redirectable(), entry.body.type) ->
         {:redirect, impulse, explosion.owner}
 
       # `VehicleEntity.ignoreExplosion`: a mob's while mobs may not grief.

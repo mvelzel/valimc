@@ -37,6 +37,7 @@ defmodule Valimc.Blocks.Dispensing do
   A dropper always drops (`DropperBlock`), into a container in front first.
   """
   use Valimc.Data.Facts, "physics/dispensers.json"
+  use Valimc.Data.Tags
   alias Valimc.Blocks.{FallingBlock, HandUse, Placement, Rails, RespawnAnchor}
   alias Valimc.Data.{BlockFacts, Blocks, BucketFacts}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
@@ -155,11 +156,7 @@ defmodule Valimc.Blocks.Dispensing do
           end)
   @snow Blocks.default_state("powder_snow")
   @mud Blocks.default_state("mud")
-  @muddies for block <-
-                 Valimc.Protocol.Registries.tag("minecraft:block", "minecraft:convertible_to_mud"),
-               state <- Blocks.states(Blocks.name(block)),
-               into: MapSet.new(),
-               do: state
+  tagged(muddies(tags), do: MapSet.new(block_states(tags, "convertible_to_mud")))
   @up 1
 
   @doc """
@@ -224,7 +221,7 @@ defmodule Valimc.Blocks.Dispensing do
   end
 
   def change(:mud, stack, _step, front, _below) do
-    if HandUse.water_bottle?(stack) and front in @muddies,
+    if HandUse.water_bottle?(stack) and MapSet.member?(muddies(), front),
       do: %{
         block: @mud,
         sound: {"minecraft:item.bottle.empty", 1.0, 1.0},

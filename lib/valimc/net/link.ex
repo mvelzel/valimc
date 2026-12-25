@@ -89,7 +89,8 @@ defmodule Valimc.Net.Link do
     :block,
     :block_batch,
     :limited_crafting,
-    :recipes_reloaded
+    :recipes_reloaded,
+    :tags_reloaded
   ]
 
   @doc """

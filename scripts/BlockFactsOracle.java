@@ -402,7 +402,7 @@ public class BlockFactsOracle {
       // An open shulker box does not, which its shape tells.
       try{if(state.isSuffocating(level,ORIGIN))flags|=1L<<52;}
       catch(IllegalStateException e){if(block instanceof net.minecraft.world.level.block.ShulkerBoxBlock)flags|=1L<<52;else throw e;}
-      if(state.is(BlockTags.FENCES)!=(block instanceof FenceBlock))throw new AssertionError("Fence tag differs from the fence class "+state);
+      if(System.getProperty("valimc.tag_pack")==null&&state.is(BlockTags.FENCES)!=(block instanceof FenceBlock))throw new AssertionError("Fence tag differs from the fence class "+state);
       column.set(id,new JsonPrimitive(flags));
     }
     if(FLAG_BITS.size()!=53)throw new AssertionError("flag names");
@@ -575,7 +575,7 @@ public class BlockFactsOracle {
       var state=STATES[id];var rules=new JsonArray();rules.add(landing.rule(state,false));rules.add(landing.rule(state,true));column.set(id,rules);
       // The legacy support height is the motion fact or a fence; nothing else keeps it.
       boolean holds=state.getBlock() instanceof FenceGateBlock||state.is(BlockTags.WALLS)||(flagsOf(flags,id)>>fence&1)!=0;
-      if(landing.holdsY(state)!=holds)throw new AssertionError("Legacy support height differs "+state);
+      if(System.getProperty("valimc.tag_pack")==null&&landing.holdsY(state)!=holds)throw new AssertionError("Legacy support height differs "+state);
     }
     return column;
   }

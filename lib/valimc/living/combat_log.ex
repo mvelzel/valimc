@@ -13,9 +13,10 @@ defmodule Valimc.Living.CombatLog do
   (`place/1`, `:water` or nil) and the attacker `%{name, weapon, living,
   player}` or nil. Names are text tags.
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{Blocks, NBT}
   alias Valimc.Living.DamageSource
-  alias Valimc.Protocol.{ItemData, Registries, ServerText}
+  alias Valimc.Protocol.{ItemData, ServerText}
 
   defstruct entries: [], last: 0, hurt: false, fight: false
 
@@ -27,7 +28,7 @@ defmodule Valimc.Living.CombatLog do
   @endless 3.4028234663852886e38
   # `DeathMessageType.FALL_VARIANTS`.
   @falls [:fall, :ender_pearl]
-  @trapdoors MapSet.new(Registries.tag("minecraft:block", "minecraft:trapdoors"))
+  tagged(trapdoors(tags), do: MapSet.new(ids(tags, "block", "trapdoors")))
 
   @doc "`recordDamage` at `tick` of an `entry` to a player who was `alive`."
   def record(log, tick, alive, entry) do
@@ -63,7 +64,7 @@ defmodule Valimc.Living.CombatLog do
       name when name in ["weeping_vines", "weeping_vines_plant"] -> :weeping_vines
       name when name in ["twisting_vines", "twisting_vines_plant"] -> :twisting_vines
       "scaffolding" -> :scaffolding
-      _ -> if MapSet.member?(@trapdoors, id), do: :ladder, else: :other_climbable
+      _ -> if MapSet.member?(trapdoors(), id), do: :ladder, else: :other_climbable
     end
   end
 

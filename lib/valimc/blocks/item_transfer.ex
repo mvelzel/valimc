@@ -14,13 +14,15 @@ defmodule Valimc.Blocks.ItemTransfer do
   its progress, as `setItem` does. A composter's (`Composter.container/1`,
   VMC-043n2) is its block alone: an item rolls for a layer as it goes in.
   """
+  use Valimc.Data.Tags
   alias Valimc.Blocks.{Brewing, Composter, Cooking}
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
   @bucket Data.item("bucket")
-  @bottom_takeable MapSet.new(
-                     Data.tags()["minecraft:item"]["minecraft:furnace_fuel_bottom_takeable"]
-                   )
+  tagged(bottom_takeable(tags),
+    do: MapSet.new(ids(tags, "item", "furnace_fuel_bottom_takeable"))
+  )
+
   @hopper_cooldown 8
 
   @doc "The slots a side reaches (`getSlots`)."
@@ -133,7 +135,7 @@ defmodule Valimc.Blocks.ItemTransfer do
 
   @doc "`canTakeItemThroughFace`: a furnace gives only buckets from its fuel below."
   def can_take?(%{cooking: %Cooking{}}, 1, stack, :down),
-    do: MapSet.member?(@bottom_takeable, stack.item_id)
+    do: MapSet.member?(bottom_takeable(), stack.item_id)
 
   # A brewing stand's ingredient leaves only as an empty bottle.
   def can_take?(%{brewing: %Brewing{}}, 3, stack, _side),

@@ -385,21 +385,6 @@ public class LootOracle {
       if (effect.isInstantaneous()) instantaneous.add(BuiltInRegistries.MOB_EFFECT.getKey(effect).toString());
     });
     registries.add("instantaneous_effects", instantaneous);
-    var tags = new JsonObject();
-    // Item tags in the order a tag iterates (tag entries pick from them by index).
-    for (var key : List.of(Registries.ENCHANTMENT, Registries.INSTRUMENT, Registries.BIOME, Registries.STRUCTURE,
-        Registries.ITEM, Registries.ENTITY_TYPE)) {
-      var byTag = new TreeMap<String, JsonArray>();
-      lookup.lookupOrThrow(key).listTags().forEach(named -> {
-        var list = new JsonArray();
-        named.forEach(h -> list.add(h.unwrapKey().orElseThrow().identifier().toString()));
-        byTag.put(named.key().location().toString(), list);
-      });
-      var group = new JsonObject();
-      byTag.forEach(group::add);
-      tags.add(key.identifier().toString(), group);
-    }
-    registries.add("tags", tags);
     // The named predicates (`minecraft:tool/can_silk_touch`...) conditions refer to.
     var predicates = new JsonObject();
     lookup.lookupOrThrow(Registries.PREDICATE).listElements()

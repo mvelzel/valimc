@@ -14,6 +14,7 @@ defmodule Valimc.Blocks.Campfire do
   update tag.
   """
   use Valimc.Blocks.Behaviour
+  use Valimc.Data.Tags
   alias Valimc.Data.Blocks
   alias Valimc.Menus.Recipes
   alias Valimc.Protocol.{ItemData, ItemStack}
@@ -26,15 +27,13 @@ defmodule Valimc.Blocks.Campfire do
   @states Enum.flat_map(@names, &Enum.to_list(Blocks.states(&1)))
   @state_set MapSet.new(@states)
 
-  @tags Valimc.Protocol.Data.tags()
-  @dousers MapSet.new(@tags["minecraft:item"]["minecraft:douses_campfires"])
-  @douses_fire MapSet.new(@tags["minecraft:potion"]["minecraft:douses_fire"])
-  @puts_out MapSet.new(@tags["minecraft:potion"]["minecraft:extinguishes_entities"])
+  tagged(dousers(tags), do: MapSet.new(ids(tags, "item", "douses_campfires")))
+  tagged(douses_fire(tags), do: MapSet.new(ids(tags, "potion", "douses_fire")))
+  tagged(puts_out(tags), do: MapSet.new(ids(tags, "potion", "extinguishes_entities")))
 
   @int_max 2_147_483_647
 
-  unless MapSet.size(@dousers) > 0 and length(@states) == 64,
-    do: raise("Wrong campfire facts")
+  unless length(@states) == 64, do: raise("Wrong campfire facts")
 
   @impl true
   def block_entity(state) when is_integer(state) do
@@ -53,14 +52,14 @@ defmodule Valimc.Blocks.Campfire do
   def lit?(state), do: campfire?(state) and property(state, "lit") == "true"
 
   @doc "Whether a held stack puts a lit campfire out (`#douses_campfires`)."
-  def douser?(%ItemStack{item_id: id}), do: MapSet.member?(@dousers, id)
+  def douser?(%ItemStack{item_id: id}), do: MapSet.member?(dousers(), id)
   def douser?(_), do: false
 
   @doc "Whether a potion douses fire (`#douses_fire`, water)."
-  def douses_fire?(potion), do: is_integer(potion) and MapSet.member?(@douses_fire, potion)
+  def douses_fire?(potion), do: is_integer(potion) and MapSet.member?(douses_fire(), potion)
 
   @doc "Whether a splash of a potion puts out who burns (`#extinguishes_entities`, water)."
-  def puts_out?(potion), do: is_integer(potion) and MapSet.member?(@puts_out, potion)
+  def puts_out?(potion), do: is_integer(potion) and MapSet.member?(puts_out(), potion)
 
   @doc "Whether a stack is a campfire input (`RecipePropertySet.CAMPFIRE_INPUT`)."
   def input?(%ItemStack{item_id: id}), do: Recipes.input?("campfire_input", id)

@@ -8,14 +8,14 @@
 //! `nodes` packed `<<x::32, y::32, z::32, type::8>>` and `chunks` the
 //! `{cx, cz}` the search read.
 
+use crate::installed::Cell;
 use crate::physics::{facts, union, view, Vec3};
 use rustler::{Atom, Binary, Encoder, Env, NifMap, NifResult, Term};
-use std::sync::OnceLock;
 use valimc_core::path::{self, Evaluator, Mob, PathFacts, Request};
 use valimc_core::physics::border::Border;
 use valimc_core::physics::Aabb;
 
-static PATHS: OnceLock<PathFacts> = OnceLock::new();
+static PATHS: Cell<PathFacts> = Cell::new();
 
 /// The installed path facts (the native mob AI searches with them).
 pub(crate) fn path_facts() -> Option<&'static PathFacts> {
@@ -141,12 +141,13 @@ fn request(r: RequestT) -> NifResult<Request> {
     })
 }
 
-/// Install the path facts: a path type and a flag byte per state.
+/// Install the path facts: a path type and a flag byte per state; later ones
+/// wait for `facts_commit`.
 #[rustler::nif]
 fn path_facts_init(types: Binary, flags: Binary) -> NifResult<Atom> {
     let facts = PathFacts::new(types.as_slice().to_vec(), flags.as_slice().to_vec())
         .ok_or(rustler::Error::Term(Box::new(atoms::invalid_facts())))?;
-    let _ = PATHS.set(facts);
+    PATHS.install(facts);
     Ok(atoms::ok())
 }
 

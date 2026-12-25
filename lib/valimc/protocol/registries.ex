@@ -31,4 +31,19 @@ defmodule Valimc.Protocol.Registries do
 
   @doc "The member ids of tag `id` in `registry`, or nil when no such tag exists."
   def tag(registry, id), do: get_in(Data.tags(), [registry, id])
+
+  @doc "`tags`, `%{tag => entries}` of `registry`, with the entries' names for their ids."
+  def named(registry, tags) do
+    Map.new(tags, fn {tag, entries} ->
+      {tag, Enum.map(entries, &if(is_integer(&1), do: name(registry, &1), else: &1))}
+    end)
+  end
+
+  defp name("minecraft:item", id), do: Valimc.Protocol.ItemTypes.item(id)["name"]
+  defp name("minecraft:block", id), do: "minecraft:" <> Valimc.Data.Blocks.name(id)
+  defp name("minecraft:entity_type", id), do: Valimc.Data.EntityTypes.name(id)
+  defp name(registry, id), do: Data.registry_name(registry, id)
+
+  @doc "The member ids of tag `id` in `registry`; none when no such tag exists."
+  def members(registry, id), do: tag(registry, id) || []
 end

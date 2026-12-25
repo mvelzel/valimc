@@ -1,8 +1,9 @@
 defmodule Valimc.Blocks.MiningTools do
   @moduledoc "Pinned stock tool rules; player attributes, effects and loot belong to their owners."
+  use Valimc.Data.Tags
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   use Valimc.Data.Facts, "physics/mining_tools.json"
-  @fire Valimc.Protocol.Data.tags()["minecraft:block"]["minecraft:fire"] |> MapSet.new()
+  tagged(fire(tags), do: MapSet.new(ids(tags, "block", "fire")))
   @shears ItemTypes.id("shears")
   @count @facts["state_count"]
   @blocks Valimc.Data.Blocks.block_count()
@@ -80,7 +81,7 @@ defmodule Valimc.Blocks.MiningTools do
   def damage_per_block(stack, state) when is_integer(state) and state >= 0 and state < @count do
     skip =
       case stack do
-        %ItemStack{item_id: @shears} -> MapSet.member?(@fire, block_id(state))
+        %ItemStack{item_id: @shears} -> MapSet.member?(fire(), block_id(state))
         _ -> Valimc.Blocks.Mining.hardness(state) == 0
       end
 

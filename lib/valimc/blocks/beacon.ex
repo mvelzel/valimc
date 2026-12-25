@@ -5,12 +5,12 @@ defmodule Valimc.Blocks.Beacon do
   allow and what they give the players around it. A beacon's data is its
   preserved compound (`Levels`, `primary_effect`, `secondary_effect`, a name).
   """
+  use Valimc.Data.Tags
   alias Valimc.Data.{BlockFacts, Blocks, EffectTypes}
-  alias Valimc.Protocol.Data
 
   @states Blocks.states("beacon")
   @bedrock Blocks.default_state("bedrock")
-  @bases MapSet.new(Data.tags()["minecraft:block"]["minecraft:beacon_base_blocks"])
+  tagged(bases(tags), do: MapSet.new(ids(tags, "block", "beacon_base_blocks")))
 
   # `BEACON_EFFECTS`: the effects each level adds.
   @required for {names, level} <- [
@@ -107,7 +107,7 @@ defmodule Valimc.Blocks.Beacon do
   defp square(nil, _), do: {:cont, :unknown}
 
   defp square(state, seen) do
-    if MapSet.member?(@bases, Blocks.block_id(state)), do: {:cont, seen}, else: {:halt, :broken}
+    if MapSet.member?(bases(), Blocks.block_id(state)), do: {:cont, seen}, else: {:halt, :broken}
   end
 
   @doc "Whether `states`, the column above a beacon, let its beam through."

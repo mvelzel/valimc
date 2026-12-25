@@ -46,6 +46,7 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Names, admission, lifecycle | `Player.PlayerList`, never on a movement or chat path |
 | Commands | A job per command (`Session.Commands`) or the console's or RCON client's process; a command block minecart's runs in a worker (`Section.CommandCarts`) |
 | Data packs, their functions and recipes | `Commands.Datapacks`, which publishes the functions compiled (`Commands.Functions`) and the one table of recipes that every work block reads (`Menus.Recipes`) |
+| Tags | `Data.Tags`: vanilla's compiled into the modules that name one (`tagged`), and one published term where packs change them. `Commands.Datapacks` has everything made of them built beside the game and swapped between two ticks of every group (`World.TagSwap`) |
 | `/schedule`, the load and tick functions | `Commands.GameLoop`, one task per tick at most, none in a world without them |
 | Encoding, transfers, login checks | Bounded worker pools |
 | Log and checkpoints | Log stripes (`Storage.Log`) and checkpoint tasks |

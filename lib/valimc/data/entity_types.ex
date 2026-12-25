@@ -12,7 +12,7 @@ defmodule Valimc.Data.EntityTypes do
   its own to them (VMC-046d1).
   """
   use Valimc.Data.Facts, "registry/entity_facts.json"
-  use Valimc.Data.Facts, file: "protocol/tags.json", as: :tags
+  use Valimc.Data.Tags
 
   @types Map.new(@facts["types"], fn {name, type} ->
            {name,
@@ -60,12 +60,15 @@ defmodule Valimc.Data.EntityTypes do
   def fetch("minecraft:" <> _ = name), do: Map.get(@types, name)
   def fetch(name) when is_binary(name), do: fetch("minecraft:" <> name)
 
-  @entity_tags Map.new(@tags["minecraft:entity_type"], fn {"minecraft:" <> tag, ids} ->
-                 {tag, MapSet.new(ids)}
-               end)
+  tagged(tagged_types(tags),
+    do: Valimc.Data.Tags.sets(tags, "entity_type", &String.replace_prefix(&1, "minecraft:", ""))
+  )
 
   @doc "Whether type `name` is in entity type tag `tag` (without namespace)."
-  def tag?(name, tag), do: MapSet.member?(Map.fetch!(@entity_tags, tag), id(name))
+  def tag?(name, tag), do: tagged?(id(name), tag)
+
+  @doc "`tag?/2` of a registry id."
+  def tagged?(id, tag), do: MapSet.member?(Map.fetch!(tagged_types(), tag), id)
 
   @doc "Whether type `name` is living (it has default attributes)."
   def living?(name), do: match?(%{attributes: %{}}, fetch(name))

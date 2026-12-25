@@ -61,10 +61,13 @@ defmodule Valimc.Protocol.Packets do
     [packet("update_enabled_features", [<<1>>, Wire.string("minecraft:vanilla")], :configuration)] ++
       registries ++
       [
-        packet("update_tags", Data.tags_payload(), :configuration),
+        update_tags(:configuration),
         packet("finish_configuration", <<>>, :configuration)
       ]
   end
+
+  @doc "The tags in force, as a client learns them before it plays and after `/reload`."
+  def update_tags(state \\ :play), do: packet("update_tags", Data.tags_payload(), state)
 
   def teleport(player, teleport_id, {dx, dy, dz} \\ {0.0, 0.0, 0.0}) do
     %{x: x, y: y, z: z, yaw: yaw, pitch: pitch} = player

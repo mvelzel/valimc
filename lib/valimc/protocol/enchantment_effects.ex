@@ -11,7 +11,8 @@ defmodule Valimc.Protocol.EnchantmentEffects do
   enchantment levels by name. Vanilla visits every entry, so a level of zero
   still grants immunity.
   """
-  alias Valimc.Data.Float32
+  use Valimc.Data.Tags
+  alias Valimc.Data.{EntityTypes, Float32}
   use Valimc.Data.Facts, "registry/enchantments.json"
   alias Valimc.Protocol.DamageTypes
 
@@ -135,9 +136,9 @@ defmodule Valimc.Protocol.EnchantmentEffects do
   unless Map.keys(@item_damage) == ["minecraft:unbreaking"],
     do: raise("Item damage enchantments changed: #{inspect(Map.keys(@item_damage))}")
 
-  @item_tags Map.new(Valimc.Protocol.Data.tags()["minecraft:item"], fn {"minecraft:" <> tag, ids} ->
-               {tag, MapSet.new(ids)}
-             end)
+  tagged(item_tags(tags),
+    do: Valimc.Data.Tags.sets(tags, "item", &String.replace_prefix(&1, "minecraft:", ""))
+  )
 
   @doc """
   The chance that each point of wear on item `item_id` with `enchantments`
@@ -152,7 +153,7 @@ defmodule Valimc.Protocol.EnchantmentEffects do
 
         effects ->
           Enum.find_value(effects, chance, fn {{{nb, np}, {db, dp}}, {tag, expected}} ->
-            if MapSet.member?(Map.fetch!(@item_tags, tag), item_id) == expected and level > 0,
+            if MapSet.member?(Map.fetch!(item_tags(), tag), item_id) == expected and level > 0,
               do:
                 Float32.round(
                   Float32.round(nb + Float32.round(np * (level - 1))) /
@@ -233,11 +234,6 @@ defmodule Valimc.Protocol.EnchantmentEffects do
               end)
               |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
 
-  @entity_tags Map.new(Valimc.Protocol.Data.tags()["minecraft:entity_type"], fn {"minecraft:" <>
-                                                                                   tag, ids} ->
-                 {tag, MapSet.new(ids)}
-               end)
-
   @doc """
   An attack's damage after the weapon's enchantments (vanilla
   `EnchantmentHelper.modifyDamage`): `enchantments` are the weapon's levels by
@@ -264,11 +260,7 @@ defmodule Valimc.Protocol.EnchantmentEffects do
   defp entity_matches?(nil, _target, _direct), do: true
 
   defp entity_matches?({entity, tag}, target, direct),
-    do:
-      MapSet.member?(
-        Map.fetch!(@entity_tags, tag),
-        if(entity == :this, do: target, else: direct)
-      )
+    do: EntityTypes.tagged?(if(entity == :this, do: target, else: direct), tag)
 
   @doc """
   The attribute modifiers enchantments on equipment add (`minecraft:attributes`

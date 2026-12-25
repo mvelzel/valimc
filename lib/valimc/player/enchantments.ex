@@ -26,7 +26,6 @@ defmodule Valimc.Player.Enchantments do
   # inventory slots (the main hand's is the selected hotbar slot).
   @slots [mainhand: nil, offhand: 45, feet: 8, legs: 7, chest: 6, head: 5]
   @player EntityTypes.id("minecraft:player")
-  @block_tags Valimc.Protocol.Data.tags()["minecraft:block"]
 
   @doc "The player as requirements read it."
   def view(state) do
@@ -255,7 +254,11 @@ defmodule Valimc.Player.Enchantments do
   end
 
   defp matches?(:tag, "minecraft:" <> _ = tag, block_state),
-    do: Valimc.Data.Blocks.block_id(block_state) in Map.get(@block_tags, tag, [])
+    do:
+      Valimc.Data.Blocks.block_id(block_state) in Valimc.Protocol.Registries.members(
+        "minecraft:block",
+        tag
+      )
 
   defp matches?(:blocks, names, block_state),
     do:

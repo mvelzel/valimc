@@ -2,7 +2,7 @@ defmodule Valimc.Commands.Facts do
   @moduledoc """
   The generated command facts (`priv/commands/facts.json`, from the pinned
   server): one decode for every reader (VMC-077o). Server version, time
-  markers and timelines, structures and their tags, particle types and the
+  markers and timelines, structures, particle types and the
   item component and predicate ids.
   """
   use Valimc.Data.Facts, "commands/facts.json"
@@ -15,7 +15,6 @@ defmodule Valimc.Commands.Facts do
   def time_markers, do: @facts["time_markers"]
   def timelines, do: @facts["timelines"]
   def structures, do: @structures
-  def structure_tags, do: @facts["structure_tags"]
   def particle(id), do: Map.get(@particles, id)
   def item_component?(id), do: MapSet.member?(@item_components, id)
   def item_predicate?(id), do: MapSet.member?(@item_predicates, id)

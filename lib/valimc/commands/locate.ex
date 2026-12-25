@@ -18,8 +18,11 @@ defmodule Valimc.Commands.Locate do
   defp structure(%{"structure" => target}, source) do
     {printable, members} =
       case target do
-        {:key, id} -> {id, if(MapSet.member?(Valimc.Commands.Facts.structures(), id), do: [id])}
-        {:tag_key, id} -> {"#" <> id, Valimc.Commands.Facts.structure_tags()[id]}
+        {:key, id} ->
+          {id, if(MapSet.member?(Valimc.Commands.Facts.structures(), id), do: [id])}
+
+        {:tag_key, id} ->
+          {"#" <> id, Valimc.Protocol.Registries.tag("minecraft:worldgen/structure", id)}
       end
 
     unless members, do: Error.fail!("commands.locate.structure.invalid", [printable])

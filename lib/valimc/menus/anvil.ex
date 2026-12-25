@@ -18,7 +18,8 @@ defmodule Valimc.Menus.Anvil do
   - `valid_name/1` is `validateName`.
   """
   use Valimc.Data.Facts, "loot/registries.json"
-  alias Valimc.Protocol.{ItemStack, ItemTypes}
+  use Valimc.Data.Tags
+  alias Valimc.Protocol.{Data, ItemStack, ItemTypes, Registries}
   alias Valimc.Text.Render
 
   @enchantments Map.new(@facts["enchantments"], fn e ->
@@ -31,7 +32,14 @@ defmodule Valimc.Menus.Anvil do
                      exclusive: MapSet.new(e["exclusive_set"])
                    }}
                 end)
-  @curses MapSet.new(@facts["tags"]["minecraft:enchantment"]["minecraft:curse"])
+  tagged(curses(tags),
+    do:
+      MapSet.new(
+        ids(tags, "enchantment", "curse"),
+        &Data.registry_name("minecraft:enchantment", &1)
+      )
+  )
+
   @book ItemTypes.id("minecraft:enchanted_book")
   @plain_book ItemTypes.id("minecraft:book")
   @limit 40
@@ -69,7 +77,7 @@ defmodule Valimc.Menus.Anvil do
   defp repairs?(input, addition) do
     case ItemStack.component(input, "minecraft:repairable") do
       %{"items" => {:tag, tag}} ->
-        addition.item_id in Valimc.Protocol.Data.tags()["minecraft:item"][tag]
+        addition.item_id in Registries.members("minecraft:item", tag)
 
       %{"items" => items} when is_list(items) ->
         item_name(addition) in items
@@ -89,7 +97,7 @@ defmodule Valimc.Menus.Anvil do
   def max_level(name), do: @enchantments[name].max
 
   @doc "Whether enchantment `name` is a curse."
-  def curse?(name), do: MapSet.member?(@curses, name)
+  def curse?(name), do: MapSet.member?(curses(), name)
 
   @doc "The curses on `stack`, with their levels."
   def curses(stack), do: Map.filter(levels(stack), fn {name, _} -> curse?(name) end)
@@ -365,7 +373,7 @@ defmodule Valimc.Menus.Anvil do
           # `mergeEnchantsFrom`: the other's, a curse only when missing.
           merged =
             Enum.reduce(Enum.sort(levels(additional)), levels(item), fn {name, level}, acc ->
-              if not MapSet.member?(@curses, name) or Map.get(acc, name, 0) == 0,
+              if not MapSet.member?(curses(), name) or Map.get(acc, name, 0) == 0,
                 do: Map.update(acc, name, level, &max(&1, level)),
                 else: acc
             end)
@@ -399,7 +407,7 @@ defmodule Valimc.Menus.Anvil do
     for stack <- inputs,
         stack != nil,
         {name, level} <- levels(stack),
-        not MapSet.member?(@curses, name),
+        not MapSet.member?(curses(), name),
         reduce: 0 do
       sum ->
         {base, per} = @enchantments[name].min_cost

@@ -362,13 +362,19 @@ defmodule Valimc.Data.BlockFacts do
   """
   def install! do
     if not :persistent_term.get({__MODULE__, :installed}, false) do
-      case Native.block_facts_init(native_columns()) do
-        :ok -> :persistent_term.put({__MODULE__, :installed}, true)
-        other -> raise "block fact installation failed: #{inspect(other)}"
-      end
+      install!(Valimc.Data.Tags.current())
+      :persistent_term.put({__MODULE__, :installed}, true)
     end
 
     :ok
+  end
+
+  @doc "Installs the table of other `tags`, in force from `Valimc.World.TagSwap.commit/2` on."
+  def install!(_tags) do
+    case Native.block_facts_init(native_columns()) do
+      :ok -> :ok
+      other -> raise "block fact installation failed: #{inspect(other)}"
+    end
   end
 
   defp native_columns do

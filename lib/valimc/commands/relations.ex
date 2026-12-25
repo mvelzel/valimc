@@ -164,5 +164,5 @@ defmodule Valimc.Commands.Relations do
   end
 
   defp non_controlling,
-    do: Registries.tag("minecraft:entity_type", "minecraft:non_controlling_rider") || []
+    do: Registries.members("minecraft:entity_type", "minecraft:non_controlling_rider")
 end
