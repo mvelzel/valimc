@@ -1,6 +1,6 @@
 # VMC-097l — What others see and hear of a player
 
-Status: In progress
+Status: Done
 Milestone: M6
 Depends on: [VMC-097j](VMC-097j.md).
 
@@ -35,7 +35,12 @@ Acceptance:
   test of its module.
 - The same acts against both servers differ only as named below.
 
-Client: a bed over a border broken from either half, many times, leaves nothing drawn.
+## Seen in the client
+
+A bed over a border broken by hand 16 times and in creative 8 times: nothing stayed drawn.
+Ten stones mined in a row went without a stutter. With two clients the other saw and heard
+the digging, placing, lighting, throwing, eating and hurting, the armour changed after a
+walk over a border, and the tool that broke; the splinters were seen only by its owner.
 
 ## Decisions
 

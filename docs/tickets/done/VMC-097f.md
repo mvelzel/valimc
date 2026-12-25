@@ -38,4 +38,4 @@ All scenes passed on both screens. What the first run left open was looked at ag
   already in it does nothing, as in vanilla.
 - With `advance_time` off a slept night does not turn to morning, as in vanilla.
 - After it, the acts of one player were compared packet by packet with vanilla's as another
-  sees and hears them: [VMC-097l](../VMC-097l.md).
+  sees and hears them: [VMC-097l](VMC-097l.md).

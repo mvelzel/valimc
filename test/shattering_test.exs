@@ -49,7 +49,7 @@ defmodule Valimc.ShatteringTest do
     # A column of its own, so that no earlier shot's drops fall past it.
     shot = Process.get(:shots, 0)
     Process.put(:shots, shot + 1)
-    at = {c.x + 3 * rem(shot, 4), 90, c.z + 3 * div(shot, 4)}
+    at = {c.x + 12 * rem(shot, 4), 90, c.z + 12 * div(shot, 4)}
     {x, y, z} = at
     set(c.owner, %{{x, y - 1, z} => Blocks.default_state("end_stone"), at => block})
     # Straight down onto its top: every shape here reaches the cell's middle.
