@@ -68,6 +68,19 @@ defmodule Valimc.Session.Play do
       else: state
   end
 
+  # `printForAvatar`: a gamemaster who picks a player or a mannequin with its
+  # data is told whom it shows (VMC-053r6).
+  defp picked_profile(state, payload) do
+    {id, <<data>>} = Wire.take_varint(payload)
+
+    with true <- data == 1 and state.inventory.infinite_materials,
+         true <- Valimc.Admin.Permissions.level(state.player) >= 2,
+         {:ok, %{type: type}, _} <- Valimc.Player.Attack.target(state, id),
+         true <- type in ["minecraft:player", "minecraft:mannequin"],
+         do: Commands.command(state, {:profile, id}),
+         else: (_ -> state)
+  end
+
   @doc "One play packet, by name, applied to the session."
   def packet(state, name, payload) do
     case name do
@@ -374,7 +387,7 @@ defmodule Valimc.Session.Play do
         Valimc.Player.Pick.block(state, payload)
 
       "pick_item_from_entity" ->
-        Valimc.Player.Pick.entity(state, payload)
+        state |> Valimc.Player.Pick.entity(payload) |> picked_profile(payload)
 
       "punch" ->
         Valimc.Player.Attack.punch(state)

@@ -4,7 +4,7 @@ defmodule Valimc.Commands.FetchProfile do
   text to copy, a head to give, a mannequin to summon and a line of chat. A name or an id
   is looked up beside the command (`:profile_service`), whose answer comes when it is there.
   """
-  alias Valimc.Commands.{Feedback, LootData, Source, Targets}
+  alias Valimc.Commands.{EntityData, Feedback, LootData, Source, TagQuery, Targets}
   alias Valimc.Data.NBT
   alias Valimc.Data.UUID
   alias Valimc.Text
@@ -18,18 +18,34 @@ defmodule Valimc.Commands.FetchProfile do
 
   def fetchprofile(%{:literals => ["entity"], "entity" => selector}, source) do
     entity = Targets.single_any(source, selector)
-    name = Source.display_name(entity)
-    if match?(%{kind: :body}, entity), do: Error.fail!("commands.fetchprofile.no_profile", [name])
 
-    profile = %{
-      uuid: entity.uuid,
-      name: entity.name,
-      properties: LootData.profile_properties(entity.uuid)
-    }
+    tag =
+      own(entity) ||
+        Error.fail!("commands.fetchprofile.no_profile", [Source.display_name(entity)])
 
-    report(source, profile, "entity", name)
+    report(source, tag, "entity", Source.display_name(entity))
     1
   end
+
+  @doc "Tells the player of `source` whom the player or mannequin `id` it picked shows."
+  def picked(source, id) do
+    with entity when entity != nil <- TagQuery.find(source.dimension, id),
+         tag when tag != nil <- own(entity),
+         do: report(source, tag, "entity", Source.display_name(entity))
+
+    :ok
+  end
+
+  # `Avatar.getProfile`: a player's, or whom a mannequin shows (VMC-053r6).
+  defp own(%{kind: :body, type: "minecraft:mannequin"} = entity) do
+    {:compound, fields} = EntityData.read!(entity)
+    fields["profile"]
+  end
+
+  defp own(%{kind: :body}), do: nil
+
+  defp own(%{uuid: uuid, name: name}),
+    do: tag(%{uuid: uuid, name: name, properties: LootData.profile_properties(uuid)})
 
   defp look_up(source, asked, kind, shown) do
     shown = Text.literal(shown)
@@ -38,7 +54,7 @@ defmodule Valimc.Commands.FetchProfile do
     started =
       Task.Supervisor.start_child(Valimc.ProfileWorkers, fn ->
         case service.fetch(asked) do
-          {:ok, profile} -> report(source, profile, kind, shown)
+          {:ok, profile} -> report(source, tag(profile), kind, shown)
           _ -> failure(source, kind, shown)
         end
       end)
@@ -55,8 +71,7 @@ defmodule Valimc.Commands.FetchProfile do
         Text.translatable("commands.fetchprofile.#{kind}.failure", [shown])
       )
 
-  defp report(source, profile, kind, shown) do
-    tag = tag(profile)
+  defp report(source, tag, kind, shown) do
     text = Snbt.to_string(tag)
     # `Component.object(new PlayerSprite(profile, true))`
     head = {:compound, %{"player" => tag}}

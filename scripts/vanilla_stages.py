@@ -984,6 +984,11 @@ STAGES = [
         ('java', 'ArmorStandOracle', 'cases', '@armor-stands.json'),
         ('check', 'check_armor_stands.exs', '@armor-stands.json'),
     ]),
+    # VMC-053r6: mannequins: their data, profiles, boxes and hits.
+    ('mannequins', [
+        ('java', 'MannequinOracle', 'cases', '@mannequins.json'),
+        ('check', 'check_mannequins.exs', '@mannequins.json'),
+    ]),
     # VMC-051c3: displays, interactions and markers: their data, packets and boxes.
     ('displays', [
         ('java', 'DisplayOracle', 'cases', '@displays.json'),

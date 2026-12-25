@@ -1,0 +1,56 @@
+# Mannequins (VMC-053r6): summoned, read, changed, hurt, pushed and asked whom they show.
+kill @e
+summon mannequin 5.5 90 5.5 {Tags:[doll],NoGravity:1b}
+data get entity @e[tag=doll,limit=1] profile
+data get entity @e[tag=doll,limit=1] pose
+data get entity @e[tag=doll,limit=1] hidden_layers
+data get entity @e[tag=doll,limit=1] main_hand
+data get entity @e[tag=doll,limit=1] description
+data get entity @e[tag=doll,limit=1] immovable
+data merge entity @e[tag=doll,limit=1] {profile:"Steve",pose:"sleeping",hidden_layers:["hat","cape"],main_hand:"left",description:"A guard",immovable:1b}
+data get entity @e[tag=doll,limit=1] profile
+data get entity @e[tag=doll,limit=1] pose
+data get entity @e[tag=doll,limit=1] hidden_layers
+data get entity @e[tag=doll,limit=1] main_hand
+data get entity @e[tag=doll,limit=1] description
+data get entity @e[tag=doll,limit=1] immovable
+data merge entity @e[tag=doll,limit=1] {pose:"sitting",main_hand:"third"}
+data get entity @e[tag=doll,limit=1] pose
+data get entity @e[tag=doll,limit=1] main_hand
+data merge entity @e[tag=doll,limit=1] {hide_description:1b}
+data get entity @e[tag=doll,limit=1] description
+data get entity @e[tag=doll,limit=1] hide_description
+data remove entity @e[tag=doll,limit=1] hide_description
+data get entity @e[tag=doll,limit=1] description
+data modify entity @e[tag=doll,limit=1] profile set value {name:"Alex",properties:[{name:"textures",value:"c2tpbg=="}]}
+data get entity @e[tag=doll,limit=1] profile
+data merge entity @e[tag=doll,limit=1] {profile:"not a name"}
+data get entity @e[tag=doll,limit=1] profile
+fetchprofile entity @e[tag=doll,limit=1]
+summon pig 9.5 90 5.5 {Tags:[other],NoAI:1b,NoGravity:1b}
+fetchprofile entity @e[tag=other,limit=1]
+execute if entity @e[type=mannequin,tag=doll]
+execute if entity @e[type=mannequin,nbt={main_hand:"right"}]
+execute if entity @e[type=!mannequin]
+item replace entity @e[tag=doll] armor.head with iron_helmet
+item replace entity @e[tag=doll] weapon.mainhand with stick 3
+data get entity @e[tag=doll,limit=1] equipment
+attribute @e[tag=doll,limit=1] scale base set 2
+attribute @e[tag=doll,limit=1] scale get
+attribute @e[tag=doll,limit=1] follow_range get
+effect give @e[tag=doll] strength 10 1
+data get entity @e[tag=doll,limit=1] active_effects
+damage @e[tag=doll,limit=1] 5 generic
+data get entity @e[tag=doll,limit=1] Health
+ride @e[tag=doll,limit=1] mount @e[tag=other,limit=1]
+ride @e[tag=doll,limit=1] dismount
+tp @e[tag=doll] 7.5 90 5.5
+data merge entity @e[tag=doll,limit=1] {Invulnerable:1b}
+damage @e[tag=doll,limit=1] 5 generic
+data get entity @e[tag=doll,limit=1] Health
+kill @e[tag=doll]
+execute if entity @e[type=mannequin]
+kill @e
+summon cow 5.5 90 5.5 {NoAI:1b,Tags:[under],Passengers:[{id:"mannequin",Tags:[doll]}]}
+execute as @e[tag=doll] on vehicle run data get entity @s Tags
+kill @e

@@ -305,6 +305,10 @@ impl Family for ArmorStand {
         FamilyData::new(data).unwrap_or_else(FamilyData::empty)
     }
 
+    fn mob(&self) -> bool {
+        false
+    }
+
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {
         let bits = [
             ("small", 1),

@@ -55,6 +55,8 @@ defmodule Valimc.Entity.Body do
   @cloud "minecraft:area_effect_cloud"
   @hangings Hanging.types()
   @stand "minecraft:armor_stand"
+  # A mannequin (VMC-053r6).
+  @mannequin "minecraft:mannequin"
   @inert Display.types()
   @villager "minecraft:villager"
   # A fence knot mobs are leashed to (VMC-043c3).
@@ -72,7 +74,8 @@ defmodule Valimc.Entity.Body do
   @modelled MapSet.new(
               [@tnt, @falling, @cloud, @fangs, @bolt, @ominous, @knot, @crystal, @villager] ++
                 [@hook, @cushion] ++
-                ["minecraft:iron_golem", "minecraft:snow_golem", "minecraft:copper_golem", @stand] ++
+                ["minecraft:iron_golem", "minecraft:snow_golem", "minecraft:copper_golem"] ++
+                [@stand, @mannequin] ++
                 @hangings ++
                 @inert ++
                 Projectile.types() ++ MapSet.to_list(Boat.types()) ++ Map.keys(Cart.types())
@@ -161,8 +164,8 @@ defmodule Valimc.Entity.Body do
   (`:natural`, `:spawner`, `:command`, `:chunk_generation`, ...): a mob
   finishes its spawn (`finalizeSpawn`, VMC-043b) on its first tick.
   """
-  # An armour stand is no `Mob`: it has nothing to finish (VMC-051c2).
-  def spawned(@stand = type, _reason), do: new(type)
+  # An armour stand and a mannequin are no `Mob`: they have nothing to finish.
+  def spawned(type, _reason) when type in [@stand, @mannequin], do: new(type)
 
   # A warden a shrieker summoned emerges from the start: its first spawn packet
   # tells so, and may leave before the tick that finishes its spawn.
@@ -415,14 +418,12 @@ defmodule Valimc.Entity.Body do
   end
 
   @doc """
-  A stored record as this version holds it: an armour stand generated before
-  they were modelled (VMC-051c2) reads what generation gave it.
+  A stored record as this version holds it: an armour stand or a mannequin
+  made before they were modelled (VMC-051c2) reads what it was given.
   """
-  def current(
-        %{type: @stand, data: data, preserved: <<_, _::binary>>, rotation: rotation} = record
-      )
-      when data == %{} do
-    {:ok, body} = generated(@stand, record.preserved, false)
+  def current(%{type: type, data: data, preserved: <<_, _::binary>>, rotation: rotation} = record)
+      when data == %{} and type in [@stand, @mannequin] do
+    {:ok, body} = generated(type, record.preserved, false)
     record |> Map.delete(:preserved) |> Map.merge(%{record(body) | rotation: rotation})
   end
 

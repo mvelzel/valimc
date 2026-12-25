@@ -527,6 +527,11 @@ impl Hooks for Shulker {
 }
 
 impl Family for Shulker {
+    /// Its box opens with its lid (`physical_box`), which no scale reaches.
+    fn scale(&self, _body: &Body, _scale: f32) -> f32 {
+        1.0
+    }
+
     fn data(&self, _type_id: u16) -> FamilyData {
         FamilyData::new(Shulker::data_of()).unwrap_or_else(FamilyData::empty)
     }

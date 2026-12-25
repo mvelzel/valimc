@@ -972,6 +972,7 @@ pub(crate) fn attacker(v: &Value) -> NifResult<Attacker> {
             .and_then(Value::as_binary)
             .and_then(|b| b.try_into().ok()),
         properties: Vec::new(),
+        creative: field(m, "creative").and_then(Value::as_bool) == Some(true),
     })
 }
 

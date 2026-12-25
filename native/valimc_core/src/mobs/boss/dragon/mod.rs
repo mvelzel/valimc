@@ -587,6 +587,11 @@ impl Dragon {
 impl Hooks for Dragon {}
 
 impl Family for Dragon {
+    /// `sanitizeScale`.
+    fn scale(&self, _body: &Body, _scale: f32) -> f32 {
+        1.0
+    }
+
     fn data(&self, _type_id: u16) -> FamilyData {
         FamilyData::new(Dragon::data_of()).unwrap_or_else(FamilyData::empty)
     }

@@ -708,21 +708,7 @@ defmodule Valimc.Protocol.ComponentSchema do
     do: from_tag(:profile, {:compound, %{"name" => {:string, name}}})
 
   def from_tag(:profile, {:compound, _} = tag) do
-    profile =
-      case from_tag({:either, @game_profile, @partial_profile}, tag) do
-        {:right, partial} = right ->
-          # A partial profile holds at least a name or an id.
-          check(
-            partial["name"] != nil or partial["id"] != nil or partial["properties"] != [],
-            :empty_profile
-          )
-
-          right
-
-        left ->
-          left
-      end
-
+    profile = from_tag({:either, @game_profile, @partial_profile}, tag)
     Map.put(from_tag(@skin, tag), "profile", profile)
   end
 

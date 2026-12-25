@@ -574,6 +574,18 @@
       "index": 15,
       "serializer": 42
     },
+    "mannequin_description": {
+      "index": 19,
+      "serializer": 6
+    },
+    "mannequin_immovable": {
+      "index": 18,
+      "serializer": 8
+    },
+    "mannequin_profile": {
+      "index": 17,
+      "serializer": 41
+    },
     "mob_flags": {
       "index": 15,
       "serializer": 0
@@ -6829,8 +6841,8 @@
         "minecraft:submerged_mining_speed": 0.2,
         "minecraft:sweeping_damage_ratio": 0.0,
         "minecraft:water_movement_efficiency": 0.0,
-        "minecraft:waypoint_receive_range": 6.0E7,
-        "minecraft:waypoint_transmit_range": 6.0E7
+        "minecraft:waypoint_receive_range": 60000000.0,
+        "minecraft:waypoint_transmit_range": 60000000.0
       },
       "category": "misc",
       "description": "entity.minecraft.player",

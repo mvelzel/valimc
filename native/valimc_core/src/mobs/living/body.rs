@@ -105,16 +105,28 @@ pub fn name(body: &mut Body, name: Value) {
 }
 
 /// `Body.dimensions/1`: `[width, height, eye height]` as floats.
+///
+/// Its `scale` attribute sizes it (`LivingEntity.getDimensions`).
 pub fn dimensions(rules: &Rules, ty: Type, body: &Body) -> [f64; 3] {
-    match rules.family(ty).dimensions(body) {
+    let family = rules.family(ty);
+    let own = match family.dimensions(body) {
         Some(d) => [d[0] as f64, d[1] as f64, d[2] as f64],
         None => [
             f(ty.facts.width),
             f(ty.facts.height),
             f(ty.facts.eye_height),
         ],
+    };
+    if body.mob.attributes.get(SCALE).is_none() {
+        return own;
     }
+    let scale = rules.living.attributes.scale;
+    let scale = living_mob::value(rules.living, rules.facts, ty, &body.mob, scale);
+    let scale = family.scale(body, scale as f32);
+    own.map(|side| f64::from(side as f32 * scale))
 }
+
+const SCALE: &str = "minecraft:scale";
 
 /// `Body.box/2`: `[x0, y0, z0, x1, y1, z1]` at `position`.
 pub fn bounding_box(rules: &Rules, ty: Type, body: &Body, position: [f64; 3]) -> [f64; 6] {
@@ -232,9 +244,12 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
             Value::bool(false),
         ),
         (atom("sleeping_pos"), sleeping, NIL),
-        (atom("mob_flags"), Value::Int(mob_flags), Value::Int(0)),
     ];
-    out.extend(rules.family(ty).values(body));
+    let family = rules.family(ty);
+    if family.mob() {
+        out.push((atom("mob_flags"), Value::Int(mob_flags), Value::Int(0)));
+    }
+    out.extend(family.values(body));
     out
 }
 
