@@ -150,6 +150,6 @@ defmodule Valimc.World.TagSwap do
     :exit, _ -> false
   end
 
-  defp groups,
-    do: Enum.uniq(Registry.select(Valimc.RegionRegistry, [{{:_, :"$1", :_}, [], [:"$1"]}]))
+  # By the Directory: the registry has nobody for a section on its way.
+  defp groups, do: Valimc.World.Directory.groups()
 end

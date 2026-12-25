@@ -10,8 +10,11 @@ defmodule Valimc.Session.LocatorBar do
   its direction. One that ignores the player (out of the lesser of the two
   ranges, a spectator, or the player's own mount) is not shown at all.
 
-  `seen` holds, by uuid, the row last looked at and the link to it: `{icon,
-  place}` as the client knows them, or nil while it is not shown.
+  `seen` holds, by uuid, a row looked at before and the link to it: `{icon,
+  place}` as the client knows them, or nil while it is not shown. The row is
+  the last but for where it stands, which is written only while the player
+  itself stands still: two hundred that walk among each other would write
+  forty thousand each tick (VMC-057b).
   """
   alias Valimc.Data.{Float32, Mth}
   alias Valimc.Player.ChunkView
@@ -44,7 +47,7 @@ defmodule Valimc.Session.LocatorBar do
 
   defp turn(bar, me, _on) do
     {bar, before} = if elsewhere?(bar.me, me), do: clear(bar), else: {bar, []}
-    rows = rows(me)
+    rows = Waypoints.rows(me.dimension)
 
     # A move reaches vanilla's manager before the new view does.
     {bar, moved} =
@@ -74,26 +77,31 @@ defmodule Valimc.Session.LocatorBar do
   defp elsewhere?(nil, _me), do: false
   defp elsewhere?(last, me), do: last.dimension != me.dimension
 
-  defp rows(me) do
-    for row <- Waypoints.rows(me.dimension), elem(elem(row, 0), 1) != me.uuid, do: row
-  end
-
   defp look(bar, me, rows) do
     still = bar.me == me
     # The receive range changed: `addPlayer`.
     again = bar.me != nil and bar.me.range != me.range
 
+    own = me.uuid
+
     {seen, packets, kept} =
-      Enum.reduce(rows, {bar.seen, [], 0}, fn row, {seen, packets, kept} ->
+      Enum.reduce(rows, {bar.seen, [], 0}, fn row, {seen, packets, kept} = acc ->
         uuid = elem(elem(row, 0), 1)
 
         case seen do
+          _ when uuid == own ->
+            acc
+
           %{^uuid => {^row, _}} when still ->
             {seen, packets, kept + 1}
 
           %{^uuid => {last, link}} ->
-            {link, sent} = follow(last, link, row, me, again)
-            {Map.put(seen, uuid, {row, link}), sent ++ packets, kept + 1}
+            {next, sent} = follow(last, link, row, me, again)
+
+            if still or next != link or elem(last, 2) != elem(row, 2) or
+                 elem(last, 3) != elem(row, 3),
+               do: {Map.put(seen, uuid, {row, next}), sent ++ packets, kept + 1},
+               else: {seen, packets, kept + 1}
 
           _ ->
             {link, sent} = make(nil, row, me)
@@ -101,12 +109,12 @@ defmodule Valimc.Session.LocatorBar do
         end
       end)
 
-    {seen, gone} = if kept == map_size(seen), do: {seen, []}, else: gone(seen, rows)
+    {seen, gone} = if kept == map_size(seen), do: {seen, []}, else: gone(seen, rows, own)
     {%{bar | me: me, seen: seen}, gone ++ Enum.reverse(packets)}
   end
 
-  defp gone(seen, rows) do
-    here = MapSet.new(rows, &elem(elem(&1, 0), 1))
+  defp gone(seen, rows, own) do
+    here = rows |> MapSet.new(&elem(elem(&1, 0), 1)) |> MapSet.delete(own)
     {left, seen} = Map.split_with(seen, fn {uuid, _} -> uuid not in here end)
     {seen, for({uuid, {_, link}} <- left, link != nil, do: untrack(uuid))}
   end

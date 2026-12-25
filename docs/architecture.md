@@ -52,8 +52,9 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Log and checkpoints | Log stripes (`Storage.Log`) and checkpoint tasks |
 | Profiling | One bounded observer behind a local LiveView endpoint ([profiling](profiling.md)) |
 
-Ingress is bounded by `active: :once`, rate windows, frame caps per phase, a heap limit
-and mailbox checks; an overloaded connection is shut down and still saves. Caps live in
+Ingress is bounded by `active: :once`, a window of packets waiting at the group, rate
+windows, frame caps per phase, a heap limit and a look at every connection's mailbox twice
+a second (`Player.Backlog`); an overloaded connection is shut down and still saves. Caps live in
 `config/config.exs`. Supervision is five domain supervisors under a `rest_for_one`
 root: infrastructure, storage, world, players, network.
 
@@ -178,7 +179,12 @@ nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
   section; `Section.Shots` applies their hits.
 - **Replication.** The owner keeps one tracker per entity and encodes each change once for
   every observer, into one frame per section and tick. Connections keep which entities
-  they observe (`Session.EntitySight`) and forward the frames without decoding.
+  they observe (`Session.EntitySight`), by a few numbers an entity published for that, and
+  forward the frames without decoding. A view is read only where one spawns or resyncs.
+- **Events.** Sounds, swings, changed blocks and what sessions send go through the group's
+  outbox (`World.Outbox`): noted once for each place or connection, and sent after the
+  callback, each connection's in one message that becomes one write. While more messages
+  wait it gathers for up to 5 ms.
 
 ## Chunks
 

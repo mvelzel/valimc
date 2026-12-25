@@ -337,6 +337,8 @@ public class AnvilContentOracle {
         }
       }
     }
+    for (var left : files(copy)) Files.delete(left);
+    Files.delete(copy);
     return result;
   }
 

@@ -56,6 +56,9 @@ defmodule Valimc.World.Directory do
 
   def epoch_owner(_epoch), do: nil
 
+  @doc "Every group with a section, one on its way to it too."
+  def groups, do: Enum.uniq(:ets.select(@table, [{{:_, :"$1", :_, :_, :_}, [], [:"$1"]}]))
+
   @doc "`{:ok, pid}` of the key's owner, started if needed, or `{:error, reason}`."
   def admit({_, _, _} = key) do
     GenServer.call(__MODULE__, {:admit, key}, 5000 * Valimc.config(:owner_call_scale))
