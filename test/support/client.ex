@@ -178,6 +178,13 @@ defmodule Valimc.TestClient do
     Map.put(client, :camera, id)
   end
 
+  # Whoever looks through an entity that goes has to be told anew.
+  def auto_reply(%{camera: camera} = client, :play, "remove_entities", body) do
+    {count, body} = Wire.take_varint(body)
+    {ids, _} = Enum.map_reduce(1..count//1, body, fn _, body -> Wire.take_varint(body) end)
+    if camera in ids, do: Map.delete(client, :camera), else: client
+  end
+
   def auto_reply(client, :play, "update_attributes", body) do
     {entity, body} = Wire.take_varint(body)
     {count, body} = Wire.take_varint(body)

@@ -167,9 +167,11 @@ defmodule Valimc.AttributeConnectionTest do
     other = command(other, "tp @s 45 150 40 90 10", "commands.teleport.success")
     Valimc.TestWait.until(fn -> match?(%{x: 45.5, yaw: 90.0, pitch: 10.0}, player(pid)) end)
 
-    # Far away the client meets the player anew and is told again.
-    client = client |> Client.sync() |> Map.delete(:camera)
+    # Far away it still does: told again if the client lost the player on the
+    # way, and else it never stopped (the wait outlasts what is held back).
     _other = command(other, "tp @s 445 150 40 90 10", "commands.teleport.success")
+    Valimc.TestWait.until(fn -> match?(%{x: 445.5}, player(pid)) end)
+    Process.sleep(300)
     client = sees(client, player(other_pid).entity_id)
 
     # Sneaking gives it its own eyes back, where it is.

@@ -177,8 +177,9 @@ defmodule Valimc.World.PlayerTracker do
     else
       {x, y, z} = tracker.base
       vehicle = Map.get(player, :vehicle)
-      # Its row lies with its vehicle, whose section publishes it.
-      {cx, _, cz} = if vehicle, do: vehicle.position, else: tracker.base
+      # Its row lies in the section that publishes it: where it stands (its
+      # base may be a tick behind, over the border) or with its vehicle.
+      {cx, _, cz} = if vehicle, do: vehicle.position, else: position(player)
 
       %{
         kind: :player,

@@ -28,6 +28,9 @@ packets of both players compared.
 - Breaking the upper or far half of a two-part block in creative left its other half to
   drop.
 - The score on the death screen was always 0.
+- A player who stepped or was knocked over a section's border blinked for others: removed
+  and spawned again, without its hurt colour. Of 60 steps over a border one did inside a
+  group, and five to seven between two groups.
 
 Acceptance:
 
@@ -40,7 +43,14 @@ Acceptance:
 A bed over a border broken by hand 16 times and in creative 8 times: nothing stayed drawn.
 Ten stones mined in a row went without a stutter. With two clients the other saw and heard
 the digging, placing, lighting, throwing, eating and hurting, the armour changed after a
-walk over a border, and the tool that broke; the splinters were seen only by its owner.
+walk over a border, and the tool that broke. The first run found the splinters of a broken
+tool only on its owner's screen; dirt lay about, which looks the same. With diamond tools
+and helmets, in four tries of four the other saw the blue splinters too.
+
+A player knocked over a border at five ticks a second, filmed by the other: before the fix
+it was gone for two frames and back without its red in one film of 11, after it in none of
+12, nor on two walks there and back. So few films only agree with the tests, which cross
+40 times each and fail without the fix.
 
 ## Decisions
 
@@ -54,6 +64,12 @@ walk over a border, and the tool that broke; the splinters were seen only by its
   order (`Codec.hold/1`). Other breaks are answered at once, as before.
 - One function (`ItemUse.broke/3`) ends a worn-out item. Its event goes before the empty
   slot, because the client takes sound and splinters from what the slot still shows.
+- A section publishes at the end of its own tick, so a player between two is in the rows of
+  neither for a moment, or in those of both. Rows of both are joined, its row lies where it
+  stands, and an observer keeps a player that no row holds, but that is online and near, for
+  three updates of 50 ms (`EntityMembership`). Mobs and items need none of this: 80 cows
+  and stones thrown over a border inside a group were each spawned once. It costs a
+  connection 3 µs per update with 400 entities in view.
 
 ## Differences left
 

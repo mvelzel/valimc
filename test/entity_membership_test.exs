@@ -81,4 +81,50 @@ defmodule Valimc.EntityMembershipTest do
     assert {^m, ^desired, []} = EntityMembership.update(m, rows, :a, &visible/1)
     assert {_, _, :all} = EntityMembership.update(m, rows, :b, &visible/1)
   end
+
+  # A player who steps over a section's border is in no row until the section
+  # it enters publishes (VMC-097l).
+  describe "a player no row holds" do
+    setup do
+      player = %{view(1, {0, 0}, 1.0) | kind: :player}
+      others = [view(2, {0, 0}, 2.0)]
+      {m, _, :all} = update(%EntityMembership{}, [player | others], &visible/1)
+      %{m: m, player: player, others: others}
+    end
+
+    test "stays as last seen, and is back without a gap", %{m: m, player: player} = c do
+      {m, desired, _} = update(m, c.others, &visible/1)
+      assert desired[1] == player
+      there = %{player | chunk: {1, 0}, at: {3.0, 64.0, 0.5}}
+      {m, desired, touched} = update(m, [there | c.others], &visible/1)
+      assert desired[1] == there and 1 in touched
+      assert m.held == %{}
+    end
+
+    test "is gone after three updates though no row changes", c do
+      {_, seen} =
+        Enum.reduce(1..5, {c.m, []}, fn _, {m, seen} ->
+          {m, desired, touched} = update(m, c.others, &visible/1)
+          {m, seen ++ [{is_map_key(desired, 1), 1 in touched}]}
+        end)
+
+      assert [{true, _}, {true, _}, {true, _}, {false, true}, {false, false}] = seen
+    end
+
+    test "is gone at once when it left or went out of sight; a mob always is", c do
+      offline = &(visible(&1) and &1.entity_id != 1)
+      assert {_, desired, touched} = update(c.m, c.others, offline)
+      refute is_map_key(desired, 1)
+      assert 1 in touched
+
+      far = %{c.player | at: {50.0, 64.0, 0.5}}
+      assert {%{held: held}, desired, _} = update(c.m, [far | c.others], &visible/1)
+      assert held == %{} and not is_map_key(desired, 1)
+
+      assert {_, desired, _} = update(c.m, [c.player], &visible/1)
+      refute is_map_key(desired, 2)
+    end
+  end
+
+  defp update(m, views, visible), do: EntityMembership.update(m, rows(views, 1), :key, visible)
 end

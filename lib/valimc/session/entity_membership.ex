@@ -13,11 +13,20 @@ defmodule Valimc.Session.EntityMembership do
   two sections) or one beyond `Observer.max_visible/0`: then every id is
   touched (`:all`) and the chunk order and the newer ownership generation
   decide, as `Valimc.World.EntityViews.select/1` does.
+
+  A player that steps from one section to another is in neither for a moment:
+  the one it left may publish before the one it enters, and between two groups
+  up to a tick apart. So one that no row holds any more, though it is online
+  and near, stays as last seen for three more updates (`held`, VMC-097l);
+  removed at once, a client would draw it blink and lose its hurt colour and
+  pose.
   """
   alias Valimc.Entity.Observer
   alias Valimc.World.EntityViews
 
-  defstruct key: nil, chunks: %{}, desired: %{}, count: 0
+  defstruct key: nil, chunks: %{}, desired: %{}, count: 0, held: %{}
+
+  @hold 3
 
   @doc """
   The observer's desired views over `rows` (`EntityViews.rows/4`) for `key`:
@@ -25,8 +34,41 @@ defmodule Valimc.Session.EntityMembership do
   view may have changed, or `:all`.
   """
   def update(m, rows, key, visible) do
-    if key != m.key, do: full(rows, key, visible), else: changes(m, rows, key, visible)
+    {next, desired, touched} =
+      if key != m.key, do: full(rows, key, visible), else: changes(m, rows, key, visible)
+
+    held = Map.merge(aged(m.held, desired, visible), missed(m, desired, touched, rows, visible))
+    let_go = for {id, _} <- m.held, not is_map_key(held, id), do: id
+    touched = if touched == :all, do: :all, else: let_go ++ touched
+    desired = if held == %{}, do: desired, else: Map.merge(Map.new(held, &seen/1), desired)
+    {%{next | held: held}, desired, touched}
   end
+
+  defp seen({id, {view, _left}}), do: {id, view}
+
+  defp aged(held, desired, visible) do
+    for {id, {view, left}} <- held,
+        left > 1 and not is_map_key(desired, id) and visible.(view),
+        into: %{},
+        do: {id, {view, left - 1}}
+  end
+
+  # The players of the last update that no row holds now.
+  defp missed(_m, _desired, [], _rows, _visible), do: %{}
+
+  defp missed(m, desired, touched, rows, visible) do
+    ids = if touched == :all, do: Map.keys(m.desired), else: touched
+
+    for id <- ids,
+        not is_map_key(desired, id),
+        %{^id => %{kind: :player} = view} <- [m.desired],
+        visible.(view) and not published?(rows, id),
+        into: %{},
+        do: {id, {view, @hold}}
+  end
+
+  defp published?(rows, id),
+    do: Enum.any?(rows, fn {_, {_, views}} -> List.keymember?(views, id, 0) end)
 
   defp full(rows, key, visible) do
     chunks =

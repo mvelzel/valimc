@@ -360,4 +360,90 @@ defmodule Valimc.PlayerHandoffConnectionTest do
     assert center == Valimc.Data.Grid.chunk_key(pose.x, pose.z)
     assert MapSet.subset?(MapSet.new(ChunkView.chunks({center, distance})), loaded)
   end
+
+  # The one watching used to see the other blink and lose its hurt colour
+  # (VMC-097l): it was in no section's row for a moment.
+  for {layout, together} <- [{"in one group", true}, {"between two groups", false}] do
+    test "a player stepping over a section's border #{layout} is never removed for others", ctx do
+      {rx, rz} = ctx.key
+      border = (rx + 1) * 128
+      z = rz * 128 + 60.5
+      {:ok, {west, _}} = TestWorld.owner(ctx.key)
+      {:ok, {east, _}} = TestWorld.owner(ctx.east)
+
+      if unquote(together) do
+        {:ok, _} = Region.hand_over(east, west)
+        TestWait.until(fn -> elem(TestWorld.lookup(ctx.east), 0) == west end)
+      end
+
+      {watcher, watching} = flier("BorderB", %{ctx.pose | x: border - 4.0, y: 90.0, z: z + 3.0})
+      chunk = Valimc.Data.Grid.chunk_key(border + 0.6, z)
+      {_, watcher} = await(watcher, fn _ -> chunk in :sys.get_state(watching).chunks end)
+      {walker, walking} = flier("BorderA", %{ctx.pose | x: border - 0.6, y: 90.0, z: z})
+      id = TestConn.state(walking).player.entity_id
+      tracked = fn _ -> is_map_key(:sys.get_state(watching).entity_replication.tracked, id) end
+      {_, watcher} = await(watcher, tracked)
+
+      Enum.reduce(1..40, walker, fn n, walker ->
+        x = border + if(rem(n, 2) == 1, do: 0.6, else: -0.6)
+        move = <<x::float-64, 90.0::float-64, z::float-64, 0>>
+        Client.send_packet(walker, :play, "move_player_pos", move)
+        Client.send_packet(walker, :play, "client_tick_end", <<>>)
+        Process.sleep(40 + rem(n * 17, 60))
+        Client.sync(walker)
+      end)
+
+      {packets, _} = packets(watcher)
+      names = Enum.frequencies_by(packets, &elem(&1, 0))
+      # It did see the other move.
+      assert names["entity_position_sync"] > 20
+      refute is_map_key(names, "remove_entities")
+      refute is_map_key(names, "add_entity")
+    end
+  end
+
+  # A creative player flying at `pose`.
+  defp flier(prefix, pose) do
+    name = prefix <> Integer.to_string(System.unique_integer([:positive]))
+    {_, client} = Client.login(name)
+    on_exit(fn -> Client.close(client) end)
+    client = Client.load_world(client)
+    Client.send_packet(client, :play, "player_loaded", <<>>)
+    pid = Enum.find(Valimc.Player.PlayerList.all(), &(&1.name == name)).pid
+
+    TestConn.replace(pid, fn state ->
+      {_, state} = Valimc.Player.GameModes.set(state, :creative)
+      put_in(state.player.abilities.flying, true)
+    end)
+
+    {Client.teleport(client, pid, pose), pid}
+  end
+
+  # Reads until `done` holds.
+  defp await(client, done) do
+    {packets, client} = packets(client)
+
+    if done.(packets) do
+      # What was on its way when it held.
+      packets(client)
+    else
+      Process.sleep(20)
+      await(client, done)
+    end
+  end
+
+  # The packets sent so far.
+  defp packets(client) do
+    Client.send_packet(client, :play, "ping_request", <<9::64>>)
+    packets(client, [])
+  end
+
+  defp packets(client, acc) do
+    {id, body, client} = Client.read(client)
+
+    case Data.name(:play, :clientbound, id) do
+      "pong_response" when body == <<9::64>> -> {Enum.reverse(acc), client}
+      name -> packets(Client.auto_reply(client, :play, name, body), [{name, body} | acc])
+    end
+  end
 end

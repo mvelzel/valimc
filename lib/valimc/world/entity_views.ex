@@ -53,11 +53,19 @@ defmodule Valimc.World.EntityViews do
           for {_, section} <- sections,
               {chunk, row} <- section.chunks,
               MapSet.member?(wanted, column(chunk)),
-              into: %{},
-              do: {chunk, row}
+              reduce: %{} do
+            rows -> Map.update(rows, chunk, row, &both(&1, row))
+          end
 
         {rows, %{routes: routes, input: chunks, wanted: wanted, sections: sections, rows: rows}}
     end
+  end
+
+  # Two sections have a row for one chunk while an entity passes from one to
+  # the other: neither hides what only the other has.
+  defp both({stamp, views}, {other_stamp, others}) do
+    views = Map.merge(Map.new(views), Map.new(others), &newer/3)
+    {{stamp, other_stamp}, Enum.sort(views)}
   end
 
   # A chunk's still entities have a row of their own (`Publication`), which

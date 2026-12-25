@@ -64,6 +64,23 @@ defmodule Valimc.EntityViewsTest do
     assert Map.keys(got) |> Enum.sort() == Map.keys(expected) |> Enum.sort()
   end
 
+  test "two sections' rows of one chunk are joined, the newer owner's view first", c do
+    other = :ets.new(:other, [:set, :public])
+    epoch = make_ref()
+    :ok = Publication.init(other, epoch)
+    entered = %{view(1, {0, 0}) | ownership_generation: 1}
+    publish(c.table, c.epoch, 1, %{1 => view(1, {0, 0}), 2 => view(2, {0, 0})})
+    publish(other, epoch, 1, %{1 => entered, 3 => view(3, {0, 0})})
+    tables = %{{:overworld, 0, 0} => c.table, {:overworld, 1, 0} => other}
+    route = fn region -> {self(), nil, %{publication: tables[region]}} end
+
+    for regions <- [Map.keys(tables), Enum.reverse(Map.keys(tables))] do
+      {got, _} = EntityViews.read(regions, [{0, 0}], %{}, route)
+      assert Map.keys(got) == [1, 2, 3]
+      assert got[1].ownership_generation == 1
+    end
+  end
+
   test "a pass rewrites only its changed rows; frames are binaries of entries", c do
     views = %{1 => view(1, {0, 0}), 2 => view(2, {1, 0})}
     publish(c.table, c.epoch, 1, views)

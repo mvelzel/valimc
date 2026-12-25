@@ -179,6 +179,35 @@ defmodule Valimc.BystanderConnectionTest do
     assert broke in seen(watcher)
   end
 
+  test "a helmet that wears out breaks for both while the other still sees it", ctx do
+    helmet = ItemStack.new("diamond_helmet")
+    play(ctx.actor, :survival, nil)
+
+    TestConn.replace(ctx.actor.pid, fn state ->
+      worn = put_in(helmet.components["minecraft:damage"], 362)
+
+      %{state | inventory: %{state.inventory | slots: %{5 => worn}}}
+      |> Valimc.Player.ItemUse.publish_equipment()
+    end)
+
+    # The other sees it worn first.
+    TestWait.until(fn ->
+      Enum.any?(seen(ctx.watcher), &(elem(&1, 0) == "set_equipment"))
+    end)
+
+    {actor, watcher} = {looked(ctx.actor), looked(ctx.watcher)}
+    who = TestConn.state(actor.pid).player.name
+    Valimc.Net.Console.execute("damage #{who} 4 minecraft:mob_attack")
+    TestWait.until(fn -> TestConn.state(actor.pid).inventory.slots == %{} end)
+    broke = {"entity_event", <<ctx.id::32, 49>>}
+    assert broke in seen(actor)
+
+    others = seen(watcher)
+    names = Enum.map(others, &elem(&1, 0))
+    taken = Enum.find_index(names, &(&1 == "set_equipment"))
+    assert Enum.find_index(others, &(&1 == broke)) < (taken || length(others))
+  end
+
   test "placing and throwing are heard and seen, once and only by the other", ctx do
     {x, y, z} = ctx.at
     put({x, y - 1, z}, {"dirt", %{}})
