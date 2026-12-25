@@ -33,14 +33,9 @@ defmodule Valimc.Protocol.Registries do
 
   @doc """
   The member ids of tag `id` in `registry`, or nil when no such tag exists. Points
-  of interest, which no client is told of, are members by name.
+  of interest are members by name.
   """
-  def tag("minecraft:point_of_interest_type", id) do
-    case for {name, %{tags: tags}} <- VillageFacts.pois(), id in tags, do: name do
-      [] -> nil
-      names -> Enum.sort(names)
-    end
-  end
+  def tag("minecraft:point_of_interest_type", id), do: VillageFacts.poi_tag(id)
 
   def tag(registry, id), do: get_in(Data.tags(), [registry, id])
 

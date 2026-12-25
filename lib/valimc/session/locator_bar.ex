@@ -21,7 +21,7 @@ defmodule Valimc.Session.LocatorBar do
   alias Valimc.Protocol.WaypointPackets
   alias Valimc.World.{GameRules, Waypoints}
 
-  defstruct me: nil, seen: %{}
+  defstruct me: nil, seen: %{}, revision: nil
 
   # `WaypointTransmitter.isReallyFar`, and half a degree in radians.
   @far 332.0
@@ -46,6 +46,15 @@ defmodule Valimc.Session.LocatorBar do
   defp turn(bar, %{range: range}, on) when not on or range <= 0, do: clear(bar)
 
   defp turn(bar, me, _on) do
+    # Asked before the rows are read: a change between the two is seen at the next tick.
+    revision = Waypoints.revision()
+
+    if bar.me == me and bar.revision == revision,
+      do: {bar, []},
+      else: turned(%{bar | revision: revision}, me)
+  end
+
+  defp turned(bar, me) do
     {bar, before} = if elsewhere?(bar.me, me), do: clear(bar), else: {bar, []}
     rows = Waypoints.rows(me.dimension)
 

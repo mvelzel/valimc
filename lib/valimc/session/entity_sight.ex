@@ -228,11 +228,14 @@ defmodule Valimc.Session.EntitySight do
       ChunkView.contains?(me.view, {floor(x) >>> 4, floor(z) >>> 4})
   end
 
-  # Another player; a spectator only to spectators, and only while it has its
-  # own eyes, as vanilla's `ServerPlayer.broadcastToPlayer`.
-  defp shown?(_me, _id, flags) when (flags &&& 1) == 0, do: true
+  @doc """
+  Whether an entity of `flags` (`Publication.sights/2`) is shown to `me`: another
+  player; a spectator only to spectators, and only while it has its own eyes, as
+  vanilla's `ServerPlayer.broadcastToPlayer`.
+  """
+  def shown?(_me, _id, flags) when (flags &&& 1) == 0, do: true
 
-  defp shown?(me, id, flags),
+  def shown?(me, id, flags),
     do: id != me.id and ((flags &&& 2) == 0 or (me.spectator and (flags &&& 4) == 0))
 
   defp desire(next, [], []), do: {next, []}

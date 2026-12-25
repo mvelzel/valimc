@@ -18,6 +18,17 @@ defmodule Valimc.Data.VillageFacts do
     do: MapSet.new(Valimc.Data.TagFacts.names(tags, "point_of_interest_type", "village"))
   )
 
+  tagged(poi_tags(tags),
+    do:
+      Map.new(Map.get(tags, "minecraft:point_of_interest_type", %{}), fn {tag, ids} ->
+        names = Enum.map(ids, &Valimc.Data.TagFacts.name("minecraft:point_of_interest_type", &1))
+        {tag, Enum.sort(names)}
+      end)
+  )
+
+  @doc "The POI types in tag `id`, or nil when no such tag exists."
+  def poi_tag(id), do: poi_tags()[id]
+
   @doc "The POI types by name: `%{states, max_tickets}`."
   def pois, do: @pois
 

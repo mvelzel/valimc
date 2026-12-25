@@ -131,10 +131,11 @@ defmodule Valimc.Entity.Publication do
     end
   end
 
-  defp flags(%{kind: :player} = view),
+  @doc false
+  def flags(%{kind: :player} = view),
     do: 1 + if(view.spectator, do: 2, else: 0) + if(view.away, do: 4, else: 0)
 
-  defp flags(_view), do: 0
+  def flags(_view), do: 0
 
   # Physics reads only solid boxes, without copying item or mob metadata.
   defp publish_colliders(table, chunk, stamp, views) do

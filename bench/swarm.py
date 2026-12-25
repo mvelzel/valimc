@@ -12,7 +12,9 @@ and `pumpkin=` their programs, any other name a server jar. On a Mac every serve
 runs where no other computer reaches it and it reaches none: SteelMC listens on every address
 and Pumpkin reports home. Each run makes a new world in a new directory, writes one
 `server.properties` that every server reads, joins the clients of `bench/swarm`, lets them
-play until the views are there and the warm-up is over, and measures. What the clients saw
+play until the views are there and the warm-up is over, and measures. With `--restart` it then
+stops the server (`stop`) or kills it (`crash`), starts it on the same world, and has everyone
+join again to see that places, inventories and blocks are as they were. What the clients saw
 is comparable between servers. `/tick query` is each server's own count of its ticks: a
 tick is the whole server in vanilla, one group of sections in ValiMC.
 
@@ -20,7 +22,7 @@ The record holds the workload, the settings, the revision and the host with the 
 in `bench/results/swarm/`, so `again` needs nothing else. Nothing here names a winner: read
 [measurements](../docs/performance.md) before comparing.
 """
-import argparse, datetime, gzip, hashlib, json, os, pathlib, platform, re, shutil, socket, struct, subprocess, sys, tempfile, time
+import argparse, datetime, gzip, hashlib, json, os, pathlib, platform, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / 'bench/results/swarm'
@@ -277,6 +279,15 @@ class Rcon:
 
 def used(pid):
     """CPU seconds and MiB in memory of a process and all below it."""
+    mine = processes(pid).values()
+    return sum(row[1] for row in mine), sum(row[2] for row in mine) / 1024
+
+
+def family(pid):
+    return list(processes(pid))
+
+
+def processes(pid):
     rows = subprocess.run(['ps', '-Ao', 'pid=,ppid=,time=,rss='], capture_output=True, text=True).stdout
     table = {}
     for row in rows.splitlines():
@@ -285,12 +296,11 @@ def used(pid):
         for part in re.split('[-:]', spent):
             seconds = seconds * 60 + float(part)
         table[int(child)] = (int(parent), seconds, int(rss))
-    family, before = {pid}, set()
-    while family != before:
-        before = set(family)
-        family |= {child for child, (parent, *_) in table.items() if parent in family}
-    mine = [table[each] for each in family if each in table]
-    return sum(row[1] for row in mine), sum(row[2] for row in mine) / 1024
+    mine, before = {pid}, set()
+    while mine != before:
+        before = set(mine)
+        mine |= {child for child, (parent, *_) in table.items() if parent in mine}
+    return {each: table[each] for each in mine if each in table}
 
 
 def start(kind, target, folder, java, cores):
@@ -405,13 +415,23 @@ def play(work, kind, target, options):
             },
             'load_average': os.getloadavg(),
         }
-        console('stop')
-        server.stdin.close()
+        if options.restart == 'crash':
+            # What a crash may lose is what the last second did.
+            time.sleep(2)
+            for each in family(server.pid):
+                os.kill(each, signal.SIGKILL)
+        else:
+            console('stop')
+            server.stdin.close()
         try:
             server.wait(timeout=120 if kind not in REWRITES else 20)
         except subprocess.TimeoutExpired:
             print('  still running after its stop')
         result['log_problems'] = problems(folder / 'server.log')
+        if options.restart:
+            shutil.copy(folder / 'server.log', folder / 'first.log')
+            server = start(kind, target, folder, options.java.split(), options.cores)
+            result['kept'] = kept(work, folder, port, rcon_port, server, clients['players'])
         return settings, result, folder
     finally:
         for process in (swarm, server):
@@ -421,6 +441,36 @@ def play(work, kind, target, options):
                     process.wait(timeout=30)
                 except subprocess.TimeoutExpired:
                     process.kill()
+
+
+def kept(work, folder, port, rcon_port, server, before):
+    """What the restarted server knows of what each client left."""
+    ready(server, rcon_port, folder)
+    again = {'name': work['name'], 'players': work['players'], 'view': 2, 'seconds': 15, 'warm_seconds': 2, 'commands': []}
+    (folder / 'again.json').write_text(json.dumps(again))
+    swarm = subprocess.Popen(
+        [TARGET / 'release/swarm', folder / 'again.json', ROOT / 'priv/protocol/packets.json', f'127.0.0.1:{port}'],
+        stdout=(folder / 'again-clients.json').open('w'), stderr=subprocess.PIPE, text=True)
+    inventories = blocks = built = 0
+    for line in swarm.stderr:
+        if line.startswith('measuring'):
+            for index, player in enumerate(before):
+                said = Rcon(rcon_port).run(f'data get entity Swarm{index} Inventory')
+                held = re.search(r'\{[^{}]*"minecraft:stick"[^{}]*\}', said)
+                inventories += bool(held and re.search(rf'count: {index % 64 + 1}\b', held[0]))
+                if player['block']:
+                    (x, y, z), stands = player['block']
+                    built += 1
+                    what = 'minecraft:stone' if stands else 'minecraft:air'
+                    blocks += 'passed' in Rcon(rcon_port).run(f'execute if block {x} {y} {z} {what}')
+    swarm.wait()
+    Rcon(rcon_port).run('stop')
+    server.wait(timeout=120)
+    after = json.loads((folder / 'again-clients.json').read_text())['players']
+    apart = sorted(max(abs(a - b) for a, b in zip(one['left'], other['came']))
+                   for one, other in zip(before, after) if one['left'] and other['came'])
+    return {'players': len(before), 'came_back': len(apart), 'inventories': inventories, 'built': built, 'blocks': blocks,
+            'farthest_from_where_it_left': round(apart[-1], 3) if apart else None}
 
 
 def problems(log):
@@ -485,6 +535,10 @@ def show(path):
           f"{clients['held_share']:.1%} of the time without terrain, {clients['late_client_ticks']} late client ticks")
     for text in server['said'].values():
         print('  | ' + text.strip().replace('\n', '\n  | '))
+    if back := whole['result'].get('kept'):
+        print(f"  after its restart: {back['came_back']} of {back['players']} came back, at most "
+              f"{back['farthest_from_where_it_left']} blocks from where they left, {back['inventories']} with what they held; "
+              f"{back['blocks']} of {back['built']} blocks as they were")
     for why, count in clients['ends'].items():
         print(f'  {count} × {why}')
     if whole['result']['log_problems']['count']:
@@ -508,6 +562,7 @@ def main():
         each.add_argument('--cores', type=int, help='tell the server that the host has this many')
         each.add_argument('--accept-eula', action='store_true', help="you accept Minecraft's EULA for these servers")
         each.add_argument('--profile', action='store_true', help="record ValiMC's own profile (docs/profiling.md)")
+        each.add_argument('--restart', choices=['stop', 'crash'], help='see what a stop or a crash leaves (it needs RCON)')
         each.add_argument('--keep', action='store_true', help='keep the world and the log')
     options = parser.parse_args()
 
@@ -533,6 +588,8 @@ def main():
     if not servers:
         parser.error('--server is needed')
     for work in works:
+        if options.restart:
+            work['commands'] = [*work['commands'], 'item replace entity @s hotbar.4 with minecraft:stick {count}']
         for kind, target in servers:
             record(work, kind, target, options)
 

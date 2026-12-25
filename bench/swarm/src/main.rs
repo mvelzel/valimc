@@ -240,5 +240,6 @@ fn summary(shared: &Shared, reports: &[Report], timing: Value) -> Value {
         "packets": sum(|r| r.packets),
         "bytes": sum(|r| r.bytes),
         "late_client_ticks": sum(|r| r.late_ticks),
+        "players": reports.iter().map(|r| json!({"came": r.came, "left": r.left, "block": r.block})).collect::<Vec<_>>(),
     })
 }

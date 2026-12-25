@@ -309,6 +309,7 @@ defmodule Check do
     %{
       player: %{
         uuid: <<1::128>>,
+        entity_id: 1,
         name: "Alice",
         x: x,
         y: y,
