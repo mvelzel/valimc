@@ -113,6 +113,7 @@ defmodule Valimc.Application do
 
     players = [
       Valimc.Player.PlayerList,
+      Valimc.Player.Backlog,
       {Valimc.Net.LoginJobs, :key},
       {Valimc.Net.Auth.DiscoverySupervisor, []},
       {Valimc.Net.LoginJobs, :session},

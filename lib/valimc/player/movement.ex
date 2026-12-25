@@ -489,7 +489,15 @@ defmodule Valimc.Player.Movement do
     state
   end
 
+  # The session's own group needs no watching: it goes down with it.
   def monitor_pose_sources(state, sources) do
+    case Enum.reject(sources, fn {pid, _} -> pid == self() end) do
+      [] when state.pose_sources == %{} -> state
+      sources -> watch_pose_sources(state, sources)
+    end
+  end
+
+  defp watch_pose_sources(state, sources) do
     owners = MapSet.new(sources)
 
     retained =

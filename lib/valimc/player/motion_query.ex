@@ -12,7 +12,7 @@ defmodule Valimc.Player.MotionQuery do
   alias Valimc.Living.{Air, Burning}
   alias Valimc.Data.PlayerPose
   alias Valimc.Living.Landing
-  alias Valimc.Player.Motion
+  alias Valimc.Player.{Kinetics, Motion}
   alias Valimc.World.{RainQuery, View}
 
   @doc """
@@ -22,9 +22,12 @@ defmodule Valimc.Player.MotionQuery do
   def run(player, target, flags \\ 0, view \\ nil) do
     # The kernel refuses a box past its `QUERY_CELLS`: only a forged packet's
     # cost; the speed check bounds a vanilla client's move first.
-    with {:ok, query} <- Valimc.Player.Kinetics.player_query(player, target, flags),
+    body = Kinetics.player(player)
+
+    with {:ok, query} <- Kinetics.player_query(body, target, flags),
          view = view || View.load(View.new(), query),
-         {:ok, r} <- Valimc.Player.Kinetics.player_move(view, query, player, target, flags),
+         {:ok, entities} <- Kinetics.colliders(view, query, player),
+         {:ok, r} <- Kinetics.player_move(view, query, body, target, flags, entities),
          {:ok, tick} <- kinetics(r.tick),
          {:ok, rain} <- RainQuery.sample({target.x, target.y, target.z}, r.top, view, player),
          {:ok, landing} <- landing(r.landing, player) do
@@ -44,8 +47,8 @@ defmodule Valimc.Player.MotionQuery do
          kinetics: %{packet: r.packet, tick: Map.put(tick, :rain, rain)},
          landing: landing,
          landed: landed(r),
-         motion: struct!(Motion, r.motion),
-         ticked: struct!(Motion, r.ticked),
+         motion: Map.merge(%Motion{}, r.motion),
+         ticked: Map.merge(%Motion{}, r.ticked),
          sources: View.owners(view)
        }}
     end

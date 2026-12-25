@@ -12,7 +12,7 @@ defmodule Valimc.World.EntityColliders do
     # A solid entity reaches at most two blocks from its centre (a happy
     # ghast): these include every chunk containing such a centre.
     with {:ok, _} <- EntityCollisions.collect(query, subject, []),
-         {:ok, candidates} <- candidates(dimension, query),
+         {:ok, candidates} when candidates != %{} <- candidates(dimension, query),
          candidates =
            for(
              {id, {_, box}} <- Enum.sort(candidates),
@@ -20,6 +20,9 @@ defmodule Valimc.World.EntityColliders do
            ),
          {:ok, %{colliders: boxes}} <- EntityCollisions.collect(query, subject, candidates) do
       {:ok, Enum.map(boxes, & &1.box)}
+    else
+      {:ok, _none} -> {:ok, []}
+      error -> error
     end
   end
 

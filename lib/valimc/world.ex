@@ -177,6 +177,26 @@ defmodule Valimc.World do
     do: Valimc.World.EntityViews.read(regions, chunks, cache)
 
   @doc """
+  The published views in `chunks` of `dimension` that a player's touch can
+  take (`Valimc.Entity.Publication.touches/2`), by id.
+  """
+  def touches(dimension, chunks) do
+    for {section, chunks} <- Enum.group_by(chunks, &Grid.region_key/1),
+        {_, _, %{publication: table}} <- [
+          Directory.lookup(Grid.section(dimension, section, :section))
+        ],
+        chunk <- chunks,
+        reduce: %{} do
+      acc ->
+        case Valimc.Entity.Publication.touches(table, chunk) do
+          views when views == %{} -> acc
+          views when acc == %{} -> views
+          views -> Map.merge(acc, views, &Valimc.World.EntityViews.newer/3)
+        end
+    end
+  end
+
+  @doc """
   The published entity rows of `chunks` in `regions` (`EntityViews.rows/4`):
   `{%{chunk => {stamp, views}}, cache}`.
   """

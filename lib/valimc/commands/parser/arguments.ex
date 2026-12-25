@@ -297,7 +297,7 @@ defmodule Valimc.Commands.Parser.Arguments do
     if Reader.can_read?(reader) and Reader.peek(reader) in [?{, ?[, ?", ?'] do
       {tag, after_tag} = Valimc.Text.Snbt.parse(reader)
 
-      case Dialog.holder(tag) do
+      case Dialog.canonical(tag) do
         {:ok, dialog} ->
           {dialog, after_tag}
 

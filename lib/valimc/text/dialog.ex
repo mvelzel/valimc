@@ -11,7 +11,7 @@ defmodule Valimc.Text.Dialog do
   """
   alias Valimc.Data.NBT
   alias Valimc.Protocol.{Data, ItemData, Packets, Registries, Wire}
-  alias Valimc.Text.{Codec, Identifier}
+  alias Valimc.Text.{Codec, Identifier, Snbt}
 
   @widths 1..1024
   @most 2_147_483_647
@@ -347,7 +347,7 @@ defmodule Valimc.Text.Dialog do
   defp plain(name), do: name
 
   defp fields({:compound, fields}), do: fields
-  defp fields(_tag), do: refuse("Not a map")
+  defp fields(tag), do: refuse("Not a map: #{Snbt.to_string(tag)}")
 
   defp take(fields, kinds) do
     for {key, need, read} <- kinds, value = field(fields, key, need, read), into: %{} do
@@ -363,22 +363,18 @@ defmodule Valimc.Text.Dialog do
         nil
 
       {tag, {:default, default}} ->
-        value = read(key, read, tag)
+        value = read.(tag)
         if value != default, do: value
 
       {tag, :optional} ->
-        read(key, read, tag)
+        read.(tag)
     end
   end
 
   defp required(fields, key, read) do
-    if tag = fields[key], do: read(key, read, tag), else: refuse("No key #{key}")
-  end
-
-  defp read(key, read, tag) do
-    read.(tag)
-  catch
-    {:dialog, reason} -> refuse("#{key}: #{reason}")
+    if tag = fields[key],
+      do: read.(tag),
+      else: refuse("No key #{key} in MapLike[#{Snbt.to_string({:compound, fields})}]")
   end
 
   defp text(tag) do

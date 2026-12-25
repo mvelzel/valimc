@@ -344,9 +344,8 @@ defmodule Valimc.Net.LoginFlow do
 
     clock = TickClock.new(make_ref(), System.monotonic_time(:millisecond))
     ticks = Valimc.config(:player_ticks, state.player.uuid)
-    if ticks == :timer, do: Process.send_after(state.connection, {:player_tick, clock.token}, 50)
     state = %{state | simulation_clock: clock, player_ticks: ticks}
-    Process.send_after(state.connection, :publish_movement, 50)
+    Process.send_after(state.connection, :replicate, 50)
 
     state =
       if state.player.living.health.value <= 0, do: Vitals.death_notice(state, false), else: state

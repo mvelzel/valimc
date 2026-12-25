@@ -47,7 +47,9 @@ for row <- cases do
   }
 
   target = {x + dx, y + dy, z + dz}
-  {:ok, query} = Kinetics.player_query(player, %{x: x + dx, y: y + dy, z: z + dz})
+
+  {:ok, query} =
+    Kinetics.player_query(Kinetics.player(player), %{x: x + dx, y: y + dy, z: z + dz})
 
   {:ok, result} =
     Valimc.Native.physics_player_move(

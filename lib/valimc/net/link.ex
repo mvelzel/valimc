@@ -9,7 +9,7 @@ defmodule Valimc.Net.Link do
 
   The connection stays the player's address. Play packets other than its own
   (keepalive, chunk acknowledgements, client information) go to the owner as
-  `{:player, uuid, {:input, id, payload}}`; every message that is not the
+  `{:player, uuid, {:inputs, [{id, payload}]}}`; every message that is not the
   connection's own goes there too. The owner sends back
   `{:player_out, items}`: frames to write and view changes (the player's
   pose and teleport state, a view reset on respawn or travel), in order.
@@ -77,6 +77,7 @@ defmodule Valimc.Net.Link do
   @player_action Data.id(:play, :serverbound, "player_action")
   @breaks Enum.map(["start_destroy_block", "stop_destroy_block"], &ItemTypes.action_id/1)
   @tick_ms 50
+  @batch {__MODULE__, :inputs}
   @input_mark 32
   @input_window 64
   @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending, :chat_visibility]
@@ -88,8 +89,6 @@ defmodule Valimc.Net.Link do
     :container_progress,
     :container_closed,
     :loot_ready,
-    :block,
-    :block_batch,
     :limited_crafting,
     :recipes_reloaded
   ]
@@ -114,7 +113,8 @@ defmodule Valimc.Net.Link do
           |> Map.put(:alive, state.life_stage == :alive)
           |> Map.put(:spectator, state.player.game_mode.current == :spectator),
         owner: pid,
-        owner_monitor: Process.monitor(pid)
+        owner_monitor: Process.monitor(pid),
+        blocks_changed: false
       })
     else
       # The group retired between the lookup and the call.
@@ -144,7 +144,7 @@ defmodule Valimc.Net.Link do
   def session(state) do
     state
     |> Map.drop(@link_keys)
-    |> Map.merge(%{socket: nil, pickup_cache: %{}, router: Valimc.Session.Messages})
+    |> Map.merge(%{socket: nil, router: Valimc.Session.Messages})
   end
 
   @doc "A message to a connection whose session its group hosts."
@@ -221,11 +221,15 @@ defmodule Valimc.Net.Link do
 
   def info(:send_chunks, state), do: Valimc.Net.Messages.info(:send_chunks, state)
 
-  def info(:publish_movement, state) do
-    forward(state, :publish_movement)
+  # The session hears once a tick that blocks changed, however many did: a
+  # hundred builders' changes to each of the hundred would drown their group
+  # (VMC-057b).
+  def info(:replicate, state) do
+    if state.blocks_changed, do: forward(state, :blocks_changed)
+    state = %{state | blocks_changed: false}
 
     Valimc.Session.Messages.guard(state, fn ->
-      Process.send_after(self(), :publish_movement, 50)
+      Process.send_after(self(), :replicate, 50)
       started = Latency.now()
       state = replicate(state)
       Latency.record(:view, started)
@@ -262,7 +266,7 @@ defmodule Valimc.Net.Link do
   """
   def forward_input(state, id, payload) do
     if id == @player_action, do: hold_break(payload)
-    forward(state, {:input, id, payload})
+    Process.put(@batch, [{id, payload} | Process.get(@batch, [])])
     inputs = state.inputs + 1
     if rem(inputs, @input_mark) == 0, do: forward(state, {:input_mark, {inputs, Latency.now()}})
     %{state | inputs: inputs}
@@ -285,14 +289,25 @@ defmodule Valimc.Net.Link do
 
   @doc "Send `message` to the session at its owner."
   def forward(state, message) do
+    flush_inputs(state)
     send(state.owner, {:player, state.player.uuid, message})
     :ok
+  end
+
+  @doc "The packets read from the socket at once go to the session as one message (VMC-057b)."
+  def flush_inputs(state) do
+    case Process.delete(@batch) do
+      nil -> :ok
+      inputs -> send(state.owner, {:player, state.player.uuid, {:inputs, Enum.reverse(inputs)}})
+    end
   end
 
   # A region event: the client's part here (what it has loaded), the
   # session's part at the owner.
   defp event(state, event, message) do
-    if is_tuple(event) and elem(event, 0) in @session_events, do: forward(state, message)
+    kind = if is_tuple(event), do: elem(event, 0)
+    if kind in @session_events, do: forward(state, message)
+    state = if kind in [:block, :block_batch], do: %{state | blocks_changed: true}, else: state
     Valimc.Session.Messages.guard(state, fn -> {:noreply, Events.view(state, event)} end)
   end
 

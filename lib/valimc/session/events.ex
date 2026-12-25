@@ -59,16 +59,6 @@ defmodule Valimc.Session.Events do
   def session(%{phase: :play} = state, {:loot_ready, position, request}),
     do: Menus.loot_ready(state, position, request)
 
-  # Blocks changed near the player: its pose is sampled again, and mining and
-  # an open block menu check their block.
-  def session(%{phase: :play} = state, event)
-      when is_tuple(event) and elem(event, 0) in [:block, :block_batch] do
-    state
-    |> Map.put(:pose_generation, state.pose_generation + 1)
-    |> Mining.mining_changed()
-    |> Menus.check_table_menu()
-  end
-
   # The rule changed: which results the crafting grid gives (VMC-033i).
   def session(%{phase: :play} = state, {:limited_crafting, _packet}),
     do: RecipeBook.limit(state)
@@ -80,6 +70,20 @@ defmodule Valimc.Session.Events do
   end
 
   def session(state, _), do: state
+
+  @doc """
+  Blocks changed near the player: its pose is sampled again, and mining and
+  an open block menu check their block.
+  """
+  def blocks_changed(%{phase: :play} = state) do
+    state
+    |> Map.put(:pose_generation, state.pose_generation + 1)
+    |> Mining.mining_changed()
+    |> Menus.check_table_menu()
+    |> Valimc.Player.Movement.sample_pose()
+  end
+
+  def blocks_changed(state), do: state
 
   def view(
         %{phase: :play} = state,

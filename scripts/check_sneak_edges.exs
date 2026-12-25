@@ -42,7 +42,10 @@ for c <- cases do
     }
 
     target = %{player | x: player.x + dx, y: y + dy, z: player.z + dz}
-    {:ok, packet_box} = Valimc.Player.Kinetics.player_query(player, target)
+
+    {:ok, packet_box} =
+      Valimc.Player.Kinetics.player_query(Valimc.Player.Kinetics.player(player), target)
+
     {:ok, standing} = PlayerPose.geometry(:standing, {player.x, y, player.z})
     tick_player = %{player | motion: %{player.motion | velocity: {dx, dy, dz}}}
 

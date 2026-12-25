@@ -12,7 +12,11 @@ defmodule Valimc.Player.PlayerList do
 
   def ready(pid), do: GenServer.call(__MODULE__, {:ready, pid})
   def count, do: :ets.info(__MODULE__, :size)
-  def all, do: for({_, player} <- :ets.tab2list(__MODULE__), player.ready, do: player)
+
+  def all do
+    settle()
+    for({_, player} <- :ets.tab2list(__MODULE__), player.ready, do: player)
+  end
 
   @doc "At most `count` of the ready players, in no order: `[{uuid, name, allows listing}]`."
   def sample(count) do
@@ -28,32 +32,87 @@ defmodule Valimc.Player.PlayerList do
     do: :ets.select(__MODULE__, [{{:_, %{ready: true, name: :"$1"}}, [], [:"$1"]}])
 
   @doc "The ready player `uuid`: `{connection, player}`, or nil."
-  def find(uuid),
-    do: List.first(:ets.select(__MODULE__, [{{:_, %{ready: true, uuid: uuid}}, [], [:"$_"]}]))
+  def find(uuid) do
+    settle()
+    List.first(:ets.select(__MODULE__, [{{:_, %{ready: true, uuid: uuid}}, [], [:"$_"]}]))
+  end
 
   @doc "Those of `uuids` that play in `dimension`: `[{uuid, game mode}]`."
   def among(uuids, dimension) do
+    settle()
     row = %{ready: true, uuid: :"$1", dimension: dimension, game_mode: %{current: :"$2"}}
     players = :ets.select(__MODULE__, [{{:_, row}, [], [{{:"$1", :"$2"}}]}])
     Enum.filter(players, fn {uuid, _} -> uuid in uuids end)
   end
 
-  def update(pid, player) do
-    [{^pid, previous}] = :ets.lookup(__MODULE__, pid)
-    :ets.update_element(__MODULE__, pid, {2, player})
-    old_key = spatial_key(previous)
-    new_key = spatial_key(player)
+  @held {__MODULE__, :held}
 
-    if old_key != new_key do
-      :ets.insert(Valimc.SpatialIndex, {new_key, pid})
-      :ets.delete_object(Valimc.SpatialIndex, {old_key, pid})
+  @doc """
+  From now until `release/0` this process' `update/2` waits: a callback that
+  changes its player several times writes the whole row once. What the
+  process reads or sends meanwhile writes it first (VMC-057b).
+  """
+  def hold, do: Process.put(@held, :none)
+
+  @doc "Write what `update/2` held, and hold no more."
+  def release do
+    case Process.delete(@held) do
+      {pid, player} -> write(pid, player)
+      _ -> :ok
+    end
+  end
+
+  defp settle do
+    case Process.get(@held) do
+      {pid, player} ->
+        Process.put(@held, :none)
+        write(pid, player)
+
+      _ ->
+        :ok
+    end
+  end
+
+  def update(pid, player) do
+    case Process.get(@held) do
+      nil ->
+        write(pid, player)
+
+      {other, _} when other != pid ->
+        settle()
+        update(pid, player)
+
+      _ ->
+        Process.put(@held, {pid, player})
+        :ok
+    end
+  end
+
+  # The row of a connection that is gone stays gone. A ready player's section
+  # is beside its row, which is never read back to be written.
+  defp write(pid, player) do
+    if :ets.update_element(__MODULE__, pid, {2, player}) do
+      key = spatial_key(player)
+
+      case :ets.lookup(Valimc.SpatialIndex, {:of, pid}) do
+        [{_, old}] when old != key -> place(pid, old, key)
+        _ -> :ok
+      end
     end
 
     :ok
   end
 
+  defp place(pid, old, key) do
+    :ets.insert(Valimc.SpatialIndex, [{key, pid}, {{:of, pid}, key}])
+    :ets.delete_object(Valimc.SpatialIndex, {{:of, pid}, old})
+    :ets.delete_object(Valimc.SpatialIndex, {old, pid})
+  end
+
   @doc "Players in the sections `regions` (routing keys)."
   def nearby(regions) do
+    settle()
+
     Enum.reduce(regions, MapSet.new(), fn {_, _, _} = key, players ->
       Enum.reduce(:ets.lookup(Valimc.SpatialIndex, key), players, fn {_, pid}, acc ->
         MapSet.put(acc, pid)
@@ -106,6 +165,8 @@ defmodule Valimc.Player.PlayerList do
   `[{connection, uuid}]` (who counts toward a night's sleep, VMC-040a).
   """
   def active(dimension) do
+    settle()
+
     :ets.select(__MODULE__, [
       {{:"$1", %{ready: true, uuid: :"$2", dimension: :"$3", game_mode: %{current: :"$4"}}},
        [{:==, :"$3", dimension}, {:"=/=", :"$4", :spectator}], [{{:"$1", :"$2"}}]}
@@ -120,6 +181,8 @@ defmodule Valimc.Player.PlayerList do
     do: :ets.insert(Valimc.Latencies, {pid, div(latency(pid) * 3 + rtt, 4)})
 
   def get(pid) do
+    settle()
+
     case :ets.lookup(__MODULE__, pid) do
       [{_, %{ready: true} = player}] -> {:ok, player}
       _ -> :error
@@ -144,33 +207,17 @@ defmodule Valimc.Player.PlayerList do
   end
 
   @doc """
-  Send `event` to an online player's process. A mailbox over `:max_mailbox`
-  is a client too slow to keep up: its first sender asks it to stop
-  (`{:shutdown, :overloaded}`, so its final save runs) and kills it if it
-  cannot; `:overloaded` or `:closed` otherwise.
+  Send `event` to an online player's process. One too slow to keep up is
+  ended (`Valimc.Player.Backlog`).
   """
   def deliver(pid, event) do
-    case Process.info(pid, :message_queue_len) do
-      {:message_queue_len, size} ->
-        if size <= Valimc.config(:max_mailbox) do
-          send(pid, {:event, event})
-          :ok
-        else
-          # First sender only: ask for a graceful stop (terminate/2 saves), and kill
-          # it if it is too stuck to handle the signal.
-          if :ets.insert_new(Valimc.OverloadedConnections, {pid}) do
-            Valimc.Data.Metrics.add(:slow_clients_disconnected)
-            Process.exit(pid, {:shutdown, :overloaded})
-            :timer.kill_after(Valimc.config(:overload_kill_ms), pid)
-          end
-
-          :overloaded
-        end
-
-      nil ->
-        :closed
-    end
+    settle()
+    send(pid, {:event, event})
+    :ok
   end
+
+  @doc "Every connection past its login."
+  def connections, do: :ets.select(__MODULE__, [{{:"$1", :_}, [], [:"$1"]}])
 
   @impl true
   def init(_) do
@@ -181,8 +228,6 @@ defmodule Valimc.Player.PlayerList do
       read_concurrency: true,
       write_concurrency: true
     ])
-
-    :ets.new(Valimc.OverloadedConnections, [:named_table, :public, :set, write_concurrency: true])
 
     :ets.new(Valimc.SpatialIndex, [
       :named_table,
@@ -239,7 +284,8 @@ defmodule Valimc.Player.PlayerList do
     existing = all()
     player = %{player | ready: true}
     :ets.insert(__MODULE__, {pid, player})
-    :ets.insert(Valimc.SpatialIndex, {spatial_key(player), pid})
+    key = spatial_key(player)
+    :ets.insert(Valimc.SpatialIndex, [{key, pid}, {{:of, pid}, key}])
 
     for other <- existing do
       deliver(other.pid, {:player_joined, player})
@@ -266,9 +312,9 @@ defmodule Valimc.Player.PlayerList do
   end
 
   def handle_info({:DOWN, ref, :process, pid, _}, state) do
-    :ets.delete(Valimc.OverloadedConnections, pid)
     :ets.delete(Valimc.Latencies, pid)
     :ets.match_delete(Valimc.SpatialIndex, {:_, pid})
+    :ets.delete(Valimc.SpatialIndex, {:of, pid})
     Valimc.World.Waypoints.drop(pid)
 
     case :ets.take(__MODULE__, pid) do

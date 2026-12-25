@@ -236,6 +236,7 @@ defmodule Valimc.Net.Connection do
     do: {:noreply, %{state | active: false}}
 
   def consume(state, 0) do
+    flush_inputs(state)
     send(self(), :drain)
     {:noreply, state}
   end
@@ -244,10 +245,19 @@ defmodule Valimc.Net.Connection do
     # Leave the exception boundary before recursing so the 64-packet drain does
     # not grow a stack of guards. A failed frame retains earlier accepted state.
     case Messages.guard(state, fn -> consume_packet(state) end) do
-      {:continue, next} -> consume(next, remaining - 1)
-      result -> result
+      {:continue, next} ->
+        consume(next, remaining - 1)
+
+      result ->
+        flush_inputs(state)
+        result
     end
   end
+
+  defp flush_inputs(%{owner: owner} = state) when owner != nil,
+    do: Valimc.Net.Link.flush_inputs(state)
+
+  defp flush_inputs(_state), do: :ok
 
   # Limits delay a client, they do not disconnect it: after a network stall an
   # honest client's packets arrive all at once. While it waits its socket is

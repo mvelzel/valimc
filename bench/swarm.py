@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Many clients on a real server, and the record to run the same again (VMC-056f, VMC-057b).
 
-    python3 scripts/heavy.py python3 bench/swarm.py run together --players 100 --server valimc=RELEASE
-    python3 scripts/heavy.py python3 bench/swarm.py run apart build --players 50 100 200 --server ...
-    python3 scripts/heavy.py python3 bench/swarm.py again RECORD.json [--server ...]
+    python3 scripts/heavy.py --measure python3 bench/swarm.py run together --players 100 --server valimc=RELEASE
+    python3 scripts/heavy.py --measure python3 bench/swarm.py run apart build --players 50 100 200 --server ...
+    python3 scripts/heavy.py --measure python3 bench/swarm.py again RECORD.json [--server ...]
     python3 bench/swarm.py show RECORD.json...
     python3 bench/swarm.py list
 
@@ -18,7 +18,7 @@ The record holds the workload, the settings, the revision and the host with the 
 in `bench/results/swarm/`, so `again` needs nothing else. Nothing here names a winner: read
 [measurements](../docs/performance.md) before comparing.
 """
-import argparse, datetime, hashlib, json, os, pathlib, platform, re, socket, struct, subprocess, sys, tempfile, time
+import argparse, datetime, hashlib, json, os, pathlib, platform, re, shutil, socket, struct, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / 'bench/results/swarm'
@@ -204,7 +204,11 @@ def play(work, kind, target, options):
             print(f'  {line}', flush=True)
             word = line.split()[0]
             at[word] = (time.time(), used(server.pid), used(swarm.pid))
+            if word == 'measuring' and kind == 'valimc' and options.profile:
+                console(f"spark profiler start --timeout {work['seconds'] + 30} --interval 10")
             if word == 'over':
+                if kind == 'valimc' and options.profile:
+                    console('spark profiler stop')
                 for command in ['tick query'] + (['spark tps', 'spark ping'] if kind == 'valimc' else []):
                     samples[command] = console(command)
         swarm.wait()
@@ -261,8 +265,11 @@ def file_digest(path):
 
 
 def record(work, kind, target, options):
+    RESULTS.mkdir(parents=True, exist_ok=True)
     print(f"{kind}: {work['name']}, {work['players']} players", flush=True)
     settings, result, folder = play(work, kind, target, options)
+    for profile in (folder / '.local/profiles').glob('*.*'):
+        shutil.copy(profile, RESULTS / f"{work['name']}-{work['players']}-{profile.name}")
     if options.keep:
         print(f'  server kept in {folder}')
     else:
@@ -274,7 +281,6 @@ def record(work, kind, target, options):
                    'java': None if kind == 'valimc' else options.java, 'cores': options.cores},
         'revision': revision(), 'host': host(), 'result': result,
     }
-    RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / f"{now:%Y%m%d-%H%M%S}-{kind}-{work['name']}-{work['players']}.json"
     path.write_text(json.dumps(whole, indent=1) + '\n')
     show(path)
@@ -317,6 +323,7 @@ def main():
         each.add_argument('--java', default='java -Xms4G -Xmx4G', help='what starts a jar')
         each.add_argument('--cores', type=int, help='tell the server that the host has this many')
         each.add_argument('--accept-eula', action='store_true', help="you accept Minecraft's EULA for these servers")
+        each.add_argument('--profile', action='store_true', help="record ValiMC's own profile (docs/profiling.md)")
         each.add_argument('--keep', action='store_true', help='keep the world and the log')
     options = parser.parse_args()
 

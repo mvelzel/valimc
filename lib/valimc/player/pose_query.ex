@@ -8,14 +8,14 @@ defmodule Valimc.Player.PoseQuery do
   alias Valimc.Living.Air
   alias Valimc.Physics.Kernel
   alias Valimc.Data.PlayerPose
-  alias Valimc.Player.{Motion, MotionQuery}
+  alias Valimc.Player.{Kinetics, Motion, MotionQuery}
   alias Valimc.World.{RainQuery, View}
 
   def signature(player) do
     {player.x, player.y, player.z, Map.get(player, :pose, :standing),
      (player.input.shared_flags &&& 2) != 0, player.abilities.flying,
-     player.game_mode.current == :spectator, Motion.distance(player),
-     Valimc.Player.Kinetics.signature(player), Valimc.World.EntityColliders.signature(player)}
+     player.game_mode.current == :spectator, Motion.distance(player), Kinetics.signature(player),
+     Valimc.World.EntityColliders.signature(player)}
   end
 
   @doc """
@@ -23,10 +23,13 @@ defmodule Valimc.Player.PoseQuery do
   the published snapshots (or a supplied `view`).
   """
   def run(player, view \\ nil) do
-    with {:ok, query} <- Valimc.Player.Kinetics.player_query(player, nil, 0),
+    body = Kinetics.player(player)
+
+    with {:ok, query} <- Kinetics.player_query(body, nil),
          true <- Kernel.bounded?(query) or {:error, :pose_query_limit},
          view = view || View.load(View.new(), query),
-         {:ok, r} <- Valimc.Player.Kinetics.player_rest(view, query, player),
+         {:ok, entities} <- Kinetics.colliders(view, query, player),
+         {:ok, r} <- Kinetics.player_rest(view, query, body, entities),
          {:ok, tick} <- MotionQuery.kinetics(r.tick),
          {:ok, rain} <- RainQuery.sample({player.x, player.y, player.z}, r.top, view, player) do
       {:ok,
@@ -37,7 +40,7 @@ defmodule Valimc.Player.PoseQuery do
          submerged: Air.submerged?(r.eye_water, r.eye_state),
          eye_water: r.eye_water,
          kinetics: Map.put(tick, :rain, rain),
-         ticked: struct!(Motion, r.ticked),
+         ticked: Map.merge(%Motion{}, r.ticked),
          sources: View.owners(view)
        }}
     end

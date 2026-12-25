@@ -75,7 +75,7 @@ for row <- raw["uses"] do
       do:
         for(
           click <- clicks,
-          click != :dialog,
+          not match?({:dialog, _}, click),
           do:
             case click do
               {:command, text} ->
@@ -93,7 +93,7 @@ for row <- raw["uses"] do
 
   got =
     {Sign.write(sign, position, block), if(row["creative"], do: 0, else: consumed), opened,
-     events, ran, if(sign.op, do: Enum.count(clicks, &(&1 == :dialog)), else: 0),
+     events, ran, if(sign.op, do: Enum.count(clicks, &match?({:dialog, _}, &1)), else: 0),
      clicks != [] and not sign.op}
 
   if row["result"] not in result, do: fail.("use", row, row["result"], {result, side})

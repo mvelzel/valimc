@@ -24,6 +24,10 @@ defmodule Valimc.Entity.Publication do
   handoff generations. Their stamps change with the boxes, so stationary
   player physics can invalidate a cached fit when a shulker's lid animates.
 
+  `{:touches, chunk}` rows hold the views a player's touch can take: items,
+  orbs, and arrows and tridents that may be picked up. Most chunks have none,
+  and each player looks at nine every tick (VMC-057b).
+
   The table also keeps the owner's full views, one row per entity rewritten
   when it changes (`{{:entity_source, id}, view}`: what cross-region merge
   discovery and selectors read), and an index of the chunks with rows
@@ -60,11 +64,13 @@ defmodule Valimc.Entity.Publication do
           {chunk, row}, {index, revision} when row == %{} ->
             :ets.delete(table, {:entities, chunk})
             :ets.delete(table, {:colliders, chunk})
+            :ets.delete(table, {:touches, chunk})
             {Map.delete(index, chunk), revision + 1}
 
           {chunk, row}, {index, revision} ->
             stamp = {epoch, revision + 1}
             publish_colliders(table, chunk, stamp, row)
+            publish_touches(table, chunk, row)
             :ets.insert(table, {{:entities, chunk}, stamp, row})
             {Map.put(index, chunk, revision + 1), revision + 1}
         end)
@@ -101,6 +107,26 @@ defmodule Valimc.Entity.Publication do
       _ when colliders == %{} -> :ets.delete(table, key)
       _ -> :ets.insert(table, {key, stamp, colliders})
     end
+  end
+
+  defp publish_touches(table, chunk, views) do
+    key = {:touches, chunk}
+
+    case for({_, view} = entry <- views, touched?(view), into: %{}, do: entry) do
+      touches when touches == %{} -> :ets.delete(table, key)
+      touches -> :ets.insert(table, {key, touches})
+    end
+  end
+
+  defp touched?(%{kind: kind}) when kind in [:item, :orb], do: true
+  defp touched?(%{takeable: true}), do: true
+  defp touched?(_view), do: false
+
+  @doc "The views in `chunk` that a player's touch can take, by id."
+  def touches(table, chunk) do
+    :ets.lookup_element(table, {:touches, chunk}, 2, %{})
+  rescue
+    ArgumentError -> %{}
   end
 
   @doc "Solid collider observations in one chunk, with their publication stamp."

@@ -48,7 +48,7 @@ defmodule Valimc.Player.Kinetics do
   def admissible?(player, velocity) do
     motion = %{player.motion | velocity: velocity}
 
-    case player_query(%{player | motion: motion}, nil) do
+    case player_query(player(%{player | motion: motion}), nil) do
       {:ok, query} -> Kernel.bounded?(query)
       {:error, _} -> false
     end
@@ -58,57 +58,42 @@ defmodule Valimc.Player.Kinetics do
   defp effects(player), do: Map.get(player, :living, %Valimc.Living{}).effects
 
   @doc """
-  The box a player's move to `target` (or its rest, `target` nil) reads:
-  `{:ok, box}`, or `{:error, reason}` past the query bounds.
+  The box a move of `body` (`player/1`) to `target` (or its rest, `target`
+  nil) reads: `{:ok, box}`, or `{:error, reason}` past the query bounds.
   """
-  def player_query(player, target, flags \\ 0) do
-    Valimc.Data.BlockFacts.install!()
-
+  def player_query(body, target, flags \\ 0) do
     Valimc.Native.physics_player_query(
-      player(player),
+      body,
       target && {target.x * 1.0, target.y * 1.0, target.z * 1.0},
       flags
     )
   end
 
   @doc """
-  Validate `player`'s move packet to `target` (`handleMovePlayer`) over
-  `view` (its query box `query`), in one call: the acceptance, pose, swimming, fluid, powder snow
+  Validate the move packet of `body` (`player/1`) to `target` (`handleMovePlayer`) over
+  `view` (its query box `query`, the solid `entities` in it), in one call: the acceptance, pose, swimming, fluid, powder snow
   and eye contact, the packet's and the tick's kinetics, the landing, the
   exhaustion, and the motion after the packet and after the tick.
   """
-  def player_move(view, query, player, target, flags) do
+  def player_move(view, query, body, target, flags, entities) do
     target = {target.x * 1.0, target.y * 1.0, target.z * 1.0}
 
-    with {:ok, entities} <- colliders(view, query, player) do
-      Valimc.Native.physics_player_move(
-        Kernel.native(view, query),
-        player(player),
-        target,
-        flags,
-        border(),
-        entities
-      )
-      |> Kernel.error()
-    end
+    Kernel.native(view, query)
+    |> Valimc.Native.physics_player_move(body, target, flags, border(), entities)
+    |> Kernel.error()
   end
 
-  @doc "Sample a resting `player`'s tick over `view` (its query box `query`), in one call."
-  def player_rest(view, query, player) do
-    with {:ok, entities} <- colliders(view, query, player) do
-      Valimc.Native.physics_player_rest(
-        Kernel.native(view, query),
-        player(player),
-        border(),
-        entities
-      )
-      |> Kernel.error()
-    end
+  @doc "Sample a resting `body`'s tick over `view` (its query box `query`), in one call."
+  def player_rest(view, query, body, entities) do
+    Kernel.native(view, query)
+    |> Valimc.Native.physics_player_rest(body, border(), entities)
+    |> Kernel.error()
   end
 
-  defp colliders(_view, _query, %{game_mode: %{current: :spectator}}), do: {:ok, []}
+  @doc "The solid entities in the box `query` that stop `player`."
+  def colliders(_view, _query, %{game_mode: %{current: :spectator}}), do: {:ok, []}
 
-  defp colliders(view, query, player),
+  def colliders(view, query, player),
     do: Valimc.World.EntityColliders.collect(view, query, Map.get(player, :entity_id))
 
   defp border do

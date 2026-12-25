@@ -1112,6 +1112,10 @@ defmodule Valimc.World.Region do
       # `:manual` groups (tests) tick only through `step/2`, numbered on their own.
       manual: false,
       tick_timer: nil,
+      # Until when messages go before a due tick (`tick_if_due/1`).
+      tick_rest: nil,
+      # Ticks the players of a `:manual` group, whose own are stepped.
+      players_timer: nil,
       tick_steps: nil,
       commit_timer: nil,
       commit_ms: RegionStorage.commit_ms(),
@@ -1259,8 +1263,31 @@ defmodule Valimc.World.Region do
     do: ProfileWork.callback(call_kind(message), fn -> owner_call(message, from, state) end)
 
   @impl true
-  def handle_info(message, state),
-    do: ProfileWork.callback(info_kind(message), fn -> owner_info(message, state) end)
+  def handle_info(message, state) do
+    case ProfileWork.callback(info_kind(message), fn -> owner_info(message, state) end) do
+      {:noreply, state} -> tick_if_due(state)
+      other -> other
+    end
+  end
+
+  # A due tick goes before the messages that wait, as vanilla's server handles
+  # packets between ticks: a group with more to do than time falls behind on
+  # its players' packets, whose connections then read no more of them, not on
+  # its ticks (VMC-057b). After a tick messages get as long as it took, so
+  # ticks longer than their interval leave the players half the time.
+  defp tick_if_due(%{tick_rest: rest, tick_timer: timer} = state)
+       when timer != nil and rest != nil do
+    now = System.monotonic_time(:millisecond)
+
+    if now >= rest and now >= state.tick_clock.deadline do
+      tick = {:tick, state.tick_clock.token}
+      ProfileWork.callback(:tick, fn -> owner_info(tick, state) end)
+    else
+      {:noreply, state}
+    end
+  end
+
+  defp tick_if_due(state), do: {:noreply, state}
 
   defp call_kind({:host_player, _}), do: :player
   defp call_kind({:player_call, _, _}), do: :player
@@ -1295,7 +1322,7 @@ defmodule Valimc.World.Region do
 
   # A connection's player enters play here (`Valimc.Player.Host`).
   defp owner_call({:host_player, session}, _from, state),
-    do: {:reply, :ok, Host.host(state, session)}
+    do: {:reply, :ok, state |> Host.host(session) |> watch_players()}
 
   defp owner_call({:player_routed, uuid}, from, state) do
     GenServer.reply(from, :ok)
@@ -1911,8 +1938,10 @@ defmodule Valimc.World.Region do
 
             result =
               ProfileWork.tick(fn ->
-                state = run_tick(%{state | tick_clock: clock, tick_steps: steps}, clock.tick, now)
-                lifecycle(state, delay, now)
+                %{state | tick_clock: clock, tick_steps: steps}
+                |> run_tick(clock.tick, now)
+                |> tick_players()
+                |> lifecycle(delay, now)
               end)
 
             # Lifecycle includes transfer and commit preparation. A retired or
@@ -1928,16 +1957,18 @@ defmodule Valimc.World.Region do
             result
 
           {false, steps} ->
-            lifecycle(
-              %{state | tick_steps: steps, tick_clock: %{clock | tick: state.tick_clock.tick}},
-              delay,
-              now
-            )
+            # Its players tick on, as vanilla's connections do.
+            %{state | tick_steps: steps, tick_clock: %{clock | tick: state.tick_clock.tick}}
+            |> tick_players()
+            |> lifecycle(delay, now)
         end
     end
   end
 
   defp owner_info({:tick, _}, state), do: {:noreply, state}
+
+  defp owner_info(:tick_players, state),
+    do: {:noreply, watch_players(tick_players(%{state | players_timer: nil}))}
 
   # The commit timer cuts the sections changed since the last cut; once a
   # second every section, for what is due by time alone (item motion, a
@@ -2122,7 +2153,7 @@ defmodule Valimc.World.Region do
       {:noreply, state}
     else
       state = Enum.reduce(sections, %{state | retiring: false}, &adopt/2)
-      state = Enum.reduce(sessions, state, &Host.host(&2, &1))
+      state = sessions |> Enum.reduce(state, &Host.host(&2, &1)) |> watch_players()
       send(from, {:held, ref})
       state = if sections == [], do: state, else: collect_soon(state)
 
@@ -2628,7 +2659,9 @@ defmodule Valimc.World.Region do
     # this one's work ended, not from when it began.
     remaining = ceil(state.tick_clock.deadline - System.monotonic_time(:millisecond))
 
-    state
+    ended = System.monotonic_time(:millisecond)
+
+    %{state | tick_rest: 2 * ended - now}
     |> heap()
     |> schedule_tick(state.tick_clock, max(0, min(delay, remaining)))
     |> retire()
@@ -2683,6 +2716,16 @@ defmodule Valimc.World.Region do
         {:stop, :normal, state}
     end
   end
+
+  defp tick_players(%{players: players} = state) when players == %{}, do: state
+  defp tick_players(state), do: ProfileWork.phase(:players, fn -> Host.tick(state) end)
+
+  # The players of a group whose ticks are stepped by hand tick on a timer.
+  defp watch_players(%{manual: true, players_timer: nil, players: players} = state)
+       when players != %{},
+       do: %{state | players_timer: Process.send_after(self(), :tick_players, 50)}
+
+  defp watch_players(state), do: state
 
   # A group with sections or players ticks on its timer, unless tests step it.
   defp schedule_tick(state, clock, delay) do

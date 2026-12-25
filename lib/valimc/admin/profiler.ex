@@ -140,6 +140,9 @@ defmodule Valimc.Admin.Profiler do
 
       {:ok, validated} ->
         id = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+        # The VM shows eight frames unless told otherwise: too few to say what
+        # a group was doing. It stays so: exceptions show more then, too.
+        :erlang.system_flag(:backtrace_depth, 48)
 
         capture = %{
           id: id,
