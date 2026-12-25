@@ -166,7 +166,7 @@ defmodule Valimc.Entity.MobFacts do
     end
 
     %{
-      "enchantments" => TagFacts.read!("registry/enchantments.json", tags)["enchantments"],
+      "enchantments" => Valimc.Data.EnchantmentParts.read!(tags).enchantments,
       "items" => Facts.read!("protocol/items.json")["items"],
       "damage_defaults" => present.("minecraft:damage"),
       "kinetic_defaults" => present.("minecraft:kinetic_weapon"),

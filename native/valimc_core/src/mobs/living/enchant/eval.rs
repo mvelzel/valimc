@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::mobs::facts::MobFacts;
-use crate::mobs::model::Slot;
 use crate::mobs::random::LegacyRandom;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -124,7 +123,7 @@ impl ValueEffect {
 }
 
 /// An entity as requirements read it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct EntityView {
     pub type_id: u16,
     pub on_ground: bool,
@@ -141,9 +140,20 @@ pub struct EntityView {
     pub horizontal_speed: f64,
     pub fall_distance: f64,
     pub tick_count: i32,
+    /// What it does: `ON_FIRE`, `SNEAKING`, `SPRINTING` and `SWIMMING`.
+    pub state: u8,
+    /// Its effects' registry ids and amplifiers.
+    pub effects: Vec<(i32, i32)>,
+    /// The items it wears and holds, by `Slot`.
+    pub equipment: Vec<(u8, i32)>,
     /// A player's game mode (`"survival"`...) and food level.
     pub player: Option<(String, i32)>,
 }
+
+pub const ON_FIRE: u8 = 1;
+pub const SNEAKING: u8 = 2;
+pub const SPRINTING: u8 = 4;
+pub const SWIMMING: u8 = 8;
 
 /// A loot context as the enchantment contexts build it.
 #[derive(Clone, Copy, Default)]
@@ -203,7 +213,7 @@ impl Engine {
                     && direct.is_none_or(|d| d == is_direct)
             }),
             Condition::MatchTool(items) => ctx.tool.is_some_and(|tool| match items {
-                Ok(id) => tool == *id,
+                Ok(ids) => ids.contains(&tool),
                 Err(tag) => mob.item_tag(tool, tag),
             }),
             Condition::Chance(chance) => draws.float() < chance.at(level),
@@ -389,13 +399,16 @@ impl Engine {
         out
     }
 
-    /// Whether enchantment `name` turns blocks about its bearer into others.
-    pub fn replaces_disk(&self, name: &str) -> bool {
-        self.get(name).is_some_and(|d| {
-            d.location_changed
-                .iter()
-                .any(|(e, _)| matches!(e, Effect::ReplaceDisk { .. }))
-        })
+    /// Whether enchantment `name` does anything as its bearer comes to another block.
+    pub fn changes_location(&self, name: &str) -> bool {
+        self.get(name)
+            .is_some_and(|d| !d.location_changed.is_empty())
+    }
+
+    /// Whether enchantment `name` does anything every tick.
+    pub fn ticks(&self, name: &str) -> bool {
+        self.get(name)
+            .is_some_and(|d| d.entity.contains_key(&EntityHook::Tick))
     }
 
     /// `runLocationChangedEffects` for the item in `slot`: `active` holds
@@ -554,6 +567,21 @@ fn entity_matches(mob: &MobFacts, p: &EntityPredicate, e: &EntityView) -> bool {
             .is_none_or(|m| e.horizontal_speed >= m)
         && p.min_fall_distance.is_none_or(|m| e.fall_distance >= m)
         && p.periodic_tick.is_none_or(|n| e.tick_count % n == 0)
+        && e.state & p.state.0 == p.state.1
+        && p.effects.iter().all(|(id, least, most)| {
+            let mut own = e.effects.iter();
+            own.any(|(own, amplifier)| own == id && (least..=most).contains(&amplifier))
+        })
+        && p.equipment.iter().all(|(slot, items)| {
+            let mut own = e.equipment.iter();
+            let item = own
+                .find(|(own, _)| *own == *slot as u8)
+                .map(|(_, item)| *item);
+            item.is_some_and(|item| match items {
+                Ok(ids) => ids.contains(&item),
+                Err(tag) => mob.item_tag(item, tag),
+            })
+        })
         && p.player.as_ref().is_none_or(|(modes, food)| {
             e.player.as_ref().is_some_and(|(mode, level)| {
                 (modes.is_empty() || modes.iter().any(|m| m == mode))
@@ -589,18 +617,18 @@ pub enum Action {
     Particles(Box<Particles>),
     /// Spawn one of the types at the entity's position (`TRIGGERED`).
     Summon(Vec<String>, bool),
-    /// `ServerLevel.explode` with the radius and knockback multiplier.
-    Explode(Box<Explode>, f32, Option<f32>),
-    /// `replace_disk`: radius and height (blocks), offset, the predicate
-    /// the positions must pass, the state and game event.
-    ReplaceDisk {
-        radius: i32,
-        height: i32,
+    /// `ServerLevel.explode`: its number, the radius and the knockback multiplier.
+    Explode(usize, f32, Option<f32>),
+    /// What the block rules do (`Effect::Place`) at a cell off the entity's, or in a disk of
+    /// this radius and height about it.
+    Place {
+        placer: usize,
         offset: [i32; 3],
-        predicate: Option<BlockPredicate>,
-        state: (String, Vec<(String, String)>),
+        disk: Option<(i32, i32)>,
         event: Option<String>,
     },
+    /// Run the function as the entity where it is.
+    Function(String),
     /// Add a transient attribute modifier (attribute, id/slot, amount, op).
     AddModifier(String, String, f32, u8),
     /// Remove it.
@@ -657,26 +685,25 @@ fn apply(effect: &Effect, level: i32, draws: &mut dyn Draws, out: &mut Vec<Actio
         }
         Effect::Particles(p) => out.push(Action::Particles(p.clone())),
         Effect::Summon(types, team) => out.push(Action::Summon(types.clone(), *team)),
-        Effect::Explode(e) => out.push(Action::Explode(
-            e.clone(),
-            e.radius.at(level).max(0.0),
-            e.knockback_multiplier.as_ref().map(|k| k.at(level)),
+        Effect::Explode(number, radius, knockback) => out.push(Action::Explode(
+            *number,
+            radius.at(level).max(0.0),
+            knockback.as_ref().map(|k| k.at(level)),
         )),
-        Effect::ReplaceDisk {
-            radius,
-            height,
+        Effect::Place {
+            placer,
             offset,
-            predicate,
-            state,
+            disk,
             event,
-        } => out.push(Action::ReplaceDisk {
-            radius: radius.at(level) as i32,
-            height: height.at(level) as i32,
+        } => out.push(Action::Place {
+            placer: *placer,
             offset: *offset,
-            predicate: predicate.clone(),
-            state: state.clone(),
+            disk: disk
+                .as_ref()
+                .map(|(radius, height)| (radius.at(level) as i32, height.at(level) as i32)),
             event: event.clone(),
         }),
+        Effect::Function(name) => out.push(Action::Function(name.clone())),
         // A location effect applied as an entity effect does nothing more.
         Effect::Attribute(..) => {}
     }

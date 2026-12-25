@@ -842,12 +842,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             ivec(cell),
             Value::Int(*state as i64),
         ]),
-        Effect::Freeze { cell, from, to } => Value::tuple([
-            Value::atom("freeze"),
-            ivec(cell),
-            Value::Int(i64::from(*from)),
-            Value::Int(i64::from(*to)),
-        ]),
+        Effect::Enchanted(v) => tagged("enchanted", v.clone()),
         Effect::TakeBlock(v) => tagged("take_block", v.clone()),
         Effect::PlaceCarried { cell, state } => Value::tuple([
             Value::atom("place_carried"),

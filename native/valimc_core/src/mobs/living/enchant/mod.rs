@@ -15,10 +15,12 @@
 
 mod eval;
 mod parse;
+mod value;
 
 pub use eval::*;
 pub use parse::float_provider;
 
+use crate::mobs::model::Slot;
 use crate::physics::cells::CellMap;
 
 /// `LevelBasedValue`.
@@ -113,6 +115,12 @@ pub struct EntityPredicate {
     pub min_horizontal_speed: Option<f64>,
     pub min_fall_distance: Option<f64>,
     pub periodic_tick: Option<i32>,
+    /// Which of `EntityView::state` it asks for, and how they must be.
+    pub state: (u8, u8),
+    /// Effects by registry id it must have, each with the least and most amplifier.
+    pub effects: Vec<(i32, i32, i32)>,
+    /// What it must wear or hold: any of these items, or of the tag.
+    pub equipment: Vec<(Slot, Result<Vec<i32>, String>)>,
     /// `type_specific/player`: its game modes (empty: any) and least food.
     pub player: Option<(Vec<String>, Option<i32>)>,
 }
@@ -126,8 +134,8 @@ pub enum Condition {
     Entity(Who, EntityPredicate),
     /// `damage_source_properties`: tags (namespaced) and `is_direct`.
     Damage(Vec<(String, bool)>, Option<bool>),
-    /// `match_tool`: an item (`Ok`) or item tag (`Err`).
-    MatchTool(Result<i32, String>),
+    /// `match_tool`: items (`Ok`) or an item tag (`Err`).
+    MatchTool(Result<Vec<i32>, String>),
     /// `random_chance`.
     Chance(Level),
     Active(bool),
@@ -136,23 +144,11 @@ pub enum Condition {
     Location(Option<String>, Option<bool>),
 }
 
-/// A block predicate (`replace_disk`'s).
-#[derive(Clone, Debug, PartialEq)]
-pub enum BlockPredicate {
-    AllOf(Vec<BlockPredicate>),
-    /// `matching_block_tag`: offset and tag (namespaced).
-    Tag([i32; 3], String),
-    /// `matching_blocks`: offset and block names.
-    Blocks([i32; 3], Vec<String>),
-    /// `matching_fluids`: offset and fluid names.
-    Fluids([i32; 3], Vec<String>),
-    Unobstructed,
-}
-
 /// `SpawnParticlesEffect`'s position and velocity sources.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Particles {
-    pub particle: String,
+    /// Its number in `Valimc.Data.EnchantmentParts`.
+    pub particle: usize,
     /// `(in bounding box, offset, scale)` for x/z and for y.
     pub horizontal: (bool, f32, f32),
     pub vertical: (bool, f32, f32),
@@ -160,22 +156,6 @@ pub struct Particles {
     pub horizontal_velocity: (f32, FloatProvider),
     pub vertical_velocity: (f32, FloatProvider),
     pub speed: FloatProvider,
-}
-
-/// `ExplodeEffect`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Explode {
-    pub attribute_to_user: bool,
-    pub damage_type: Option<String>,
-    pub knockback_multiplier: Option<Level>,
-    pub immune_blocks: Option<String>,
-    pub offset: [f64; 3],
-    pub radius: Level,
-    pub create_fire: bool,
-    pub block_interaction: String,
-    pub small_particle: String,
-    pub large_particle: String,
-    pub sound: String,
 }
 
 /// `EnchantmentEntityEffect` and the location effects.
@@ -198,15 +178,19 @@ pub enum Effect {
     Sound(Vec<String>, FloatProvider, FloatProvider),
     Particles(Box<Particles>),
     Summon(Vec<String>, bool),
-    Explode(Box<Explode>),
-    ReplaceDisk {
-        radius: Level,
-        height: Level,
+    /// `explode`: its number in `Valimc.Data.EnchantmentParts`, radius and knockback multiplier.
+    Explode(usize, Level, Option<Level>),
+    /// `replace_block`, `set_block_properties` and, with its radius and height,
+    /// `replace_disk`: what the block rules do there (`rules::transform::Placer`, by its
+    /// number) and the game event of each block changed.
+    Place {
+        placer: usize,
         offset: [i32; 3],
-        predicate: Option<BlockPredicate>,
-        state: (String, Vec<(String, String)>),
+        disk: Option<(Level, Level)>,
         event: Option<String>,
     },
+    /// `run_function`
+    Function(String),
     /// A location effect's attribute modifier: attribute, id, amount,
     /// operation (0 add, 1 multiplied base, 2 multiplied total).
     Attribute(String, String, Level, u8),

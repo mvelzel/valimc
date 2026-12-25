@@ -179,6 +179,8 @@ pub struct Rules {
     pub growth: Option<growth::Growth>,
     /// Live play's tool transformers (`priv/physics/block_transformers.json`).
     pub transformers: Option<transform::Transformers>,
+    /// What enchantments do with blocks (`Valimc.Data.EnchantmentParts`).
+    pub placers: transform::Placers,
     /// Frosted ice (VMC-037q).
     pub ice: ice::FrostedIce,
     /// What burns (VMC-031c, `priv/physics/fire.json`), when given, the
@@ -258,6 +260,7 @@ impl Rules {
             power: None,
             growth: None,
             transformers: None,
+            placers: transform::Placers::default(),
             placement: None,
         })
     }
@@ -300,6 +303,10 @@ impl Rules {
             .get("transformers")
             .map(|t| transform::Transformers::parse(t, &table))
             .transpose()?;
+        let placers = json
+            .get("placers")
+            .map(|p| transform::Placers::parse(p, &table))
+            .transpose()?;
         let flames = json
             .get("fire")
             .map(|f| burn::Flames::parse(f, &table))
@@ -313,6 +320,7 @@ impl Rules {
         rules.power = power;
         rules.growth = growth;
         rules.transformers = transformers;
+        rules.placers = placers.unwrap_or_default();
         rules.placement = json.get("placement").map(Placement::parse).transpose()?;
         if let Some(dampening) = json.get("frosted_ice_dampening") {
             rules.ice.dampening = dampening.as_i32()?;

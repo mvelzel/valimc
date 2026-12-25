@@ -28,9 +28,9 @@ defmodule Valimc.World.Explosion do
   it only pushes. Its rays pass every block but `#blocks_wind_charge_explosions`,
   and what they reach is triggered instead of broken (`triggers/2`, VMC-043m5):
   doors, trapdoors, gates, buttons, levers, bells and lit candles, by a job
-  that asks each owner (`Region.gust/2`). The mace's Wind Burst
-  (`wind_burst/2`, VMC-037q) is one with its own knockback multiplier
-  (`knockback`, which scales every push) and the wind charge's burst sound; so
+  that asks each owner (`Region.gust/2`). An enchantment's (`enchantment/5`), such as
+  the mace's Wind Burst, may be one, with its own knockback multiplier
+  (`knockback`, which scales every push), particles and sound; so
   is a wind charge's (`wind_charge/3`), whose type `charge` names: it moves no
   item, hanging or armour stand, and a breeze's triggers blocks only while
   mobs may grief.
@@ -97,7 +97,11 @@ defmodule Valimc.World.Explosion do
     frees_bees: false,
     # Whether the first mob it kills that has a head loses it (a charged
     # creeper's).
-    beheads: false
+    beheads: false,
+    # An enchantment's (`enchantment/4`): the only states that stop its rays, or
+    # nil, and how clients show it (`ExplodePacket.shown/1`).
+    immune: nil,
+    shown: nil
   ]
 
   # `#blocks_wind_charge_explosions`.
@@ -184,11 +188,41 @@ defmodule Valimc.World.Explosion do
     }
 
   @doc """
-  Wind Burst's explosion at `center` (`ExplodeEffect`: no damage type, no
-  source, `TRIGGER`): radius `radius`, every push scaled by `knockback`
-  (`SimpleExplosionDamageCalculator`'s multiplier).
+  An enchantment's explosion `about` (`Valimc.Living.Enchant.explosion/1`) at `{x, y, z}`
+  (`ExplodeEffect`), of `radius`, every push scaled by `knockback` (nil: as any); `by` is
+  the entity it goes off at (a hit's `attacker`).
   """
-  def wind_burst(center, radius, knockback),
+  def enchantment(about, {x, y, z}, radius, knockback, by) do
+    {ox, oy, oz} = about.offset
+    griefs = about.interaction != "mob" or GameRules.get(:mob_griefing)
+    blocks = about.interaction != "none" and griefs
+
+    decay =
+      case about.interaction do
+        "block" -> GameRules.get(:block_explosion_drop_decay)
+        "mob" -> GameRules.get(:mob_explosion_drop_decay)
+        "tnt" -> GameRules.get(:tnt_explosion_drop_decay)
+        _ -> false
+      end
+
+    %__MODULE__{
+      center: {x + ox, y + oy, z + oz},
+      radius: radius * 1.0,
+      fire: about.fire,
+      decay: decay,
+      blocks: blocks,
+      interacts: blocks,
+      damages: about.damage_type != nil,
+      source: about.damage_type && Valimc.Protocol.DamageTypes.named(about.damage_type),
+      attacker: if(about.blames, do: by),
+      wind: about.interaction == "trigger",
+      knockback: (knockback || 1.0) * 1.0,
+      immune: about.immune,
+      shown: about.shown
+    }
+  end
+
+  defp wind_burst(center, radius, knockback),
     do: %__MODULE__{
       center: center,
       radius: radius * 1.0,
@@ -246,7 +280,8 @@ defmodule Valimc.World.Explosion do
 
     resist =
       cond do
-        explosion.wind != false -> {:only, windproof()}
+        explosion.immune != nil -> {:only, explosion.immune}
+        explosion.wind != false and explosion.shown == nil -> {:only, windproof()}
         explosion.soft -> {:soft, wither_immune()}
         explosion.rails -> {:spared, []}
         true -> {:spared, Rails.states()}

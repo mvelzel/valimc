@@ -1019,17 +1019,16 @@ pub(crate) fn hit_of(rules: &Rules, v: &Value) -> NifResult<Hit> {
         .and_then(Value::as_int)
         .map(|p| p as u8);
     hit.post_attack = field(m, "post_attack").and_then(Value::as_bool) == Some(true);
-    hit.attacker_motion = match field(m, "attacker_motion") {
-        Some(v) => {
-            let [fall, ground, flying] = v.as_tuple_n::<3>().ok_or(rustler::Error::BadArg)?;
-            Some((
-                number(fall)?,
-                ground.as_bool() == Some(true),
-                flying.as_bool() == Some(true),
-            ))
-        }
-        None => None,
+    hit.weather = match field(m, "weather").and_then(Value::as_tuple_n::<2>) {
+        Some([thunders, sky]) => (
+            thunders.as_bool() == Some(true),
+            sky.as_bool() == Some(true),
+        ),
+        None => (false, false),
     };
+    hit.seen = field(m, "seen")
+        .and_then(valimc_core::mobs::living::enchant::EntityView::of)
+        .map(Box::new);
     hit.stab = match field(m, "stab") {
         Some(v) => {
             let [damages, knockback] = v.as_tuple_n::<2>().ok_or(rustler::Error::BadArg)?;
@@ -1112,7 +1111,8 @@ pub(crate) fn act<'a, R: Encoder>(
 
 /// `Combat.resolve/2` of `hit` on mob `id`: `{:ok, {outcome, events,
 /// {position, row}}}` with `outcome` `{hurt, full, died, previous,
-/// health, {resisted, absorbed}, post-attack actions on the attacker}`.
+/// health, {resisted, absorbed}, {post-attack actions on the attacker, what
+/// enchantments do around it}}`.
 #[rustler::nif]
 fn mob_section_hurt<'a>(
     env: Env<'a>,
@@ -1132,7 +1132,10 @@ fn mob_section_hurt<'a>(
             r.previous,
             r.health,
             (r.spared.resisted, r.spared.absorbed),
-            crate::enchant::Actions(r.post),
+            (
+                crate::enchant::Actions(r.post),
+                crate::enchant::Around(r.around),
+            ),
         )
     })
 }
@@ -1681,6 +1684,9 @@ pub(crate) fn hit_value(rules: &Rules, hit: &Hit) -> Value {
     if hit.post_attack {
         m.insert_atom("post_attack", Value::bool(true));
     }
+    if let Some(seen) = &hit.seen {
+        m.insert_atom("seen", seen.value());
+    }
     Value::Map(m)
 }
 
@@ -2080,10 +2086,9 @@ fn mob_section_effect<'a>(
             *air = (*air + 1800).min(6000);
         })
     } else if tag == atoms::ignite() {
-        let ticks: i32 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
-        act(env, &res, id, |_, mob, _| {
-            let fire = &mut mob.body.mob.living.fire_ticks;
-            *fire = (*fire).max(ticks);
+        let ticks: i64 = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        act(env, &res, id, |rules, mob, _| {
+            valimc_core::mobs::combat::ignite(rules, mob, ticks)
         })
     } else if tag == atoms::witnessed() {
         use valimc_core::mobs::village::{gossip::GossipType, merchant};

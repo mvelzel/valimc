@@ -219,13 +219,8 @@ pub enum Effect {
         cell: [i32; 3],
         state: u16,
     },
-    /// `{:freeze, cell, from, to}`: the ice its Frost Walker makes of water
-    /// no body stands in.
-    Freeze {
-        cell: [i32; 3],
-        from: u16,
-        to: u16,
-    },
+    /// `{:enchanted, action, position}`: what an enchantment of its does in the world.
+    Enchanted(Value),
     /// `{:statue, cell, state}`: the statue a copper golem becomes, of its
     /// name.
     Statue {

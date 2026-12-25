@@ -1047,3 +1047,105 @@ fn the_ai_mind_hears_hurts_and_resets_its_ambient_timer() {
     );
     assert_eq!(s.hurt_by.map(|(r, t)| (r.uuid, t)), Some(([2; 16], 41)));
 }
+
+/// What only packs' enchantments ask of an entity: what it wears, its
+/// effects and what it does.
+#[test]
+fn requirements_ask_what_an_entity_wears_has_and_does() {
+    use enchant::{Context, EntityView, ValueHook, SNEAKING, SPRINTING};
+    let mob = mob_facts();
+    let value = |predicate: &str, view: &EntityView| {
+        let text = format!(
+            r##"{{"minecraft:t": {{"slots": ["mainhand"], "effects": {{"minecraft:damage": [
+              {{"effect": {{"type": "minecraft:add", "value": 5.0}}, "requirements": {{
+                "type": "minecraft:entity_properties", "entity": "this", "predicate": {predicate}}}}}]}}}}}}"##
+        );
+        let enchant = enchant::Engine::parse(&json(&text), &mob).unwrap();
+        let ctx = Context {
+            this: Some(view),
+            ..Default::default()
+        };
+        let mut draws = enchant::Own::default();
+        enchant.value(
+            &mob,
+            ValueHook::Damage,
+            &[("minecraft:t", 1)],
+            &ctx,
+            &mut draws,
+            1.0,
+        )
+    };
+    let entity = EntityView {
+        state: SNEAKING,
+        effects: vec![(
+            EFFECTS.iter().position(|e| *e == "poison").unwrap() as i32,
+            1,
+        )],
+        equipment: vec![(Slot::Feet as u8, 3)],
+        ..Default::default()
+    };
+    let running = EntityView {
+        state: SNEAKING | SPRINTING,
+        ..Default::default()
+    };
+    for (predicate, view, holds) in [
+        (
+            r#"{"minecraft:flags": {"is_sneaking": true}}"#,
+            &entity,
+            true,
+        ),
+        (
+            r#"{"minecraft:flags": {"is_sneaking": true, "is_sprinting": false}}"#,
+            &entity,
+            true,
+        ),
+        (
+            r#"{"minecraft:flags": {"is_sneaking": true, "is_sprinting": false}}"#,
+            &running,
+            false,
+        ),
+        (
+            r#"{"minecraft:flags": {"is_on_fire": true}}"#,
+            &entity,
+            false,
+        ),
+        (
+            r#"{"minecraft:effects": {"minecraft:poison": {}}}"#,
+            &entity,
+            true,
+        ),
+        (
+            r#"{"minecraft:effects": {"minecraft:poison": {"amplifier": 1}}}"#,
+            &entity,
+            true,
+        ),
+        (
+            r#"{"minecraft:effects": {"minecraft:poison": {"amplifier": {"min": 2}}}}"#,
+            &entity,
+            false,
+        ),
+        (
+            r#"{"minecraft:effects": {"minecraft:speed": {}}}"#,
+            &entity,
+            false,
+        ),
+        (
+            r##"{"minecraft:equipment": {"feet": {"items": "#minecraft:enchantable/armor"}}}"##,
+            &entity,
+            true,
+        ),
+        (
+            r##"{"minecraft:equipment": {"head": {"items": "#minecraft:enchantable/armor"}}}"##,
+            &entity,
+            false,
+        ),
+        (
+            r##"{"minecraft:equipment": {"feet": {"items": "#minecraft:enchantable/armor"}}}"##,
+            &running,
+            false,
+        ),
+    ] {
+        let expected = if holds { 6.0 } else { 1.0 };
+        assert_eq!(value(predicate, view), expected, "{predicate}");
+    }
+}

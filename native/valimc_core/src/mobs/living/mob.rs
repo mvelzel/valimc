@@ -15,7 +15,8 @@ use super::super::model::{
 };
 use super::super::term::Value;
 use super::damage::{self, Resolved};
-use super::enchant::{EntityView, ValueHook};
+use super::enchant::ValueHook;
+use super::enchanted;
 use super::enchantments::{self, Parties};
 use super::facts::{entity_tag, tag, LivingFacts};
 use super::{effects, emax, f, health, items, FLOAT_MAX};
@@ -86,7 +87,8 @@ pub fn fresh(facts: &LivingFacts, mob_facts: &MobFacts, ty: Type, family: &dyn F
         death: None,
         spawns: Vec::new(),
         calls: Vec::new(),
-        stood: None,
+        enchanted: Vec::new(),
+        looked: None,
         persistent: false,
         left_handed: false,
         can_pick_up_loot: false,
@@ -152,6 +154,7 @@ pub fn hurt(
     mob_facts: &MobFacts,
     ty: Type,
     mob: &mut Mob,
+    on_ground: bool,
     hit: &Hit,
     absorbs: bool,
 ) -> Option<Outcome> {
@@ -171,11 +174,7 @@ pub fn hurt(
     if facts.is(source, tag::DAMAGES_HELMET) && mob.equipment.get(Slot::Head).is_some() {
         amount = f(amount * 0.75);
     }
-    let this = EntityView {
-        type_id: ty.id,
-        fall_distance: mob.motion.fall_distance,
-        ..Default::default()
-    };
+    let this = enchanted::plain(ty, mob, on_ground);
     let parties = Parties::new(mob_facts, this, hit);
     let weapon = breaching(hit);
     let breach = |share| {

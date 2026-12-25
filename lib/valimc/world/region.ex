@@ -674,8 +674,7 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
-  Block edits of a player's enchantment in one rule run (VMC-037q: Frost
-  Walker's ice), each `{:edit, cell, from, to, nil, options}` as
+  Block edits of a command, a debug stick or a portal in one rule run, each `{:edit, cell, from, to, nil, options}` as
   `Valimc.World.BlockRules` takes it, in the owner's section: `{:ok,
   results}`, 1 per edit that changed its cell, else 0.
   """

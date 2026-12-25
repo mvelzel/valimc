@@ -41,6 +41,7 @@ defmodule Valimc.World.Section.Shots do
 
   alias Valimc.World.Section.{
     Arena,
+    Enchanted,
     Fishing,
     Hangings,
     ItemSpawners,
@@ -122,6 +123,7 @@ defmodule Valimc.World.Section.Shots do
   defp tick_shots(state, [], []), do: state
 
   defp tick_shots(state, projectiles, clouds) do
+    {projectiles, state} = Enum.map_reduce(projectiles, state, &enchanted/2)
     {projectiles, state} = Pearls.leave(state, projectiles)
     {projectiles, state} = travel(state, projectiles)
     targets = projectile_targets(state)
@@ -311,6 +313,30 @@ defmodule Valimc.World.Section.Shots do
   defp shooter(%{body: %{data: %{owner: %{player: true, uuid: uuid}}}}), do: uuid
   defp shooter(_entry), do: nil
 
+  # A projectile's owner as a hit's attacker.
+  defp owner(%{body: %{data: %{owner: %{} = owner}}}), do: Projectile.attacker(owner)
+  defp owner(_entry), do: nil
+
+  # What its weapon's enchantments do with a projectile that has just been shot
+  # (`Projectile.applyOnProjectileSpawned`).
+  defp enchanted({id, %{entity: e, body: %{data: %{enchanted: actions}} = body} = entry}, state) do
+    body = %{body | data: Map.delete(body.data, :enchanted)}
+    {pushes, actions} = Enum.split_with(actions, &match?({:impulse, _, _, _}, &1))
+
+    velocity =
+      Enum.reduce(pushes, body.velocity, fn {:impulse, direction, scale, magnitude}, {x, y, z} ->
+        {dx, dy, dz} =
+          Valimc.Living.Spear.impulse(direction, scale, magnitude, body.pitch, body.yaw)
+
+        {x + dx, y + dy, z + dz}
+      end)
+
+    entry = %{entry | body: %{body | velocity: velocity}}
+    {{id, entry}, projectile_effect(state, entry, {:enchanted, actions, {e.x, e.y, e.z}})}
+  end
+
+  defp enchanted(projectile, state), do: {projectile, state}
+
   defp vex_owner(%{data: %{owner: <<_::binary-size(16)>> = owner}}), do: owner
   defp vex_owner(_body), do: nil
 
@@ -412,7 +438,10 @@ defmodule Valimc.World.Section.Shots do
     {hurt, state}
   end
 
-  defp projectile_outcome(state, %{ref: {:mob, sid}} = target, hit) do
+  defp projectile_outcome(state, target, hit),
+    do: hit_outcome(state, target, Enchanted.weathered(state, target, hit))
+
+  defp hit_outcome(state, %{ref: {:mob, sid}} = target, hit) do
     case group_entry(state, sid) do
       {key, store, %{entity: %{uuid: uuid}} = entry} ->
         if Map.get(target, :uuid, uuid) == uuid do
@@ -455,7 +484,7 @@ defmodule Valimc.World.Section.Shots do
                 state
             end
 
-          {outcome, state}
+          {outcome, Enchanted.after_hit(state, entry, hit, outcome)}
         else
           {%{hurt: false}, state}
         end
@@ -467,7 +496,7 @@ defmodule Valimc.World.Section.Shots do
 
   # The same way an explosion reaches it, so a fireball's or a skull's own
   # hit comes before its blast (VMC-045b2a).
-  defp projectile_outcome(state, %{ref: {:player, uuid}}, hit) do
+  defp hit_outcome(state, %{ref: {:player, uuid}}, hit) do
     effect = {:players, {:hit, uuid, hit}}
     {%{hurt: true}, %{state | sibling_effects: state.sibling_effects ++ [effect]}}
   end
@@ -528,8 +557,11 @@ defmodule Valimc.World.Section.Shots do
   def projectile_effect(state, _entry, {kind, record}) when kind in [:spawn, :cloud],
     do: commit_landings(state, %{}, [record])
 
-  def projectile_effect(state, entry, {:bolt, position}),
-    do: create_group_body(state, World.Lightning.record(position, false, shooter(entry)))
+  # What the enchantments of its weapon do where it hit (VMC-008c4).
+  def projectile_effect(state, entry, {:enchanted, actions, at}) do
+    by = owner(entry)
+    Enum.reduce(actions, state, &Enchanted.act(&2, Enchanted.body(entry), at, &1, by))
+  end
 
   # What the hit before it killed is dead, and has dropped what it left.
   def projectile_effect(state, _entry, {:explode, explosion}),

@@ -1,11 +1,11 @@
 defmodule Valimc.Protocol.Particles do
   @moduledoc """
   Every particle type's network id, from the command facts' particle list
-  (`CommandTreeOracle`), for the simple particles effects send (VMC-037q:
-  an enchantment's `spawn_particles`).
+  (`CommandTreeOracle`), and the packets of the particles that the server sends.
   """
   use Valimc.Data.Facts, "commands/facts.json"
-  alias Valimc.Protocol.{Packets, Wire}
+  alias Valimc.Data.Blocks
+  alias Valimc.Protocol.{ItemTypes, Packets, Wire}
 
   @ids Map.new(@facts["particles"], &{&1["id"], &1["network_id"]})
 
@@ -16,18 +16,57 @@ defmodule Valimc.Protocol.Particles do
   def id(name), do: Map.fetch!(@ids, name)
 
   @doc """
-  `ServerLevel.sendParticles` of simple particle `name` with a count of 0:
-  one particle moving along `{dx, dy, dz}` at `speed`.
+  The particle that `form` is in a file of a pack: `{id, option}` for `packet/7`. An item's
+  components are left out.
   """
-  def moving(name, {x, y, z}, {dx, dy, dz}, speed) do
-    Packets.packet("level_particles", [
-      Wire.varint(Map.fetch!(@ids, name)),
-      <<0, 0, x::float-64, y::float-64, z::float-64, dx::float-32, dy::float-32, dz::float-32,
-        speed::float-32, speed::float-32, speed::float-32>>,
-      Wire.varint(0),
-      <<0>>
-    ])
+  def encoded(%{"type" => "minecraft:" <> kind = type} = form), do: {id(type), option(kind, form)}
+
+  defp option(kind, %{"block_state" => state})
+       when kind in ~w(block block_marker falling_dust dust_pillar block_crumble),
+       do: Wire.varint(block_state(state))
+
+  defp option("dust", form), do: <<form["color"]::32, form["scale"]::float-32>>
+
+  defp option("dust_color_transition", form),
+    do: <<form["from_color"]::32, form["to_color"]::32, form["scale"]::float-32>>
+
+  defp option(kind, form) when kind in ~w(effect instant_effect),
+    do: <<form["color"] || -1::32, form["power"] || 1.0::float-32>>
+
+  defp option("dragon_breath", form), do: <<form["power"] || 1.0::float-32>>
+
+  defp option(kind, form) when kind in ~w(entity_effect tinted_leaves flash),
+    do: <<form["color"]::32>>
+
+  defp option("sculk_charge", form), do: <<form["roll"]::float-32>>
+  defp option("shriek", form), do: Wire.varint(form["delay"])
+  defp option(kind, form) when kind in ~w(geyser geyser_plume), do: <<form["water_blocks"]::32>>
+
+  defp option(kind, form) when kind in ~w(geyser_base geyser_poof),
+    do: <<form["water_blocks"]::32, form["burst_impulse_base"]::float-32>>
+
+  defp option("trail", %{"target" => [x, y, z]} = form) do
+    [
+      <<x::float-64, y::float-64, z::float-64, form["color"]::32>>,
+      Wire.varint(form["duration"])
+    ]
   end
+
+  # Only a block's place can be written in a file (`PositionSourceType`'s first).
+  defp option("vibration", %{"destination" => %{"pos" => [x, y, z]}} = form),
+    do: [Wire.varint(0), Wire.position({x, y, z}), Wire.varint(form["arrival_in_ticks"])]
+
+  defp option("item", %{"item" => item}) do
+    {name, count} = if is_map(item), do: {item["id"], item["count"] || 1}, else: {item, 1}
+    [Wire.varint(ItemTypes.id(name)), Wire.varint(count), <<0, 0>>]
+  end
+
+  defp option(_plain, _form), do: []
+
+  defp block_state(%{"id" => "minecraft:" <> name} = state),
+    do: Blocks.state(name, state["properties"] || %{})
+
+  defp block_state("minecraft:" <> name), do: Blocks.default_state(name)
 
   @doc """
   One `minecraft:trail` particle (`TrailParticleOption`, VMC-031d) that flies

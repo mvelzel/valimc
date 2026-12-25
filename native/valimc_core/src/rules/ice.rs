@@ -109,8 +109,7 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// Whether a living body's box enters the cell at `pos`: `isUnobstructed`
-    /// for a full block (an edit's `unobstructed` flag, Frost Walker's
-    /// predicate). Players and mobs are the bodies ValiMC has that block
+    /// for a full block (Frost Walker's predicate). Players and mobs are the bodies ValiMC has that block
     /// building.
     pub fn obstructed(&self, pos: [i32; 3]) -> bool {
         let (lo, hi) = (pos.map(f64::from), pos.map(|v| f64::from(v) + 1.0));

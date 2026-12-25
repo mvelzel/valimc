@@ -250,7 +250,7 @@ defmodule Valimc.Player.Vitals do
     result =
       Damage.resolve(player.living, equipment, selected, source,
         effects: effects,
-        parties: parties || Valimc.Player.Enchantments.parties(%{player: player}, nil),
+        parties: parties || %{this: Valimc.Player.Enchantments.view(player, equipment)},
         invulnerable: player.abilities.invulnerable,
         immune:
           (source in [:fall, :stalagmite] and player.abilities.may_fly) or

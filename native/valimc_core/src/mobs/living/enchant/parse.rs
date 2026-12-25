@@ -132,6 +132,32 @@ fn known(json: &Json, allowed: &[&str]) -> R<()> {
     Ok(())
 }
 
+/// `MinMaxBounds.Ints`: the least and the most.
+fn within(json: &Json) -> R<(i32, i32)> {
+    if let Json::Number(_) = json {
+        return json.as_i32().map(|only| (only, only));
+    }
+    known(json, &["min", "max"])?;
+    let end = |key: &str, open: i32| json.get(key).map_or(Ok(open), Json::as_i32);
+    Ok((end("min", i32::MIN)?, end("max", i32::MAX)?))
+}
+
+/// An `ItemPredicate` that asks for its `items` alone: their ids, or a tag.
+fn items(mob: &MobFacts, json: &Json) -> R<Result<Vec<i32>, String>> {
+    known(json, &["items"])?;
+    let names = names(json.field("items")?)?;
+    if let [tag] = names.as_slice() {
+        if tag.starts_with('#') {
+            return Ok(Err(tag_name(tag)?));
+        }
+    }
+    let id = |name: &String| {
+        let id = mob.items.id(&whole(name));
+        id.ok_or_else(|| format!("unknown item {name}"))
+    };
+    names.iter().map(id).collect::<R<_>>().map(Ok)
+}
+
 fn entity_predicate(mob: &MobFacts, json: &Json) -> R<EntityPredicate> {
     let mut p = EntityPredicate::default();
     for (key, value) in json.entries()? {
@@ -150,15 +176,54 @@ fn entity_predicate(mob: &MobFacts, json: &Json) -> R<EntityPredicate> {
                 });
             }
             "minecraft:flags" => {
+                const STATES: [(&str, u8); 4] = [
+                    ("is_on_fire", ON_FIRE),
+                    ("is_sneaking", SNEAKING),
+                    ("is_sprinting", SPRINTING),
+                    ("is_swimming", SWIMMING),
+                ];
                 known(
                     value,
-                    &["is_on_ground", "is_in_water", "is_fall_flying", "is_flying"],
+                    &[
+                        "is_on_ground",
+                        "is_in_water",
+                        "is_fall_flying",
+                        "is_flying",
+                        "is_on_fire",
+                        "is_sneaking",
+                        "is_sprinting",
+                        "is_swimming",
+                    ],
                 )?;
+                for (name, bit) in STATES {
+                    if let Some(wanted) = value.get(name) {
+                        p.state.0 |= bit;
+                        p.state.1 |= if wanted.as_bool()? { bit } else { 0 };
+                    }
+                }
                 let flag = |k: &str| value.get(k).map(Json::as_bool).transpose();
                 p.on_ground = flag("is_on_ground")?;
                 p.in_water = flag("is_in_water")?;
                 p.fall_flying = flag("is_fall_flying")?;
                 p.flying = flag("is_flying")?;
+            }
+            "minecraft:effects" => {
+                for (name, instance) in value.entries()? {
+                    known(instance, &["amplifier"])?;
+                    let id = mob.effects.id(&whole(name));
+                    let id = id.ok_or_else(|| format!("unknown effect {name}"))? as i32;
+                    let (least, most) = match instance.get("amplifier") {
+                        Some(bounds) => within(bounds)?,
+                        None => (i32::MIN, i32::MAX),
+                    };
+                    p.effects.push((id, least, most));
+                }
+            }
+            "minecraft:equipment" => {
+                for (slot, item) in value.entries()? {
+                    let slot = Slot::from_name(slot).ok_or_else(|| format!("no slot {slot}"))?;
+                    p.equipment.push((slot, items(mob, item)?));
+                }
             }
             "minecraft:vehicle" => {
                 if !value.entries()?.is_empty() {
@@ -254,19 +319,7 @@ pub(super) fn condition(mob: &MobFacts, json: &Json) -> R<Condition> {
             let direct = predicate.get("is_direct").map(Json::as_bool).transpose()?;
             Condition::Damage(tags, direct)
         }
-        "minecraft:match_tool" => {
-            let predicate = json.field("predicate")?;
-            known(predicate, &["items"])?;
-            let items = predicate.field("items")?.as_str()?;
-            Condition::MatchTool(if items.starts_with('#') {
-                Err(tag_name(items)?)
-            } else {
-                Ok(mob
-                    .items
-                    .id(&whole(items))
-                    .ok_or_else(|| format!("unknown item {items}"))?)
-            })
-        }
+        "minecraft:match_tool" => Condition::MatchTool(items(mob, json.field("predicate")?)?),
         "minecraft:random_chance" => {
             let chance = json.field("chance")?;
             Condition::Chance(match chance {
@@ -303,41 +356,9 @@ pub(super) fn condition(mob: &MobFacts, json: &Json) -> R<Condition> {
     })
 }
 
-fn block_predicate(json: &Json) -> R<BlockPredicate> {
-    let offset = |json: &Json| -> R<[i32; 3]> {
-        match json.get("offset") {
-            Some(o) => veci(o),
-            None => Ok([0, 0, 0]),
-        }
-    };
-    Ok(match kind(json)? {
-        "minecraft:all_of" => BlockPredicate::AllOf(
-            json.field("predicates")?
-                .as_array()?
-                .iter()
-                .map(block_predicate)
-                .collect::<R<_>>()?,
-        ),
-        "minecraft:matching_block_tag" => {
-            BlockPredicate::Tag(offset(json)?, json.field("tag")?.as_str()?.to_owned())
-        }
-        "minecraft:matching_blocks" => match json.field("blocks")? {
-            Json::String(tag) if tag.starts_with('#') => {
-                BlockPredicate::Tag(offset(json)?, tag_name(tag)?)
-            }
-            blocks => BlockPredicate::Blocks(offset(json)?, names(blocks)?),
-        },
-        "minecraft:matching_fluids" => {
-            BlockPredicate::Fluids(offset(json)?, names(json.field("fluids")?)?)
-        }
-        "minecraft:unobstructed" => BlockPredicate::Unobstructed,
-        other => return Err(format!("unsupported block predicate {other}")),
-    })
-}
-
-fn particle_type(json: &Json) -> R<String> {
-    known(json, &["type"])?;
-    Ok(kind(json)?.to_owned())
+/// The number that `Valimc.Data.EnchantmentParts` gave a part of an effect.
+fn number(json: &Json, key: &str) -> R<usize> {
+    usize::try_from(json.field(key)?.as_i32()?).map_err(|_| format!("a bad {key}"))
 }
 
 fn position_source(json: &Json) -> R<(bool, f32, f32)> {
@@ -398,7 +419,7 @@ pub(super) fn effect(json: &Json) -> R<Effect> {
             float_provider(json.field("pitch")?)?,
         ),
         "minecraft:spawn_particles" => Effect::Particles(Box::new(Particles {
-            particle: particle_type(json.field("particle")?)?,
+            particle: number(json, "particle")?,
             horizontal: position_source(json.field("horizontal_position")?)?,
             vertical: position_source(json.field("vertical_position")?)?,
             horizontal_velocity: velocity_source(json.field("horizontal_velocity")?)?,
@@ -414,66 +435,26 @@ pub(super) fn effect(json: &Json) -> R<Effect> {
                 .map(Json::as_bool)
                 .unwrap_or(Ok(false))?,
         ),
-        "minecraft:explode" => Effect::Explode(Box::new(Explode {
-            attribute_to_user: json
-                .get("attribute_to_user")
-                .map(Json::as_bool)
-                .unwrap_or(Ok(false))?,
-            damage_type: json
-                .get("damage_type")
-                .map(|d| d.as_str().map(str::to_owned))
-                .transpose()?,
-            knockback_multiplier: json.get("knockback_multiplier").map(level).transpose()?,
-            immune_blocks: json
-                .get("immune_blocks")
-                .map(|b| tag_name(b.as_str()?))
-                .transpose()?,
-            offset: json.get("offset").map(vec3).unwrap_or(Ok([0.0; 3]))?,
-            radius: lv("radius")?,
-            create_fire: json
-                .get("create_fire")
-                .map(Json::as_bool)
-                .unwrap_or(Ok(false))?,
-            block_interaction: json.field("block_interaction")?.as_str()?.to_owned(),
-            small_particle: particle_type(json.field("small_particle")?)?,
-            large_particle: particle_type(json.field("large_particle")?)?,
-            sound: json.field("sound")?.as_str()?.to_owned(),
-        })),
-        "minecraft:replace_disk" => {
-            let state = json.field("block_state")?;
-            // A bare state is the simple state provider's shorthand.
-            let state = match state.get("type").map(Json::as_str).transpose()? {
-                Some("minecraft:simple_state_provider") => state.field("state")?,
-                Some(other) => return Err(format!("unsupported state provider {other}")),
-                None => state,
-            };
-            let properties = match state.get("properties") {
-                Some(p) => p
-                    .entries()?
-                    .iter()
-                    .map(|(k, v)| Ok((k.clone(), v.as_str()?.to_owned())))
-                    .collect::<R<_>>()?,
-                None => Vec::new(),
-            };
-            Effect::ReplaceDisk {
-                radius: lv("radius")?,
-                height: lv("height")?,
+        "minecraft:explode" => Effect::Explode(
+            number(json, "explosion")?,
+            lv("radius")?,
+            json.get("knockback_multiplier").map(level).transpose()?,
+        ),
+        "minecraft:replace_disk" | "minecraft:replace_block" | "minecraft:set_block_properties" => {
+            Effect::Place {
+                placer: number(json, "placer")?,
                 offset: json.get("offset").map(veci).unwrap_or(Ok([0; 3]))?,
-                predicate: json.get("predicate").map(block_predicate).transpose()?,
-                state: (
-                    state
-                        .field("Name")
-                        .or_else(|_| state.field("id"))?
-                        .as_str()?
-                        .to_owned(),
-                    properties,
-                ),
+                disk: match json.get("radius") {
+                    Some(_) => Some((lv("radius")?, lv("height")?)),
+                    None => None,
+                },
                 event: json
                     .get("trigger_game_event")
                     .map(|e| e.as_str().map(str::to_owned))
                     .transpose()?,
             }
         }
+        "minecraft:run_function" => Effect::Function(json.field("function")?.as_str()?.to_owned()),
         "minecraft:attribute" => Effect::Attribute(
             json.field("attribute")?.as_str()?.to_owned(),
             json.field("id")?.as_str()?.to_owned(),

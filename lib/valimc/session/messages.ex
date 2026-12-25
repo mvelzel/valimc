@@ -238,6 +238,10 @@ defmodule Valimc.Session.Messages do
         {:noreply, Valimc.Player.Projectiles.splash(state, actions, template)}
       end)
 
+  # What an enchantment of an item of `by` does to the player (VMC-008c4).
+  def info({:enchanted, action, by}, %{phase: :play, life_stage: :alive} = state),
+    do: guard(state, fn -> {:noreply, Valimc.Player.Enchantments.act(state, action, by)} end)
+
   # A conduit's power and a geyser's push (VMC-045d).
   def info({:soaked, actions}, %{phase: :play} = state),
     do: guard(state, fn -> {:noreply, Valimc.Player.Projectiles.soaked(state, actions)} end)

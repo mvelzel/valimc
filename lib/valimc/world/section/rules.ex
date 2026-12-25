@@ -303,6 +303,76 @@ defmodule Valimc.World.Section.Rules do
   defp rule_updates(state, previous, ticks),
     do: elem(rule_run(state, %{changes: previous, ticks: ticks}), 0)
 
+  @doc """
+  What redstone sees of the section's entities and the players standing in
+  it: their boxes and kinds, in that order. Spectators are not among the
+  targets. `chunks`: `:all`, or the chunks an entity's cells must reach to be seen.
+  """
+  def contact_entities(state, chunks \\ :all) do
+    players =
+      for %{position: {x, _, z}, box: {x0, y0, z0, x1, y1, z1}} <- state.player_bodies,
+          Grid.region_key(Grid.chunk_key(floor(x), floor(z))) == state.key,
+          box = {{x0, y0, z0}, {x1, y1, z1}, :living},
+          reaches?(box, chunks),
+          do: box
+
+    store = state.entities.store
+
+    # What hangs or stands still never enters a block (VMC-051c).
+    passing =
+      if chunks == :all do
+        for {_, entry} <- store.entries,
+            not Store.native_entry?(entry),
+            not (entry.kind == :object and Body.still?(entry.body.type)),
+            do: entry
+      else
+        around = for {cx, cz} <- chunks, dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
+        around = MapSet.new(around)
+
+        for kind <- [:item, :orb, :object],
+            {_, entry} <- Store.in_chunks(store, around, kind),
+            do: entry
+      end
+
+    others =
+      for entry <- passing,
+          box = Redstone.entity_box(entry),
+          reaches?(box, chunks),
+          do: box
+
+    # Minecarts press detector rails too, and say what they carry (VMC-046b2).
+    carts = for box <- Carts.contacts(state, :own), reaches?(box, chunks), do: box
+
+    # The native mobs' boxes, packed by their section (VMC-081d).
+    natives =
+      case store.native do
+        %{ref: ref} ->
+          case Native.mob_section_contacts(
+                 ref,
+                 if(chunks == :all, do: :all, else: MapSet.to_list(chunks))
+               ) do
+            {0, _} -> []
+            {n, packed} -> [{:packed, n, packed}]
+          end
+
+        nil ->
+          []
+      end
+
+    players ++ carts ++ others ++ natives
+  end
+
+  # Whether the cells a box touches (less 1e-5 each way, as the contacts
+  # read them) reach one of `chunks`.
+  defp reaches?(_box, :all), do: true
+
+  defp reaches?({{x0, _, z0}, {x1, _, z1}, _}, chunks) do
+    chunk = fn v -> Bitwise.bsr(floor(v), 4) end
+    {cx0, cx1} = {chunk.(x0 + 1.0e-5), chunk.(x1 - 1.0e-5)}
+    {cz0, cz1} = {chunk.(z0 + 1.0e-5), chunk.(z1 - 1.0e-5)}
+    Enum.any?(cx0..cx1//1, fn cx -> Enum.any?(cz0..cz1//1, &MapSet.member?(chunks, {cx, &1})) end)
+  end
+
   # One block-rule run (`BlockRules.run/4`) over this section and its
   # siblings with the dimension's fluid settings: the state with its outcome
   # applied, and the outcome (nil when it waits in the backlog, and for a run

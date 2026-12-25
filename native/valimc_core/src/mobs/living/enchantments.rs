@@ -19,19 +19,20 @@ pub struct Parties {
     pub direct: Option<EntityView>,
     /// The damage type and whether its source deals it itself.
     pub damage: Option<(u16, bool)>,
+    pub thundering: bool,
 }
 
 impl Parties {
     /// `hit` on `victim`.
     pub fn new(mob: &MobFacts, victim: EntityView, hit: &Hit) -> Self {
-        let (fall_distance, on_ground, flying) = hit.attacker_motion.unwrap_or((0.0, false, false));
-        let view = |a: &Attacker| EntityView {
-            type_id: mob.entities.ids.get(&a.entity_type).copied().unwrap_or(0),
-            player: a.player.then(|| ("survival".to_owned(), 20)),
-            fall_distance,
-            on_ground,
-            flying,
-            ..Default::default()
+        let own = |a: &Attacker| hit.attacker.as_ref().is_some_and(|b| a.uuid == b.uuid);
+        let view = |a: &Attacker| match &hit.seen {
+            Some(seen) if own(a) => (**seen).clone(),
+            _ => EntityView {
+                type_id: mob.entities.ids.get(&a.entity_type).copied().unwrap_or(0),
+                player: a.player.then(|| ("survival".to_owned(), 20)),
+                ..Default::default()
+            },
         };
         let direct = match (&hit.attacker, &hit.direct) {
             (Some(a), Some(d)) => a.uuid == d.uuid,
@@ -42,6 +43,7 @@ impl Parties {
             attacker: hit.attacker.as_ref().map(view),
             direct: hit.direct.as_ref().map(view),
             damage: Some((hit.source, direct)),
+            thundering: hit.weather.0,
         }
     }
 
@@ -63,6 +65,7 @@ impl Parties {
             attacker: self.attacker.as_ref(),
             direct: self.direct.as_ref(),
             damage: self.damage,
+            thundering: self.thundering,
             ..Default::default()
         }
     }

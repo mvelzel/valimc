@@ -12,7 +12,7 @@ defmodule Valimc.Blocks.Transformers do
   from GrowthOracle), and go by their network ids.
   """
   use Valimc.Data.Tags
-  alias Valimc.Data.{Facts, Registries, TagFacts}
+  alias Valimc.Data.{EnchantmentParts, Facts, Registries, TagFacts}
   alias Valimc.Protocol.ItemStack
 
   @registry "minecraft:block_transformer"
@@ -63,17 +63,27 @@ defmodule Valimc.Blocks.Transformers do
     transformers =
       TagFacts.read!("physics/block_transformers.json", tags)["transformers"]
 
-    providers =
-      Map.merge(
-        Facts.read!("worldgen/block_state_providers.json"),
-        Map.new(Registries.elements(tags, @providers), fn {name, e} -> {name, e.facts} end)
-      )
-
     %{
       "transformers" =>
         for(name <- Registries.names(tags, @registry), do: native(transformers[name], tags)),
-      "providers" => Map.new(providers, fn {name, form} -> {name, native(form, tags)} end)
+      "providers" => providers(tags)
     }
+  end
+
+  @doc "What enchantments do with blocks, for the block rules, and the state providers there are."
+  def placers(tags) do
+    %{
+      "placers" => native(EnchantmentParts.read!(tags).placers, tags),
+      "providers" => providers(tags)
+    }
+  end
+
+  defp providers(tags) do
+    Facts.read!("worldgen/block_state_providers.json")
+    |> Map.merge(
+      Map.new(Registries.elements(tags, @providers), fn {name, e} -> {name, e.facts} end)
+    )
+    |> Map.new(fn {name, form} -> {name, native(form, tags)} end)
   end
 
   # Biomes by their ids, and seeds too long for a number of the kernel's as text.

@@ -27,6 +27,9 @@ pub struct Entity {
     horizontal_speed: f64,
     fall_distance: f64,
     tick_count: i32,
+    state: u8,
+    effects: Vec<(i32, i32)>,
+    equipment: Vec<(u8, i32)>,
     player: Option<(String, i32)>,
 }
 
@@ -44,6 +47,9 @@ impl Entity {
             horizontal_speed: self.horizontal_speed,
             fall_distance: self.fall_distance,
             tick_count: self.tick_count,
+            state: self.state,
+            effects: self.effects.clone(),
+            equipment: self.equipment.clone(),
             player: self.player.clone(),
         }
     }
@@ -159,42 +165,6 @@ fn atom<'a>(env: Env<'a>, name: &str) -> Term<'a> {
     Atom::from_str(env, name).unwrap().encode(env)
 }
 
-fn map<'a>(env: Env<'a>, fields: &[(&str, Term<'a>)]) -> Term<'a> {
-    fields.iter().fold(Term::map_new(env), |m, (k, v)| {
-        m.map_put(atom(env, k), *v).unwrap()
-    })
-}
-
-fn float_provider<'a>(env: Env<'a>, p: &enchant::FloatProvider) -> Term<'a> {
-    match p {
-        enchant::FloatProvider::Constant(v) => (*v as f64).encode(env),
-        enchant::FloatProvider::Uniform(a, b) => (*a as f64, *b as f64).encode(env),
-        enchant::FloatProvider::ClampedNormal(n) => {
-            (atom(env, "clamped_normal"), n.map(f64::from).to_vec()).encode(env)
-        }
-        enchant::FloatProvider::Trapezoid(t) => {
-            (atom(env, "trapezoid"), t.map(f64::from).to_vec()).encode(env)
-        }
-    }
-}
-
-fn block_predicate<'a>(env: Env<'a>, p: &enchant::BlockPredicate) -> Term<'a> {
-    use enchant::BlockPredicate as B;
-    match p {
-        B::AllOf(ps) => (
-            atom(env, "all_of"),
-            ps.iter()
-                .map(|p| block_predicate(env, p))
-                .collect::<Vec<_>>(),
-        )
-            .encode(env),
-        B::Tag(o, t) => (atom(env, "tag"), (o[0], o[1], o[2]), t.as_str()).encode(env),
-        B::Blocks(o, b) => (atom(env, "blocks"), (o[0], o[1], o[2]), b.clone()).encode(env),
-        B::Fluids(o, f) => (atom(env, "fluids"), (o[0], o[1], o[2]), f.clone()).encode(env),
-        B::Unobstructed => atom(env, "unobstructed"),
-    }
-}
-
 /// Actions as a list term (a mob hurt's post-attack actions).
 pub(crate) struct Actions(pub Vec<Action>);
 
@@ -208,132 +178,26 @@ impl Encoder for Actions {
     }
 }
 
+/// What enchantments do around a mob (`combat::act`), as `Valimc.World.Section.Enchanted.around/3`
+/// reads it.
+pub(crate) struct Around(pub Vec<valimc_core::mobs::term::Value>);
+
+impl Encoder for Around {
+    fn encode<'a>(&self, env: Env<'a>) -> Term<'a> {
+        let terms = self
+            .0
+            .iter()
+            .map(|value| crate::mob_term::encode(env, value));
+        terms
+            .collect::<NifResult<Vec<_>>>()
+            .expect("an action is made of plain terms")
+            .encode(env)
+    }
+}
+
 /// An action as `Valimc.Living.Enchant` reads it.
 fn action<'a>(env: Env<'a>, action: &Action) -> Term<'a> {
-    let f = |v: f32| (v as f64).encode(env);
-    match action {
-        Action::MobEffect {
-            effect,
-            ticks,
-            amplifier,
-        } => (atom(env, "mob_effect"), effect.as_str(), *ticks, *amplifier).encode(env),
-        Action::Ignite(s) => (atom(env, "ignite"), f(*s)).encode(env),
-        Action::Damage(a, t) => (atom(env, "damage"), f(*a), t.as_str()).encode(env),
-        Action::ItemDamage(n) => (atom(env, "item_damage"), *n).encode(env),
-        Action::Exhaustion(a) => (atom(env, "exhaustion"), f(*a)).encode(env),
-        Action::Impulse(d, s, m) => (
-            atom(env, "impulse"),
-            (d[0], d[1], d[2]),
-            (s[0], s[1], s[2]),
-            f(*m),
-        )
-            .encode(env),
-        Action::Sound(n, v, p) => (atom(env, "sound"), n.as_str(), f(*v), f(*p)).encode(env),
-        Action::Particles(p) => (
-            atom(env, "particles"),
-            map(
-                env,
-                &[
-                    ("particle", p.particle.as_str().encode(env)),
-                    (
-                        "horizontal",
-                        (p.horizontal.0, p.horizontal.1 as f64, p.horizontal.2 as f64).encode(env),
-                    ),
-                    (
-                        "vertical",
-                        (p.vertical.0, p.vertical.1 as f64, p.vertical.2 as f64).encode(env),
-                    ),
-                    (
-                        "horizontal_velocity",
-                        (
-                            p.horizontal_velocity.0 as f64,
-                            float_provider(env, &p.horizontal_velocity.1),
-                        )
-                            .encode(env),
-                    ),
-                    (
-                        "vertical_velocity",
-                        (
-                            p.vertical_velocity.0 as f64,
-                            float_provider(env, &p.vertical_velocity.1),
-                        )
-                            .encode(env),
-                    ),
-                    ("speed", float_provider(env, &p.speed)),
-                ],
-            ),
-        )
-            .encode(env),
-        Action::Summon(types, team) => (atom(env, "summon"), types.clone(), *team).encode(env),
-        Action::Explode(e, radius, knockback) => (
-            atom(env, "explode"),
-            map(
-                env,
-                &[
-                    ("attribute_to_user", e.attribute_to_user.encode(env)),
-                    ("damage_type", e.damage_type.clone().encode(env)),
-                    (
-                        "knockback_multiplier",
-                        knockback.map(|k| k as f64).encode(env),
-                    ),
-                    ("immune_blocks", e.immune_blocks.clone().encode(env)),
-                    (
-                        "offset",
-                        (e.offset[0], e.offset[1], e.offset[2]).encode(env),
-                    ),
-                    ("radius", f(*radius)),
-                    ("create_fire", e.create_fire.encode(env)),
-                    (
-                        "block_interaction",
-                        e.block_interaction.as_str().encode(env),
-                    ),
-                    ("small_particle", e.small_particle.as_str().encode(env)),
-                    ("large_particle", e.large_particle.as_str().encode(env)),
-                    ("sound", e.sound.as_str().encode(env)),
-                ],
-            ),
-        )
-            .encode(env),
-        Action::ReplaceDisk {
-            radius,
-            height,
-            offset,
-            predicate,
-            state,
-            event,
-        } => (
-            atom(env, "replace_disk"),
-            map(
-                env,
-                &[
-                    ("radius", radius.encode(env)),
-                    ("height", height.encode(env)),
-                    ("offset", (offset[0], offset[1], offset[2]).encode(env)),
-                    (
-                        "predicate",
-                        match predicate {
-                            Some(p) => block_predicate(env, p),
-                            None => atom(env, "nil"),
-                        },
-                    ),
-                    ("state", (state.0.as_str(), state.1.clone()).encode(env)),
-                    ("event", event.clone().encode(env)),
-                ],
-            ),
-        )
-            .encode(env),
-        Action::AddModifier(a, id, amount, op) => (
-            atom(env, "add_modifier"),
-            a.as_str(),
-            id.as_str(),
-            f(*amount),
-            *op,
-        )
-            .encode(env),
-        Action::RemoveModifier(a, id) => {
-            (atom(env, "remove_modifier"), a.as_str(), id.as_str()).encode(env)
-        }
-    }
+    crate::mob_term::encode(env, &action.value()).expect("an action is made of plain terms")
 }
 
 /// A value hook: `{:ok, {value, random}}`.

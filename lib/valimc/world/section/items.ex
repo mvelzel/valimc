@@ -9,7 +9,8 @@ defmodule Valimc.World.Section.Items do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Attached, Body, ItemMerges, Store}
   alias Valimc.World.{Blocks, Clock, EntityPortals, Explosion, Jobs}
-  alias Valimc.World.Section.{Arena, CommandBlocks, Hangings, Plans, Rules, Shots, Stands}
+  alias Valimc.World.Section.{Arena, CommandBlocks, Enchanted, Hangings, Plans}
+  alias Valimc.World.Section.{Rules, Shots, Stands}
 
   def chunk_publication(state, chunk) do
     case :ets.lookup(state.publication, {:chunk, chunk}) do
@@ -200,6 +201,7 @@ defmodule Valimc.World.Section.Items do
 
     with {:ok, {_, id, _}} <- Store.find(store, uuid),
          entry = store.entries[id],
+         hit = Enchanted.weathered(state, entry, hit),
          {change, outcome} = Stands.resolve(state, entry, hit),
          {:ok, store} <- Store.change_entry(store, id, entry.revision, change) do
       Valimc.Player.Statistics.spared(hit, outcome)
@@ -221,7 +223,8 @@ defmodule Valimc.World.Section.Items do
             guarded(state, id, entry, hit)
         end
 
-      {{:ok, Map.drop(outcome, [:crystal, :explode, :feedback, :spared])}, state}
+      state = Enchanted.around(state, entry, outcome)
+      {{:ok, Map.drop(outcome, [:crystal, :explode, :feedback, :spared, :enchanted])}, state}
     else
       {:error, _} = error -> {error, state}
     end

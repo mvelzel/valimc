@@ -6,7 +6,8 @@ defmodule Valimc.PackRegistriesTest do
   # The registries in force are the whole server's.
   use ExUnit.Case, async: false
   import ExUnit.CaptureLog
-  alias Valimc.Commands.{Datapacks, Source}
+  alias Valimc.Commands.{Datapacks, Functions, Source}
+  alias Valimc.Commands.Functions.Reader
   alias Valimc.Data.{Environment, Registries, Tags}
   alias Valimc.Menus.Inventory
   alias Valimc.Native
@@ -378,6 +379,102 @@ defmodule Valimc.PackRegistriesTest do
       command(ctx, "data get entity @p Health")
       assert command(ctx, "execute if block ~1 ~ ~ gold_block") =~ "passed"
       refute command(ctx, "data get entity @p Inventory") =~ "stick"
+    end
+
+    test "what an enchantment does in the world happens around a mob and a player", ctx do
+      cost = %{"base" => 1, "per_level_above_first" => 0}
+      gold = %{"id" => "minecraft:gold_block"}
+      effect = &%{"effect" => &1}
+
+      pack!(ctx.base, [
+        {"data/t/enchantment/midas.json",
+         %{
+           "description" => "Midas",
+           "supported_items" => "#minecraft:foot_armor",
+           "weight" => 1,
+           "max_level" => 1,
+           "min_cost" => cost,
+           "max_cost" => cost,
+           "anvil_cost" => 1,
+           "slots" => ["feet"],
+           "effects" => %{
+             "minecraft:location_changed" => [
+               effect.(%{
+                 "type" => "replace_block",
+                 "offset" => [0, -1, 0],
+                 "block_state" => gold,
+                 "predicate" => %{"type" => "not", "predicate" => %{"type" => "replaceable"}}
+               })
+             ],
+             "minecraft:post_attack" => [
+               %{
+                 "enchanted" => "victim",
+                 "affected" => "victim",
+                 "effect" => %{
+                   "type" => "all_of",
+                   "effects" => [
+                     %{"type" => "run_function", "function" => "t:mark"},
+                     %{"type" => "summon_entity", "entity" => "minecraft:armor_stand"}
+                   ]
+                 },
+                 "requirements" => %{
+                   "type" => "entity_properties",
+                   "entity" => "this",
+                   "predicate" => %{
+                     "equipment" => %{"feet" => %{"items" => "minecraft:golden_boots"}}
+                   }
+                 }
+               }
+             ]
+           }
+         }}
+      ])
+
+      {:ok, mark} = Reader.read("t:mark", "scoreboard players add @s hits 1", 2)
+      Functions.publish(%{"t:mark" => mark}, %{})
+      swap = &TagSwap.commit(TagSwap.prepare(&1), fn -> :ok end)
+      swap.(Datapacks.tags_at_start!(ctx.base))
+
+      on_exit(fn ->
+        Functions.publish(%{}, %{})
+        swap.(Tags.vanilla())
+      end)
+
+      TestScope.isolate(TestScope.neighborhood(ctx.key), item_simulation: true)
+
+      TestPlayer.save(
+        ctx,
+        Map.put(ctx.pose, :game_mode, GameMode.new(:survival)),
+        Inventory.new()
+      )
+
+      {client, pid} = TestPlayer.login(ctx)
+      command(ctx, "scoreboard objectives add hits dummy")
+      command(ctx, "summon zombie ~2 ~ ~ {NoAI:1b,Tags:[midas],Health:20f}")
+      zombie = "@e[tag=midas,limit=1,distance=..9]"
+      boots = ~s(golden_boots[enchantments={"t:midas":1}])
+
+      gold? = fn who ->
+        command(ctx, "execute at #{who} if block ~ ~-1 ~ gold_block") =~ "passed"
+      end
+
+      # What a hit does: the function counts it, and a stand comes where it was.
+      hit? = fn who ->
+        command(ctx, "scoreboard players get #{who} hits") =~ "has 1" and
+          command(ctx, "execute at #{who} run kill @e[type=armor_stand,distance=..1]") =~ "Killed"
+      end
+
+      command(ctx, "item replace entity #{zombie} armor.feet with #{boots}")
+      TestWait.until(fn -> gold?.(zombie) end)
+      {body, client} = TestClient.await(client, :play, "add_entity")
+      {id, _} = Wire.take_varint(body)
+      TestClient.send_packet(client, :play, "attack", Wire.varint(id))
+      TestWait.until(fn -> hit?.(zombie) end)
+
+      command(ctx, "item replace entity @p armor.feet with #{boots}")
+      TestWait.until(fn -> TestPlayer.tick(pid) && gold?.("@p") end)
+      command(ctx, "summon husk ~ ~ ~1.5 {Health:20f}")
+      TestWait.until(fn -> TestPlayer.tick(pid) && hit?.("@p") end)
     end
   end
 end

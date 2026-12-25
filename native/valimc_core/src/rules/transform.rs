@@ -13,7 +13,7 @@ use super::updater::{Engine, World, ALL, UPDATE_LIMIT, UPDATE_SHAPE_ORDER};
 use super::{at, BlockAccess};
 use crate::worldgen::blocks::BlockTable;
 use crate::worldgen::json::Json;
-use crate::worldgen::predicate::{direction, Place};
+use crate::worldgen::predicate::{direction, BlockPredicate, Place};
 use crate::worldgen::providers::GenContext;
 use crate::worldgen::random::Random;
 use crate::worldgen::state_provider::{Providers, StateProvider};
@@ -57,6 +57,54 @@ impl Transformers {
             .map(|entries| entries.as_array()?.iter().map(entry).collect())
             .collect::<Result<_, String>>()
             .map(Transformers)
+    }
+}
+
+/// What enchantments do with a block (`ReplaceBlock`, `ReplaceDisk`, `SetBlockProperties`), by
+/// the numbers that their effects have.
+#[derive(Default)]
+pub struct Placers(Vec<Placer>);
+
+struct Placer {
+    /// What a block that is replaced must be.
+    predicate: Option<BlockPredicate>,
+    to: Change,
+}
+
+enum Change {
+    Replaced(Arc<StateProvider>),
+    /// These properties, those it has, set to these values.
+    Set(Vec<(String, String)>),
+}
+
+impl Placers {
+    /// `json` has the effects in order (`placers`), each as its file has it, and the providers
+    /// that they name.
+    pub fn parse(json: &Json, table: &BlockTable) -> Result<Placers, String> {
+        let providers = Providers::new(json.field("providers")?, table);
+        let placer = |e: &Json| {
+            Ok(Placer {
+                predicate: e
+                    .get("predicate")
+                    .map(|p| BlockPredicate::parse(p, table))
+                    .transpose()?,
+                to: match e.get("properties") {
+                    Some(properties) => Change::Set(
+                        properties
+                            .entries()?
+                            .iter()
+                            .map(|(name, value)| Ok((name.clone(), value.as_str()?.to_owned())))
+                            .collect::<Result<_, String>>()?,
+                    ),
+                    None => Change::Replaced(providers.parse(e.field("block_state")?)?),
+                },
+            })
+        };
+        let placers = json.field("placers")?.as_array()?.iter();
+        placers
+            .map(placer)
+            .collect::<Result<_, String>>()
+            .map(Placers)
     }
 }
 
@@ -123,6 +171,41 @@ impl<W: World> Engine<'_, W> {
         };
         self.set_block(pos, new, ALL | IMMEDIATE, UPDATE_LIMIT);
         index as i32 + 1
+    }
+
+    /// What placer `placer` of an enchantment does with the block at `pos`: whether it is
+    /// another now.
+    pub fn enchant(&mut self, pos: [i32; 3], placer: usize) -> bool {
+        let rules = self.rules;
+        let Some(placer) = rules.placers.0.get(placer) else {
+            return false;
+        };
+        if !self.world.owns(pos) {
+            return false;
+        }
+        let table = &rules.table;
+        let new = match &placer.to {
+            Change::Replaced(provider) => {
+                // Lent to the provider.
+                let mut random = std::mem::replace(self.world.random(), Random::legacy(0));
+                let mut place = Live(self);
+                let holds = placer
+                    .predicate
+                    .as_ref()
+                    .is_none_or(|p| p.holds(table, &mut place, pos));
+                let new = holds.then(|| provider.given(table, &mut place, &mut random, pos));
+                *self.world.random() = random;
+                new
+            }
+            Change::Set(properties) => {
+                let state = self.world.get(pos);
+                Some(properties.iter().fold(state, |state, (name, value)| {
+                    table.with(state, name, value).unwrap_or(state)
+                }))
+            }
+        };
+        let old = self.world.get(pos);
+        new.is_some_and(|new| new != old && self.set_block(pos, new, ALL, UPDATE_LIMIT))
     }
 
     /// `Block.updateFromNeighbourShapes`: the state as its neighbours'

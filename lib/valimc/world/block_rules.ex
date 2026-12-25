@@ -87,6 +87,7 @@ defmodule Valimc.World.BlockRules do
       "redstone" => Valimc.Data.Facts.read!("physics/redstone.json"),
       "growth" => TagFacts.read!("physics/growth.json", tags),
       "transformers" => Valimc.Blocks.Transformers.native_facts(tags),
+      "placers" => Valimc.Blocks.Transformers.placers(tags),
       "frosted_ice_dampening" => dampening("frosted_ice"),
       "ice_dampening" => dampening("ice"),
       "copper" => Valimc.Data.Facts.read!("physics/copper.json"),
@@ -123,16 +124,16 @@ defmodule Valimc.World.BlockRules do
     grows corals),
     `{:transform, position, tool, face}` (a tool's block transformer, its
     index in `Valimc.Blocks.Transformers`, from a clicked face 0..5),
-    `{:trample, position}` (farmland trampled), `{:douse, position, melts}` (a
+    `{:enchant, position, placer}` (what an enchantment does with the block,
+    `Valimc.Data.EnchantmentParts`), `{:trample, position}` (farmland trampled), `{:douse, position, melts}` (a
     burning body goes out in a cauldron or in powder snow, VMC-005f), `{:harvest, position}`
     (berries picked, VMC-039b), `{:shear, position, facing}` (shears on a
     full beehive or a pumpkin, carved toward direction index `facing`,
     VMC-039c), `{:edit, position, from, to, event}` (a mob
     eating a block, VMC-043c: `from` becomes `to`, or nil destroys it, after
     a break event of data `event`, or nil; `{:edit, ..., options}` with
-    `:updates`, `:survives`, `:drops`, `:known_shape`, no update around it at
-    all (VMC-054d), and `:unobstructed`, no living body in the cell,
-    VMC-037q), `{:ignite, position}` (fire set in an empty cell, or the campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
+    `:updates`, `:survives`, `:drops` and `:known_shape`, no update around it
+    at all, VMC-054d), `{:ignite, position}` (fire set in an empty cell, or the campfire, candle or TNT there lit, VMC-031c: 1, or -1 for TNT that may
     not explode), `{:spark, position}` and `{:conduct, position}` (a
     lightning bolt's fire, and its strike on the block there, VMC-039d), and
     redstone's (VMC-047a) `{:use, position, facing, may_build?}` (a
@@ -369,6 +370,9 @@ defmodule Valimc.World.BlockRules do
   defp pack_action({:transform, position, tool, face}),
     do: <<12, pos(position)::binary, 0, face, pos({tool, 0, 0})::binary>>
 
+  defp pack_action({:enchant, position, placer}),
+    do: <<35, pos(position)::binary, placer::16, pos({0, 0, 0})::binary>>
+
   defp pack_action({:trample, position}),
     do: <<13, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
@@ -386,7 +390,7 @@ defmodule Valimc.World.BlockRules do
 
     flags =
       if(:updates in options, do: 1, else: 0) + if(:survives in options, do: 2, else: 0) +
-        if(:drops in options, do: 4, else: 0) + if(:unobstructed in options, do: 8, else: 0) +
+        if(:drops in options, do: 4, else: 0) +
         if(:golem in options, do: 16, else: 0) + if(:wither in options, do: 32, else: 0) +
         if(:known_shape in options, do: 64, else: 0)
 

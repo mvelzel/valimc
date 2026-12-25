@@ -19,6 +19,7 @@
 //! (`LegacyRandom`, made from its uuid where it has none yet), as vanilla's
 //! entity random.
 
+use super::ai::spawn;
 use super::cue::Cue;
 use super::facts::MobFacts;
 use super::living::damage::Spared;
@@ -26,7 +27,7 @@ use super::living::enchantments::{self, Parties};
 use super::living::facts::{tag, LivingFacts};
 use super::living::melee::{self, DEFAULT_KNOCKBACK};
 use super::living::mob::{self as living_mob, Type};
-use super::living::{enchant, f, items};
+use super::living::{enchant, enchanted, f, items};
 use super::model::{Body, FamilyData, Mind, MobMotion, NativeMob, Slot};
 use super::random::LegacyRandom;
 use super::sensing::{Kind, Ref};
@@ -54,6 +55,31 @@ pub struct Attacker {
 }
 
 impl Attacker {
+    /// `mob` as the one behind a hit that is not its weapon's.
+    pub fn of(mob: &NativeMob, entity_id: i32) -> Attacker {
+        Attacker {
+            uuid: mob.uuid,
+            entity_id,
+            player: false,
+            entity_type: mob.body.entity_type.clone(),
+            mainhand: None,
+            luck: 0.0,
+            owner: None,
+            properties: Vec::new(),
+        }
+    }
+
+    /// It as `Valimc.World.Section.Enchanted.act/5` takes the one behind an action.
+    fn value(&self) -> Value {
+        Value::Map(Map::from_atoms([
+            ("uuid", Value::Binary(self.uuid.to_vec())),
+            ("entity_id", Value::Int(self.entity_id.into())),
+            ("player", Value::bool(self.player)),
+            ("type", Value::Binary(self.entity_type.clone().into_bytes())),
+            ("mainhand", self.mainhand.clone().unwrap_or(NIL)),
+        ]))
+    }
+
     /// What a mind keeps of it.
     pub fn reference(&self) -> Ref {
         Ref {
@@ -108,9 +134,10 @@ pub struct Hit {
     /// The effects a hit that lands adds (a tipped arrow's, a wither
     /// skeleton's wither): `(id, rung)`.
     pub effects: Vec<(i32, super::model::Rung)>,
-    /// The attacker's fall distance, ground and flying as requirements
-    /// read them (Wind Burst's, VMC-037q).
-    pub attacker_motion: Option<(f64, bool, bool)>,
+    /// The attacker as requirements read it (Wind Burst's, VMC-037q).
+    pub seen: Option<Box<enchant::EntityView>>,
+    /// Whether it thunders where it strikes, and whether its victim sees the sky.
+    pub weather: (bool, bool),
     /// A spear's stab (`stabAttack`, VMC-037q): whether it deals damage and
     /// whether it knocks back. Its knockback (0.4, then `extra_knockback`)
     /// comes whether or not the hit hurts.
@@ -172,7 +199,8 @@ impl Hit {
             post_attack: false,
             punch: None,
             effects: Vec::new(),
-            attacker_motion: None,
+            seen: None,
+            weather: (false, false),
             stab: None,
             stand: None,
             aim: None,
@@ -752,6 +780,8 @@ pub struct Resolution {
     pub spared: Spared,
     /// The post-attack actions on the attacker, for its owner (VMC-037q).
     pub post: Vec<enchant::Action>,
+    /// What enchantments do around the mob (`act`).
+    pub around: Vec<Value>,
 }
 
 /// `Combat.resolve/2` on a mob: its events and the outcome; a turned-away
@@ -776,12 +806,14 @@ pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Re
                     health: before,
                     spared: Spared::default(),
                     post: Vec::new(),
+                    around: Vec::new(),
                 },
             )
         }
         Some((events, outcome)) => {
+            let mut events = events;
             let post = if hit.post_attack && !outcome.turned {
-                post_attack(rules, mob, hit)
+                post_attack(rules, mob, hit, &mut events)
             } else {
                 Vec::new()
             };
@@ -795,6 +827,7 @@ pub fn resolve(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, Re
                     health: mob.body.mob.living.health.value,
                     spared: outcome.spared,
                     post,
+                    around: std::mem::take(&mut mob.body.mob.enchanted),
                 },
             )
         }
@@ -831,6 +864,7 @@ fn stab(
                 health: before,
                 spared: Spared::default(),
                 post: Vec::new(),
+                around: Vec::new(),
             },
         )
     };
@@ -858,19 +892,19 @@ fn stab(
 /// of the attacker's weapon (enchanted attacker). Those on the mob apply
 /// here; those on the attacker are returned for its owner, a worn piece's
 /// wear as the piece's own.
-pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant::Action> {
+pub fn post_attack(
+    rules: &Rules,
+    mob: &mut NativeMob,
+    hit: &Hit,
+    events: &mut Vec<Event>,
+) -> Vec<enchant::Action> {
     let engine = &rules.living.enchant;
+    let Some(ty) = rules.of(&mob.body.entity_type) else {
+        return Vec::new();
+    };
     let this = enchant::EntityView {
-        type_id: rules
-            .facts
-            .entities
-            .ids
-            .get(&mob.body.entity_type)
-            .copied()
-            .unwrap_or(0),
-        on_ground: mob.body.on_ground,
-        fall_distance: mob.body.mob.motion.fall_distance,
-        ..Default::default()
+        can_see_sky: hit.weather.1,
+        ..enchanted::plain(ty, &mob.body.mob, mob.body.on_ground)
     };
     let parties = Parties::new(rules.facts, this, hit);
     let ctx = parties.context();
@@ -886,7 +920,7 @@ pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant
         return Vec::new();
     }
     // The plan first, from the mob's own random; then its effects.
-    let mut worn: Vec<(Slot, i32)> = Vec::new();
+    let mut worn = Vec::new();
     let mut on_mob = Vec::new();
     let mut out = Vec::new();
     {
@@ -907,8 +941,8 @@ pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant
                 &mut draws,
             ) {
                 match (target, action) {
-                    (_, enchant::Action::ItemDamage(n)) => worn.push((slot, n)),
-                    (enchant::Target::Victim, a) => on_mob.push(a),
+                    (_, a @ enchant::Action::ItemDamage(_)) => worn.push((slot, a)),
+                    (enchant::Target::Victim, a) => on_mob.push((false, a)),
                     (_, a) => out.push(a),
                 }
             }
@@ -923,18 +957,24 @@ pub fn post_attack(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> Vec<enchant
                 &ctx,
                 &mut draws,
             ) {
-                match target {
-                    enchant::Target::Victim => on_mob.push(action),
-                    _ => out.push(action),
+                // (Whoever it affects, what wears is the weapon.)
+                match (target, action) {
+                    (enchant::Target::Victim, a)
+                        if !matches!(a, enchant::Action::ItemDamage(_)) =>
+                    {
+                        on_mob.push((true, a))
+                    }
+                    (_, a) => out.push(a),
                 }
             }
         }
     }
-    for (slot, n) in worn {
-        wear_piece(rules, mob, slot, n);
+    for (slot, action) in worn {
+        act(rules, mob, Some(slot), None, action, events);
     }
-    for action in on_mob {
-        apply_on_mob(rules, mob, action);
+    for (weapons, action) in on_mob {
+        let by = hit.attacker.as_ref().filter(|_| weapons);
+        act(rules, mob, None, by, action, events);
     }
     out
 }
@@ -962,23 +1002,22 @@ fn wear_piece(rules: &Rules, mob: &mut NativeMob, slot: Slot, n: i32) {
     }
 }
 
-/// A post-attack action on the mob itself.
-fn apply_on_mob(rules: &Rules, mob: &mut NativeMob, action: enchant::Action) {
-    let Some(ty) = rules.of(&mob.body.entity_type) else {
-        return;
-    };
+/// An action of an enchantment in `slot` on the mob, or of what another holds or wears, `by`:
+/// what it does to it, or, for what happens in the world where it is, leaves to its section.
+pub fn act(
+    rules: &Rules,
+    mob: &mut NativeMob,
+    slot: Option<Slot>,
+    by: Option<&Attacker>,
+    action: enchant::Action,
+    events: &mut Vec<Event>,
+) {
     match action {
-        enchant::Action::Ignite(seconds) => {
-            let factor = living_mob::value(
-                rules.living,
-                rules.facts,
-                ty,
-                &mob.body.mob,
-                rules.living.attributes.burning_time,
-            );
-            let fire = &mut mob.body.mob.living.fire_ticks;
-            *fire = super::living::burning::ignite_seconds(*fire, seconds as f64, factor, false);
-        }
+        enchant::Action::Ignite(seconds) => ignite(
+            rules,
+            mob,
+            (super::living::f(f64::from(seconds) * 20.0)).floor() as i64,
+        ),
         enchant::Action::MobEffect {
             effect,
             ticks,
@@ -1000,13 +1039,55 @@ fn apply_on_mob(rules: &Rules, mob: &mut NativeMob, action: enchant::Action) {
         }
         enchant::Action::Damage(amount, damage_type) => {
             if let Some(source) = rules.facts.damage_types.id(&damage_type) {
-                hurt_mob(rules, mob, source, amount as f64);
+                let mut hit = Hit::new(source, amount as f64);
+                hit.attacker = by.cloned();
+                hit.direct = by.cloned();
+                events.extend(match by {
+                    Some(_) => hit_body(rules, mob, &hit).0,
+                    None => hurt_mob(rules, mob, source, amount as f64).0,
+                });
             }
         }
-        // Sounds, summons and explosions on a mob come with the trident and
-        // the mace (VMC-037q4, q5).
-        _ => {}
+        enchant::Action::ItemDamage(n) => {
+            if let Some(slot) = slot {
+                wear_piece(rules, mob, slot, n);
+            }
+        }
+        // Only players hunger.
+        enchant::Action::Exhaustion(_) => {}
+        enchant::Action::AddModifier(attribute, id, amount, operation) => spawn::add_modifier(
+            &mut mob.body.mob,
+            &attribute,
+            &id,
+            f64::from(amount),
+            operation.into(),
+        ),
+        enchant::Action::RemoveModifier(attribute, id) => {
+            let entry = mob.body.mob.attributes.entry(&attribute);
+            entry.modifiers.retain(|m| m.id != id);
+        }
+        action => {
+            let by = by.map_or(NIL, Attacker::value);
+            let done = Value::tuple([action.value(), Value::vec3(mob.position), by]);
+            mob.body.mob.enchanted.push(done);
+        }
     }
+}
+
+/// `LivingEntity.igniteForTicks`
+pub fn ignite(rules: &Rules, mob: &mut NativeMob, ticks: i64) {
+    let Some(ty) = rules.of(&mob.body.entity_type) else {
+        return;
+    };
+    let factor = living_mob::value(
+        rules.living,
+        rules.facts,
+        ty,
+        &mob.body.mob,
+        rules.living.attributes.burning_time,
+    );
+    let fire = &mut mob.body.mob.living.fire_ticks;
+    *fire = super::living::burning::ignite_ticks(*fire, ticks, factor, false);
 }
 
 /// `Combat.hurt_mob/5`: a hit without attacker from the mob's own vitals
@@ -1075,7 +1156,15 @@ pub fn hurt_body(
         None
     } else {
         let absorbs = family.absorbs(rules, body, hit.source);
-        living_mob::hurt(rules.living, rules.facts, ty, &mut body.mob, hit, absorbs)
+        living_mob::hurt(
+            rules.living,
+            rules.facts,
+            ty,
+            &mut body.mob,
+            body.on_ground,
+            hit,
+            absorbs,
+        )
     };
     let Some(mut outcome) = outcome else {
         if family.admits_ignored(body, hit) {
@@ -1526,16 +1615,7 @@ fn sound(
 pub fn ram_hit(rules: &Rules, mob: &NativeMob, entity_id: i32, amount: f64) -> Option<Hit> {
     let id = "minecraft:mob_attack_no_aggro";
     let source = rules.facts.damage_types.id(id)?;
-    let goat = Attacker {
-        uuid: mob.uuid,
-        entity_id,
-        player: false,
-        entity_type: mob.body.entity_type.clone(),
-        mainhand: None,
-        luck: 0.0,
-        owner: None,
-        properties: Vec::new(),
-    };
+    let goat = Attacker::of(mob, entity_id);
     Some(Hit {
         attacker: Some(goat.clone()),
         direct: Some(goat),
@@ -1601,17 +1681,16 @@ pub fn mob_blow(
         owner: rules.family(ty).credit(body),
         properties: rules.family(ty).loot_properties(body),
     };
-    let view = |type_id| {
-        Some(enchant::EntityView {
-            type_id,
-            ..Default::default()
-        })
-    };
+    let seen = enchanted::plain(ty, &body.mob, body.on_ground);
     let parties = Parties {
-        this: view(target),
-        attacker: view(ty.id),
-        direct: view(ty.id),
+        this: Some(enchant::EntityView {
+            type_id: target,
+            ..Default::default()
+        }),
+        attacker: Some(seen.clone()),
+        direct: Some(seen.clone()),
         damage: Some((source, true)),
+        thundering: false,
     };
     let enchanted = |hook, value| {
         enchantments::weapon(rules.living, rules.facts, hook, &levels, &parties, value)
@@ -1639,7 +1718,8 @@ pub fn mob_blow(
         position: Some(mob.position),
         post_attack: true,
         punch: None,
-        attacker_motion: None,
+        seen: Some(Box::new(seen)),
+        weather: (false, false),
         direction: None,
         extra_knockback: Some((knockback, melee::facing(body.yaw))),
         lift: None,

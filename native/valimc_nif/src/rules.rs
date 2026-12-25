@@ -256,6 +256,10 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     })
                 }
                 31 => Action::Opened { pos },
+                35 => Action::Enchant {
+                    pos,
+                    placer: usize::from(u16::from_be_bytes([r[13], r[14]])),
+                },
                 32 => Action::Heart {
                     pos,
                     held: r[13] == 1,

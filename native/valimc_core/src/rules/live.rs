@@ -140,6 +140,11 @@ pub enum Action {
         tool: usize,
         face: usize,
     },
+    /// What an enchantment does with the block at `pos` (`transform::Placers`).
+    Enchant {
+        pos: [i32; 3],
+        placer: usize,
+    },
     /// An entity trampling the farmland at `pos` (VMC-039a).
     Trample {
         pos: [i32; 3],
@@ -758,10 +763,10 @@ pub fn run_ticking(
                 0
             }
             Action::Transform { pos, tool, face } => engine.transform(pos, tool, face),
+            Action::Enchant { pos, placer } => engine.enchant(pos, placer).into(),
             Action::Trample { pos } => engine.trample(pos),
             Action::Douse { pos, melts } => engine.douse(pos, melts),
             Action::Harvest { pos } => engine.harvest(pos),
-            Action::Edit { pos, flags, .. } if flags & 8 != 0 && engine.obstructed(pos) => 0,
             Action::Edit { pos, flags, .. } if flags & 16 != 0 && !engine.golem_base(pos) => 0,
             Action::Edit { pos, flags, .. } if flags & 32 != 0 && !engine.wither_base(pos) => 0,
             Action::Edit {

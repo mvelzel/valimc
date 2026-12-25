@@ -390,7 +390,7 @@ defmodule Valimc.Player.Attack do
           position: {player.x, player.y, player.z},
           extra_knockback: {knockback, facing},
           post_attack: true,
-          attacker_motion: {motion.fall_distance * 1.0, motion.on_ground, player.abilities.flying}
+          seen: Enchantments.view(state)
         }
 
         request =

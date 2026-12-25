@@ -9,7 +9,7 @@ defmodule Valimc.Protocol.ExplodePacket do
   knockback to its own motion.
   """
   use Valimc.Data.Facts, "protocol/explosion_packet.json"
-  alias Valimc.Protocol.Data
+  alias Valimc.Protocol.{Data, Particles, SoundEvents, Wire}
 
   @small Base.decode16!(@facts["small"], case: :lower)
   @large Base.decode16!(@facts["large"], case: :lower)
@@ -23,10 +23,34 @@ defmodule Valimc.Protocol.ExplodePacket do
     do: raise("Explode packet id differs from the oracle's")
 
   @doc """
+  What clients show and play of an enchantment's explosion (`ExplodeEffect` in the form of
+  its file), as a small one and a large one.
+  """
+  def shown(form) do
+    blocks =
+      for burst <- form["block_particles"] || [] do
+        [
+          particle(burst["particle"]),
+          <<burst["scaling"] || 1.0::float-32, burst["speed"] || 1.0::float-32>>,
+          Wire.varint(burst["weight"])
+        ]
+      end
+
+    rest = [SoundEvents.holder(form["sound"]), Wire.varint(length(blocks)) | blocks]
+    show = &IO.iodata_to_binary([particle(form[&1]) | rest])
+    {show.("small_particle"), show.("large_particle")}
+  end
+
+  defp particle(form) do
+    {id, option} = Particles.encoded(form)
+    [Wire.varint(id), option]
+  end
+
+  @doc """
   The packet for an explosion at `{x, y, z}` of `radius` whose rays reached
   `count` cells; `knockback` is `{x, y, z}` or nil, `small` picks the small
   particle and `wind` a wind burst's: `true` with the breeze's burst,
-  `:wind_charge` with the wind charge's (Wind Burst's).
+  `:wind_charge` with the wind charge's, or as `shown/1` has it.
   """
   def packet({x, y, z}, radius, count, knockback, small, wind \\ false) do
     knockback =
@@ -47,6 +71,8 @@ defmodule Valimc.Protocol.ExplodePacket do
          {true, false} -> @wind_large
          {:wind_charge, true} -> @wind_charge_small
          {:wind_charge, false} -> @wind_charge_large
+         {{small, _}, true} -> small
+         {{_, large}, false} -> large
        end,
        <<1>>
      ]}
