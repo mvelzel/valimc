@@ -2,22 +2,16 @@ defmodule Valimc.Player.OwnAttributes do
   @moduledoc """
   `/attribute` on a player (VMC-053q6): its base values and modifiers, kept in
   its living state, and what its equipment, effects, sprint and game mode add.
-  Only what the server and the client both act on can be changed.
   """
-  alias Valimc.Living.{Armor, Attributes, Enchant, OwnAttributes, Weapons}
+  alias Valimc.Living.{Armor, Attributes, Enchant, Health, OwnAttributes, Weapons}
   alias Valimc.Data.{EffectTypes, HostileFacts}
   alias Valimc.Player.{Enchantments, PlayerList, Vitals}
   alias Valimc.Protocol.ItemStack
 
   # `Player.createAttributes`.
   @known MapSet.new(Weapons.player_attributes())
-  @settable Enum.map(
-              ~w(attack_damage attack_knockback attack_speed camera_distance
-                 entity_interaction_range fall_damage_multiplier knockback_resistance luck
-                 max_health movement_speed safe_fall_distance scale
-                 waypoint_receive_range waypoint_transmit_range),
-              &("minecraft:" <> &1)
-            )
+  # Sent with what the player wears.
+  @worn Armor.attribute_names()
 
   @doc "`{answer, state}`, the answers of `Region.attribute/4`."
   def run(state, name, op) do
@@ -32,9 +26,6 @@ defmodule Valimc.Player.OwnAttributes do
       false ->
         {{:error, :no_attribute}, state}
 
-      {:changed, _own} when name not in @settable ->
-        {{:error, :unsupported}, state}
-
       {:changed, own} ->
         player = %{player | living: %{player.living | attributes: own}}
         PlayerList.update(state.connection, player)
@@ -47,15 +38,51 @@ defmodule Valimc.Player.OwnAttributes do
 
   @doc "The value of attribute `name`."
   def value(state, name) do
-    {base, modifiers} =
-      OwnAttributes.merge(state.player.living.attributes, name, base(name), derived(state, name))
-
+    {base, modifiers} = whole(state, name)
     Attributes.value(name, base, modifiers)
   end
 
+  @doc "Attribute `name` as a client is told of it, `{id, base, modifiers}`."
+  def attribute(state, "minecraft:" <> short = name) do
+    {base, modifiers} = whole(state, name)
+    {Attributes.fetch(short)["id"], base, modifiers}
+  end
+
+  @doc "The attributes that follow from what the player wears and has of its own (`Armor.attributes/2`)."
+  def worn(state),
+    do: Armor.attributes(Armor.equipment(state.inventory), state.player.living.attributes)
+
+  defp whole(state, name),
+    do:
+      OwnAttributes.merge(state.player.living.attributes, name, base(name), derived(state, name))
+
   defp base(name), do: Weapons.player_base(name)
 
-  defp publish(state, "minecraft:entity_interaction_range") do
+  defp publish(state, name) when name in @worn do
+    worn = worn(state)
+
+    Valimc.Protocol.Codec.send_packets(state, [
+      Valimc.Living.Packets.armor_attributes(state.player.entity_id, worn)
+    ])
+
+    %{state | armor_view: worn}
+  end
+
+  # A lower maximum takes from what there is (`onAttributeUpdated`).
+  defp publish(state, "minecraft:max_absorption") do
+    %{living: living} = player = state.player
+
+    absorption =
+      Health.reconcile_absorption(living.absorption, living.effects, nil, living.attributes)
+
+    Vitals.publish_effect_attributes(%{
+      state
+      | player: %{player | living: %{living | absorption: absorption}}
+    })
+  end
+
+  defp publish(state, name)
+       when name in ["minecraft:entity_interaction_range", "minecraft:block_interaction_range"] do
     Valimc.Protocol.Codec.send_packets(state, [
       Valimc.Living.Packets.interaction_attributes(state.player)
     ])

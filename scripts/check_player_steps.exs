@@ -87,6 +87,12 @@ failures =
         input: Input.loaded(%Input{}),
         abilities: %{Abilities.for_mode(:survival) | flying: c["flying"]},
         game_mode: GameMode.new(:survival),
+        living: %Valimc.Living{
+          attributes:
+            Map.new(c["attributes"], fn {name, base} ->
+              {"minecraft:" <> name, %{base: base * 1.0, modifiers: []}}
+            end)
+        },
         motion: %Motion{}
       }
 
@@ -180,6 +186,12 @@ failures =
 for {name, [first | _] = all, _, ticks} <- failures do
   IO.puts(
     "#{name}: #{length(all)} of #{ticks} ticks differ, first #{inspect(first, limit: :infinity)}"
+  )
+end
+
+for {"able" <> _ = name, _, {_, left}, ticks} <- failures, left * 50 > ticks do
+  raise(
+    "#{name}: the speed of a player with other attributes differs in #{left} of #{ticks} ticks"
   )
 end
 

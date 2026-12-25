@@ -7,7 +7,7 @@ defmodule Valimc.Player.Kinetics do
   """
   import Bitwise
   alias Valimc.Player.{Gliding, Motion}
-  alias Valimc.Living.{Attributes, PlayerBody}
+  alias Valimc.Living.{Armor, Attributes, Enchant, OwnAttributes, PlayerBody, Weapons}
   alias Valimc.Physics.Kernel
 
   @dolphins_grace Valimc.Data.EffectTypes.id("dolphins_grace")
@@ -42,7 +42,7 @@ defmodule Valimc.Player.Kinetics do
      Valimc.Player.Input.loaded?(player.input), Map.get(player, :yaw, 0.0),
      if(motion.swimming or sprint, do: Map.get(player, :pitch, 0.0)),
      Attributes.jump_boost_level(effects(player)), Attributes.travel_signature(effects(player)),
-     PlayerBody.scale(player)}
+     PlayerBody.scale(player), Map.get(player, :living, %Valimc.Living{}).attributes}
   end
 
   @doc "Whether a server impulse `velocity` keeps the player's tick within the query bounds."
@@ -55,10 +55,11 @@ defmodule Valimc.Player.Kinetics do
     end
   end
 
-  @doc "Whether `query` reads no more than a tick of a body of `player`'s size may."
+  @doc "Whether `query` reads no more than a tick of a body of `player`'s size and step may."
   def bounded?(player, query) do
     scale = max(PlayerBody.scale(player), 1.0)
-    Kernel.bounded?(query, ceil(1024 * scale * scale * scale))
+    steps = max(attributes(player).step_height / 2, 1.0)
+    Kernel.bounded?(query, ceil(1024 * scale * scale * scale * steps))
   end
 
   # Bodies without living state (bare physics fixtures) have no effects.
@@ -157,7 +158,7 @@ defmodule Valimc.Player.Kinetics do
       levitation: levitation,
       dolphins_grace: Map.has_key?(effects, @dolphins_grace),
       weaving: Map.has_key?(effects, @weaving),
-      water_efficiency: water_efficiency(Map.get(player, :equipment, %{})),
+      attributes: attributes(player),
       gliding: gliding,
       glider: gliding and Gliding.able?(player),
       rockets: Gliding.rockets(player)
@@ -166,14 +167,42 @@ defmodule Valimc.Player.Kinetics do
 
   defp floats({x, y, z}), do: {x * 1.0, y * 1.0, z * 1.0}
 
-  # Depth Strider's `water_movement_efficiency` from the boots
-  # (`Equipment.capture/1`'s slot 2), VMC-037q.
-  defp water_efficiency(%{2 => boots}) do
-    Valimc.Living.Armor.enchanted_value(
-      Valimc.Living.Armor.attributes(%{feet: boots}),
-      "minecraft:water_movement_efficiency"
-    ) * 1.0
-  end
+  # What a player's travel reads, by the kernel's name of it.
+  @travel for {key, name} <- [
+                jump_strength: "jump_strength",
+                gravity: "gravity",
+                step_height: "step_height",
+                water_efficiency: "water_movement_efficiency",
+                friction_modifier: "friction_modifier",
+                air_drag_modifier: "air_drag_modifier",
+                bounciness: "bounciness",
+                movement_efficiency: "movement_efficiency"
+              ],
+              do: {key, "minecraft:" <> name, Weapons.player_base("minecraft:" <> name)}
+  @usual Map.new(@travel, fn {key, _name, base} -> {key, base} end)
 
-  defp water_efficiency(_equipment), do: 0.0
+  @doc """
+  The attributes the player's travel reads (VMC-053r9): its own, and Depth
+  Strider's `water_movement_efficiency` from the boots (`Equipment.capture/1`'s
+  slot 2, VMC-037q).
+  """
+  def attributes(player) do
+    own = Map.get(player, :living, %Valimc.Living{}).attributes
+    boots = Map.get(player, :equipment, %{})[2]
+
+    if own == %{} and (boots == nil or Enchant.levels(boots) == []) do
+      @usual
+    else
+      worn = Armor.attributes(%{feet: boots}, own)
+
+      Map.new(@travel, fn
+        {:water_efficiency = key, name, _base} ->
+          {key, Armor.enchanted_value(worn, name) * 1.0}
+
+        {key, name, base} ->
+          {base, modifiers} = OwnAttributes.merge(own, name, base, [])
+          {key, Attributes.value(name, base, modifiers) * 1.0}
+      end)
+    end
+  end
 end

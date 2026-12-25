@@ -7,23 +7,25 @@ defmodule Valimc.Player.MiningSpeed do
   alias Valimc.Menus.Inventory
   alias Valimc.Blocks.Mining
   alias Valimc.Blocks.MiningTools
-  alias Valimc.Living.Armor
+  alias Valimc.Living.{Armor, Attributes, OwnAttributes}
 
   @doc """
   The mining attributes the held tool's and the helmet's enchantments give
   (Efficiency's `mining_efficiency`, Aqua Affinity's `submerged_mining_speed`),
-  through the enchantment engine (VMC-037q).
+  through the enchantment engine (VMC-037q), and what the player has of its `own`.
   """
-  def attributes(inventory) do
+  def attributes(inventory, own \\ %{}) do
     attributes =
-      Armor.attributes(%{
-        mainhand: Inventory.held(inventory, :main),
-        head: Inventory.get(inventory, 5)
-      })
+      Armor.attributes(
+        %{mainhand: Inventory.held(inventory, :main), head: Inventory.get(inventory, 5)},
+        own
+      )
+
+    {base, modifiers} = OwnAttributes.merge(own, "minecraft:block_break_speed", 1.0, [])
 
     %{
       mining_efficiency: Armor.enchanted_value(attributes, "minecraft:mining_efficiency"),
-      block_break_speed: 1.0,
+      block_break_speed: Attributes.value("minecraft:block_break_speed", base, modifiers),
       submerged_mining_speed:
         Armor.enchanted_value(attributes, "minecraft:submerged_mining_speed")
     }
@@ -33,14 +35,15 @@ defmodule Valimc.Player.MiningSpeed do
   @haste Valimc.Data.EffectTypes.id("haste")
   @conduit Valimc.Data.EffectTypes.id("conduit_power")
 
-  def speed(inventory, state, water, on_ground, effects \\ %{})
+  def speed(inventory, state, water, on_ground, effects \\ %{}, own \\ %{})
       when is_boolean(water) and is_boolean(on_ground) do
     base = MiningTools.speed(Inventory.held(inventory, :main), state)
-    attributes = attributes(inventory)
+    attributes = attributes(inventory, own)
     speed = if base > 1, do: f32(base + f32(attributes.mining_efficiency)), else: base
     speed = dig_speed(speed, effects)
     speed = fatigue(speed, Valimc.Living.Attributes.amplifier(effects, @fatigue))
-    speed = if water, do: f32(speed * f32(attributes.submerged_mining_speed)), else: speed
+    speed = times(speed, attributes.block_break_speed)
+    speed = if water, do: times(speed, attributes.submerged_mining_speed), else: speed
     if on_ground or speed == :infinity, do: speed, else: f32(speed / 5.0)
   end
 
@@ -49,11 +52,11 @@ defmodule Valimc.Player.MiningSpeed do
       not Mining.requires_tool?(state) or
         MiningTools.correct_tool?(Inventory.held(inventory, :main), state)
 
-  def rate(inventory, state, water, on_ground, effects \\ %{}),
+  def rate(inventory, state, water, on_ground, effects \\ %{}, own \\ %{}),
     do:
       Mining.rate(
         state,
-        speed(inventory, state, water, on_ground, effects),
+        speed(inventory, state, water, on_ground, effects, own),
         harvest?(inventory, state)
       )
 
@@ -74,6 +77,10 @@ defmodule Valimc.Player.MiningSpeed do
   defp fatigue(speed, nil), do: speed
   defp fatigue(:infinity, _level), do: :infinity
   defp fatigue(speed, level), do: f32(speed * f32(:math.pow(0.3, level + 1)))
+
+  # Java's infinity times nothing is no number, with which nothing breaks.
+  defp times(:infinity, factor), do: if(factor > 0, do: :infinity, else: 0.0)
+  defp times(speed, factor), do: f32(speed * f32(factor))
 
   defp f32(value) do
     case <<value::float-32>> do

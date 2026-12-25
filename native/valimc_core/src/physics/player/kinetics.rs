@@ -297,6 +297,22 @@ impl Player {
         self.motion.swimming || self.sprint
     }
 
+    /// `maxUpStep`.
+    pub fn step_height(&self) -> f32 {
+        self.attributes.step_height as f32
+    }
+
+    /// `getEffectiveGravity` at a vertical speed.
+    fn gravity(&self, vy: f64) -> f64 {
+        rules::gravity(self.attributes.gravity, vy, self.slow_falling)
+    }
+
+    /// `jumpFromGround` off a block of this jump `factor`.
+    fn jump(&self, v: [f64; 3], factor: f64) -> Result<[f64; 3], Fault> {
+        let strength = self.attributes.jump_strength;
+        rules::jump(v, strength, factor, self.sprint, self.yaw, self.jump_boost)
+    }
+
     /// Whether a packet's move is a jump: the server has it on the ground,
     /// and its client in the air and rising.
     pub fn jumping(&self, dy: f64, flags: u8) -> bool {
@@ -349,7 +365,7 @@ impl Player {
             return Err(limit);
         }
         let jump_v = if jumping {
-            rules::jump(v, 1.0, self.sprint, self.yaw, self.jump_boost).map_err(|_| limit)?
+            self.jump(v, 1.0).map_err(|_| limit)?
         } else {
             v
         };
@@ -380,7 +396,7 @@ impl Player {
             ),
             body.expand_towards(scaled_jump.requested),
         )
-        .expand_towards([0.0, 0.6, 0.0])
+        .expand_towards([0.0, self.step_height().max(0.6) as f64, 0.0])
         .expand_towards([0.0, -(BELOW as f64), 0.0]);
         let b = union(b, body.expand_towards(escape)).inflate(margin);
         paths::enclose(catalog, &self.motion.paths, b)
@@ -407,6 +423,7 @@ impl Player {
                 shift: self.shift,
                 on_ground,
                 fall_distance: fall,
+                max_step: self.step_height() as f64,
                 ..SneakEdges::default()
             },
             &mut |q| Ok(!w.colliding(q, &ctx, subject)?),
@@ -450,8 +467,10 @@ impl Player {
                 below: vertical && requested[1] < 0.0,
                 suppress_bounce: self.shift,
                 block_suppresses_bounce: ground.suppresses_bounce,
+                entity_bounciness: self.attributes.bounciness,
                 block_bounciness: ground.bounciness as f64,
-                ..Response::default()
+                gravity: self.gravity(velocity[1]),
+                air_drag: rules::modified(0.98, self.attributes.air_drag_modifier),
             },
         );
         let on = (m.below_position, m.legacy.1);
@@ -467,7 +486,8 @@ impl Player {
             m.below.speed_factor
         } else {
             m.feet.speed_factor
-        } as f64;
+        };
+        let factor = self.attributes.speed_factor(factor) as f64;
         [x * factor, y, z * factor]
     }
 
@@ -568,13 +588,7 @@ impl Player {
             } else {
                 before.feet.jump_factor
             } as f64;
-            rules::jump(
-                self.motion.velocity,
-                factor,
-                self.sprint,
-                self.yaw,
-                self.jump_boost,
-            )?
+            self.jump(self.motion.velocity, factor)?
         } else {
             self.motion.velocity
         };
@@ -751,7 +765,7 @@ impl Player {
         // `travelFallFlying`, which a ladder ends.
         let glides = gliding && !in_fluid && !climbing;
         let (velocity, climb_reset) = if glides {
-            let gravity = rules::gravity(0.08, steered[1], self.slow_falling);
+            let gravity = self.gravity(steered[1]);
             let v = rules::glide(steered, self.pitch, self.yaw, gravity);
             if !rules::bounded(v, 64.0) {
                 return Err(Fault::Limit("kinetic_velocity_limit"));
@@ -771,6 +785,7 @@ impl Player {
             &body,
             step.requested,
             &self.context(fall, position[1]),
+            self.step_height(),
             spectator,
         )?;
         let moved = self.physical_position(actual, step.requested);
@@ -793,7 +808,7 @@ impl Player {
         let next = if glides {
             resolved
         } else if in_fluid {
-            let gravity = rules::gravity(0.08, velocity[1], self.slow_falling);
+            let gravity = self.gravity(velocity[1]);
             let climbing = if horizontal && depths.water > 0.0 {
                 self.climb_contact(w, moved, gliding)?.0
             } else {
@@ -808,7 +823,7 @@ impl Player {
                     on_ground: motion.physical_ground,
                     sprint: self.sprint,
                     dolphins_grace: self.dolphins_grace,
-                    water_efficiency: self.water_efficiency,
+                    water_efficiency: self.attributes.water_efficiency,
                     horizontal_collision: horizontal,
                     climbable: climbing,
                     shallow: depths.lava <= 0.4,
@@ -827,7 +842,7 @@ impl Player {
             };
             rules::fluid_finish(v, escape, free)
         } else {
-            let gravity = rules::gravity(0.08, resolved[1], self.slow_falling);
+            let gravity = self.gravity(resolved[1]);
             let jump = self.jump_held();
             let climbing = if horizontal || jump {
                 self.climb_contact(w, moved, gliding)?.0
@@ -841,6 +856,8 @@ impl Player {
                 &Air {
                     on_ground: motion.physical_ground,
                     friction: after_friction(&before),
+                    friction_modifier: self.attributes.friction_modifier,
+                    air_drag_modifier: self.attributes.air_drag_modifier,
                     gravity,
                     levitation: self.levitation,
                     ..Air::default()

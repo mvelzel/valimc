@@ -10,7 +10,7 @@ defmodule Valimc.Player.ItemUse do
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, reject: 2]
 
-  alias Valimc.Living.{Armor, Effects}
+  alias Valimc.Living.Effects
 
   alias Valimc.Living.FoodItems
   alias Valimc.Menus.Inventory
@@ -309,7 +309,7 @@ defmodule Valimc.Player.ItemUse do
           %{state | player: player, equipment_source: source}
         end
 
-      attributes = Armor.attributes(Armor.equipment(state.inventory))
+      attributes = Valimc.Player.OwnAttributes.worn(state)
 
       if attributes != state.armor_view and state.phase == :play,
         do:

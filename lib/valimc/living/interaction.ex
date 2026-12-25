@@ -12,8 +12,26 @@ defmodule Valimc.Living.Interaction do
 
   def opens_block_menu?(_, _, _, _, _), do: false
 
+  @doc "`blockInteractionRange` of a player, or of any in `mode` with nothing of its own."
+  def block_range(%{game_mode: _} = player) do
+    {base, modifiers} = block_attribute(player)
+    Attributes.value("minecraft:block_interaction_range", base, modifiers)
+  end
+
   def block_range(:creative), do: @block["default"] + 0.5
   def block_range(mode) when mode in @modes, do: @block["default"]
+
+  defp block_attribute(%{game_mode: %{current: mode}, living: living}) do
+    creative =
+      if mode == :creative, do: [{"minecraft:creative_mode_block_range", 0.5, 0}], else: []
+
+    OwnAttributes.merge(
+      living.attributes,
+      "minecraft:block_interaction_range",
+      @block["default"],
+      creative
+    )
+  end
 
   @doc "`entityInteractionRange` of `player`: its own base and modifiers with creative's."
   def entity_range(player) do
@@ -34,13 +52,9 @@ defmodule Valimc.Living.Interaction do
   end
 
   def attributes(%{game_mode: %{current: mode}} = player) when mode in @modes do
-    {base, modifiers} = entity_attribute(player)
-
-    [
-      {@block["id"], @block["default"],
-       if(mode == :creative, do: [{"minecraft:creative_mode_block_range", 0.5, 0}], else: [])},
-      {@entity["id"], base, modifiers}
-    ]
+    {block, block_modifiers} = block_attribute(player)
+    {entity, entity_modifiers} = entity_attribute(player)
+    [{@block["id"], block, block_modifiers}, {@entity["id"], entity, entity_modifiers}]
   end
 
   def eye(%{x: x, y: y, z: z} = player) do
@@ -57,8 +71,9 @@ defmodule Valimc.Living.Interaction do
     dx * dx + dy * dy + dz * dz
   end
 
-  def within_block?(mode, eye, block, buffer \\ 1.0) do
-    range = block_range(mode) + buffer
+  @doc "`isWithinBlockInteractionRange` of eyes at `eye` that reach `reach` (`block_range/1`, or a mode)."
+  def within_block?(reach, eye, block, buffer \\ 1.0) do
+    range = if(is_number(reach), do: reach, else: block_range(reach)) + buffer
     block_distance_squared(eye, block) < range * range
   end
 

@@ -52,8 +52,12 @@ defmodule Valimc.Player.Displacement do
     motion = player.motion
     suppress = Bitwise.band(player.input.shared_flags, 2) != 0
 
-    {{player.x, player.y, player.z}, size, motion.velocity, {motion.on_ground, 0.6, true, false},
-     {0.0, suppress, true, 0.08, 0.98}}
+    has = Valimc.Player.Kinetics.attributes(player)
+    drag = Valimc.Data.Float32.round(1.0 - 0.02 * has.air_drag_modifier)
+
+    {{player.x, player.y, player.z}, size, motion.velocity,
+     {motion.on_ground, has.step_height, true, false},
+     {has.bounciness, suppress, true, has.gravity, max(drag, 0.0)}}
   end
 
   defp query({a, b, c, d, e, f}), do: {a - 2.0, b - 2.0, c - 2.0, d + 2.0, e + 2.0, f + 2.0}
