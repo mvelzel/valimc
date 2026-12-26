@@ -100,6 +100,24 @@ defmodule Valimc.ExplosionTest do
     assert zombie.body.velocity != {0.0, 0.0, 0.0}
   end
 
+  test "a crater waits for an owner that is busy" do
+    cell = {@line, @y - 1, @z}
+
+    stone = block("stone")
+    edit = %{{-4099, 9} => %{edits: %{cell => stone}}}
+    Valimc.TestWait.until(fn -> Valimc.World.BoxEdit.commit(:overworld, edit) == :ok end)
+
+    # Another edit holds the section for longer than half a second.
+    {:ok, owner} = Valimc.TestWorld.existing_owner({-4099, 9})
+    :ok = Region.prepare_box(owner, "held", %{cell => stone}, %{}, %{})
+    explosion = %Explosion{center: {@line + 0.5, @y + 0.06, @z + 0.5}, radius: 4.0, decay: false}
+    crater = Task.async(Explosion.work(:overworld, [{explosion, [{cell, stone}]}]))
+    refute Task.yield(crater, 900)
+    Region.abort_box(owner, "held")
+    assert Task.await(crater, 15_000) == {:ok, 1}
+    assert Valimc.TestBlocks.get(cell) == block("air")
+  end
+
   test "an explosion's plan breaks only reached solid cells and splits by region" do
     explosion = %Explosion{center: {@line + 0.0, @y + 0.06, @z + 0.5}, radius: 4.0, decay: false}
     stone = block("stone")

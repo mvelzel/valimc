@@ -146,7 +146,9 @@ defmodule Valimc.Player.Riding do
   defp sit(state, player, ride) do
     Noise.make_near(player, :entity_mount, ride.position)
     # Its ground flag stays as it was, as nothing moves a passenger.
-    player = seated(%{player | pose: :standing}, Map.put(scaled(player, ride), :silent, 0))
+    motion = %{player.motion | known_movement: @still}
+    player = %{player | pose: :standing, motion: motion}
+    player = seated(player, Map.put(scaled(player, ride), :silent, 0))
     if player.pose != state.player.pose, do: send_packets(state, [pose(player)])
     state = Movement.place(state, player, :keep)
     effects(state, ride.id, [], Map.get(ride, :effects, []))
@@ -170,8 +172,15 @@ defmodule Valimc.Player.Riding do
       true ->
         rode(player, ride)
         effects(state, ride.id, Map.get(old, :effects, []), Map.get(ride, :effects, []))
-        {{x, y, z}, {ox, oy, oz}} = {ride.position, old.position}
-        moved = Map.merge(ride, %{silent: 0, speed: {x - ox, y - oy, z - oz}})
+        motion = known(player.motion, old.position, ride.position)
+        moved = Map.merge(ride, %{silent: 0, speed: motion.known_movement})
+
+        # A driver moves as its client says (`driven/4`), another as it is carried.
+        player =
+          if match?([id | _] when id == player.entity_id, ride.passengers),
+            do: player,
+            else: %{player | motion: motion}
+
         player = seated(player, Map.merge(old, moved))
         PlayerList.update(state.connection, player)
         breathe(%{state | player: player})
@@ -246,7 +255,6 @@ defmodule Valimc.Player.Riding do
       player.motion
       | velocity: @still,
         fall_distance: 0.0,
-        known_movement: @still,
         wet: wet
     }
 
@@ -584,8 +592,9 @@ defmodule Valimc.Player.Riding do
         # Without a fall it stands as it stood (`Entity.move`).
         rests = if dy == 0.0, do: rested, else: rests
         vehicle = vehicle |> Map.put(:rests, rests) |> Map.put(:key, key)
+        motion = known(player.motion, vehicle.position, move.position)
         vehicle = %{vehicle | position: move.position}
-        state = %{state | player: %{player | vehicle: vehicle}}
+        state = %{state | player: %{player | vehicle: vehicle, motion: motion}}
         Valimc.Player.Floating.drove(state, vehicle.type, dy, move.position, rested)
 
       {:correct, position, yaw, pitch} ->
@@ -609,6 +618,10 @@ defmodule Valimc.Player.Riding do
       state
     end
   end
+
+  # A rider's `getKnownMovement`: how its vehicle went.
+  defp known(motion, {ox, oy, oz}, {x, y, z}),
+    do: %{motion | known_movement: {x - ox, y - oy, z - oz}, received: true}
 
   @doc "`START_RIDING_JUMP`: its driver's client makes the mob jump (`handleStartJump`)."
   def jump(

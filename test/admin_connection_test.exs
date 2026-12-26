@@ -45,6 +45,19 @@ defmodule Valimc.AdminConnectionTest do
     Valimc.World.Settings.put(white_list: false)
   end
 
+  test "the players of a server that stops read why" do
+    player = name("Stays")
+    client = join(player)
+
+    %{pid: connection} =
+      Enum.find(Valimc.Player.PlayerList.all(), &(&1.uuid == Valimc.Data.UUID.offline(player)))
+
+    # As the server's stop ends every connection.
+    :ok = DynamicSupervisor.terminate_child(Valimc.ConnectionSupervisor, connection)
+    {body, _} = Client.await(client, :play, "disconnect")
+    assert :binary.match(body, "multiplayer.disconnect.server_shutdown") != :nomatch
+  end
+
   test "a banned profile cannot join until pardoned" do
     admin = join(name("Admin"))
     banned = name("banned")

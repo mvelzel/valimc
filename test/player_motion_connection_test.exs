@@ -102,6 +102,34 @@ defmodule Valimc.PlayerMotionConnectionTest do
     assert state(pid).player.x == moved.x
   end
 
+  test "a client that walked on during a relative teleport is moved, not disconnected", ctx do
+    {client, pid} = login(hd(ctx.names))
+    Client.send_packet(client, :play, "chat_command", Wire.string("tp @s ~ ~ ~5"))
+    {body, client} = Client.await(client, :play, "player_position")
+    {id, <<+0.0::float-64, +0.0::float-64, 5.0::float-64, _::binary>>} = Wire.take_varint(body)
+
+    accept = fn client, id, p ->
+      Client.send_packet(client, :play, "accept_teleportation", [
+        Wire.varint(id),
+        <<p.x::float-64, p.y::float-64, p.z::float-64, 10.0::float-32, 5.0::float-32>>
+      ])
+    end
+
+    # It was 0.3 further when the teleport came.
+    walked = %{ctx.pos | z: ctx.pos.z + 5.3}
+    client = accept.(client, id, walked)
+    wait(fn -> state(pid).player.z == walked.z end)
+    assert %{yaw: 10.0, pitch: 5.0} = state(pid).player
+
+    # One that claims another place altogether is put back.
+    Client.send_packet(client, :play, "chat_command", Wire.string("tp @s ~ ~ ~"))
+    {body, client} = Client.await(client, :play, "player_position")
+    {id, _} = Wire.take_varint(body)
+    client = accept.(client, id, %{walked | x: walked.x + 50.0})
+    _client = correction(client, pid, walked)
+    assert state(pid).player.x == walked.x
+  end
+
   test "out-of-bound velocities cannot replace velocity", ctx do
     {_client, pid} = login(hd(ctx.names))
     assert :ok = Valimc.TestConn.set_velocity(pid, {0.2, 0.5, 0.0})

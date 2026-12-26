@@ -312,7 +312,11 @@ defmodule Valimc.Net.Connection do
   @impl true
   def terminate(reason, state) do
     Valimc.Player.Presence.left(state, reason)
-    :gen_tcp.close(state.socket)
+
+    if reason == :shutdown and state.phase == :play,
+      do: server_closed(state),
+      else: :gen_tcp.close(state.socket)
+
     stop_login_jobs(state)
 
     case state do
@@ -331,6 +335,23 @@ defmodule Valimc.Net.Connection do
       _ ->
         :ok
     end
+  end
+
+  # The server stops: its players read so (vanilla's `PlayerList.removeAll`).
+  # The socket itself closes with this process, after the save: closed with
+  # input unread it would reset, and the client lose the message. A client that
+  # does not read must not take the save's time.
+  defp server_closed(state) do
+    :inet.setopts(state.socket, send_timeout: 1_000)
+
+    Valimc.Protocol.Codec.say_goodbye(
+      state,
+      Valimc.Text.message("multiplayer.disconnect.server_shutdown")
+    )
+
+    :gen_tcp.shutdown(state.socket, :write)
+  catch
+    {:disconnect, _reason, _state} -> :ok
   end
 
   defp stop_login_jobs(state) do
