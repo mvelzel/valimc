@@ -5,7 +5,7 @@
 
 use super::super::blocks::{BlockSet, Heightmap};
 use super::super::template::{
-    BoundingBox as TemplateBox, Mirror, PlaceSettings, Processor, Rotation,
+    BoundingBox as TemplateBox, Mirror, PlaceAt, PlaceSettings, Processor, Rotation,
 };
 use super::jigsaw::{Element, Projection};
 use super::piece::{Piece, PieceKind};
@@ -111,16 +111,14 @@ fn place(
             settings.finalize_entities = true;
             settings.waterlogging = how.waterlogging;
             let d = c.placer.decoration;
-            templates.place(
-                d,
-                c.region,
-                &template,
-                position,
-                c.reference,
-                &settings,
-                c.random,
-                18,
-            )
+            {
+                let at = PlaceAt {
+                    position,
+                    reference: c.reference,
+                    update_mode: 18,
+                };
+                templates.place(d, c.region, &template, at, &settings, c.random)
+            }
         }
     }
 }

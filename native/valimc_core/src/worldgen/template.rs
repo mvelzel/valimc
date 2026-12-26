@@ -9,14 +9,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use super::blocks::{
-    BlockSet, BlockTable, Heightmap, FLUID_LAVA, FLUID_WATER, LIQUID_CONTAINER, SIMPLE_WATERLOGGED,
+    BlockSet, BlockTable, FLUID_LAVA, FLUID_WATER, Heightmap, LIQUID_CONTAINER, SIMPLE_WATERLOGGED,
 };
 use super::feature::Decoration;
 use super::json::Json;
-use super::predicate::{offset, RuleTest};
-use super::random::{position_seed, Random};
+use super::predicate::{RuleTest, offset};
+use super::random::{Random, position_seed};
 use super::region::Region;
-use super::tree::{Shape, EAST, NORTH, SOUTH, WEST};
+use super::tree::{EAST, NORTH, SOUTH, Shape, WEST};
 
 /// A template block's block entity data, with what processors added: its
 /// loot table and seed, and its whole NBT as the template holds it.
@@ -458,7 +458,9 @@ impl Processor {
                                     m.field("loot_table")?.as_str()?.to_string(),
                                 ),
                                 "minecraft:append_static" => {
-                                    return Err("append_static modifiers are not implemented".into())
+                                    return Err(
+                                        "append_static modifiers are not implemented".into()
+                                    );
                                 }
                                 "minecraft:clear" => EntityModifier::Clear,
                                 other => return Err(format!("block entity modifier {other}")),
@@ -601,10 +603,9 @@ impl Processor {
                 }
             }
             Processor::BlockAge(mossiness) => {
-                block_age(d, info.state, *mossiness, settings_random)?
-                    .map_or(Some(info.clone()), |state| {
-                        Some(BlockInfo { state, ..info })
-                    })
+                let aged = block_age(d, info.state, *mossiness, settings_random)?;
+                let state = aged.unwrap_or(info.state);
+                Some(BlockInfo { state, ..info })
             }
             Processor::BlackstoneReplace(map) => match map.get(&table.block_of(info.state)) {
                 None => Some(info),
@@ -705,11 +706,10 @@ impl Processor {
             let current = processed[index].clone();
             if let Some(altered) =
                 delegate.process(d, region, ctx, original[index], current.clone(), None)?
+                && altered != current
             {
-                if altered != current {
-                    replaced += 1;
-                    processed[index] = altered;
-                }
+                replaced += 1;
+                processed[index] = altered;
             }
         }
         Ok(processed)
@@ -1179,6 +1179,25 @@ pub struct PlaceSettings {
     pub waterlogging: bool,
 }
 
+/// Where a template goes: its corner, what its processors measure from (a
+/// structure's first piece, else the corner), and `setBlock`'s flags.
+pub struct PlaceAt {
+    pub position: [i32; 3],
+    pub reference: [i32; 3],
+    pub update_mode: i32,
+}
+
+impl PlaceAt {
+    /// A template on its own.
+    pub fn alone(position: [i32; 3], update_mode: i32) -> PlaceAt {
+        PlaceAt {
+            position,
+            reference: position,
+            update_mode,
+        }
+    }
+}
+
 impl PlaceSettings {
     /// Settings as a feature makes them: its random shared, entities
     /// placed unfinalized, shapes updated, waterlogging applied.
@@ -1337,18 +1356,20 @@ impl Templates {
     /// the settings' box placed with their block entities, waterlogged as
     /// the fluid there allows, shapes updated at its edges unless known,
     /// then its entities.
-    #[allow(clippy::too_many_arguments)]
     pub fn place(
         &self,
         d: &Decoration,
         region: &mut Region,
         template: &Template,
-        position: [i32; 3],
-        reference: [i32; 3],
+        at: PlaceAt,
         settings: &PlaceSettings,
         random: &mut Random,
-        update_mode: i32,
     ) -> Result<bool, String> {
+        let PlaceAt {
+            position,
+            reference,
+            update_mode,
+        } = at;
         let table = d.table.as_ref();
         if template.palettes.is_empty() {
             return Ok(false);
@@ -1395,21 +1416,21 @@ impl Templates {
                 max[i] = max[i].max(pos[i]);
             }
             placed.push(pos);
-            if let Some(nbt) = &info.nbt {
-                if let Some(be) = region.block_entity(pos)? {
-                    let mut seed = nbt.loot_seed;
-                    if RANDOMIZABLE.contains(&be.kind) {
-                        seed = Some(random.next_long());
-                    }
-                    be.loot_table = nbt.loot_table.clone();
-                    // A container loads the seed only with a loot table.
-                    be.loot_seed = if be.loot_table.is_some() {
-                        seed.unwrap_or(0)
-                    } else {
-                        0
-                    };
-                    be.nbt = nbt.snbt.clone();
+            if let Some(nbt) = &info.nbt
+                && let Some(be) = region.block_entity(pos)?
+            {
+                let mut seed = nbt.loot_seed;
+                if RANDOMIZABLE.contains(&be.kind) {
+                    seed = Some(random.next_long());
                 }
+                be.loot_table = nbt.loot_table.clone();
+                // A container loads the seed only with a loot table.
+                be.loot_seed = if be.loot_table.is_some() {
+                    seed.unwrap_or(0)
+                } else {
+                    0
+                };
+                be.nbt = nbt.snbt.clone();
             }
             if let Some(previous) = previous {
                 if is_source(table.fluid(state)) {
@@ -1682,7 +1703,8 @@ impl TemplateFeature {
             step(NORTH, template.size[2] / 2),
         );
         let settings = PlaceSettings::feature(rotation, None, self.processors.clone());
-        templates.place(d, region, &template, pos, pos, &settings, random, 3)
+        let at = PlaceAt::alone(pos, 3);
+        templates.place(d, region, &template, at, &settings, random)
     }
 }
 
@@ -1769,9 +1791,10 @@ impl Fossil {
             return Ok(false);
         }
         settings.processors = self.fossil_processors.clone();
-        templates.place(d, region, &base, target, target, &settings, random, 260)?;
+        let at = || PlaceAt::alone(target, 260);
+        templates.place(d, region, &base, at(), &settings, random)?;
         settings.processors = self.overlay_processors.clone();
-        templates.place(d, region, &overlay, target, target, &settings, random, 260)?;
+        templates.place(d, region, &overlay, at(), &settings, random)?;
         Ok(true)
     }
 }

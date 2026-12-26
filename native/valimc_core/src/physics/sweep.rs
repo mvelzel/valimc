@@ -117,19 +117,11 @@ impl Walk {
 }
 
 fn direction(x: f64) -> f64 {
-    if x < 0.0 {
-        -1.0
-    } else {
-        1.0
-    }
+    if x < 0.0 { -1.0 } else { 1.0 }
 }
 
 fn sign(x: f64) -> f64 {
-    if x == 0.0 {
-        0.0
-    } else {
-        direction(x)
-    }
+    if x == 0.0 { 0.0 } else { direction(x) }
 }
 
 /// The corner of the box that leads the movement.
@@ -210,11 +202,7 @@ pub fn sweep(from: [f64; 3], to: [f64; 3], body: &Aabb, stop_after: usize) -> Op
             return Some(finish(walk, flow));
         }
         let axis = if tx < ty {
-            if tx < tz {
-                0
-            } else {
-                2
-            }
+            if tx < tz { 0 } else { 2 }
         } else if ty < tz {
             1
         } else {

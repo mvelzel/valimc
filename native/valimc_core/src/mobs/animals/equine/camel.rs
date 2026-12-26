@@ -11,7 +11,7 @@
 //! Until it has stood up for 52 ticks it neither moves nor turns
 //! (`refuses`); it sits down in 40.
 
-use super::{change, feeding, own, put, Breed, Equine, EquineOwn, Of};
+use super::{Breed, Equine, EquineOwn, Of, change, feeding, own, put};
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Timer};
 use crate::mobs::ai::brain::behaviors::{self as bs, BabyFollowAdult, Pick, Speed, Test};
 use crate::mobs::ai::brain::{Activity, Brain, BrainFamily, Cond, Conds, Mem, Package, Sensor};
@@ -21,7 +21,7 @@ use crate::mobs::ai::resize;
 use crate::mobs::ai::think;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::animals::tamable::{self, flag};
-use crate::mobs::animals::{self, age, age_up, can_age_up, can_fall_in_love, Animal, Species};
+use crate::mobs::animals::{self, Animal, Species, age, age_up, can_age_up, can_fall_in_love};
 use crate::mobs::brains::animal::{self, AnimalPanic};
 use crate::mobs::brains::gates;
 use crate::mobs::combat::Place;
@@ -281,11 +281,7 @@ pub fn after_tick(t: &mut Turn, breed: Breed) {
 
 /// A change of its dash starts the wait for the next (`onSyncedDataUpdated`).
 fn waits(wait: i32) -> i32 {
-    if wait == 0 {
-        DASH_WAIT
-    } else {
-        wait
-    }
+    if wait == 0 { DASH_WAIT } else { wait }
 }
 
 /// `clampHeadRotationToBody`.

@@ -179,14 +179,12 @@ fn broken(rules: &Rules, mob: &mut NativeMob, item: bool, events: &mut Vec<Event
     let pop =
         |y: i64, stack: Value| Value::tuple([Value::atom("pop"), Value::ivec3([x, y, z]), stack]);
     let mut drops = Vec::new();
-    if item {
-        if let Some(id) = rules.facts.items.id(ARMOR_STAND) {
-            let mut stack = items::new_stack(id, 1, None);
-            if let Some(name) = &mob.body.custom_name {
-                items::put_component(&mut stack, "minecraft:custom_name", name.clone());
-            }
-            drops.push(pop(y, stack));
+    if item && let Some(id) = rules.facts.items.id(ARMOR_STAND) {
+        let mut stack = items::new_stack(id, 1, None);
+        if let Some(name) = &mob.body.custom_name {
+            items::put_component(&mut stack, "minecraft:custom_name", name.clone());
         }
+        drops.push(pop(y, stack));
     }
     events.push(sound(rules, "minecraft:entity.armor_stand.break"));
     let m = &mut mob.body.mob;
@@ -358,11 +356,11 @@ impl Family for ArmorStand {
         let mut events = Vec::new();
         let hurt = struck(rules, mob, hit, &mut events);
         let died = !living_mob::alive(&mob.body.mob);
-        if hurt && !died {
-            if let Some((power, direction)) = hit.extra_knockback.filter(|(power, _)| *power > 0.0)
-            {
-                combat::knockback(rules, mob, power, direction);
-            }
+        if hurt
+            && !died
+            && let Some((power, direction)) = hit.extra_knockback.filter(|(power, _)| *power > 0.0)
+        {
+            combat::knockback(rules, mob, power, direction);
         }
         // One that ignored the hit but changed (it caught fire, it is gone)
         // is told apart by its row, not by the outcome.

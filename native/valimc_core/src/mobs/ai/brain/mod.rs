@@ -31,15 +31,15 @@ pub mod poi;
 pub mod sensors;
 pub mod spear;
 
+use super::Opaque;
 use super::mind::MindState;
 use super::paths::NavPath;
 use super::turn::{Seen, Turn};
-use super::Opaque;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::model::FamilyData;
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Kind as RefKind, Ref, SensedItem, Uuid};
-use crate::mobs::term::{Atom, Map, Value, TRUE};
+use crate::mobs::term::{Atom, Map, TRUE, Value};
 use behavior::Behavior;
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -1235,10 +1235,10 @@ impl<'w> Turn<'_, 'w> {
 
     /// `setActiveActivityToFirstValid`.
     pub fn first_valid(&mut self, activities: &[Activity]) {
-        if let Some(b) = self.brain_mut() {
-            if let Some(&a) = activities.iter().find(|&&a| b.requirements_met(a)) {
-                b.activate(a);
-            }
+        if let Some(b) = self.brain_mut()
+            && let Some(&a) = activities.iter().find(|&&a| b.requirements_met(a))
+        {
+            b.activate(a);
         }
     }
 

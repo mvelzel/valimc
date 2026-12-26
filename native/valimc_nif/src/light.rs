@@ -1,12 +1,12 @@
 //! Block and sky light over the Region resource, chunk by chunk (VMC-077c).
 
 use crate::facts::{CARRIERS, FLAGS, LIGHT};
-use crate::region::{error, with_owned, with_store, Region};
+use crate::region::{Region, error, with_owned, with_store};
 use crate::{atoms, bytes, done};
 use rustler::{Atom, Binary, Encoder, Env, NifResult, ResourceArc, Term};
 use std::sync::Arc;
-use valimc_core::column::{with_light, Column, PacketSpec, Prepared};
-use valimc_core::light_grid::{light_alone, ChunkLight, TooLarge};
+use valimc_core::column::{Column, PacketSpec, Prepared, with_light};
+use valimc_core::light_grid::{ChunkLight, TooLarge, light_alone};
 
 /// Whether the region's dimension has sky light (VMC-026b); set before lighting.
 #[rustler::nif]

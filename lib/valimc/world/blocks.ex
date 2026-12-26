@@ -159,9 +159,9 @@ defmodule Valimc.World.Blocks do
   `{min, max}` (whose biome is in `filter`, nil for any) to `biome` at once;
   `{:ok, {changed_cells, [{cx, cz, image}]}}`, the images to persist.
   """
-  def fill_biomes(%__MODULE__{} = blocks, chunks, {min, max}, biome, filter) do
+  def fill_biomes(%__MODULE__{} = blocks, chunks, {_min, _max} = box, biome, filter) do
     plains = Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")
-    Native.fill_biomes(blocks.ref, chunks, min, max, biome, filter, plains)
+    Native.fill_biomes(blocks.ref, chunks, box, biome, filter, plains)
   end
 
   @doc "A chunk's biome containers as `chunks_biomes` carries them."
@@ -254,10 +254,10 @@ defmodule Valimc.World.Blocks do
   overworld chunk (callers use the cached flat packet). Only the owner's
   dimension's sections are encoded. The owner hands the result to a worker.
   """
-  def encode(%__MODULE__{} = blocks, {cx, cz} = chunk) do
+  def encode(%__MODULE__{} = blocks, {_cx, _cz} = chunk) do
     {biome, bits, biome_bits, window} = packet_spec()
 
-    case Native.encode_chunk(blocks.ref, cx, cz, biome, bits, biome_bits, window) do
+    case Native.encode_chunk(blocks.ref, chunk, biome, bits, biome_bits, window) do
       {:ok, :flat} ->
         :flat
 

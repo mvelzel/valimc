@@ -16,11 +16,11 @@ mod fly;
 mod swim;
 mod walk;
 
+use crate::physics::Aabb;
 use crate::physics::border::Border;
 use crate::physics::cells::CellMap;
 use crate::physics::facts::{Facts, FluidSet, LAVA as LAVA_FLUID};
-use crate::physics::source::{BlockSource, AIR};
-use crate::physics::Aabb;
+use crate::physics::source::{AIR, BlockSource};
 use crate::worldgen::random::Random;
 use std::cell::RefCell;
 

@@ -12,7 +12,7 @@
 //!    operands, `min`/`max` decided by ranges, constant lerp ends).
 
 mod place;
-pub use place::{Placed, Placement, Plan};
+pub use place::{Placed, Placement, Placing, Plan};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -20,9 +20,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use super::beard::Beardifier;
 use super::blocks::BlockTable;
 use super::carver::{self, Carver, CarvingMask, GenContext};
-use super::climate::{quantize, ParameterList};
+use super::climate::{ParameterList, quantize};
 use super::density::{
-    Axis, Binary, Df, Env, ShiftKind, Simple, Spline, Tiling, ALL_AXES, AXIS_X, AXIS_Y, AXIS_Z,
+    ALL_AXES, AXIS_X, AXIS_Y, AXIS_Z, Axis, Binary, Df, Env, ShiftKind, Simple, Spline, Tiling,
 };
 use super::feature::{Decoration, DecorationFacts};
 use super::interval::{Interval, NAI};
@@ -32,9 +32,9 @@ use super::random::{Positional, Random};
 use super::region::{Area, ProtoChunk, Region, SpawnStructure};
 use super::sampler::{Context, Field, GradientKind, Sampler, SplineNode};
 use super::starts::{Around, StartTable};
-use super::structure::place::{place_in_chunk, visit_order, writable_area, Ctx, Placer};
+use super::structure::place::{Ctx, Placer, place_in_chunk, visit_order, writable_area};
 use super::structure::{
-    ClimateBiomes, Heights, Start, StructureDef, StructureEnv, StructureRegistry, DECORATION_STEPS,
+    ClimateBiomes, DECORATION_STEPS, Heights, Start, StructureDef, StructureEnv, StructureRegistry,
 };
 use super::surface::{
     self, Biomes, ChunkBlocks, MaterialRegistry, MaterialRules, MaterialSystem, Rule, SurfaceEnv,
@@ -47,10 +47,10 @@ use crate::column::{
     Column, HEIGHT as COLUMN_HEIGHT, MIN_Y as COLUMN_MIN_Y, SECTIONS as COLUMN_SECTIONS,
 };
 use crate::facts::StateFacts;
+use crate::rules::Rules;
 use crate::rules::shapes::Shapes;
 use crate::rules::support::Support;
-use crate::rules::Rules;
-use crate::section::{index as section_index, Biomes as SectionBiomes, Storage};
+use crate::section::{Biomes as SectionBiomes, Storage, index as section_index};
 
 /// Noise settings: vertical bounds, random algorithm and the named functions
 /// of the noise router and aquifers.
@@ -1864,7 +1864,7 @@ impl Worldgen {
         match *biome_source {
             BiomeSource::End => return self.end_biomes(chunk_x, chunk_z),
             BiomeSource::Fixed(biome) => {
-                return Ok(vec![biome; (self.settings.height / 16 * 64) as usize])
+                return Ok(vec![biome; (self.settings.height / 16 * 64) as usize]);
             }
             BiomeSource::MultiNoise(_) => {}
         }
@@ -2588,14 +2588,14 @@ fn apply_carving_mask(
             if aquifer.should_schedule_fluid_update() && fluid {
                 chunk.mark_fluid_update(x, wy, z);
             }
-            if has_grass && chunk.flag(chunk.state(x, wy - 1, z), DIRT) {
-                if let Some(material) =
+            if has_grass
+                && chunk.flag(chunk.state(x, wy - 1, z), DIRT)
+                && let Some(material) =
                     surface::top_material(ctx, input, chunk, (wx, wy - 1, wz), fluid)
-                {
-                    chunk.put(x, wy - 1, z, material);
-                    if chunk.flag(Some(material), FLUID) {
-                        chunk.mark_fluid_update(x, wy - 1, z);
-                    }
+            {
+                chunk.put(x, wy - 1, z, material);
+                if chunk.flag(Some(material), FLUID) {
+                    chunk.mark_fluid_update(x, wy - 1, z);
                 }
             }
         }

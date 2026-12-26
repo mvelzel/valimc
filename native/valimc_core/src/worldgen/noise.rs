@@ -190,7 +190,7 @@ impl Perlin {
         let rx = (wx - fx as f64) as f32;
         let ry = wy - fy as f64;
         let rz = (wz - fz as f64) as f32;
-        self.sample(fx, fy, fz, rx, self.gradient_y(y, ry), rz, ry as f32)
+        self.sample([fx, fy, fz], [rx, self.gradient_y(y, ry), rz], ry as f32)
     }
 
     /// The two-dimensional sample: X and Z, at Y 0.
@@ -198,8 +198,7 @@ impl Perlin {
         self.get(wrap(x), 0.0, wrap(z))
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn sample(&self, x: i32, y: i32, z: i32, rx: f32, ry: f32, rz: f32, alpha_ry: f32) -> f32 {
+    fn sample(&self, [x, y, z]: [i32; 3], [rx, ry, rz]: [f32; 3], alpha_ry: f32) -> f32 {
         let x0 = self.permute(x);
         let x1 = self.permute(x.wrapping_add(1));
         let xy00 = self.permute(x0.wrapping_add(y));

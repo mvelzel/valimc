@@ -5,8 +5,8 @@
 //! columns) scan linearly instead. Sections with fewer than 32 mobs keep no
 //! grid.
 
-use crate::physics::cells::CellMap;
 use crate::physics::Aabb;
+use crate::physics::cells::CellMap;
 
 /// Mob count from which a section keeps a grid.
 pub const THRESHOLD: usize = 32;

@@ -7,9 +7,9 @@
 
 use super::border::Border;
 use super::facts::{Facts, LAVA};
-use super::fluid::{current, eyes, normalize, Pushed};
-use super::item::{fallen, ItemFault, Stepped};
-use super::loose::{bounded, f32r, position_ok, Met, Mover};
+use super::fluid::{Pushed, current, eyes, normalize};
+use super::item::{ItemFault, Stepped, fallen};
+use super::loose::{Met, Mover, bounded, f32r, position_ok};
 use super::player::pose::Dimensions;
 use super::source::BlockSource;
 

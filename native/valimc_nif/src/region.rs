@@ -11,8 +11,8 @@
 use crate::facts::FLAGS;
 use crate::{atoms, bytes, done};
 use rustler::{Atom, Binary, Encoder, Env, LocalPid, NewBinary, NifResult, ResourceArc, Term};
-use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 use valimc_core::column::HEIGHT;
 use valimc_core::{ColumnStore, StoreError};
 
@@ -330,12 +330,10 @@ fn chunk_pistons<'a>(
 /// `{sections, world_surface_longs, motion_blocking_longs}` for one chunk's
 /// stored sections `first..first + count` (the dimension's window).
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn encode_chunk<'a>(
     env: Env<'a>,
     region: ResourceArc<Region>,
-    cx: i32,
-    cz: i32,
+    chunk: (i32, i32),
     biome: u32,
     global_bits: u32,
     biome_bits: u32,
@@ -347,13 +345,13 @@ fn encode_chunk<'a>(
     }
     let whole = window == (0, valimc_core::column::SECTIONS);
     let encoded = with_store(&region, |store| {
-        if whole && !store.touched((cx, cz)) {
+        if whole && !store.touched(chunk) {
             // Callers keep a cached packet for the unmodified base profile.
-            store.check_chunk((cx, cz)).map_err(error)?;
+            store.check_chunk(chunk).map_err(error)?;
             return Ok(None);
         }
         store
-            .encode_chunk((cx, cz), flags, biome, global_bits, biome_bits, window)
+            .encode_chunk(chunk, flags, biome, global_bits, biome_bits, window)
             .map(Some)
             .map_err(error)
     })?;
@@ -561,13 +559,11 @@ type Images<'a> = Vec<(i32, i32, Binary<'a>)>;
 /// `/fillbiome` (VMC-053j4): the changed cell count and the new column
 /// images of `chunks`, without changing the region.
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn fill_biomes<'a>(
     env: Env<'a>,
     region: ResourceArc<Region>,
     chunks: Vec<(i32, i32)>,
-    min: (i32, i32, i32),
-    max: (i32, i32, i32),
+    (min, max): ((i32, i32, i32), (i32, i32, i32)),
     biome: u16,
     filter: Option<Vec<u16>>,
     default_biome: u16,

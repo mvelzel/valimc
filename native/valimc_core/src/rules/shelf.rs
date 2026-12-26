@@ -6,7 +6,7 @@
 //! and powering down disconnect). Every write is a `setBlockAndUpdate`.
 
 use super::components::facing;
-use super::updater::{Engine, World, ALL, UPDATE_LIMIT};
+use super::updater::{ALL, Engine, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::BlockTable;
 
 /// `SideChainPartBlock.getMaxChainLength` of a shelf.

@@ -8,8 +8,8 @@
 //! `nearest_visible_living_entities` memory.
 
 use super::{BrainFamily, Mem, MemValue, Sensor, Visible};
-use crate::mobs::ai::turn::{Seen, Targeting, Turn};
 use crate::mobs::ai::Extra;
+use crate::mobs::ai::turn::{Seen, Targeting, Turn};
 use crate::mobs::sensing::{self, Entity, GameMode, Ref, SensedItem};
 use crate::physics::Aabb;
 
@@ -306,9 +306,9 @@ fn hurt_by(t: &mut Turn) {
         }
         _ => t.forget(Mem::HurtBy),
     }
-    if let Some(r) = t.mem_ref(Mem::HurtByEntity) {
-        if !t.entity(Some(&r)).is_some_and(|e| e.alive) {
-            t.forget(Mem::HurtByEntity);
-        }
+    if let Some(r) = t.mem_ref(Mem::HurtByEntity)
+        && !t.entity(Some(&r)).is_some_and(|e| e.alive)
+    {
+        t.forget(Mem::HurtByEntity);
     }
 }

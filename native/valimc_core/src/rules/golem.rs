@@ -8,9 +8,9 @@
 //! A wither is built the same way (VMC-045b2b, `WitherSkullBlock.checkSpawn`),
 //! of soul sand or soil and three skulls, but only as somebody places a skull.
 
-use super::fluid::BREAK;
-use super::updater::{Engine, World, CLIENTS, UPDATE_LIMIT};
 use super::STEP;
+use super::fluid::BREAK;
+use super::updater::{CLIENTS, Engine, UPDATE_LIMIT, World};
 use crate::column::MIN_Y;
 use crate::worldgen::blocks::{BlockSet, BlockTable};
 
@@ -332,15 +332,15 @@ impl<W: World> Engine<'_, W> {
         if !self.rules.table.in_tag(state, &pattern.head) {
             return false;
         }
-        if self.level.difficulty > 0 {
-            if let Some(Some(found)) = self.decide(|e| e.find_golem(pattern, pos, false)) {
-                let wither = if found.front[0] != 0 {
-                    Golem::Wither
-                } else {
-                    Golem::TurnedWither
-                };
-                self.build_golem(wither, pattern, found);
-            }
+        if self.level.difficulty > 0
+            && let Some(Some(found)) = self.decide(|e| e.find_golem(pattern, pos, false))
+        {
+            let wither = if found.front[0] != 0 {
+                Golem::Wither
+            } else {
+                Golem::TurnedWither
+            };
+            self.build_golem(wither, pattern, found);
         }
         true
     }

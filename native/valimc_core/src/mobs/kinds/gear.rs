@@ -3,8 +3,8 @@
 //! wear it, its sounds and how it comes on and off are the items' facts;
 //! which slots a mob uses is its kind's (`Kind::uses_slot`).
 
-use super::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use super::Kind;
+use super::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::combat::{Event, Rules, SoundRef};
 use crate::mobs::facts::{Equippable, MobFacts, Slot as FactSlot};
 use crate::mobs::living::{items, mob as living_mob};

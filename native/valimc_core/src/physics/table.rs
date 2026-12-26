@@ -20,6 +20,16 @@ pub enum Entry {
     MovingPiston,
 }
 
+/// Scaffolding: its `(distance, bottom)` per state (other states unused), and
+/// the shapes it holds a body up with, the bottom's from `below_height` up.
+#[derive(Debug)]
+pub struct Scaffolding {
+    pub states: Vec<(u8, bool)>,
+    pub stable: VoxelShape,
+    pub bottom: VoxelShape,
+    pub below_height: f64,
+}
+
 /// The installed shapes.
 #[derive(Debug)]
 pub struct ShapeTable {
@@ -30,11 +40,7 @@ pub struct ShapeTable {
     /// Per state, flags the scan needs: bit 0 large collision shape, bit 1
     /// moving piston.
     pub special: Vec<u8>,
-    /// Scaffolding `(distance, bottom)` per state (other states unused).
-    pub scaffolding: Vec<(u8, bool)>,
-    pub scaffolding_stable: VoxelShape,
-    pub scaffolding_bottom: VoxelShape,
-    pub scaffolding_below_height: f64,
+    pub scaffolding: Scaffolding,
     pub powder_snow_falling: VoxelShape,
     pub empty: VoxelShape,
     pub block: VoxelShape,
@@ -141,7 +147,7 @@ impl ShapeTable {
         pos: [i32; 3],
         ctx: &Context,
     ) -> VoxelShape {
-        use super::join::{join_or, Grid};
+        use super::join::{Grid, join_or};
         let empty = Context::default();
         let head = match self.piston_bases.get(&moving.moved) {
             Some(&(extended, _, _)) if !moving.extending && moving.source => {
@@ -192,17 +198,14 @@ impl ShapeTable {
     }
 
     fn scaffolding(&self, state: u16, y: i32, ctx: &Context) -> &VoxelShape {
-        let (distance, bottom) = self
-            .scaffolding
-            .get(state as usize)
-            .copied()
-            .unwrap_or((0, false));
+        let it = &self.scaffolding;
+        let (distance, bottom) = it.states.get(state as usize).copied().unwrap_or((0, false));
         if ctx.placement {
             &self.empty
         } else if ctx.above(1.0, y, true) && !ctx.descending {
-            &self.scaffolding_stable
-        } else if distance != 0 && bottom && ctx.above(self.scaffolding_below_height, y, true) {
-            &self.scaffolding_bottom
+            &it.stable
+        } else if distance != 0 && bottom && ctx.above(it.below_height, y, true) {
+            &it.bottom
         } else {
             &self.empty
         }

@@ -6,7 +6,7 @@
 //! bonus, handedness); families add theirs (`Kind::finalize`).
 
 use super::effect::Effect;
-use super::turn::Turn;
+use super::turn::{Nature, Turn};
 use crate::mobs::ai::fmath::f;
 use crate::mobs::facts::Slot as FactSlot;
 use crate::mobs::level::Difficulty;
@@ -168,16 +168,16 @@ pub fn enchant_equipment_with(t: &mut Turn, weapon: impl FnOnce(&mut Turn)) {
         (Slot::Chest, 0.5),
         (Slot::Head, 0.5),
     ] {
-        if let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned() {
-            if level_float(t) < f(f(chance) * special) {
-                let stack = enchant(t, stack, special);
-                equip(t, slot, Some(stack));
-            }
+        if let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned()
+            && level_float(t) < f(f(chance) * special)
+        {
+            let stack = enchant(t, stack, special);
+            equip(t, slot, Some(stack));
         }
-        if slot == Slot::Mainhand {
-            if let Some(weapon) = weapon.take() {
-                weapon(t);
-            }
+        if slot == Slot::Mainhand
+            && let Some(weapon) = weapon.take()
+        {
+            weapon(t);
         }
     }
 }
@@ -217,7 +217,6 @@ fn enchant_by(t: &mut Turn, stack: Value, special: f64, by: &mut LegacyRandom) -
         return stack;
     };
     let facts = t.level.facts;
-    let (min, span, tag) = &facts.hostile.enchanting;
     let Some(name) = items::item_id(&stack).and_then(|id| facts.items.name(id)) else {
         return stack;
     };
@@ -229,10 +228,8 @@ fn enchant_by(t: &mut Turn, stack: Value, special: f64, by: &mut LegacyRandom) -
     let Ok(enchantments) = loot.enchant_by_cost(
         name,
         &current,
-        *min,
-        *span,
+        &facts.hostile.enchanting,
         special as f32,
-        tag,
         &mut random,
     ) else {
         return stack;
@@ -322,9 +319,13 @@ fn made(
     };
     let dims = crate::mobs::living::body::dimensions(ctx.rules, ty, &mob.body);
     {
-        let mut made = Turn::new(
-            &mut mob, 0, ty.id, ai, dims, t.level, t.sensing, t.paths, kind,
-        );
+        let nature = Nature {
+            type_id: ty.id,
+            facts: ai,
+            dimensions: dims,
+            hooks: kind,
+        };
+        let mut made = Turn::new(&mut mob, 0, nature, t.level, t.sensing, t.paths);
         made.ctx = Some(ctx);
         before(&mut made);
         kind.finalize(&mut made, reason);

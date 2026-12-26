@@ -35,7 +35,6 @@ impl BoundingBox {
 
     /// `BoundingBox.orientBox`: a box of `width` × `height` × `depth` from a
     /// foot position, offset, facing `direction`.
-    #[allow(clippy::too_many_arguments)]
     pub fn orient(
         (fx, fy, fz): (i32, i32, i32),
         (ox, oy, oz): (i32, i32, i32),

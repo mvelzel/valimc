@@ -510,10 +510,11 @@ impl Engine {
     pub fn charging_sounds(&self, enchantments: &[(&str, i32)]) -> Option<&ChargingSounds> {
         let mut best: Option<(i32, &Definition)> = None;
         for (name, level) in enchantments {
-            if let Some(def) = self.get(name) {
-                if !def.charging_sounds.is_empty() && best.is_none_or(|(l, _)| *level > l) {
-                    best = Some((*level, def));
-                }
+            if let Some(def) = self.get(name)
+                && !def.charging_sounds.is_empty()
+                && best.is_none_or(|(l, _)| *level > l)
+            {
+                best = Some((*level, def));
             }
         }
         best.map(|(level, def)| {
@@ -527,10 +528,11 @@ impl Engine {
     pub fn trident_sound(&self, enchantments: &[(&str, i32)]) -> Option<&str> {
         let mut best: Option<(i32, &Definition)> = None;
         for (name, level) in enchantments {
-            if let Some(def) = self.get(name) {
-                if !def.trident_sounds.is_empty() && best.is_none_or(|(l, _)| *level > l) {
-                    best = Some((*level, def));
-                }
+            if let Some(def) = self.get(name)
+                && !def.trident_sounds.is_empty()
+                && best.is_none_or(|(l, _)| *level > l)
+            {
+                best = Some((*level, def));
             }
         }
         best.map(|(level, def)| {

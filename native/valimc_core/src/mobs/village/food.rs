@@ -8,7 +8,7 @@
 use crate::mobs::facts::MobFacts;
 use crate::mobs::living::items;
 use crate::mobs::model::FamilyData;
-use crate::mobs::term::{Value, NIL};
+use crate::mobs::term::{NIL, Value};
 
 pub const SLOTS: usize = 8;
 /// `Container.getMaxStackSize`.
@@ -82,11 +82,11 @@ pub fn add(facts: &MobFacts, slots: &mut [Option<Value>], stack: &Value) -> i32 
             }
         }
     }
-    if left > 0 {
-        if let Some(slot) = slots.iter_mut().find(|s| s.is_none()) {
-            *slot = Some(items::with_count(stack, left));
-            left = 0;
-        }
+    if left > 0
+        && let Some(slot) = slots.iter_mut().find(|s| s.is_none())
+    {
+        *slot = Some(items::with_count(stack, left));
+        left = 0;
     }
     left
 }

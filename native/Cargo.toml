@@ -3,8 +3,8 @@ resolver = "2"
 members = ["valimc_core", "valimc_nif"]
 
 [workspace.package]
-edition = "2021"
-rust-version = "1.99"
+edition = "2024"
+rust-version = "1.101"
 publish = false
 
 [workspace.lints.rust]

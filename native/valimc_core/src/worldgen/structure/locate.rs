@@ -131,11 +131,11 @@ impl StructureEnv {
                     let mut closest_dist = f64::MAX;
                     for &(x, z) in positions {
                         let d = dist_sqr(((x << 4) + 8, 32, (z << 4) + 8), pos);
-                        if closest.is_none() || d < closest_dist {
-                            if let Some(found) = search.generating_at(structures, *set, (x, z))? {
-                                closest = Some(found);
-                                closest_dist = d;
-                            }
+                        if (closest.is_none() || d < closest_dist)
+                            && let Some(found) = search.generating_at(structures, *set, (x, z))?
+                        {
+                            closest = Some(found);
+                            closest_dist = d;
                         }
                     }
                     if let Some(found) = closest {

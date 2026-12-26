@@ -94,8 +94,8 @@ impl VoxelShape {
         // Strictly increasing (NaN fails too).
         if (0..3).any(|a| {
             axes[a]
-                .windows(2)
-                .any(|w| w[0].partial_cmp(&w[1]) != Some(std::cmp::Ordering::Less))
+                .array_windows()
+                .any(|[a, b]| a.partial_cmp(b) != Some(std::cmp::Ordering::Less))
         }) {
             return None;
         }
@@ -103,7 +103,7 @@ impl VoxelShape {
             return None;
         }
         let mut bits = vec![0u64; cells.div_ceil(64)];
-        for (i, _) in filled.iter().enumerate().filter(|(_, &f)| f) {
+        for (i, _) in filled.iter().enumerate().filter(|&(_, &f)| f) {
             bits[i / 64] |= 1 << (i % 64);
         }
         Some(VoxelShape {

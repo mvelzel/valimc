@@ -8,7 +8,7 @@
 //! A charge stops at the group's edge: it neither moves nor writes past it.
 
 use super::at;
-use super::updater::{Engine, World, ALL, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
+use super::updater::{ALL, CLIENTS, Engine, KNOWN_SHAPE, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::{BlockTable, FULL_COLLISION};
 use crate::worldgen::sculk::{Cells, Cursor, Sculk};
 

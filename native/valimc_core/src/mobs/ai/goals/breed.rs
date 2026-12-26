@@ -8,7 +8,7 @@ use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::turn::{Kinds, Seen, Targeting, Turn};
-use crate::mobs::sensing::{inflate, Ref};
+use crate::mobs::sensing::{Ref, inflate};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Breed {

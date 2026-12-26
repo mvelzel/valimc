@@ -222,10 +222,10 @@ impl Kind for Spider {
             return;
         }
         spawn::mob(t, reason);
-        if spawn::level_int(t, 100) == 0 {
-            if let Some(skeleton) = spawn::rider(t, "minecraft:skeleton", reason, |_| {}) {
-                t.effect(Effect::SpawnBody(Box::new(skeleton)));
-            }
+        if spawn::level_int(t, 100) == 0
+            && let Some(skeleton) = spawn::rider(t, "minecraft:skeleton", reason, |_| {})
+        {
+            t.effect(Effect::SpawnBody(Box::new(skeleton)));
         }
         // Its pack's, once its first drew that.
         let packed = t.group().and_then(|g| g.effect);

@@ -25,7 +25,7 @@ use crate::mobs::ai::navigation;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::resize;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::animals::{age, item, Animal, Species};
+use crate::mobs::animals::{Animal, Species, age, item};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{InteractEvent, Interaction};
 use crate::mobs::kinds::{NavSpec, Registered};

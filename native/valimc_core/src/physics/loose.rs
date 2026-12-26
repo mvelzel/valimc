@@ -5,16 +5,16 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::collide::{collide_with, colliders, scan_cells, Collider, Extra};
+use super::collide::{Collider, Extra, collide_with, colliders, scan_cells};
 use super::facts::Facts;
 use super::item::ItemFault;
-use super::passage::{pass, Kind, Passed, Passer};
+use super::passage::{Kind, Passed, Passer, pass};
 use super::player::contacts::Touched;
 use super::player::paths;
 use super::player::pose::Dimensions;
 use super::projectile::{normalize, scale};
 use super::ray::meets;
-use super::response::{respond, Response};
+use super::response::{Response, respond};
 use super::source::{BlockSource, Unreadable};
 use super::support::{motion_at, on_pos, supporting};
 use super::table::Context;

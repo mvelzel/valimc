@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::mobs::facts::tests::fixture;
-use crate::mobs::level::tests::{physics, scene, STONE};
 use crate::mobs::level::Unknown;
+use crate::mobs::level::tests::{STONE, physics, scene};
 use crate::mobs::random::LegacyRandom;
 use crate::physics::source::States;
 use std::collections::HashMap;
@@ -397,11 +397,13 @@ fn grid_queries_equal_linear_ones_after_resensing() {
     .unwrap();
     assert_eq!(near.type_id, COW);
     assert!(near.position[0].abs() <= 8.0 && near.position[2].abs() <= 8.0);
-    assert!(alive
-        .entity(&Ref {
-            kind: Kind::Mob,
-            uuid: near.uuid
-        })
-        .is_some());
+    assert!(
+        alive
+            .entity(&Ref {
+                kind: Kind::Mob,
+                uuid: near.uuid
+            })
+            .is_some()
+    );
     assert!(!indexed.resense(&uuid(200), |_| {}));
 }

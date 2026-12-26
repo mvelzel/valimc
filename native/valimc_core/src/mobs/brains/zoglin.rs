@@ -12,7 +12,7 @@
 //! Hurt, it turns on its attacker for ten seconds unless that is much
 //! farther than whom it attacks.
 
-use super::hoglin::{Tusks, ATTACK, HOGLIN, ZOGLIN};
+use super::hoglin::{ATTACK, HOGLIN, Tusks, ZOGLIN};
 use super::piglins;
 use crate::mobs::ai::brain::behavior as b;
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
@@ -199,11 +199,7 @@ impl Hooks for Zoglin {
     }
 
     fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
-        if flag(data, "baby") {
-            1.5
-        } else {
-            1.0
-        }
+        if flag(data, "baby") { 1.5 } else { 1.0 }
     }
 
     /// `Zoglin.doHurtTarget`.

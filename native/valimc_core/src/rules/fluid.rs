@@ -17,10 +17,10 @@ use std::sync::Arc;
 
 use super::at;
 use super::bubble::Bubbles;
-use super::updater::{Engine, World, ALL, KNOWN_SHAPE, UPDATE_LIMIT, UPDATE_SHAPE_ORDER};
+use super::updater::{ALL, Engine, KNOWN_SHAPE, UPDATE_LIMIT, UPDATE_SHAPE_ORDER, World};
+use crate::physics::VoxelShape;
 use crate::physics::facts::Facts as Physics;
 use crate::physics::table::Context;
-use crate::physics::VoxelShape;
 use crate::worldgen::blocks::{
     BlockSet, BlockTable, FLUID_EMPTY, FLUID_FLOWING_LAVA, FLUID_FLOWING_WATER, FLUID_LAVA,
     FLUID_WATER, LIQUID, LIQUID_BLOCK, LIQUID_CONTAINER, SIMPLE_WATERLOGGED, SOLID,
@@ -410,10 +410,10 @@ fn covers_unit_square(rects: &[[f64; 4]]) -> bool {
         list.sort_by(f64::total_cmp);
         list.dedup();
     }
-    us.windows(2).all(|uw| {
-        let mu = (uw[0] + uw[1]) / 2.0;
-        vs.windows(2).all(|vw| {
-            let mv = (vw[0] + vw[1]) / 2.0;
+    us.array_windows().all(|[a, b]| {
+        let mu = (a + b) / 2.0;
+        vs.array_windows().all(|[a, b]| {
+            let mv = (a + b) / 2.0;
             rects
                 .iter()
                 .any(|r| r[0] <= mu && mu <= r[1] && r[2] <= mv && mv <= r[3])

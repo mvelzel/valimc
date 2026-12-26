@@ -2,7 +2,7 @@
 //! trap waits for a player within ten blocks, then calls a bolt that only
 //! shows and is four: it and three more, each with a skeleton on it.
 
-use super::{own, put, Breed, EquineOwn};
+use super::{Breed, EquineOwn, own, put};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::spawn;
@@ -96,10 +96,10 @@ fn skeleton(t: &mut Turn, horse: Uuid, reason: &Atom) -> Option<NativeMob> {
     shield(&mut mob);
     mob.body.mob.riding.vehicle = Some(horse);
     let equipment = &mut mob.body.mob.equipment;
-    if equipment.get(Slot::Head).is_none() {
-        if let Some(helmet) = animals::item(t.level.facts, "minecraft:iron_helmet") {
-            equipment.set(Slot::Head, Some(monsters::stack(helmet)));
-        }
+    if equipment.get(Slot::Head).is_none()
+        && let Some(helmet) = animals::item(t.level.facts, "minecraft:iron_helmet")
+    {
+        equipment.set(Slot::Head, Some(monsters::stack(helmet)));
     }
     // By its own random, which begins with it.
     let mut random = LegacyRandom::new(t.next_seed());

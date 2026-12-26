@@ -6,7 +6,7 @@
 //! family's, drawing from a random of its own (`Finalize`).
 
 use super::facts::TypeFacts;
-use super::rules::{distance_sqr, World};
+use super::rules::{World, distance_sqr};
 use super::spawner::Spawned;
 use crate::physics::Aabb;
 use crate::worldgen::random::Random;

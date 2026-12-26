@@ -5,7 +5,7 @@ use crate::{atoms, binary, bytes};
 use rustler::{Atom, Binary, Encoder, Env, NewBinary, Term};
 use valimc_core::column::HEIGHT;
 use valimc_core::saved_biomes::{self, SavedBiomes};
-use valimc_core::{nbt, Storage};
+use valimc_core::{Storage, nbt};
 
 // ---- Disk NBT (VMC-020) ----
 

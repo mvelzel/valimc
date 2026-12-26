@@ -4,7 +4,7 @@
 //! mobs with their seats (`valimc_core::mobs::riding`).
 
 use crate::mob_section::{self as ms, MobSectionRes};
-use crate::physics::{extra, facts, ok, t3, unreadable, v3, view, ExtraT, Vec3};
+use crate::physics::{ExtraT, Vec3, extra, facts, ok, t3, unreadable, v3, view};
 use crate::player::path_t;
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, ResourceArc, Term};
 use valimc_core::mobs::kinds::interact::{Interaction, Request};

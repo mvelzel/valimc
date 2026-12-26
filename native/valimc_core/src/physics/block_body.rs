@@ -8,9 +8,9 @@
 
 use super::border::Border;
 use super::facts::Facts;
-use super::fluid::{current, Pushed};
+use super::fluid::{Pushed, current};
 use super::item::ItemFault;
-use super::loose::{bounded, f32r, position_ok, Met, Mover};
+use super::loose::{Met, Mover, bounded, f32r, position_ok};
 use super::player::pose::Dimensions;
 use super::source::BlockSource;
 

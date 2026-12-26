@@ -2,7 +2,7 @@
 //! its goals, its temperature and sound variants (`variants`); milking is
 //! its interaction.
 
-use super::{variants, Animal, Species};
+use super::{Animal, Species, variants};
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::{

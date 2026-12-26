@@ -4,8 +4,9 @@
 //! (`Valimc.Entity.Animal`) and the villages' (`Valimc.AI.Villagers`).
 
 use super::{
-    dimensions, float_bits, hex_double, int, map, optional_string, string, strings, Context, Slot,
+    Context, Slot, dimensions, float_bits, hex_double, int, map, optional_string, string, strings,
 };
+use crate::loot::ByCost;
 use crate::physics::cells::{CellMap, KeySet};
 use crate::worldgen::json::Json;
 
@@ -139,8 +140,8 @@ pub struct HostileFacts {
     /// Armour item ids per slot (head, chest, legs, feet) and material 0-5.
     pub armour: CellMap<Slot, Vec<i32>>,
     pub drop_chance: f32,
-    /// `{min cost, max cost span, enchantment tag}`.
-    pub enchanting: (i32, i32, String),
+    /// How spawn equipment is enchanted.
+    pub enchanting: ByCost,
     /// Babies' `[width, height, eye height]` by entity type id.
     pub babies: CellMap<u16, [f32; 3]>,
     /// What each item is as something worn.
@@ -237,11 +238,11 @@ impl HostileFacts {
         Ok(HostileFacts {
             armour,
             drop_chance: float_bits(json.field("drop_chance")?)?,
-            enchanting: (
-                int(enchanting.field("min_cost")?)?,
-                int(enchanting.field("max_cost_span")?)?,
-                string(enchanting.field("tag")?)?,
-            ),
+            enchanting: ByCost {
+                min: int(enchanting.field("min_cost")?)?,
+                span: int(enchanting.field("max_cost_span")?)?,
+                tag: string(enchanting.field("tag")?)?,
+            },
             babies,
             equippable,
             water_sensitive: json

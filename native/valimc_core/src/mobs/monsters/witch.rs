@@ -19,6 +19,7 @@
 //! - **Hurts**: magic it resists takes 15% (`witch_resistant_to`).
 
 use super::{fields, flag, int, item, value};
+use crate::mobs::ai::Opaque;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
@@ -28,11 +29,10 @@ use crate::mobs::ai::goals::{
     Float, HurtByTarget, LookAtPlayer, MobTypes, NearestAttackableTarget, RandomLookAround,
     RandomStroll, RangedAttack, TargetKind,
 };
-use crate::mobs::ai::hooks::{item_id, Hooks, Tag};
+use crate::mobs::ai::hooks::{Hooks, Tag, item_id};
 use crate::mobs::ai::mind::MindState;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::Opaque;
 use crate::mobs::combat::{Family, Hit};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::illagers::raider::{self, LongDistancePatrol};
@@ -40,7 +40,7 @@ use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, Number, Slot};
 use crate::mobs::sensing::Kind as RefKind;
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 
 pub const WITCH: &str = "minecraft:witch";
 

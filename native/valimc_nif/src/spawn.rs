@@ -211,22 +211,27 @@ fn spawn_position_ok(
 /// A patrol's members' blocks and the level random after.
 type Patrol = (Vec<(i32, i32, i32)>, u64);
 
-/// A pillager patrol from spot `pos` (VMC-044d6, `PatrolSpawner` after its
-/// spot): unless a chunk within ten blocks is not loaded (`hasChunksAt`) or
-/// the spot's biome forbids patrols, `size` members of type `kind` placed
-/// from the level `random`: `{members, random after}`, the leader first.
+/// A patrol to place: `size` members of type `kind` from spot `pos`.
+#[derive(rustler::NifTuple)]
+struct Muster {
+    kind: u16,
+    pos: (i32, i32, i32),
+    size: i32,
+}
+
+/// A pillager patrol (VMC-044d6, `PatrolSpawner` after its spot): unless a
+/// chunk within ten blocks is not loaded (`hasChunksAt`) or the spot's biome
+/// forbids patrols, its members placed from the level `random`: `{members, random after}`, the leader first.
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn spawn_patrol(
     region: ResourceArc<Region>,
     siblings: Vec<ResourceArc<Region>>,
     absent: Vec<(i32, i32)>,
     environment: Environment,
-    kind: u16,
-    pos: (i32, i32, i32),
-    size: i32,
+    muster: Muster,
     random: u64,
 ) -> NifResult<(rustler::Atom, Patrol)> {
+    let Muster { kind, pos, size } = muster;
     crate::reply((|| {
         let guards = lock(&region, &siblings)?;
         let stores: Vec<&ColumnStore> = guards.iter().map(|g| &**g).collect();
@@ -348,11 +353,11 @@ pub(crate) mod parity {
                     &world,
                     kind,
                     [0.5 + distance, 64.0, 0.5],
-                    persistent,
-                    100,
-                    0,
-                    false,
-                    false,
+                    spawner::Stay {
+                        persistent,
+                        idle: 100,
+                        ..Default::default()
+                    },
                     &mut random,
                 ) {
                     Despawn::Discard => (true, 100),

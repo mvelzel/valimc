@@ -16,7 +16,7 @@
 //! One goat in fifty screams; one adult in ten spawns with a single horn.
 
 use super::animal;
-use super::long_jump::{self, sample, Jumper};
+use super::long_jump::{self, Jumper, sample};
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Timer};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::{
@@ -27,9 +27,9 @@ use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goals::panic::CAUSES;
 use crate::mobs::ai::paths::bottom_center;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Targeting, Turn};
-use crate::mobs::ai::{navigation, random_pos, spawn, Extra};
+use crate::mobs::ai::{Extra, navigation, random_pos, spawn};
 use crate::mobs::ambient::armor_stand::ARMOR_STAND;
-use crate::mobs::animals::{age, cow, item, Animal, Species};
+use crate::mobs::animals::{Animal, Species, age, cow, item};
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{InteractEvent, Interaction, Outcome};
@@ -38,7 +38,7 @@ use crate::mobs::level::Level;
 use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, Mind};
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::sensing::{intersects, Entity, Ref, Uuid};
+use crate::mobs::sensing::{Entity, Ref, Uuid, intersects};
 use crate::mobs::term::{Atom, Map, Value};
 use std::any::Any;
 
@@ -100,11 +100,7 @@ fn baby(t: &Turn) -> bool {
 
 /// The sound of a goat that screams or does not.
 fn voiced(data: &FamilyData, plain: &'static str, screams: &'static str) -> &'static str {
-    if screaming(data) {
-        screams
-    } else {
-        plain
-    }
+    if screaming(data) { screams } else { plain }
 }
 
 /// `ageBoundaryReached`: a baby's ram hurts half as much.

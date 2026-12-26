@@ -24,14 +24,14 @@ use super::cue::Cue;
 use super::facts::MobFacts;
 use super::living::damage::Spared;
 use super::living::enchantments::{self, Parties};
-use super::living::facts::{tag, LivingFacts};
+use super::living::facts::{LivingFacts, tag};
 use super::living::melee::{self, DEFAULT_KNOCKBACK};
 use super::living::mob::{self as living_mob, Type};
 use super::living::{enchant, enchanted, f, items};
 use super::model::{Body, FamilyData, Mind, Mob, MobMotion, NativeMob, Slot};
 use super::random::LegacyRandom;
 use super::sensing::{Kind, Ref};
-use super::term::{Atom, Map, Value, NIL};
+use super::term::{Atom, Map, NIL, Value};
 
 /// The living entity that caused a hit or dealt it (`%{uuid, entity_id,
 /// player, type, mainhand}`).
@@ -1212,8 +1212,11 @@ pub fn hurt_body(
             &mut body.mob,
             body.on_ground,
             hit,
-            absorbs,
-            &mut wear,
+            if absorbs {
+                living_mob::Guard::Absorbs
+            } else {
+                living_mob::Guard::Wears(&mut wear)
+            },
         )
     };
     let Some(mut outcome) = outcome else {
@@ -1245,10 +1248,10 @@ pub fn hurt_body(
     family.damage_result(body, health_before, &mut outcome);
     let source = hit.source;
     let mut sounds = sounds(rules, ty, family, body);
-    if family.absorbs(rules, body, source) {
-        if let Some(SoundRef::Name(name)) = family.armor_sound() {
-            sounds.hurt = rules.facts.sounds.id(&name).map(SoundRef::Id);
-        }
+    if family.absorbs(rules, body, source)
+        && let Some(SoundRef::Name(name)) = family.armor_sound()
+    {
+        sounds.hurt = rules.facts.sounds.id(&name).map(SoundRef::Id);
     }
     if let Some(mind) = body.mob.ai.as_mut() {
         rules.mind.hurt(mind, anger(rules, ty.id, hit), source);
@@ -1371,10 +1374,9 @@ fn stir(rules: &Rules, mob: &mut NativeMob, hit: &Hit) {
     };
     if living_mob::stirs(rules.living, ty, &mob.body.mob, hit.source)
         && !rules.family(ty).untouchable(rules, &mob.body, hit)
+        && let Some(mind) = mob.body.mob.ai.as_mut()
     {
-        if let Some(mind) = mob.body.mob.ai.as_mut() {
-            rules.mind.stir(mind);
-        }
+        rules.mind.stir(mind);
     }
 }
 
@@ -1621,7 +1623,6 @@ fn sounds(rules: &Rules, ty: Type, family: &dyn Family, body: &Body) -> Sounds {
 
 /// `sound/4`: the mob's voice from its random (a hurt also restarts its
 /// ambient timer), drawn whether or not it has the sound.
-#[allow(clippy::too_many_arguments)]
 fn sound(
     rules: &Rules,
     ty: Type,

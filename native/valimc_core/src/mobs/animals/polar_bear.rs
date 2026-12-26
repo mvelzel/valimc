@@ -7,7 +7,7 @@
 //! Its anger is its data's too (`anger`); how long it stays quiet after a
 //! warning is its mind's (`Warned`).
 
-use super::{age, anger, Animal, Species};
+use super::{Animal, Species, age, anger};
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::melee_attack::strike;
@@ -15,14 +15,14 @@ use crate::mobs::ai::goals::neutral::{self, ResetUniversalAnger};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    panic, Float, FollowParent, HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes,
-    NearestAttackableTarget, Panic, RandomLookAround, RandomStroll, TargetKind, TargetTest,
+    Float, FollowParent, HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes,
+    NearestAttackableTarget, Panic, RandomLookAround, RandomStroll, TargetKind, TargetTest, panic,
 };
 use crate::mobs::ai::turn::{Kinds, Seen, Turn};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{KindMotion, Registered, Registration};
 use crate::mobs::model::FamilyData;
-use crate::mobs::sensing::{inflate, Ref};
+use crate::mobs::sensing::{Ref, inflate};
 use crate::mobs::term::{Atom, Value};
 
 /// `PERSISTENT_ANGER_TIME`: 20 to 39 seconds.

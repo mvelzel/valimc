@@ -4,15 +4,10 @@
 //! contacts push it with.
 
 use super::aabb::Aabb;
-use super::facts::{Facts, Fluid, EMPTY, LAVA, WATER};
+use super::facts::{EMPTY, Facts, Fluid, LAVA, WATER};
 use super::source::{BlockSource, Unreadable};
 
 const INSET: f64 = 0.001;
-
-#[inline]
-fn f32r(v: f64) -> f64 {
-    v as f32 as f64
-}
 
 fn fluid_at<'f>(
     source: &dyn BlockSource,
@@ -390,9 +385,4 @@ fn apply(velocity: [f64; 3], acc: &Accumulator, factor: f64, kind: Pushed) -> [f
         velocity[1] + push[1],
         velocity[2] + push[2],
     ]
-}
-
-#[allow(dead_code)]
-fn round(v: f64) -> f64 {
-    f32r(v)
 }

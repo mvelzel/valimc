@@ -4,13 +4,13 @@
 use std::sync::Arc;
 
 use super::blocks::{
-    BlockSet, BlockTable, Heightmap, FLUID_FLOWING_LAVA, FLUID_FLOWING_WATER, FLUID_LAVA,
-    FLUID_WATER, SOLID, STURDY,
+    BlockSet, BlockTable, FLUID_FLOWING_LAVA, FLUID_FLOWING_WATER, FLUID_LAVA, FLUID_WATER,
+    Heightmap, SOLID, STURDY,
 };
 use super::feature::Decoration;
 use super::json::Json;
 use super::placement::PlacedFeature;
-use super::predicate::{offset, BlockPredicate};
+use super::predicate::{BlockPredicate, offset};
 use super::random::Random;
 use super::region::Region;
 use super::state_provider::StateProvider;

@@ -11,7 +11,7 @@
 //! Its sleep is `asleep`: `sleeping` is a villager's bed. `Wits` is what
 //! only it knows.
 
-use super::{age, item_near, take, toss, Animal, Eating, Species};
+use super::{Animal, Eating, Species, age, item_near, take, toss};
 use crate::mobs::ai::consume;
 use crate::mobs::ai::control::look;
 use crate::mobs::ai::effect::Effect;
@@ -21,23 +21,23 @@ use crate::mobs::ai::goals::melee_attack::strike;
 use crate::mobs::ai::goals::move_to_block::{BlockOptions, BlockTest, MoveToBlock};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::sun;
-use crate::mobs::ai::goals::target::{follow, TargetFields, TargetOptions};
+use crate::mobs::ai::goals::target::{TargetFields, TargetOptions, follow};
 use crate::mobs::ai::goals::{
-    exempt, tame, AvoidEntity, Breed, ClimbPowderSnow, EntityTest, Float, FollowParent,
-    LeapAtTarget, LookAtPlayer, MeleeAttack, MobTypes, NearestAttackableTarget, Panic,
-    RandomStroll, StrollThroughVillage, TargetKind, TargetTest,
+    AvoidEntity, Breed, ClimbPowderSnow, EntityTest, Float, FollowParent, LeapAtTarget,
+    LookAtPlayer, MeleeAttack, MobTypes, NearestAttackableTarget, Panic, RandomStroll,
+    StrollThroughVillage, TargetKind, TargetTest, exempt, tame,
 };
 use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::selector::Entry;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Targeting, Turn};
-use crate::mobs::ai::{navigation, pois, random_pos, spawn, Extra, Opaque};
+use crate::mobs::ai::{Extra, Opaque, navigation, pois, random_pos, spawn};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::level::{Level, REPLACEABLE};
 use crate::mobs::living::{items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, MotionSet, Slot};
-use crate::mobs::sensing::{inflate, intersects, Entity, Ref, SensedItem, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::sensing::{Entity, Ref, SensedItem, Uuid, inflate, intersects};
+use crate::mobs::term::{Atom, NIL, Value};
 
 pub const RED: &str = "red";
 pub const SNOW: &str = "snow";
@@ -610,10 +610,10 @@ impl Species for Fox {
         let kin = variant(if own { t.data() } else { partner });
         let mut trusted = Vec::new();
         for cause in [t.data().love_cause(), partner.love_cause()] {
-            if let Some(player @ Value::Binary(_)) = cause {
-                if !trusted.contains(player) {
-                    trusted.push(player.clone());
-                }
+            if let Some(player @ Value::Binary(_)) = cause
+                && !trusted.contains(player)
+            {
+                trusted.push(player.clone());
             }
         }
         vec![

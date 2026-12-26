@@ -11,8 +11,8 @@
 //! data mirrors it (`anger_end`, `angry_at`) for the client and the record,
 //! and a fresh mind takes it back from there.
 
-use super::tamable::{self, done, AvengeOwner, Fight, FollowOwner, Hunt, SitWhenOrdered};
-use super::{age, anger, variants, Animal, Species};
+use super::tamable::{self, AvengeOwner, Fight, FollowOwner, Hunt, SitWhenOrdered, done};
+use super::{Animal, Species, age, anger, variants};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath;
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
@@ -20,25 +20,25 @@ use crate::mobs::ai::goals::neutral::{self, ResetUniversalAnger};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{
-    held, AvoidEntity, Breed, EntityTest, Float, HurtByTarget, LeapAtTarget, LookAtPlayer,
-    MeleeAttack, MobTypes, NearestAttackableTarget, Panic, RandomLookAround, RandomStroll,
-    TargetKind, TargetTest,
+    AvoidEntity, Breed, EntityTest, Float, HurtByTarget, LeapAtTarget, LookAtPlayer, MeleeAttack,
+    MobTypes, NearestAttackableTarget, Panic, RandomLookAround, RandomStroll, TargetKind,
+    TargetTest, held,
 };
 use crate::mobs::ai::mind::MindState;
 use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
-use crate::mobs::ai::{navigation, spawn, Extra};
+use crate::mobs::ai::{Extra, navigation, spawn};
 use crate::mobs::combat::{self, Event, Rules, SoundKind, SoundRef};
 use crate::mobs::cue::{Cue, Grain};
 use crate::mobs::facts::{MobFacts, Slot as FactSlot};
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::level::Level;
-use crate::mobs::living::durability::{hurt_and_break, Wear};
+use crate::mobs::living::durability::{Wear, hurt_and_break};
 use crate::mobs::living::enchant::Legacy;
 use crate::mobs::living::{items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, Mob, Slot};
 use crate::mobs::sensing::{Entity, Kind, Ref, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::term::{Atom, NIL, Value};
 
 /// `PERSISTENT_ANGER_TIME`: 20 to 39 seconds.
 const ANGER: (i64, i64) = (400, 780);

@@ -2,7 +2,7 @@
 //! and shoots at a target in sight and range (`CrossbowAttack`), and backs
 //! off from one that comes close (`BackUpIfTooClose`).
 
-use super::behavior::{timed, Behavior, Timer, Trigger};
+use super::behavior::{Behavior, Timer, Trigger, timed};
 use super::behaviors::look_at_entity;
 use super::fight::within_attack_range;
 use super::sensors::visible_contains;

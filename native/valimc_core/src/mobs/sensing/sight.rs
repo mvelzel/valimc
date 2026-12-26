@@ -9,7 +9,7 @@
 use crate::mobs::facts::outlines::clip;
 use crate::mobs::level::Level;
 use crate::physics::ray;
-use crate::physics::source::{BlockSource, AIR};
+use crate::physics::source::{AIR, BlockSource};
 use crate::physics::table::{Context, Entry};
 
 /// Whether nothing one sees hides `to` from `from`, at most 128 blocks
@@ -40,7 +40,7 @@ struct Seen<'a, 'b>(Sight<'a, 'b>);
 impl BlockSource for Seen<'_, '_> {
     fn state(&self, x: i32, y: i32, z: i32) -> Option<u16> {
         let state = self.0.state(x, y, z)?;
-        let outlines = &self.0 .0.facts.outlines;
+        let outlines = &self.0.0.facts.outlines;
         Some(if outlines.clear(state) || outlines.looks(state) {
             AIR
         } else {

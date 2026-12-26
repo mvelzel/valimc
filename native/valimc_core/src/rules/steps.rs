@@ -3,8 +3,8 @@
 //! that loses its support meanwhile drops; once all are set, each `settle`
 //! tells its neighbours (`ServerLevel.updateNeighboursOnBlockSet`).
 
-use super::updater::{Engine, World, ALL, CLIENTS, UPDATE_LIMIT, UPDATE_SHAPE_ORDER};
-use super::{at, Rules};
+use super::updater::{ALL, CLIENTS, Engine, UPDATE_LIMIT, UPDATE_SHAPE_ORDER, World};
+use super::{Rules, at};
 use crate::hash::CellMap;
 use crate::worldgen::blocks::LIQUID_BLOCK;
 

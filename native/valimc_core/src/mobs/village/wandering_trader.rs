@@ -12,6 +12,7 @@
 //! invisible (`isInvisible`, which vanilla updates as its data syncs after
 //! the tick), its unhappy counter and age. Its home is its mob's.
 
+use crate::mobs::ai::Opaque;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE};
@@ -24,7 +25,6 @@ use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::leash::Leader;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::Opaque;
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
@@ -32,7 +32,7 @@ use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, NativeMob};
 use crate::mobs::monsters::{entity, fields, flag, int, item, value};
 use crate::mobs::sensing::{self, Ref};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 
 pub const WANDERING_TRADER: &str = "minecraft:wandering_trader";
 

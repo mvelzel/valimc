@@ -6,7 +6,7 @@
 //! the combat-eligible players and block and sight reads; effects ask it to
 //! scan crystals, fire, breathe or set its health while dying.
 
-use super::flight::{add, dot, normalize, scale, sub, Flight, RAD};
+use super::flight::{Flight, RAD, add, dot, normalize, scale, sub};
 use super::paths;
 use super::{Env, Player};
 use crate::mobs::ai::fmath::{self, emax, emin, f};

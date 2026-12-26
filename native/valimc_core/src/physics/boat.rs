@@ -8,19 +8,19 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::collide::{collide_with, colliders, no_collision, scan_cells, Extra};
+use super::collide::{Extra, collide_with, colliders, no_collision, scan_cells};
 use super::facts::{Facts, Fluid, WATER};
-use super::fluid::{contacts, current_in, eyes_in, Pushed};
+use super::fluid::{Pushed, contacts, current_in, eyes_in};
 use super::item::ItemFault;
 use super::lead::{self, End};
-use super::loose::{bounded, breaks_fall, f32r, position_ok, translated, MAX_SCAN};
+use super::loose::{MAX_SCAN, bounded, breaks_fall, f32r, position_ok, translated};
 use super::mob::push;
-use super::passage::{falling, pass, Passed, Passer};
+use super::passage::{Passed, Passer, falling, pass};
 use super::player::contacts::Touched;
 use super::player::paths::{self, Path};
 use super::player::pose::Dimensions;
-use super::response::{respond, Response};
-use super::shape::{box_shape, Place};
+use super::response::{Response, respond};
+use super::shape::{Place, box_shape};
 use super::source::{BlockSource, Unreadable};
 use super::support::{motion_at, on_pos, supporting};
 use super::table::Context;
@@ -180,13 +180,13 @@ fn under_water(
     let top = b.max[1] + 0.001;
     let mut under = None;
     for p in cells([b.min[0], b.max[1], b.min[2]], [b.max[0], top, b.max[2]]) {
-        if let Some((fluid, height)) = water(source, facts, p)? {
-            if top < (p[1] as f32 + height) as f64 {
-                if !fluid.source {
-                    return Ok(Some(Status::UnderFlowingWater));
-                }
-                under = Some(Status::UnderWater);
+        if let Some((fluid, height)) = water(source, facts, p)?
+            && top < (p[1] as f32 + height) as f64
+        {
+            if !fluid.source {
+                return Ok(Some(Status::UnderFlowingWater));
             }
+            under = Some(Status::UnderWater);
         }
     }
     Ok(under)
@@ -564,14 +564,14 @@ fn led(w: &World, boat: &mut Boat, in_liquid: bool, out: &mut Outcome) -> Result
     if distance > snap {
         out.snapped = true;
         boat.lead = None;
-    } else if distance > slack - held.holder.width - own.width {
-        if let Some((pull, turn)) = lead::pull(&own, own.movement, &held.holder, slack, held.quad) {
-            boat.velocity = std::array::from_fn(|i| boat.velocity[i] + pull[i]);
-            held.momentum += turn;
-            // `Entity.checkFallDistanceAccumulation`.
-            if boat.velocity[1] > -0.5 {
-                boat.fall = boat.fall.min(1.0);
-            }
+    } else if distance > slack - held.holder.width - own.width
+        && let Some((pull, turn)) = lead::pull(&own, own.movement, &held.holder, slack, held.quad)
+    {
+        boat.velocity = std::array::from_fn(|i| boat.velocity[i] + pull[i]);
+        held.momentum += turn;
+        // `Entity.checkFallDistanceAccumulation`.
+        if boat.velocity[1] > -0.5 {
+            boat.fall = boat.fall.min(1.0);
         }
     }
     boat.yaw = (boat.yaw as f64 - held.momentum) as f32;
@@ -713,11 +713,8 @@ pub fn tick_all(w: &World, boats: &mut [Boat], near: &[Near]) -> Vec<Result<Outc
         );
         let mut next = boats[i].clone();
         let result = step(w, &mut next, &solids).map(|mut out| {
-            let own = body(&next.size, next.position);
-            boxes[i] = own;
-            meet(
-                i, &mut next, &own, boats, &boxes, near, &mut taken, &mut out,
-            );
+            boxes[i] = body(&next.size, next.position);
+            meet(i, &mut next, boats, &boxes, near, &mut taken, &mut out);
             boats[i] = next;
             out
         });
@@ -728,17 +725,16 @@ pub fn tick_all(w: &World, boats: &mut [Boat], near: &[Near]) -> Vec<Result<Outc
 
 /// The entities in a boat's box, a little wider and lower: one it has a seat
 /// for climbs in, the rest are pushed.
-#[allow(clippy::too_many_arguments)]
 fn meet(
     i: usize,
     boat: &mut Boat,
-    own: &Aabb,
     boats: &mut [Boat],
     boxes: &[Aabb],
     near: &[Near],
     taken: &mut [bool],
     out: &mut Outcome,
 ) {
+    let own = &boxes[i];
     let (side, low) = (0.2f32 as f64, -0.01f32 as f64);
     let area = Aabb::new(
         [own.min[0] - side, own.min[1] - low, own.min[2] - side],

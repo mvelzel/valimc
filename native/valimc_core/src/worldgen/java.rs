@@ -1,6 +1,8 @@
 //! Java arithmetic that differs from Rust's: `Math.min`/`Math.max` on floats
 //! (NaN wins, -0.0 is below 0.0), `Mth.clamp`, integer `floorDiv`/`floorMod`,
-//! and `StrictMath.sin`/`cos`/`asin`/`atan2`.
+//! `StrictMath.sin`/`cos`/`asin`/`atan2` and the sine table of `Mth`.
+
+use std::sync::LazyLock;
 
 pub fn fmin(a: f32, b: f32) -> f32 {
     if a.is_nan() {
@@ -28,11 +30,7 @@ pub fn fmax(a: f32, b: f32) -> f32 {
 
 /// `Mth.clamp(float, float, float)`.
 pub fn clamp(value: f32, min: f32, max: f32) -> f32 {
-    if value < min {
-        min
-    } else {
-        fmin(value, max)
-    }
+    if value < min { min } else { fmin(value, max) }
 }
 
 pub fn floor_div(a: i32, b: i32) -> i32 {
@@ -220,6 +218,35 @@ pub fn cos(x: f64) -> f64 {
     }
 }
 
+/// `Mth.SIN`: 65,536 sines of a full turn, as floats.
+static SINES: LazyLock<Box<[f32; 65_536]>> = LazyLock::new(|| {
+    let sines: Vec<f32> = (0..65_536)
+        .map(|i| sin(i as f64 / MTH_SCALE) as f32)
+        .collect();
+    sines.try_into().expect("65,536 sines")
+});
+
+/// `Mth.SIN_SCALE`: entries of the table in a radian.
+pub const MTH_SCALE: f64 = 10_430.378350470453;
+
+/// The entry of `Mth`'s sine table at `index`, which goes round.
+#[inline]
+pub fn mth_sine(index: i64) -> f32 {
+    SINES[(index & 65_535) as usize]
+}
+
+/// `Mth.sin` of `value` radians.
+#[inline]
+pub fn mth_sin(value: f64) -> f32 {
+    mth_sine((value * MTH_SCALE) as i64)
+}
+
+/// `Mth.cos` of `value` radians.
+#[inline]
+pub fn mth_cos(value: f64) -> f32 {
+    mth_sine((value * MTH_SCALE + 16_384.0) as i64)
+}
+
 /// `StrictMath.asin` (fdlibm's `__ieee754_asin`).
 pub fn asin(x: f64) -> f64 {
     const PIO2_HI: f64 = f64::from_bits(0x3FF9_21FB_5444_2D18);
@@ -271,11 +298,7 @@ pub fn asin(x: f64) -> f64 {
         let q = PIO4_HI - 2.0 * w;
         PIO4_HI - (p - q)
     };
-    if hx > 0 {
-        t
-    } else {
-        -t
-    }
+    if hx > 0 { t } else { -t }
 }
 
 /// `StrictMath.atan` (fdlibm's).
@@ -371,6 +394,7 @@ pub fn atan2(y: f64, x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::worldgen::random::sha256;
 
     #[test]
     fn atan2_equals_strict_math() {
@@ -476,5 +500,18 @@ mod tests {
             assert_eq!(floor_mod(a, b), a - floor_div(a, b) * b);
         }
         assert_eq!(floor_mod(-1, 8), 7);
+    }
+
+    #[test]
+    fn sine_table_equals_vanillas() {
+        let bytes: Vec<u8> = (0..65_536)
+            .flat_map(|i| mth_sine(i).to_bits().to_be_bytes())
+            .collect();
+        let hex: String = sha256(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        // SHA-256 of vanilla 26.3's Mth.SIN (big-endian float bits).
+        assert_eq!(
+            hex,
+            "87a67a39fff59636acb04edcda4ef622831037291f11fb61586c57596771dac2"
+        );
     }
 }

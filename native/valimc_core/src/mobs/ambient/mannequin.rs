@@ -15,7 +15,7 @@ use crate::mobs::kinds::{Kind, Registered};
 use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::{Body, FamilyData, Slot};
 use crate::mobs::monsters::{fields, flag, int, value};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 
 pub const MANNEQUIN: &str = "minecraft:mannequin";
 

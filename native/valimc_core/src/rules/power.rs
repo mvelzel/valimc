@@ -13,9 +13,9 @@
 //! multiplier and the weather's blends) and `SUN_ANGLE` (the timeline's eased
 //! keyframes), sampled as `KeyframeTrackSampler` does.
 
+use super::BlockAccess;
 use super::at;
 use super::updater::{Engine, World};
-use super::BlockAccess;
 use crate::worldgen::blocks::{BlockTable, REDSTONE_CONDUCTOR, SIGNAL_SOURCE};
 use crate::worldgen::json::Json;
 
@@ -354,7 +354,7 @@ pub fn daylight_power(brightness: i32, sun_degrees: f32, inverted: bool) -> i32 
             (std::f64::consts::PI * 2.0) as f32
         };
         sun += (offset - sun) * 0.2;
-        let cos = crate::worldgen::carver::cos(sun as f64);
+        let cos = crate::worldgen::java::mth_cos(sun as f64);
         target = java_round(target as f32 * cos);
     }
     target.clamp(0, 15)
@@ -561,11 +561,7 @@ impl super::Rules {
         if block == self.redstone.comparator {
             self.comparator_signal(access, pos, state, d)
         } else if block == self.redstone.trapped_chest {
-            if d == UP {
-                opened(access, pos)
-            } else {
-                0
-            }
+            if d == UP { opened(access, pos) } else { 0 }
         } else {
             self.table.direct_signal(state, d)
         }

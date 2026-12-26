@@ -32,7 +32,7 @@ use valimc_core::mobs::model::{NativeMob, Rung, Slot as EquipSlot};
 use valimc_core::mobs::record::{self, RecordError, RecordFacts};
 use valimc_core::mobs::section::{MobSection, Slot, Written};
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref};
-use valimc_core::mobs::term::{Map, Value, NIL};
+use valimc_core::mobs::term::{Map, NIL, Value};
 use valimc_core::mobs::tick::{self, Effect};
 
 mod rows;
@@ -1240,7 +1240,7 @@ fn mob_section_blast<'a>(
         .id(&source_name)
         .ok_or(rustler::Error::BadArg)?;
     act(env, &res, id, |rules, mob, events| {
-        if buried(&rules, mob) {
+        if buried(rules, mob) {
             return;
         }
         let hit = Hit {
@@ -1406,10 +1406,10 @@ fn mob_section_set_slot<'a>(
         if !living_mob::alive(&mob.body.mob) || (stack.is_some() && !used) {
             return false;
         }
-        if let Some(stack) = &stack {
-            if mob.body.mob.equipment.get(slot) != Some(stack) {
-                events.extend(gear::equip_event(rules, kind, &mob.body, slot, stack));
-            }
+        if let Some(stack) = &stack
+            && mob.body.mob.equipment.get(slot) != Some(stack)
+        {
+            events.extend(gear::equip_event(rules, kind, &mob.body, slot, stack));
         }
         mob.body.mob.equipment.set(slot, stack);
         true
@@ -1429,7 +1429,6 @@ fn mob_section_set_slot<'a>(
 /// velocity}` and `convert` the record of the mob it becomes, or `{:beside,
 /// record}` of a new one where it is.
 #[rustler::nif]
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn mob_section_interact<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
@@ -1885,22 +1884,32 @@ fn mob_section_leash<'a>(
     })
 }
 
-/// The fields its store's entry holds of mob `id` where an outside step
-/// set them (a teleport, a portal, a piston): its position (in another
-/// section for one its owner moves on at once), rotation `{yaw, pitch,
-/// head_yaw}`, velocity, ground and portal cooldown.
-#[rustler::nif]
-#[allow(clippy::too_many_arguments)]
-fn mob_section_sync<'a>(
-    env: Env<'a>,
-    res: ResourceArc<MobSectionRes>,
-    id: i32,
+/// Where a mob stands: its position (in another section for one its owner
+/// moves on at once), rotation `{yaw, pitch, head_yaw}`, velocity and ground.
+#[derive(rustler::NifTuple)]
+struct Stance {
     position: Vec3,
     rotation: Vec3,
     velocity: Vec3,
     on_ground: bool,
+}
+
+/// The fields its store's entry holds of mob `id` where an outside step
+/// set them (a teleport, a portal, a piston): its stance and portal cooldown.
+#[rustler::nif]
+fn mob_section_sync<'a>(
+    env: Env<'a>,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    stance: Stance,
     cooldown: i32,
 ) -> NifResult<Term<'a>> {
+    let Stance {
+        position,
+        rotation,
+        velocity,
+        on_ground,
+    } = stance;
     act(env, &res, id, |_, mob, _| {
         mob.position = [position.0, position.1, position.2];
         mob.body.yaw = rotation.0;

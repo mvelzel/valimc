@@ -30,7 +30,7 @@ use crate::mobs::ai::goals::{
     HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes, MoveThroughVillage, NearestAttackableTarget,
     RandomLookAround, RandomStroll, RemoveBlock, SpearUse, TargetKind, TargetTest,
 };
-use crate::mobs::ai::hooks::{attribute, Hooks};
+use crate::mobs::ai::hooks::{Hooks, attribute};
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Kinds, Seen, Turn};
 use crate::mobs::combat::{Attacker, Event, Family, Hit};
@@ -41,9 +41,9 @@ use crate::mobs::model::{Body, FamilyData, Mob, NativeMob, Number, Slot};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::inflate;
 use crate::mobs::sensing::{Entity, Ref};
-use crate::mobs::term::{Atom, Map, Value, NIL};
-use crate::physics::mob::Ticked;
+use crate::mobs::term::{Atom, Map, NIL, Value};
 use crate::physics::Aabb;
+use crate::physics::mob::Ticked;
 
 pub const ZOMBIE: &str = "minecraft:zombie";
 pub const HUSK: &str = "minecraft:husk";
@@ -501,8 +501,7 @@ impl Parts {
         handle_attributes(
             facts,
             type_id,
-            &mut mob.mob,
-            &mut mob.data,
+            mob,
             &mut t.random,
             special,
             if zombified {
@@ -658,17 +657,16 @@ fn profession(t: &mut Turn) -> String {
 /// resistance and follow range bonus and, by chance, a leader (more
 /// reinforcements and health, full health but after a conversion or load,
 /// door breaking).
-#[allow(clippy::too_many_arguments)]
 pub fn handle_attributes(
     facts: &MobFacts,
     type_id: u16,
-    mob: &mut Mob,
-    data: &mut FamilyData,
+    body: &mut Body,
     random: &mut LegacyRandom,
     special: f64,
     reason: &str,
     reinforcements: bool,
 ) {
+    let Body { mob, data, .. } = body;
     if reinforcements {
         let d = random.double();
         spawn::set_base(mob, SPAWN_REINFORCEMENTS, d * f(0.1));
@@ -1034,8 +1032,7 @@ impl Kind for Zombie {
         handle_attributes(
             facts,
             type_id,
-            &mut body.mob,
-            &mut body.data,
+            body,
             &mut mind.random,
             special,
             "conversion",

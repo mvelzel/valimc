@@ -73,9 +73,9 @@ pub use tempt::Tempt;
 pub use try_find_liquid::TryFindLiquid;
 pub use use_item::UseItem;
 
+use super::Extra;
 use super::hooks::{Hooks, Tag};
 use super::turn::{Eyes, Kinds};
-use super::Extra;
 use crate::mobs::facts::Slot;
 use crate::mobs::level::Level;
 use crate::mobs::sensing::{Entity, GameMode};

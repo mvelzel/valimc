@@ -155,11 +155,11 @@ impl CopperGolem {
         });
         for slot in Slot::ALL {
             let mob = &mut t.mob.body.mob;
-            if mob.drop_chances.get(slot).is_some_and(|c| c > 1.0) {
-                if let Some(stack) = mob.equipment.get(slot).cloned() {
-                    mob.equipment.set(slot, None);
-                    t.effect(Effect::Drop(stack));
-                }
+            if mob.drop_chances.get(slot).is_some_and(|c| c > 1.0)
+                && let Some(stack) = mob.equipment.get(slot).cloned()
+            {
+                mob.equipment.set(slot, None);
+                t.effect(Effect::Drop(stack));
             }
         }
         t.effect(Effect::Discard);

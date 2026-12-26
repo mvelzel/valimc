@@ -7,7 +7,7 @@
 use super::super::brains::creaking;
 use super::super::combat::{self, Event, Rules};
 use super::super::model::{Body, Equipment, Mob, NativeMob};
-use super::super::term::{Atom, Value, NIL};
+use super::super::term::{Atom, NIL, Value};
 use super::mob::{self as living_mob, Synced, Type};
 use super::{f, mob};
 

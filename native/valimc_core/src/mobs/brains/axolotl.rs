@@ -28,16 +28,16 @@
 
 use crate::mobs::ai::brain::behavior::{self as b, Timer, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
-use crate::mobs::ai::brain::{fight, sensors};
 use crate::mobs::ai::brain::{
     Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Sensor, Tracker,
 };
+use crate::mobs::ai::brain::{fight, sensors};
 use crate::mobs::ai::control::smooth_swimming::{self, SmoothSwimming};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::navigation::NavKind;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::animals::{age, Animal, Species};
+use crate::mobs::animals::{Animal, Species, age};
 use crate::mobs::combat::Hit;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered};
@@ -178,19 +178,11 @@ fn baby(t: &Turn) -> bool {
 
 // `getSpeedModifier`, `getSpeedModifierChasing`.
 fn speed(t: &Turn) -> f64 {
-    if t.in_water() {
-        f(0.5)
-    } else {
-        f(0.15)
-    }
+    if t.in_water() { f(0.5) } else { f(0.15) }
 }
 
 fn chasing(t: &Turn) -> f64 {
-    if t.in_water() {
-        f(0.6)
-    } else {
-        f(0.15)
-    }
+    if t.in_water() { f(0.6) } else { f(0.15) }
 }
 
 // `travelInWater`: at its speed, 0.9 drag, no sinking.
@@ -382,18 +374,17 @@ impl Species for Axolotl {
         } else {
             false
         };
-        if plays {
-            if let Some(brain) = body
+        if plays
+            && let Some(brain) = body
                 .mob
                 .ai
                 .as_mut()
                 .and_then(|m| m.state.as_mut())
                 .and_then(|s| s.brain.as_deref_mut())
-            {
-                brain
-                    .memories
-                    .set(Mem::PlayDeadTicks, MemValue::Int(200), None);
-            }
+        {
+            brain
+                .memories
+                .set(Mem::PlayDeadTicks, MemValue::Int(200), None);
         }
         Some(body)
     }

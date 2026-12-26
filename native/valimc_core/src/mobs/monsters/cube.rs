@@ -21,6 +21,7 @@
 //! this tick.
 
 use super::{entity, fields, int, value};
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{f, rotlerp};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
@@ -29,13 +30,12 @@ use crate::mobs::ai::goals::{MobTypes, NearestAttackableTarget, TargetKind, Targ
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Family, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::living::health;
 use crate::mobs::model::{Body, FamilyData, Mob, MotionSet};
-use crate::mobs::sensing::{self, inflate, intersects, Entity, GameMode};
+use crate::mobs::sensing::{self, Entity, GameMode, inflate, intersects};
 use crate::mobs::term::{Atom, Value};
 
 pub const SLIME: &str = "minecraft:slime";
@@ -528,18 +528,9 @@ impl Kind for Cube {
         let mut random = random;
         let n = 2 + random.int(3);
         let width = self.scaled(size)[0] as f64;
-        halves(
-            rules,
-            body,
-            self.type_id,
-            width,
-            position,
-            n,
-            random,
-            |new| {
-                self.set_size(rules.facts, &mut new.mob, &mut new.data, size / 2);
-            },
-        )
+        halves(rules, body, width, position, n, random, |new| {
+            self.set_size(rules.facts, &mut new.mob, &mut new.data, size / 2);
+        })
     }
 
     fn fresh_data(&self, _type_id: u16) -> Vec<(Atom, Value)> {
@@ -555,21 +546,16 @@ impl Kind for Cube {
 /// `width`, each a fresh cube `sized` gives its size, on the diagonals half
 /// its width off its centre and half a block up, facing a random way, with
 /// the parent's effects, absorption, AI flag, persistence and name.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn halves(
     rules: &Rules,
     parent: &Body,
-    type_id: u16,
     width: f64,
     [x, y, z]: [f64; 3],
     n: i32,
     mut random: crate::mobs::random::LegacyRandom,
     sized: impl Fn(&mut Body),
 ) -> Vec<(Body, [f64; 3])> {
-    let ty = crate::mobs::living::mob::Type {
-        id: type_id,
-        facts: rules.facts.entities.get(type_id).expect("a cube's type"),
-    };
+    let ty = rules.of(&parent.entity_type).expect("a cube's type");
     let offset = f(width / 2.0);
     (0..n)
         .map(|i| {

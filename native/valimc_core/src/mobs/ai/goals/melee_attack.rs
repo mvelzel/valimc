@@ -13,7 +13,7 @@ use crate::mobs::ai::navigation;
 use crate::mobs::ai::paths::NavPath;
 use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::model::Hand;
-use crate::mobs::sensing::{inflate, intersects, Kind};
+use crate::mobs::sensing::{Kind, inflate, intersects};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MeleeAttack {

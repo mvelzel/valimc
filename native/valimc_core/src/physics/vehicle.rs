@@ -5,10 +5,12 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::collide::{block_colliders, collide, colliders, new_collision, no_collision, Extra};
+use super::collide::{
+    Extra, Footing, block_colliders, collide, colliders, new_collision, no_collision,
+};
 use super::facts::{Facts, LAVA, WATER};
-use super::item::{context, ItemFault};
-use super::loose::{position_ok, translated, MAX_SCAN};
+use super::item::{ItemFault, context};
+use super::loose::{MAX_SCAN, position_ok, translated};
 use super::player::paths::{self, Path};
 use super::shape::Place;
 use super::source::{BlockSource, Unreadable};
@@ -115,8 +117,10 @@ pub fn drive(w: &World, v: &Driven, target: [f64; 3]) -> Result<Verdict, ItemFau
         delta,
         &ctx,
         &extra,
-        v.step,
-        v.on_ground,
+        Footing {
+            max_step: v.step,
+            on_ground: v.on_ground,
+        },
     )?;
     let at = translated(v.position, delta, moved.actual);
     // Only the horizontal error counts (vanilla's vertical test holds for
@@ -508,10 +512,10 @@ pub fn stranded(w: &World, vehicle_y: f64, rider: &Rider) -> Result<[f64; 3], It
         cuts
     });
     let mut best: Option<(f64, [f64; 3])> = None;
-    for x in cuts[0].windows(2) {
-        for y in cuts[1].windows(2) {
-            for z in cuts[2].windows(2) {
-                let mid = [x, y, z].map(|w| (w[0] + w[1]) / 2.0);
+    for x in cuts[0].array_windows() {
+        for y in cuts[1].array_windows() {
+            for z in cuts[2].array_windows() {
+                let mid = [x, y, z].map(|[a, b]| (a + b) / 2.0);
                 let taken = full
                     .iter()
                     .any(|b| (0..3).all(|i| mid[i] > b.min[i] && mid[i] < b.max[i]));

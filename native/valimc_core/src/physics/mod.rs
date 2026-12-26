@@ -35,6 +35,6 @@ pub mod table;
 pub mod vehicle;
 
 pub use aabb::Aabb;
-pub use shape::{Place, VoxelShape, EPSILON};
+pub use shape::{EPSILON, Place, VoxelShape};
 pub use source::{BlockSource, Unreadable};
-pub use table::{Context, ShapeTable};
+pub use table::{Context, Scaffolding, ShapeTable};

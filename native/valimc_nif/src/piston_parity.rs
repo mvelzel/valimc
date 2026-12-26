@@ -347,7 +347,7 @@ fn piston_pushes(
     bodies: Vec<PushedT>,
     states: (u16, u16, u16),
 ) -> Result<Vec<PushedT>, Atom> {
-    use valimc_core::physics::piston::{push_all, Push, PushBody, PushStates, World};
+    use valimc_core::physics::piston::{Push, PushBody, PushStates, World, push_all};
     use valimc_core::physics::source::{AirWhereUnreadable, MovingStates, States};
     use valimc_core::piston::Moving;
     let facts = crate::facts::PHYSICS.get().ok_or(atoms::invalid_state())?;

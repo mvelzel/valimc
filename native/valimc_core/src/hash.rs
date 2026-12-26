@@ -112,7 +112,7 @@ mod tests {
             })
             .collect();
         seen.sort_unstable();
-        let equal = seen.windows(2).filter(|two| two[0] == two[1]).count();
+        let equal = seen.array_windows().filter(|[a, b]| a == b).count();
         // One byte of zero, written either way.
         assert!(equal <= 1, "{equal} changes were not seen");
     }

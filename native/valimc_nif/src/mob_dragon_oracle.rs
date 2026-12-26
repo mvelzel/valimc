@@ -6,9 +6,8 @@
 use crate::mob_term;
 use rustler::{Encoder, Env, NifResult, ResourceArc, Term};
 use valimc_core::mobs::boss::dragon::{
-    self,
+    self, Crystal, Player,
     actor::{self, CrystalHit, Striker},
-    Crystal, Player,
 };
 use valimc_core::mobs::combat::{self, Rules};
 use valimc_core::mobs::term::Value;
@@ -50,7 +49,7 @@ mod oracle {
     use super::*;
     use std::collections::HashMap;
     use valimc_core::mobs::boss::dragon::{
-        codec, flight::Flight, paths, phases::Phases, DragonFacts, Env as DragonEnv, Target,
+        DragonFacts, Env as DragonEnv, Target, codec, flight::Flight, paths, phases::Phases,
     };
     use valimc_core::mobs::level::{Level, Unknown};
     use valimc_core::mobs::random::LegacyRandom;

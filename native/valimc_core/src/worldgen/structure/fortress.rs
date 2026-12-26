@@ -6,11 +6,11 @@
 
 use super::super::blocks::FLUID_LAVA;
 use super::super::random::Random;
+use super::GenContext;
 use super::piece::{
-    encapsulating, make_bounding_box, BoundingBox, Direction, Nbt, Piece, PieceKind,
+    BoundingBox, Direction, Nbt, Piece, PieceKind, encapsulating, make_bounding_box,
 };
 use super::place::{Ctx, Frame};
-use super::GenContext;
 
 /// A fortress piece's type and own fields.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1738,10 +1738,10 @@ pub fn post_process(piece: &mut Piece, c: &mut Ctx) -> Result<(), String> {
                 *spawner = true;
                 let state = c.state("spawner")?;
                 c.set(pos, state, 2);
-                if let Some(entity) = c.region.block_entity(pos)? {
-                    if entity.kind == "minecraft:mob_spawner" {
-                        entity.spawner_entity = Some("minecraft:blaze".into());
-                    }
+                if let Some(entity) = c.region.block_entity(pos)?
+                    && entity.kind == "minecraft:mob_spawner"
+                {
+                    entity.spawner_entity = Some("minecraft:blaze".into());
                 }
             }
             for x in 0..=6 {

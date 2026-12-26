@@ -10,7 +10,7 @@ use crate::column::{self, Column, HEIGHT, MIN_Y, SECTIONS};
 use crate::flags::{BlockFlags, MOTION_BLOCKING};
 use crate::light::LightFacts;
 use crate::piston::Moving;
-use crate::section::{index, Biomes, Storage};
+use crate::section::{Biomes, Storage, index};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -137,10 +137,10 @@ pub fn resident_bytes<'a>(
                 total += s.heap_bytes();
             }
         }
-        if let Some(b) = biomes {
-            if seen.insert(Arc::as_ptr(b) as *const ()) {
-                total += b.iter().map(Biomes::heap_bytes).sum::<usize>();
-            }
+        if let Some(b) = biomes
+            && seen.insert(Arc::as_ptr(b) as *const ())
+        {
+            total += b.iter().map(Biomes::heap_bytes).sum::<usize>();
         }
     };
     let mut records = 0;
@@ -187,9 +187,9 @@ mod tests {
         }
         let second = ChunkSnapshot::new((0, 0), &column, 2, Some(&first));
         assert_eq!(second.get(3, 10, 4), Some(9));
-        for s in 0..SECTIONS {
+        for (s, &revision) in second.revisions.iter().enumerate() {
             let changed = s == s10 || s == s100;
-            assert_eq!(second.revisions[s], if changed { 2 } else { 1 });
+            assert_eq!(revision, if changed { 2 } else { 1 });
         }
         // Unchanged states write nothing.
         column.set(3, 10, 4, 9);

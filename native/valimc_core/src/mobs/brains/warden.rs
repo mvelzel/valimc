@@ -31,7 +31,7 @@ use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
-use crate::mobs::ai::{ride, Extra};
+use crate::mobs::ai::{Extra, ride};
 use crate::mobs::combat::{Event, Family, Hit, Rules};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
@@ -40,7 +40,7 @@ use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::monsters::{entity, fields, int, value};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{self, Entity, GameMode, Kind as RefKind, Ref, Uuid};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 use std::any::Any;
 
 pub const WARDEN: &str = "minecraft:warden";
@@ -407,10 +407,10 @@ fn hurts(t: &mut Turn) {
         if t.has(Mem::AttackTarget) {
             continue;
         }
-        if let Some(e) = t.entity(Some(&r)) {
-            if itself || t.distance_sq(e.position) < 25.0 {
-                attack(t, r);
-            }
+        if let Some(e) = t.entity(Some(&r))
+            && (itself || t.distance_sq(e.position) < 25.0)
+        {
+            attack(t, r);
         }
     }
 }
@@ -422,16 +422,16 @@ fn hear(t: &mut Turn, heard: Vibration) {
     voiced(t, "minecraft:entity.warden.tendril_clicks", 5.0);
     let mut at = heard.at;
     if let Some(owner) = heard.owner {
-        if let Some(e) = t.entity(Some(&owner)) {
-            if t.distance_sq(e.position) < 900.0 {
-                if t.has(Mem::RecentProjectile) {
-                    if can_target(t, &owner) {
-                        at = fmath::block(e.position);
-                    }
-                    increase(t, &owner, DEFAULT_ANGER, true);
-                } else {
-                    increase(t, &owner, 10, true);
+        if let Some(e) = t.entity(Some(&owner))
+            && t.distance_sq(e.position) < 900.0
+        {
+            if t.has(Mem::RecentProjectile) {
+                if can_target(t, &owner) {
+                    at = fmath::block(e.position);
                 }
+                increase(t, &owner, DEFAULT_ANGER, true);
+            } else {
+                increase(t, &owner, 10, true);
             }
         }
         t.remember_for(Mem::RecentProjectile, MemValue::True, 100);
@@ -685,10 +685,10 @@ impl BrainFamily for Warden {
 
     /// `onTargetInvalid`. One it senses no longer keeps its anger.
     fn on_stop(&self, t: &mut Turn, _tag: u32, target: Option<&Seen>) {
-        if let Some(target) = target {
-            if !can_target(t, &target.reference) {
-                change(t, |s| s.clear(&target.reference));
-            }
+        if let Some(target) = target
+            && !can_target(t, &target.reference)
+        {
+            change(t, |s| s.clear(&target.reference));
         }
         dig_later(t);
     }
@@ -922,10 +922,11 @@ impl Timer for Act {
                 if !t.has(Mem::SonicBoomSoundDelay) && !t.has(Mem::SonicBoomSoundCooldown) {
                     let rest = i64::from(BOOM_TICKS - BOOM_AFTER);
                     t.remember_for(Mem::SonicBoomSoundCooldown, MemValue::True, rest);
-                    if let Some(e) = target {
-                        if can_target(t, &e.reference) && closer(t, &e, BOOM.0, BOOM.1) {
-                            boom(t, &e);
-                        }
+                    if let Some(e) = target
+                        && can_target(t, &e.reference)
+                        && closer(t, &e, BOOM.0, BOOM.1)
+                    {
+                        boom(t, &e);
                     }
                 }
             }

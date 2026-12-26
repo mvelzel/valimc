@@ -20,21 +20,21 @@
 //! body or puts it out is returned (`Met`) for the owner, as is the open top
 //! of a bubble column, which splashes. Portals are the owner's.
 
+use super::Context;
 use super::aabb::Aabb;
 use super::border::Border;
 use super::collide::block_colliders;
 use super::facts::{Facts, InsideKind};
-use super::fluid::{current, Depths, Pushed};
-use super::item::{context, ItemFault};
+use super::fluid::{Depths, Pushed, current};
+use super::item::{ItemFault, context};
 use super::mob::atan2;
 use super::passage;
 use super::player::contacts::{self, Body, Contact, Toucher};
 use super::player::paths::{self, Path, Visits, Walked};
 use super::player::pose::Dimensions;
 use super::player::rules::Stuck;
-use super::ray::{clip_box, clip_including_border, BlockHit};
+use super::ray::{BlockHit, clip_box, clip_including_border};
 use super::source::BlockSource;
-use super::Context;
 
 /// How a projectile flies.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -263,34 +263,44 @@ fn nearest_entity(
     found
 }
 
+/// What a projectile flies through: the blocks, the entities it may hit, the
+/// world border and how lava flows.
+#[derive(Clone, Copy)]
+pub struct Surroundings<'a> {
+    pub source: &'a dyn BlockSource,
+    pub facts: &'a Facts,
+    pub targets: &'a [Target],
+    pub border: Option<&'a Border>,
+    pub fast_lava: bool,
+}
+
 /// `ProjectileUtil.getHitResultOnMoveVector`: the collider ray along the
 /// motion, then the nearest entity before where it stops.
 fn move_hit(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     p: &Projectile,
     body: &Aabb,
-    targets: &[Target],
     tick: u32,
-    border: Option<&Border>,
 ) -> Result<Hit, ItemFault> {
-    let ctx = context(p.position[1]);
-    move_hit_in(source, facts, p, body, targets, tick, border, &ctx)
+    move_hit_in(around, p, body, tick, &context(p.position[1]))
 }
 
 /// `move_hit` of a body of collision context `ctx` (one that has fallen far
 /// meets powder snow).
-#[allow(clippy::too_many_arguments)]
 pub(super) fn move_hit_in(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     p: &Projectile,
     body: &Aabb,
-    targets: &[Target],
     tick: u32,
-    border: Option<&Border>,
     ctx: &Context,
 ) -> Result<Hit, ItemFault> {
+    let &Surroundings {
+        source,
+        facts,
+        targets,
+        border,
+        ..
+    } = around;
     let from = p.position;
     let to = add(from, p.velocity);
     let block = clip_including_border(source, facts, from, to, ctx, border)?;
@@ -316,21 +326,19 @@ fn location(hit: &Hit, otherwise: [f64; 3]) -> [f64; 3] {
 /// `Entity.baseTick`'s fluid update: water and lava push the body, and its
 /// water state is what the next tick reads.
 fn fluids(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     p: &mut Projectile,
     input: &Input,
     pushed: bool,
-    fast_lava: bool,
 ) -> Result<Depths, ItemFault> {
     let body = bbox(p.position, input);
     let (depths, velocity) = current(
-        source,
-        facts,
+        around.source,
+        around.facts,
         &body,
         p.velocity,
         pushed,
-        fast_lava,
+        around.fast_lava,
         Pushed::Item,
     )?
     .unwrap_or((Depths::default(), p.velocity));
@@ -340,14 +348,11 @@ fn fluids(
 }
 
 fn throwable(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     input: &Input,
     (gravity, pearl): (f64, bool),
-    targets: &[Target],
-    border: Option<&Border>,
-    fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
+    let &Surroundings { source, facts, .. } = around;
     let mut p = input.projectile;
     let tick = p.age + 1;
     let mut started = if p.age == 0 {
@@ -361,7 +366,7 @@ fn throwable(
     let inertia = if p.in_water { 0.8f32 } else { 0.99f32 } as f64;
     p.velocity = scale(p.velocity, inertia);
     let body = bbox(p.position, input);
-    let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let hit = move_hit(around, &p, &body, tick)?;
     let from = p.position;
     p.position = location(&hit, add(p.position, p.velocity));
     update_rotation(&mut p);
@@ -371,16 +376,7 @@ fn throwable(
         started.append(&mut met.bubbles);
         met.bubbles = started;
     }
-    finish(
-        source,
-        facts,
-        p,
-        input,
-        (hit, met),
-        targets,
-        true,
-        fast_lava,
-    )
+    finish(around, p, input, (hit, met), true)
 }
 
 /// The path of a body set down at `to` (`Entity.setPos`).
@@ -560,23 +556,21 @@ fn update_rotation(p: &mut Projectile) {
 }
 
 /// `LlamaSpit.tick`: the owner check and the fluids come before the move.
-fn spit(
-    source: &dyn BlockSource,
-    facts: &Facts,
-    input: &Input,
-    gravity: f64,
-    targets: &[Target],
-    border: Option<&Border>,
-    fast_lava: bool,
-) -> Result<Stepped, ItemFault> {
+fn spit(around: &Surroundings, input: &Input, gravity: f64) -> Result<Stepped, ItemFault> {
+    let &Surroundings {
+        source,
+        facts,
+        targets,
+        ..
+    } = around;
     let mut p = input.projectile;
     let tick = p.age + 1;
     let body = bbox(p.position, input);
     if !p.left_owner {
         p.left_owner = outside_owner(targets, &body, p.velocity);
     }
-    let depths = fluids(source, facts, &mut p, input, true, fast_lava)?;
-    let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let depths = fluids(around, &mut p, input, true)?;
+    let hit = move_hit(around, &p, &body, tick)?;
     let to = add(p.position, p.velocity);
     update_rotation(&mut p);
     let gone = p.in_water || !touches_air(source, facts, &body)?;
@@ -615,14 +609,11 @@ fn touches_air(source: &dyn BlockSource, facts: &Facts, body: &Aabb) -> Result<b
 }
 
 fn hurting(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     input: &Input,
     (acceleration, inertia): (f64, f32),
-    targets: &[Target],
-    border: Option<&Border>,
-    fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
+    let &Surroundings { source, facts, .. } = around;
     let mut p = input.projectile;
     let tick = p.age + 1;
     let inertia = match (input.kind, p.in_water) {
@@ -635,41 +626,28 @@ fn hurting(
         inertia,
     );
     let body = bbox(p.position, input);
-    let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let hit = move_hit(around, &p, &body, tick)?;
     rotate_towards_movement(&mut p, 0.2);
     let from = p.position;
     p.position = location(&hit, add(p.position, p.velocity));
     let way = line(from, p.position);
     let met = passed(source, facts, &mut p, input, &way, false)?;
-    finish(
-        source,
-        facts,
-        p,
-        input,
-        (hit, met),
-        targets,
-        true,
-        fast_lava,
-    )
+    finish(around, p, input, (hit, met), true)
 }
 
 // `Projectile.tick` after the move: the owner check on the new box, then the
 // base tick's fluids.
-#[allow(clippy::too_many_arguments)]
 fn finish(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     mut p: Projectile,
     input: &Input,
     (hit, met): (Hit, Met),
-    targets: &[Target],
     pushed: bool,
-    fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
     if !p.left_owner {
-        p.left_owner = outside_owner(targets, &bbox(p.position, input), p.velocity);
+        p.left_owner = outside_owner(around.targets, &bbox(p.position, input), p.velocity);
     }
-    let depths = fluids(source, facts, &mut p, input, pushed, fast_lava)?;
+    let depths = fluids(around, &mut p, input, pushed)?;
     p.age += 1;
     Ok(Stepped {
         projectile: p,
@@ -681,14 +659,17 @@ fn finish(
 }
 
 fn arrow(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     input: &Input,
     (gravity, water): (f64, f32),
-    targets: &[Target],
-    border: Option<&Border>,
-    fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
+    let &Surroundings {
+        source,
+        facts,
+        targets,
+        border,
+        ..
+    } = around;
     let mut p = input.projectile;
     let tick = p.age + 1;
     let cell = p.position.map(|v| v.floor() as i32);
@@ -768,21 +749,15 @@ fn arrow(
         }
         if let Some((at, _)) = clip_box(&t.bbox, from, to) {
             hits.push((distance_sqr(from, t.position), t.id, at));
-        } else if m > 0.0 {
-            if let Some((outside, _)) = clip_box(&t.bbox.inflate(m), from, to) {
-                let center = std::array::from_fn(|a| (t.bbox.min[a] + t.bbox.max[a]) / 2.0);
-                let back = clip_including_border(
-                    source,
-                    facts,
-                    outside,
-                    center,
-                    &context(from[1]),
-                    border,
-                )?;
-                let toward = if back.miss { center } else { back.location };
-                if clip_box(&t.bbox, outside, toward).is_some() {
-                    hits.push((distance_sqr(from, t.position), t.id, outside));
-                }
+        } else if m > 0.0
+            && let Some((outside, _)) = clip_box(&t.bbox.inflate(m), from, to)
+        {
+            let center = std::array::from_fn(|a| (t.bbox.min[a] + t.bbox.max[a]) / 2.0);
+            let back =
+                clip_including_border(source, facts, outside, center, &context(from[1]), border)?;
+            let toward = if back.miss { center } else { back.location };
+            if clip_box(&t.bbox, outside, toward).is_some() {
+                hits.push((distance_sqr(from, t.position), t.id, outside));
             }
         }
     }
@@ -826,16 +801,7 @@ fn arrow(
         p.velocity[1] -= gravity;
     }
     let pushed = !p.in_ground;
-    let mut stepped = finish(
-        source,
-        facts,
-        p,
-        input,
-        (hit, met),
-        targets,
-        pushed,
-        fast_lava,
-    )?;
+    let mut stepped = finish(around, p, input, (hit, met), pushed)?;
     // The check ran before the ray (`checkLeftOwner` once per tick).
     stepped.projectile.left_owner = p.left_owner;
     Ok(stepped)
@@ -870,16 +836,11 @@ fn rotate_towards_movement(p: &mut Projectile, speed: f32) {
 /// tick), else falling by `gravity`; it passes through blocks
 /// (`noPhysics`), stops at what its motion meets first, and turns half way
 /// to its motion.
-#[allow(clippy::too_many_arguments)]
 fn bullet(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     input: &Input,
     home: Option<[f64; 3]>,
     gravity: f64,
-    targets: &[Target],
-    border: Option<&Border>,
-    fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
     let mut p = input.projectile;
     let tick = p.age + 1;
@@ -895,32 +856,21 @@ fn bullet(
         None => p.velocity[1] -= gravity,
     }
     let body = bbox(p.position, input);
-    let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let hit = move_hit(around, &p, &body, tick)?;
     p.position = add(p.position, p.velocity);
     rotate_towards_movement(&mut p, 0.5);
     // It passes through blocks (`isAffectedByBlocks`).
     let met = Met::default();
-    finish(
-        source,
-        facts,
-        p,
-        input,
-        (hit, met),
-        targets,
-        true,
-        fast_lava,
-    )
+    finish(around, p, input, (hit, met), true)
 }
 
 fn eye(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     input: &Input,
     target: Option<[f64; 3]>,
-    fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
     let mut p = input.projectile;
-    let depths = fluids(source, facts, &mut p, input, true, fast_lava)?;
+    let depths = fluids(around, &mut p, input, true)?;
     let next = add(p.position, p.velocity);
     if let Some(t) = target {
         // `updateDeltaMovement`.
@@ -955,21 +905,24 @@ fn eye(
 /// the motion, then `Entity.move` with the block colliders, the motion kept
 /// whatever the move met; the rotation toward the motion.
 fn rocket(
-    source: &dyn BlockSource,
-    facts: &Facts,
+    around: &Surroundings,
     input: &Input,
     (angle, attached): (bool, bool),
-    targets: &[Target],
-    border: Option<&Border>,
-    fast_lava: bool,
 ) -> Result<Stepped, ItemFault> {
+    let &Surroundings {
+        source,
+        facts,
+        targets,
+        border,
+        ..
+    } = around;
     let mut p = input.projectile;
     let tick = p.age + 1;
     let (yaw0, pitch0) = (p.yaw, p.pitch);
     if !p.left_owner {
         p.left_owner = outside_owner(targets, &bbox(p.position, input), p.velocity);
     }
-    let depths = fluids(source, facts, &mut p, input, true, fast_lava)?;
+    let depths = fluids(around, &mut p, input, true)?;
     if !angle && !attached {
         let h = if p.in_ground { 1.0 } else { 1.15 };
         p.velocity = [p.velocity[0] * h, p.velocity[1] + 0.04, p.velocity[2] * h];
@@ -982,7 +935,7 @@ fn rocket(
         return Err(ItemFault::Limit);
     }
     let body = bbox(p.position, input);
-    let hit = move_hit(source, facts, &p, &body, targets, tick, border)?;
+    let hit = move_hit(around, &p, &body, tick)?;
     let met = if attached {
         Met::default()
     } else {
@@ -1059,14 +1012,7 @@ const MAX_SCAN: u64 = 4096;
 const MAX_SPEED: f64 = 16.0;
 
 /// One tick of a projectile.
-pub fn step(
-    source: &dyn BlockSource,
-    facts: &Facts,
-    input: &Input,
-    targets: &[Target],
-    border: Option<&Border>,
-    fast_lava: bool,
-) -> Result<Stepped, ItemFault> {
+pub fn step(around: &Surroundings, input: &Input) -> Result<Stepped, ItemFault> {
     let p = &input.projectile;
     if !p
         .velocity
@@ -1082,70 +1028,21 @@ pub fn step(
             water,
             entities,
         } => {
-            let targets = if entities { targets } else { &[] };
-            arrow(
-                source,
-                facts,
-                input,
-                (gravity, water),
-                targets,
-                border,
-                fast_lava,
-            )
+            let targets = if entities { around.targets } else { &[] };
+            let around = Surroundings { targets, ..*around };
+            arrow(&around, input, (gravity, water))
         }
-        Kind::Throwable { gravity, pearl } => throwable(
-            source,
-            facts,
-            input,
-            (gravity, pearl),
-            targets,
-            border,
-            fast_lava,
-        ),
-        Kind::Spit { gravity } => spit(source, facts, input, gravity, targets, border, fast_lava),
+        Kind::Throwable { gravity, pearl } => throwable(around, input, (gravity, pearl)),
+        Kind::Spit { gravity } => spit(around, input, gravity),
         Kind::Hurting {
             acceleration,
             inertia,
-        } => hurting(
-            source,
-            facts,
-            input,
-            (acceleration, inertia),
-            targets,
-            border,
-            fast_lava,
-        ),
-        Kind::Wind { acceleration } => hurting(
-            source,
-            facts,
-            input,
-            (acceleration, 1.0),
-            targets,
-            border,
-            fast_lava,
-        ),
-        Kind::Eye { target } => eye(source, facts, input, target, fast_lava),
-        Kind::Bullet { home, gravity } => bullet(
-            source, facts, input, home, gravity, targets, border, fast_lava,
-        ),
-        Kind::Rocket { angle } => rocket(
-            source,
-            facts,
-            input,
-            (angle, false),
-            targets,
-            border,
-            fast_lava,
-        ),
-        Kind::AttachedRocket => rocket(
-            source,
-            facts,
-            input,
-            (false, true),
-            targets,
-            border,
-            fast_lava,
-        ),
+        } => hurting(around, input, (acceleration, inertia)),
+        Kind::Wind { acceleration } => hurting(around, input, (acceleration, 1.0)),
+        Kind::Eye { target } => eye(around, input, target),
+        Kind::Bullet { home, gravity } => bullet(around, input, home, gravity),
+        Kind::Rocket { angle } => rocket(around, input, (angle, false)),
+        Kind::AttachedRocket => rocket(around, input, (false, true)),
     }?;
     if !super::loose::position_ok(stepped.projectile.position) {
         return Err(ItemFault::Limit);

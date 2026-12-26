@@ -1,12 +1,12 @@
 //! The dragon's pure parts; its ticks are checked against the Elixir's in
 //! `test/native_mob_dragon_test.exs`.
 
+use super::Actor;
 use super::codec;
 use super::facts::DragonFacts;
 use super::flight::Flight;
 use super::paths;
 use super::phases::{PhaseEffect, Phases};
-use super::Actor;
 use crate::worldgen::json::Json;
 
 const GRAPH: [[i64; 4]; 24] = [
@@ -96,8 +96,8 @@ fn paths_follow_links_and_skip_the_outer_ring_without_crystals() {
     assert_eq!(path.first(), Some(&graph[0].0));
     assert_eq!(path.last(), Some(&[0, 64, 0]));
     let index = |p: &[i64; 3]| graph.iter().position(|(at, _)| at == p).unwrap();
-    for w in path[..path.len() - 1].windows(2) {
-        assert_ne!(graph[index(&w[0])].1 & (1 << index(&w[1])), 0);
+    for [from, to] in path[..path.len() - 1].array_windows() {
+        assert_ne!(graph[index(from)].1 & (1 << index(to)), 0);
     }
     assert_eq!(path[path.len() - 2], graph[6].0);
     // Without crystals no outer node is a start or goal candidate.

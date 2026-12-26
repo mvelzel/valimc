@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::updater::{Engine, World, ALL, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
+use super::updater::{ALL, CLIENTS, Engine, KNOWN_SHAPE, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::{
     BlockSet, BlockTable, FENCE_GATE, FLUID_FLOWING_WATER, FLUID_WATER, SOLID,
 };
@@ -744,10 +744,10 @@ impl<W: World> Engine<'_, W> {
             _ => None,
         };
         let mut result = self.apply_growth(plan);
-        if let Some(grown) = grown {
-            if let Some(plan) = self.decide_growth(|e| e.plan_tick(kind, pos, grown, false)) {
-                result = self.apply_growth(plan);
-            }
+        if let Some(grown) = grown
+            && let Some(plan) = self.decide_growth(|e| e.plan_tick(kind, pos, grown, false))
+        {
+            result = self.apply_growth(plan);
         }
         // `BoneMealItem.useOn`'s particles.
         self.report.events.push((pos, BONE_MEAL_USED, 15));

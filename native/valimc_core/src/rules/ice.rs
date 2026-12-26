@@ -15,7 +15,7 @@
 use super::at;
 use super::components::EntityKind;
 use super::growth::{int, with_int};
-use super::updater::{Engine, World, ALL, CLIENTS, UPDATE_LIMIT};
+use super::updater::{ALL, CLIENTS, Engine, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::BlockTable;
 
 /// The frosted ice facts the rules need.

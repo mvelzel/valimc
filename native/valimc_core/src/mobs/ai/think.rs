@@ -18,6 +18,8 @@
 //! changes (a target, an age and love, a family's own state), so both give
 //! the same bodies. Its sensed row changes at once in both.
 
+use super::Extra;
+use super::Opaque;
 use super::brain::{Reaction, Remember};
 use super::control::look;
 use super::effect::Effect;
@@ -29,9 +31,7 @@ use super::navigation::{self, Navigation};
 use super::random_pos;
 use super::resize;
 use super::selector::{self, Which};
-use super::turn::{Outside, Turn};
-use super::Extra;
-use super::Opaque;
+use super::turn::{Nature, Outside, Turn};
 use crate::mobs::combat::Rules;
 use crate::mobs::facts::ai::AiMob;
 use crate::mobs::kinds::{self, Kind, Registry};
@@ -44,7 +44,7 @@ use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Kind as RefKind, Ref, SensedMob, Sensing, Uuid};
 use crate::mobs::vitals;
 use crate::path::{Evaluator, PathFacts};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 /// What the AI part of a tick reads beside the level and the sensing: the
 /// living rules (their `families` the registry), the families and the
@@ -63,22 +63,19 @@ impl<'a> Ctx<'a> {
 }
 
 /// AI facts for a family's type that has none (a turn still needs some).
-fn blank() -> &'static AiMob {
-    static BLANK: OnceLock<AiMob> = OnceLock::new();
-    BLANK.get_or_init(|| AiMob {
-        max_head_y_rot: 75.0,
-        max_head_x_rot: 40.0,
-        head_rot_speed: 10.0,
-        ambient_sound: None,
-        ambient_interval: 80,
-        volume: 1.0,
-        step: Default::default(),
-        monster: false,
-        malus: Vec::new(),
-        goals: Vec::new(),
-        targets: Vec::new(),
-    })
-}
+static BLANK: LazyLock<AiMob> = LazyLock::new(|| AiMob {
+    max_head_y_rot: 75.0,
+    max_head_x_rot: 40.0,
+    head_rot_speed: 10.0,
+    ambient_sound: None,
+    ambient_interval: 80,
+    volume: 1.0,
+    step: Default::default(),
+    monster: false,
+    malus: Vec::new(),
+    goals: Vec::new(),
+    targets: Vec::new(),
+});
 
 /// A live mind: a mind that thought (`%Mind{}`).
 pub fn live(mob: &NativeMob) -> bool {
@@ -165,19 +162,21 @@ pub fn ensure_in<'w>(ctx: &Ctx<'w>, mob: &mut NativeMob, level: Option<&mut Leve
     }
     mind.state = Some(Box::new(state));
     if let (Some(family), Some(level)) = (family, level) {
-        let ai = facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+        let ai = facts.ai.mob(ty.id).unwrap_or(&BLANK);
         let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
         let mut sensing = Sensing::new(Vec::new(), Vec::new(), Vec::new());
         let mut t = Turn::new(
             mob,
             0,
-            ty.id,
-            ai,
-            dims,
+            Nature {
+                type_id: ty.id,
+                facts: ai,
+                dimensions: dims,
+                hooks: kind,
+            },
             level,
             &mut sensing,
             ctx.paths,
-            kind,
         );
         t.ctx = Some(*ctx);
         family.started(&mut t);
@@ -197,19 +196,21 @@ pub fn on_turn<'w, R>(
     ensure(ctx, mob);
     let ty = ctx.ty(mob)?;
     let kind = ctx.kinds.kind(ty.id)?;
-    let ai = ctx.rules.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+    let ai = ctx.rules.facts.ai.mob(ty.id).unwrap_or(&BLANK);
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
     let mut sensing = Sensing::new(Vec::new(), Vec::new(), Vec::new());
     let mut t = Turn::new(
         mob,
         0,
-        ty.id,
-        ai,
-        dims,
+        Nature {
+            type_id: ty.id,
+            facts: ai,
+            dimensions: dims,
+            hooks: kind,
+        },
         level,
         &mut sensing,
         ctx.paths,
-        kind,
     );
     t.ctx = Some(*ctx);
     Some(f(&mut t, kind))
@@ -474,9 +475,21 @@ pub fn brain_change<'w>(
         return;
     }
     let made = {
-        let ai = level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+        let ai = level.facts.ai.mob(ty.id).unwrap_or(&BLANK);
         let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        let mut t = Turn::new(
+            mob,
+            id,
+            Nature {
+                type_id: ty.id,
+                facts: ai,
+                dimensions: dims,
+                hooks: kind,
+            },
+            level,
+            sensing,
+            ctx.paths,
+        );
         t.ctx = Some(*ctx);
         family.brain_change(&mut t, change);
         std::mem::take(&mut t.effects)
@@ -512,9 +525,21 @@ pub fn change_other<'w>(
                 return;
             };
             let facts = level.facts;
-            let ai = facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let ai = facts.ai.mob(ty.id).unwrap_or(&BLANK);
             let dims = living_body::dimensions(ctx.rules, ty, &target.body);
-            let mut t = Turn::new(target, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+            let mut t = Turn::new(
+                target,
+                id,
+                Nature {
+                    type_id: ty.id,
+                    facts: ai,
+                    dimensions: dims,
+                    hooks: kind,
+                },
+                level,
+                sensing,
+                ctx.paths,
+            );
             t.ctx = Some(*ctx);
             t.set_target(Some(*to));
         }
@@ -522,9 +547,21 @@ pub fn change_other<'w>(
             let Some(kind) = kind.filter(|_| target.body.on_ground) else {
                 return;
             };
-            let ai = level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let ai = level.facts.ai.mob(ty.id).unwrap_or(&BLANK);
             let dims = living_body::dimensions(ctx.rules, ty, &target.body);
-            let mut t = Turn::new(target, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+            let mut t = Turn::new(
+                target,
+                id,
+                Nature {
+                    type_id: ty.id,
+                    facts: ai,
+                    dimensions: dims,
+                    hooks: kind,
+                },
+                level,
+                sensing,
+                ctx.paths,
+            );
             super::control::jump::from_ground(&mut t);
         }
         Effect::Bred(_) => {
@@ -553,9 +590,21 @@ pub fn change_other<'w>(
             if !live(target) {
                 return;
             }
-            let ai = level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let ai = level.facts.ai.mob(ty.id).unwrap_or(&BLANK);
             let dims = living_body::dimensions(ctx.rules, ty, &target.body);
-            let mut t = Turn::new(target, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+            let mut t = Turn::new(
+                target,
+                id,
+                Nature {
+                    type_id: ty.id,
+                    facts: ai,
+                    dimensions: dims,
+                    hooks: kind,
+                },
+                level,
+                sensing,
+                ctx.paths,
+            );
             t.ctx = Some(*ctx);
             neutral::refresh(&mut t, range);
         }
@@ -582,7 +631,6 @@ pub fn change_other<'w>(
 /// `serverAiStep` (not for a `NoAI` mob or while goals are off). A tick
 /// start that converted or discarded it ends its tick there. Its jump and
 /// lift go to its motion for the kernel. The effects it made, oldest first.
-#[allow(clippy::too_many_arguments)]
 pub fn think<'t, 'w>(
     ctx: &Ctx<'w>,
     mob: &'t mut NativeMob,
@@ -627,7 +675,19 @@ pub fn think<'t, 'w>(
         let led = mob.body.mob.leash.as_ref().is_some_and(|l| !l.restored);
         if led || kind.raider() || ai.monster {
             let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-            let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+            let mut t = Turn::new(
+                mob,
+                id,
+                Nature {
+                    type_id: ty.id,
+                    facts: ai,
+                    dimensions: dims,
+                    hooks: kind,
+                },
+                level,
+                sensing,
+                ctx.paths,
+            );
             if kind.raider() || ai.monster {
                 despawn_check(&mut t, ty);
                 idle_step(kind, &mut t);
@@ -644,7 +704,19 @@ pub fn think<'t, 'w>(
     // made; a mob on its own checks before its tick.
     let riding = mob.body.mob.riding.vehicle_id.is_some();
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-    let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+    let mut t = Turn::new(
+        mob,
+        id,
+        Nature {
+            type_id: ty.id,
+            facts: ai,
+            dimensions: dims,
+            hooks: kind,
+        },
+        level,
+        sensing,
+        ctx.paths,
+    );
     t.ctx = Some(*ctx);
     t.outside = outside;
     t.steer = steer;
@@ -752,7 +824,19 @@ pub fn vehicle_turn<'t, 'w>(
     let facts = level.facts;
     let ai = facts.ai.mob(ty.id).expect("a steerable vehicle's AI facts");
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-    let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+    let mut t = Turn::new(
+        mob,
+        id,
+        Nature {
+            type_id: ty.id,
+            facts: ai,
+            dimensions: dims,
+            hooks: kind,
+        },
+        level,
+        sensing,
+        ctx.paths,
+    );
     t.ctx = Some(*ctx);
     t
 }
@@ -793,10 +877,22 @@ fn finalize<'w>(
         None
     };
     let facts = level.facts;
-    let ai = facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+    let ai = facts.ai.mob(ty.id).unwrap_or(&BLANK);
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
     let mut effects = {
-        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        let mut t = Turn::new(
+            mob,
+            id,
+            Nature {
+                type_id: ty.id,
+                facts: ai,
+                dimensions: dims,
+                hooks: kind,
+            },
+            level,
+            sensing,
+            ctx.paths,
+        );
         t.ctx = Some(*ctx);
         t.pack = patch.as_ref().and_then(patch::pack);
         kind.finalize(&mut t, &reason);
@@ -808,7 +904,19 @@ fn finalize<'w>(
     // `EntityType.spawn` ends with `playAmbientSound` (VMC-043f).
     if matches!(reason.as_str(), "spawn_item_use" | "dispenser") {
         let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        let mut t = Turn::new(
+            mob,
+            id,
+            Nature {
+                type_id: ty.id,
+                facts: ai,
+                dimensions: dims,
+                hooks: kind,
+            },
+            level,
+            sensing,
+            ctx.paths,
+        );
         play_ambient(kind, &mut t);
         effects.append(&mut t.effects);
     }
@@ -1176,30 +1284,29 @@ fn strafe(t: &mut Turn) {
 
 // ## After the move
 
-/// What the kernel's move made that the settle plays: the swims' volumes
+/// What the kernel's move made that the settle plays: the `{x, z}` it
+/// moved from, the swims' volumes
 /// (a goal's own move's first), the block it stepped on, and how far it went and
 /// whether over air (`flyDist`), and whether it died of its own thinking
 /// this tick, which it still finishes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Moves {
+    pub from: [f64; 2],
     pub swims: [Option<f64>; 2],
     pub step: Option<([i32; 3], u16)>,
     pub flown: (f64, bool),
     pub dying: bool,
 }
 
-/// `AI.settle/5` of mob `id` after the kernel moved it from `from` (`{x,
-/// z}` before the move) to where it is now: its swim and step sounds, its
+/// `AI.settle/5` of mob `id` after the kernel moved it to where it is now: its swim and step sounds, its
 /// family's `aiStep` after its super with looting, the body rotation
 /// control, its family's `tick` after its super and the control flags; a
 /// mob that does not think (`NoAI`) still ages (`still/4`). The effects it
 /// made, oldest first.
-#[allow(clippy::too_many_arguments)]
 pub fn settle<'t, 'w>(
     ctx: &Ctx<'w>,
     mob: &'t mut NativeMob,
     id: i32,
-    from: [f64; 2],
     level: &'t mut Level<'w>,
     sensing: &'t mut Sensing<Extra>,
     moves: Moves,
@@ -1219,10 +1326,15 @@ pub fn settle<'t, 'w>(
     let alive = moves.dying || living_mob::alive(&mob.body.mob);
     let thinking = facts.ai.mob(ty.id).is_some() && !mob.body.mob.no_ai;
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-    let ai = facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+    let nature = Nature {
+        type_id: ty.id,
+        facts: facts.ai.mob(ty.id).unwrap_or(&BLANK),
+        dimensions: dims,
+        hooks: kind,
+    };
     if thinking && (alive || kind.dying()) {
         let motion = kind.kernel_motion();
-        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        let mut t = Turn::new(mob, id, nature, level, sensing, ctx.paths);
         t.ctx = Some(*ctx);
         t.outside = outside;
         let snapped = t.mind.snapped;
@@ -1237,7 +1349,7 @@ pub fn settle<'t, 'w>(
         if alive {
             kind.after_ai(&mut t);
             super::pickup::tick(ctx.rules, kind, &mut t);
-            look::body(&mut t, snapped.unwrap_or(from));
+            look::body(&mut t, snapped.unwrap_or(moves.from));
             t.mind.snapped = None;
             kind.after_tick(&mut t);
             leash::control_flags(&mut t);
@@ -1246,20 +1358,20 @@ pub fn settle<'t, 'w>(
             }
         } else {
             kind.after_ai(&mut t);
-            look::body(&mut t, snapped.unwrap_or(from));
+            look::body(&mut t, snapped.unwrap_or(moves.from));
             t.mind.snapped = None;
             kind.after_tick(&mut t);
         }
         std::mem::take(&mut t.effects)
     } else if thinking {
         // One that dies still moves, is heard doing it and turns that way.
-        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        let mut t = Turn::new(mob, id, nature, level, sensing, ctx.paths);
         t.ctx = Some(*ctx);
         if let Some(on) = moves.step {
             kind.step_sound(&mut t, on);
             t.chime(on);
         }
-        look::body(&mut t, from);
+        look::body(&mut t, moves.from);
         std::mem::take(&mut t.effects)
     } else if (alive || kind.dying()) && kind.still() {
         // `still/4` keeps what its hooks did to its mind, data, living state
@@ -1273,7 +1385,7 @@ pub fn settle<'t, 'w>(
             body.head_yaw,
             body.on_ground,
         );
-        let mut t = Turn::new(mob, id, ty.id, ai, dims, level, sensing, ctx.paths, kind);
+        let mut t = Turn::new(mob, id, nature, level, sensing, ctx.paths);
         t.ctx = Some(*ctx);
         t.outside = outside;
         kind.after_ai(&mut t);
@@ -1437,19 +1549,21 @@ impl<'s, 'w> SectionAi<'s, 'w> {
             let Some(kind) = self.ctx.kinds.kind(ty.id) else {
                 continue;
             };
-            let ai = self.level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let ai = self.level.facts.ai.mob(ty.id).unwrap_or(&BLANK);
             let dims = living_body::dimensions(self.ctx.rules, ty, &mob.body);
             let made = {
                 let mut t = Turn::new(
                     mob,
                     *id,
-                    ty.id,
-                    ai,
-                    dims,
+                    Nature {
+                        type_id: ty.id,
+                        facts: ai,
+                        dimensions: dims,
+                        hooks: kind,
+                    },
                     self.level,
                     &mut self.sensing,
                     self.ctx.paths,
-                    kind,
                 );
                 t.ctx = Some(self.ctx);
                 if !neutral::forgives(&t, player, at) {
@@ -1537,18 +1651,20 @@ impl<'s, 'w> SectionAi<'s, 'w> {
             return Vec::new();
         }
         let made = {
-            let ai = self.level.facts.ai.mob(ty.id).unwrap_or_else(|| blank());
+            let ai = self.level.facts.ai.mob(ty.id).unwrap_or(&BLANK);
             let dims = living_body::dimensions(self.ctx.rules, ty, &mob.body);
             let mut t = Turn::new(
                 mob,
                 id,
-                ty.id,
-                ai,
-                dims,
+                Nature {
+                    type_id: ty.id,
+                    facts: ai,
+                    dimensions: dims,
+                    hooks: kind,
+                },
                 self.level,
                 &mut self.sensing,
                 self.ctx.paths,
-                kind,
             );
             t.ctx = Some(self.ctx);
             for event in pending {
@@ -1605,7 +1721,6 @@ impl<'s, 'w> SectionAi<'s, 'w> {
         &mut self,
         mob: &mut NativeMob,
         id: i32,
-        from: [f64; 2],
         moves: Moves,
         outside: Option<&mut dyn Outside>,
     ) -> Vec<Effect> {
@@ -1613,7 +1728,6 @@ impl<'s, 'w> SectionAi<'s, 'w> {
             &self.ctx,
             mob,
             id,
-            from,
             self.level,
             &mut self.sensing,
             moves,

@@ -41,7 +41,6 @@ fn f64_at(b: &[u8], at: usize) -> f64 {
 /// for a slot that had no tracker (its owner did not see it come back) and
 /// whose tracker starts here, at the tick's state.
 #[rustler::nif]
-#[allow(clippy::type_complexity)]
 fn mob_section_track<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
@@ -166,6 +165,17 @@ fn mob_section_track<'a>(
     Ok((crate::bytes(env, frame), crate::bytes(env, spawns)))
 }
 
+/// Whom a tracker follows, and how its type is tracked.
+#[cfg(feature = "parity")]
+#[derive(rustler::NifTuple)]
+struct Tracked<'a> {
+    id: i32,
+    uuid: Binary<'a>,
+    ty: u16,
+    interval: i32,
+    track_deltas: bool,
+}
+
 /// The spawn payload and the tick's packets of one tracker over `states`
 /// (`Valimc.Entity.Tracker`'s parity): `{spawn, [frame]}`, one frame per
 /// state, each `<<x, y, z, yaw, pitch, head, vx, vy, vz :: float-64,
@@ -173,18 +183,20 @@ fn mob_section_track<'a>(
 /// tracker starts at the first state.
 #[cfg(feature = "parity")]
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn tracker_parity<'a>(
     env: Env<'a>,
-    id: i32,
-    uuid: Binary<'a>,
-    ty: u16,
-    interval: i32,
-    track_deltas: bool,
+    tracked: Tracked<'a>,
     ids: (u16, u16, u16, u16, u16, u16, u16),
     states: Binary<'a>,
     changes: Vec<Binary<'a>>,
 ) -> NifResult<(Binary<'a>, Vec<Binary<'a>>)> {
+    let Tracked {
+        id,
+        uuid,
+        ty,
+        interval,
+        track_deltas,
+    } = tracked;
     let ids = PacketIds {
         add_entity: ids.0,
         motion: ids.1,

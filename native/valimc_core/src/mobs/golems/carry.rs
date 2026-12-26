@@ -537,13 +537,13 @@ impl Timer for Carry {
                 self.interact(t, chest);
             }
         }
-        if let Some(chest) = self.target {
-            if within(t, ASK, chest, middle(t, t.pos())) {
-                t.effect(Effect::Chest {
-                    cell: chest.pos,
-                    open: !self.open.is_empty(),
-                });
-            }
+        if let Some(chest) = self.target
+            && within(t, ASK, chest, middle(t, t.pos()))
+        {
+            t.effect(Effect::Chest {
+                cell: chest.pos,
+                open: !self.open.is_empty(),
+            });
         }
     }
 

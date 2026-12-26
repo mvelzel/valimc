@@ -6,7 +6,7 @@
 
 use crate::column;
 use crate::flags::{BlockFlags, WORLD_SURFACE};
-use crate::section::{index, Storage};
+use crate::section::{Storage, index};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 

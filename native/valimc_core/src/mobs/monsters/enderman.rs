@@ -24,6 +24,7 @@
 //! next tick, as the Elixir's `own.hurt`.
 
 use super::{entity, fields, flag, int, item_tag, value};
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f, floor};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
@@ -38,15 +39,14 @@ use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::teleport;
 use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::animals::anger;
 use crate::mobs::combat::{Event, Family, Hit};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
-use crate::mobs::level::{FluidKind, Level, AIR};
+use crate::mobs::level::{AIR, FluidKind, Level};
 use crate::mobs::model::{Body, FamilyData, Number};
-use crate::mobs::sensing::{intersects, Entity, Kind as RefKind, Ref, SensedPlayer};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::sensing::{Entity, Kind as RefKind, Ref, SensedPlayer, intersects};
+use crate::mobs::term::{Atom, NIL, Value};
 use crate::physics::Aabb;
 use std::sync::Arc;
 

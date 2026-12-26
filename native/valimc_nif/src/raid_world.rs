@@ -272,12 +272,12 @@ fn tick(
     let mut at: HashMap<Uuid, (usize, i32)> = HashMap::new();
     for (i, g) in guards.iter().enumerate() {
         for uuid in &wanted {
-            if let Some(id) = g.section.id_of(uuid) {
-                if let Some(slot) = g.section.get(id) {
-                    let (idle, _) = g.section.counters(slot);
-                    raiders.insert(*uuid, seen(slot, idle));
-                    at.insert(*uuid, (i, id));
-                }
+            if let Some(id) = g.section.id_of(uuid)
+                && let Some(slot) = g.section.get(id)
+            {
+                let (idle, _) = g.section.counters(slot);
+                raiders.insert(*uuid, seen(slot, idle));
+                at.insert(*uuid, (i, id));
             }
         }
     }
@@ -389,20 +389,20 @@ fn tick(
     raids.retain(|r| !r.is_stopped());
     // What the raids changed of their raiders.
     for (uuid, ticks) in &out.outside {
-        if let Some(&(i, id)) = at.get(uuid) {
-            if let Some(slot) = guards[i].section.get_mut(id) {
-                slot.mob
-                    .body
-                    .data
-                    .set("ticks_outside_raid", Value::Int(*ticks as i64));
-            }
+        if let Some(&(i, id)) = at.get(uuid)
+            && let Some(slot) = guards[i].section.get_mut(id)
+        {
+            slot.mob
+                .body
+                .data
+                .set("ticks_outside_raid", Value::Int(*ticks as i64));
         }
     }
     for uuid in &out.leave {
-        if let Some(&(i, id)) = at.get(uuid) {
-            if let Some(slot) = guards[i].section.get_mut(id) {
-                slot.mob.body.data.set("raid", Value::atom("nil"));
-            }
+        if let Some(&(i, id)) = at.get(uuid)
+            && let Some(slot) = guards[i].section.get_mut(id)
+        {
+            slot.mob.body.data.set("raid", Value::atom("nil"));
         }
     }
     Ok((out, owners, spawners))

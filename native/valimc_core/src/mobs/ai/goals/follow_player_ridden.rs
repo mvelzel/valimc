@@ -7,7 +7,7 @@ use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::think::predicted;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::sensing::{inflate, intersects, Drive, Kind, Ref, SensedPlayer};
+use crate::mobs::sensing::{Drive, Kind, Ref, SensedPlayer, inflate, intersects};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FollowPlayerRidden {

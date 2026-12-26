@@ -42,7 +42,7 @@ use std::sync::{Arc, Mutex};
 use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::{self, SectionAi};
-use valimc_core::mobs::ai::{leash, spawn_group, Effect, Extra};
+use valimc_core::mobs::ai::{Effect, Extra, leash, spawn_group};
 use valimc_core::mobs::combat::{Event, Rules};
 use valimc_core::mobs::cue::Cue;
 use valimc_core::mobs::golems::carry::{ChestView, Chests};
@@ -51,15 +51,15 @@ use valimc_core::mobs::living::body as living_body;
 use valimc_core::mobs::model::{LeashHolder, NativeMob};
 use valimc_core::mobs::publish;
 use valimc_core::mobs::random::LegacyRandom;
-use valimc_core::mobs::section::guests::{Guest, Reach};
 use valimc_core::mobs::section::MobSection;
+use valimc_core::mobs::section::guests::{Guest, Reach};
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedMob, SensedPlayer};
 use valimc_core::mobs::teams::{Team, Teams};
 use valimc_core::mobs::tick::{self, Entrant, Tick, TurnWorld};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::mob::{self as kernel, Collision, Pusher, Side, Ticker};
 use valimc_core::physics::player::World;
 use valimc_core::physics::source::{AirWhereUnreadable, Rows};
-use valimc_core::physics::Aabb;
 
 mod atoms {
     rustler::atoms! {
@@ -463,7 +463,7 @@ fn dragon_targets(
     rules: &Rules,
     section: &MobSection,
 ) -> Vec<valimc_core::mobs::boss::dragon::MobTarget> {
-    use valimc_core::mobs::boss::dragon::{recent, MobTarget};
+    use valimc_core::mobs::boss::dragon::{MobTarget, recent};
     section
         .slots()
         .filter_map(|(_, slot)| {
@@ -1021,15 +1021,15 @@ fn tick_section<'a>(
     let mut held: Vec<i32> = Vec::new();
     held.extend(extras.holding.iter().filter_map(|u| inner.section.id_of(u)));
     for s in &sections {
-        if s.key != key {
-            if let Some(native) = &s.native {
-                let notes = native.notes.lock().map_err(|_| bad())?;
-                merge(&mut pois, &notes.claims);
-                // Not those of a section that has stopped ticking.
-                let (noted, by) = &notes.held;
-                if !by.is_empty() && noted.zip(tick).is_none_or(|(n, now)| now - n <= 1) {
-                    held.extend(by.iter().filter_map(|u| inner.section.id_of(u)));
-                }
+        if s.key != key
+            && let Some(native) = &s.native
+        {
+            let notes = native.notes.lock().map_err(|_| bad())?;
+            merge(&mut pois, &notes.claims);
+            // Not those of a section that has stopped ticking.
+            let (noted, by) = &notes.held;
+            if !by.is_empty() && noted.zip(tick).is_none_or(|(n, now)| now - n <= 1) {
+                held.extend(by.iter().filter_map(|u| inner.section.id_of(u)));
             }
         }
     }
@@ -1155,10 +1155,10 @@ fn tick_section<'a>(
             if s.key == key || !near(s.key, key) {
                 continue;
             }
-            if let Some(native) = &s.native {
-                if let Some(other) = ms::beside(owner, native).filter(|o| o.section.solids() > 0) {
-                    add(&other.section);
-                }
+            if let Some(native) = &s.native
+                && let Some(other) = ms::beside(owner, native).filter(|o| o.section.solids() > 0)
+            {
+                add(&other.section);
             }
         }
     }
@@ -1323,15 +1323,15 @@ fn tick_section<'a>(
     let told = state.part(&mut inner.section, &ticker);
     let velocities = ticker.finish(&pushers);
     let ears = scene_view.is_none().then_some(&parts.env.ears[..]);
+    // Those that got on a guest go where it stands, so it leaves after.
+    let void = parts.env.min_y as f64 - 64.0;
+    let steps = tick::finish(&mut inner.section, state, &velocities, void);
     let (moved, changes, cues, visited) = finish_out(
         env,
         &rules,
-        physics,
-        inner,
-        state,
-        &velocities,
+        &mut inner.section,
+        steps,
         region.as_deref(),
-        parts.env.min_y as f64 - 64.0,
         ears,
         Visit {
             owner,
@@ -1411,15 +1411,16 @@ fn send_home<'a>(
     let mut homes: HashMap<usize, Option<std::sync::MutexGuard<ms::Inner>>> = HashMap::new();
     for (guest, (id, mut events)) in visit.guests.iter().zip(visit.told) {
         debug_assert_eq!(guest.id, id);
-        if !guest.copy && (section.guest_changed(id) || !events.is_empty()) {
-            if let Some(slot) = section.peek_kept(id) {
-                hear(&mut events, slot.mob.body.silent());
-                let row = ms::row(rules, slot, false);
-                let [x, y, z] = slot.mob.position;
-                let events = ms::events_value(rules, &events);
-                let row = mob_term::encode(env, &row)?;
-                out.push((id, (x, y, z), row, mob_term::encode(env, &events)?).encode(env));
-            }
+        if !guest.copy
+            && (section.guest_changed(id) || !events.is_empty())
+            && let Some(slot) = section.peek_kept(id)
+        {
+            hear(&mut events, slot.mob.body.silent());
+            let row = ms::row(rules, slot, false);
+            let [x, y, z] = slot.mob.position;
+            let events = ms::events_value(rules, &events);
+            let row = mob_term::encode(env, &row)?;
+            out.push((id, (x, y, z), row, mob_term::encode(env, &events)?).encode(env));
         }
         let home = homes.entry(guest.home).or_insert_with(|| {
             let native = visit.sections[guest.home].native.as_ref()?;
@@ -1530,25 +1531,22 @@ fn stacks(section: &MobSection, ids: Vec<i32>, tick: Option<i64>) -> Vec<i32> {
 /// The bosses never travel through portals (`canUsePortal`).
 const BOSSES: [&str; 2] = ["minecraft:ender_dragon", "minecraft:wither"];
 
-/// The tick's end: `(moved, changes, cues)` (see the module docs), its
+/// The end of a tick of these `steps`: `(moved, changes, cues)` (see the module docs), its
 /// `mobs::cue`s packed for the players at `ears`, or without those left
 /// among each mob's events. A mob that
 /// touched a portal renews its cooldown, or, off cooldown, tells its owner
 /// `{:portal, kind, cell}` among its effects.
-#[allow(clippy::too_many_arguments)]
 fn finish_out<'a>(
     env: Env<'a>,
     rules: &Rules,
-    physics: &valimc_core::physics::facts::Facts,
-    inner: &mut ms::Inner,
-    state: Tick,
-    velocities: &[[f64; 3]],
+    section: &mut MobSection,
+    steps: Vec<tick::Step>,
     region: Option<&Region>,
-    void: f64,
     ears: Option<&[[f64; 3]]>,
     visit: Visit,
 ) -> NifResult<(Term<'a>, Vec<Term<'a>>, Term<'a>, Vec<Term<'a>>)> {
     use valimc_core::mobs::term::Value;
+    let physics = physics_nif::facts()?;
     let mut cues: Vec<u8> = Vec::new();
     // Packs the cues among `events` for the players near, a silent mob's
     // sounds left out.
@@ -1565,9 +1563,6 @@ fn finish_out<'a>(
             _ => true,
         });
     };
-    // Those that got on a guest go where it stands, so it leaves after.
-    let steps = tick::finish(&mut inner.section, state, velocities, void);
-    let section = &mut inner.section;
     let visited = send_home(env, rules, section, visit, &mut hear)?;
     // Portal sweeps read the section's own blocks: none where it holds no
     // portal (VMC-081j).
@@ -1599,34 +1594,33 @@ fn finish_out<'a>(
         let riding = &slot.mob.body.mob.riding;
         let stacked = riding.is_passenger() || riding.passengers.iter().any(|p| !p.player);
         let mut quiet = step.quiet && ears.is_some();
-        if let Some(store) = store.as_ref().filter(|_| !stacked) {
-            if valimc_core::mobs::living::mob::alive(&slot.mob.body.mob)
-                && !BOSSES.contains(&slot.mob.body.entity_type.as_str())
-            {
-                let touch = tick::portal_touch(
-                    rules.facts,
-                    physics,
-                    (ty.facts.width, ty.facts.height),
-                    step.from,
-                    slot.mob.position,
-                    |cells| {
-                        cells
-                            .iter()
-                            .map(|c| store.get(c[0], c[1], c[2]).ok())
-                            .collect()
-                    },
-                );
-                if let Some((kind, cell)) = touch {
-                    quiet = false;
-                    if slot.mob.body.portal_cooldown > 0 {
-                        slot.mob.body.portal_cooldown = valimc_core::mobs::tick::PORTAL_COOLDOWN;
-                    } else {
-                        effects.push(Value::tuple([
-                            Value::atom("portal"),
-                            Value::atom(kind.name()),
-                            Value::ivec3([cell[0].into(), cell[1].into(), cell[2].into()]),
-                        ]));
-                    }
+        if let Some(store) = store.as_ref().filter(|_| !stacked)
+            && valimc_core::mobs::living::mob::alive(&slot.mob.body.mob)
+            && !BOSSES.contains(&slot.mob.body.entity_type.as_str())
+        {
+            let touch = tick::portal_touch(
+                rules.facts,
+                physics,
+                (ty.facts.width, ty.facts.height),
+                step.from,
+                slot.mob.position,
+                |cells| {
+                    cells
+                        .iter()
+                        .map(|c| store.get(c[0], c[1], c[2]).ok())
+                        .collect()
+                },
+            );
+            if let Some((kind, cell)) = touch {
+                quiet = false;
+                if slot.mob.body.portal_cooldown > 0 {
+                    slot.mob.body.portal_cooldown = valimc_core::mobs::tick::PORTAL_COOLDOWN;
+                } else {
+                    effects.push(Value::tuple([
+                        Value::atom("portal"),
+                        Value::atom(kind.name()),
+                        Value::ivec3([cell[0].into(), cell[1].into(), cell[2].into()]),
+                    ]));
                 }
             }
         }
@@ -1834,38 +1828,47 @@ fn mob_section_body<'a>(
         .encode(env))
 }
 
-/// `Actor.crystal_destroyed/6` of the native dragon `id`: the end crystal
-/// `crystal` it may heal from was destroyed (`direct` `{uuid, entity_id,
-/// position}`, the explosion's direct entity) by `striker` (`{id, position,
-/// height, eligible, attacker}` or nil) over its arena (`arena`, as the
+/// An end crystal's destruction: the crystal, `direct` `{uuid, entity_id,
+/// position}`, the explosion's direct entity, and the `striker` (`{id,
+/// position, height, eligible, attacker}` or nil).
+#[derive(rustler::NifTuple)]
+struct Shattered<'a> {
+    crystal: Term<'a>,
+    direct: (Term<'a>, i32, Vec3),
+    striker: Option<(i64, Vec3, f64, bool, Term<'a>)>,
+}
+
+/// `Actor.crystal_destroyed/6` of the native dragon `id`: an end crystal it
+/// may heal from was destroyed over its arena (`arena`, as the
 /// tick's `dragon` extra), its level `level` (`RegionData.native_level/2`'s)
 /// over the group's sections (`world`): its head hit and a holding dragon's
 /// strafe. `{:ok, {nil, events, {position, row}}}`.
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn mob_section_dragon_crystal<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
     world: ResourceArc<MobWorldRes>,
     level: Term<'a>,
     id: i32,
-    crystal: Term<'a>,
-    direct: (Term<'a>, i32, Vec3),
-    striker: Option<(i64, Vec3, f64, bool, Term<'a>)>,
+    shattered: Shattered<'a>,
     arena: Term<'a>,
 ) -> NifResult<Term<'a>> {
     use valimc_core::mobs::boss::dragon::{
-        self as dragon,
+        self as dragon, Arena, Player,
         actor::{self, CrystalHit, Striker},
-        Arena, Player,
     };
     let rules = ms::rules()?;
     let facts = rules.facts.dragon.as_ref().ok_or_else(bad)?;
+    let Shattered {
+        crystal,
+        direct,
+        striker,
+    } = shattered;
     let crystal = uuid16(crystal)?;
     let direct = CrystalHit {
         uuid: uuid16(direct.0)?,
         entity_id: direct.1,
-        position: [direct.2 .0, direct.2 .1, direct.2 .2],
+        position: [direct.2.0, direct.2.1, direct.2.2],
     };
     let striker = match striker {
         Some((pid, p, height, eligible, attacker)) => Some(Striker {

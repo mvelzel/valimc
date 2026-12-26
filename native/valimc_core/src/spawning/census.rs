@@ -92,12 +92,11 @@ impl Census {
             chunk,
             ..
         }) = before
+            && let Some(n) = self.by_chunk.get_mut(&chunk)
         {
-            if let Some(n) = self.by_chunk.get_mut(&chunk) {
-                n[i as usize] -= 1;
-                if n.iter().all(|&v| v == 0) {
-                    self.by_chunk.remove(&chunk);
-                }
+            n[i as usize] -= 1;
+            if n.iter().all(|&v| v == 0) {
+                self.by_chunk.remove(&chunk);
             }
         }
         if let Some(Counted {

@@ -5,13 +5,13 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use super::super::blocks::{BlockSet, BlockTable, Heightmap, FLUID_EMPTY, LIQUID, SOLID_RENDER};
+use super::super::blocks::{BlockSet, BlockTable, FLUID_EMPTY, Heightmap, LIQUID, SOLID_RENDER};
 use super::super::feature::Decoration;
 use super::super::random::Random;
 use super::super::region::Region;
 use super::super::template::{Mirror, Rotation, Templates};
 use super::piece::{BoundingBox, Direction, Piece, PieceKind};
-use super::{jigsaw_place, scattered, template_place, Start, StructureKind, StructureRegistry};
+use super::{Start, StructureKind, StructureRegistry, jigsaw_place, scattered, template_place};
 
 /// What placement shares across a decoration: the block table, state
 /// transforms and states by name.
@@ -270,7 +270,7 @@ impl Ctx<'_, '_> {
                         .ok_or("a selector box without a selector")?;
                     self.generate_box_with(f, (x0, y0, z0), (x1, y1, z1), false, selector)
                 }
-                Op::A(x0, y0, z0, x1, y1, z1) => self.air_box(f, x0, y0, z0, x1, y1, z1),
+                Op::A(x0, y0, z0, x1, y1, z1) => self.air_box(f, (x0, y0, z0), (x1, y1, z1)),
                 Op::P(state, x, y, z) => self.place(f, palette[state], x, y, z),
                 Op::F(state, x, y, z) => self.fill_column_down(f, palette[state], x, y, z),
             }
@@ -288,10 +288,10 @@ impl Ctx<'_, '_> {
         if !self.inside(pos) {
             return;
         }
-        if let Some(guard) = f.guard {
-            if guard.contains(&self.placer.table.block_of(self.region.get(pos))) {
-                return;
-            }
+        if let Some(guard) = f.guard
+            && guard.contains(&self.placer.table.block_of(self.region.get(pos)))
+        {
+            return;
         }
         let state = self.placer.transform(state, f.mirror, f.rotation);
         self.set(pos, state, 2);
@@ -341,8 +341,12 @@ impl Ctx<'_, '_> {
     }
 
     /// `generateAirBox`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn air_box(&mut self, f: &Frame, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
+    pub fn air_box(
+        &mut self,
+        f: &Frame,
+        (x0, y0, z0): (i32, i32, i32),
+        (x1, y1, z1): (i32, i32, i32),
+    ) {
         let air = self.placer.air;
         for y in y0..=y1 {
             for x in x0..=x1 {
@@ -354,7 +358,6 @@ impl Ctx<'_, '_> {
     }
 
     /// `generateBox` with an edge and a fill state.
-    #[allow(clippy::too_many_arguments)]
     pub fn generate_box(
         &mut self,
         f: &Frame,
@@ -401,30 +404,26 @@ impl Ctx<'_, '_> {
         }
     }
 
-    /// `generateMaybeBox`.
-    #[allow(clippy::too_many_arguments)]
+    /// `generateMaybeBox`, which here always replaces air too: each cell with
+    /// `state`, by chance and, for `indoors`, only below the ocean floor.
     pub fn maybe_box(
         &mut self,
         f: &Frame,
         probability: f32,
         (x0, y0, z0): (i32, i32, i32),
         (x1, y1, z1): (i32, i32, i32),
-        edge: u16,
-        fill: u16,
-        skip_air: bool,
-        has_to_be_inside: bool,
+        state: u16,
+        indoors: bool,
     ) {
         for y in y0..=y1 {
             for x in x0..=x1 {
                 for z in z0..=z1 {
                     if self.random.next_float() > probability
-                        || self.skipped(f, skip_air, x, y, z)
-                        || (has_to_be_inside && !self.is_interior(f, x, y, z))
+                        || (indoors && !self.is_interior(f, x, y, z))
                     {
                         continue;
                     }
-                    let interior = y != y0 && y != y1 && x != x0 && x != x1 && z != z0 && z != z1;
-                    self.place(f, if interior { fill } else { edge }, x, y, z);
+                    self.place(f, state, x, y, z);
                 }
             }
         }
@@ -563,7 +562,6 @@ impl Ctx<'_, '_> {
 
     /// `createDispenser`: a dispenser facing `facing` (in piece space) with
     /// a loot table.
-    #[allow(clippy::too_many_arguments)]
     pub fn create_dispenser(
         &mut self,
         f: &Frame,
@@ -588,11 +586,11 @@ impl Ctx<'_, '_> {
     /// when it has the type `kind`; the seed is drawn either way.
     fn loot(&mut self, pos: [i32; 3], loot_table: &str, kind: &str) -> Result<(), String> {
         let seed = self.random.next_long();
-        if let Some(entity) = self.region.block_entity(pos)? {
-            if entity.kind == kind {
-                entity.loot_table = Some(loot_table.to_string());
-                entity.loot_seed = seed;
-            }
+        if let Some(entity) = self.region.block_entity(pos)?
+            && entity.kind == kind
+        {
+            entity.loot_table = Some(loot_table.to_string());
+            entity.loot_seed = seed;
         }
         Ok(())
     }

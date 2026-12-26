@@ -1,5 +1,5 @@
 //! Framing, compression and the few packet layouts the clients need.
-use miniz_oxide::inflate::core::{decompress, inflate_flags as flags, DecompressorOxide};
+use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags as flags};
 use std::collections::HashMap;
 
 pub fn put_varint(out: &mut Vec<u8>, value: i32) {
@@ -145,15 +145,12 @@ mod tests {
         }
         let mut out = Vec::new();
         put_position(&mut out, [18357644, 831, -20882616]);
-        assert_eq!(
-            out,
-            0b01000110000001110110001100_10110000010101101101001000_001100111111u64.to_be_bytes()
-        );
+        assert_eq!(out, 0x4607_632c_15b4_833f_u64.to_be_bytes());
     }
 
     #[test]
     fn a_packets_start_is_unpacked_without_the_rest() {
-        let body: Vec<u8> = (0..20_000u32).map(|n| (n * n >> 3) as u8).collect();
+        let body: Vec<u8> = (0..20_000u32).map(|n| ((n * n) >> 3) as u8).collect();
         let packed = miniz_oxide::deflate::compress_to_vec_zlib(&body, 6);
         let mut out = [0; 64];
         let start = unpack(&mut DecompressorOxide::new(), &packed, &mut out);

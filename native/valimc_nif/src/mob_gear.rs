@@ -5,7 +5,7 @@
 use crate::mob_section::{self as ms, MobSectionRes};
 use crate::mob_term;
 use rustler::{Encoder, Env, NifResult, ResourceArc, Term};
-use valimc_core::mobs::kinds::{gear, Kind};
+use valimc_core::mobs::kinds::{Kind, gear};
 use valimc_core::mobs::living::mob as living_mob;
 use valimc_core::mobs::model::{Body, Slot};
 use valimc_core::mobs::term::{Map, Value};

@@ -7,7 +7,7 @@
 //! when it can no longer stand, and turns back into water.
 
 use super::at;
-use super::updater::{Engine, World, UPDATE_LIMIT};
+use super::updater::{Engine, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::{BlockSet, BlockTable, LIQUID_BLOCK};
 use crate::worldgen::json::Json;
 

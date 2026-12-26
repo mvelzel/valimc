@@ -8,12 +8,12 @@ use super::super::json::Json;
 use super::super::providers::{GenContext as HeightContext, HeightProvider};
 use super::super::random::Random;
 use super::super::surface;
-use super::super::template::{transform, Mirror, Rotation, ROTATIONS};
+use super::super::template::{Mirror, ROTATIONS, Rotation, transform};
+use super::GenContext;
 use super::piece::{
-    rotated, BoundingBox, Direction, Piece, PieceKind, TemplateKind, TemplatePiece,
+    BoundingBox, Direction, Piece, PieceKind, TemplateKind, TemplatePiece, rotated,
 };
 use super::scattered::on_top_of_chunk_center;
-use super::GenContext;
 
 /// `StructureTemplate.getBoundingBox` of a template of `size`.
 pub fn template_box(
@@ -37,28 +37,17 @@ pub fn template_box(
     )
 }
 
-/// A template piece of the template at `location`, saved under `name`.
-#[allow(clippy::too_many_arguments)]
+/// A piece of the template at `location`, turned about `pivot`.
 fn template_piece(
     gc: &GenContext,
-    kind: TemplateKind,
     location: &str,
-    name: &str,
-    position: [i32; 3],
-    rotation: Rotation,
-    mirror: Mirror,
+    piece: TemplatePiece,
     pivot: [i32; 3],
 ) -> Result<Piece, String> {
     let size = gc.env.registry.template(location)?.size;
     Ok(Piece {
-        kind: PieceKind::Template(TemplatePiece {
-            kind,
-            name: name.to_string(),
-            position,
-            rotation,
-            mirror,
-        }),
-        bbox: template_box(size, position, rotation, pivot, mirror),
+        bbox: template_box(size, piece.position, piece.rotation, pivot, piece.mirror),
+        kind: PieceKind::Template(piece),
         orientation: Some(Direction::North),
         gen_depth: 0,
     })
@@ -111,12 +100,14 @@ pub fn igloo(gc: &mut GenContext) -> Result<Option<Vec<Piece>>, String> {
         ];
         template_piece(
             gc,
-            TemplateKind::Igloo,
             location,
-            location,
-            position,
-            rotation,
-            Mirror::None,
+            TemplatePiece {
+                kind: TemplateKind::Igloo,
+                name: location.to_string(),
+                position,
+                rotation,
+                mirror: Mirror::None,
+            },
             pivot,
         )
     };
@@ -190,15 +181,17 @@ pub fn shipwreck(gc: &mut GenContext, beached: bool) -> Result<Option<Vec<Piece>
     let location = pick(&mut gc.random, options);
     let mut piece = template_piece(
         gc,
-        TemplateKind::Shipwreck {
-            beached,
-            height_adjusted: false,
+        location,
+        TemplatePiece {
+            kind: TemplateKind::Shipwreck {
+                beached,
+                height_adjusted: false,
+            },
+            name: location.to_string(),
+            position: offset,
+            rotation,
+            mirror: Mirror::None,
         },
-        location,
-        location,
-        offset,
-        rotation,
-        Mirror::None,
         [4, 0, 15],
     )?;
     let size = gc.env.registry.template(location)?.size;
@@ -255,16 +248,18 @@ fn ocean_ruin_piece(
     let mut add = |gc: &GenContext, location: &str, integrity: f32| -> Result<(), String> {
         pieces.push(template_piece(
             gc,
-            TemplateKind::OceanRuin {
-                integrity,
-                warm,
-                large,
+            location,
+            TemplatePiece {
+                kind: TemplateKind::OceanRuin {
+                    integrity,
+                    warm,
+                    large,
+                },
+                name: location.to_string(),
+                position,
+                rotation,
+                mirror: Mirror::None,
             },
-            location,
-            location,
-            position,
-            rotation,
-            Mirror::None,
             [0, 0, 0],
         )?);
         Ok(())
@@ -511,20 +506,22 @@ pub fn ruined_portal(
         ) < 0.15;
     let piece = template_piece(
         gc,
-        TemplateKind::RuinedPortal {
-            vertical_placement: setup.placement.name(),
-            cold,
-            mossiness: setup.mossiness,
-            air_pocket,
-            overgrown: setup.overgrown,
-            vines: setup.vines,
-            replace_with_blackstone: setup.replace_with_blackstone,
+        location,
+        TemplatePiece {
+            kind: TemplateKind::RuinedPortal {
+                vertical_placement: setup.placement.name(),
+                cold,
+                mossiness: setup.mossiness,
+                air_pocket,
+                overgrown: setup.overgrown,
+                vines: setup.vines,
+                replace_with_blackstone: setup.replace_with_blackstone,
+            },
+            name: location.to_string(),
+            position: [origin.0, origin.1, origin.2],
+            rotation,
+            mirror,
         },
-        location,
-        location,
-        [origin.0, origin.1, origin.2],
-        rotation,
-        mirror,
         pivot,
     )?;
     Ok(Some(vec![piece]))
@@ -573,11 +570,7 @@ fn suitable_y(
     let ocean_floor = placement == Vertical::OnOceanFloor;
     let opaque = |state: u16| {
         let f = flags[state as usize];
-        if ocean_floor {
-            f & 3 == 0
-        } else {
-            f & 1 == 0
-        }
+        if ocean_floor { f & 3 == 0 } else { f & 1 == 0 }
     };
     let mut projected = new_y;
     while projected > min_y {
@@ -651,12 +644,14 @@ pub fn nether_fossil(
     let location = pick(&mut gc.random, &NETHER_FOSSILS);
     let piece = template_piece(
         gc,
-        TemplateKind::NetherFossil,
         location,
-        location,
-        [x, y, z],
-        rotation,
-        Mirror::None,
+        TemplatePiece {
+            kind: TemplateKind::NetherFossil,
+            name: location.to_string(),
+            position: [x, y, z],
+            rotation,
+            mirror: Mirror::None,
+        },
         [0, 0, 0],
     )?;
     Ok(Some(vec![piece]))
@@ -745,12 +740,14 @@ impl EndCity<'_, '_> {
     ) -> Result<Piece, String> {
         template_piece(
             self.gc,
-            TemplateKind::EndCity { overwrite },
             &format!("minecraft:end_city/{name}"),
-            name,
-            position,
-            rotation,
-            Mirror::None,
+            TemplatePiece {
+                kind: TemplateKind::EndCity { overwrite },
+                name: name.to_string(),
+                position,
+                rotation,
+                mirror: Mirror::None,
+            },
             [0, 0, 0],
         )
     }
@@ -814,11 +811,11 @@ impl EndCity<'_, '_> {
             let mut collision = false;
             for child in &mut children {
                 child.gen_depth = tag;
-                if let Some(other) = pieces.iter().find(|p| p.bbox.intersects(&child.bbox)) {
-                    if other.gen_depth != parent.gen_depth {
-                        collision = true;
-                        break;
-                    }
+                if let Some(other) = pieces.iter().find(|p| p.bbox.intersects(&child.bbox))
+                    && other.gen_depth != parent.gen_depth
+                {
+                    collision = true;
+                    break;
                 }
             }
             if !collision {

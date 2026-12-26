@@ -42,6 +42,7 @@ pub mod turtle;
 pub mod variants;
 pub mod wolf;
 
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::brain::BrainFamily;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath;
@@ -50,11 +51,10 @@ use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::resize;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Event, Family, Hit, Place, Rules, SoundKind, SoundRef};
 use crate::mobs::cue::Grain;
-use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::facts::MobFacts;
+use crate::mobs::facts::families::AnimalFact;
 use crate::mobs::kinds::gear::Mount;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
@@ -62,8 +62,8 @@ use crate::mobs::level::Level;
 use crate::mobs::living::{body, items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, Mob, MobMotion, NativeMob, Slot};
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::sensing::{inflate, intersects, Entity, Ref, SensedItem, Uuid};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::sensing::{Entity, Ref, SensedItem, Uuid, inflate, intersects};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 
 /// `@ageable`: the shared data of a fresh animal.
 pub fn ageable() -> Vec<(Atom, Value)> {
@@ -96,7 +96,7 @@ pub trait Species: Send + Sync + Sized + 'static {
     /// `offspring/2`: the child's own data, drawn from the parent's random,
     /// with its sensed partner's data.
     fn offspring(&self, a: &Animal<Self>, t: &mut Turn, partner: &FamilyData)
-        -> Vec<(Atom, Value)>;
+    -> Vec<(Atom, Value)>;
 
     /// `settle/1`: its part of `aiStep` after the shared one.
     fn settle(&self, _a: &Animal<Self>, _t: &mut Turn) {}
@@ -1229,11 +1229,7 @@ pub(crate) fn random_point(t: &mut Turn) -> [f64; 3] {
 
 impl<S: Species> Hooks for Animal<S> {
     fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
-        if age(data) < 0 {
-            1.5
-        } else {
-            1.0
-        }
+        if age(data) < 0 { 1.5 } else { 1.0 }
     }
 
     fn breed(&self, t: &mut Turn, breeding: Option<Tag>, partner: &Seen) {
@@ -1894,7 +1890,7 @@ impl<S: Species> Animal<S> {
                     source: "neutral",
                     volume: 1.0,
                     pitch: 1.0,
-                }]
+                }];
             }
             Some(Eating::Voice(sound)) => sound,
         };

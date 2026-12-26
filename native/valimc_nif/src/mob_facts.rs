@@ -39,7 +39,6 @@ fn mob_facts_init(facts: Term, terms: Term) -> NifResult<(Atom, bool)> {
 }
 
 /// The installed facts, or `{:error, :facts_missing}`.
-#[allow(dead_code)]
 pub(crate) fn facts() -> NifResult<&'static MobFacts> {
     MOB_FACTS
         .get()

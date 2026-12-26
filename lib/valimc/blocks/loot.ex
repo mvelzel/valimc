@@ -304,12 +304,9 @@ defmodule Valimc.Blocks.Loot do
                Keyword.get_lazy(opts, :registry, &registry/0),
                table,
                seed(seed),
-               Keyword.get(opts, :luck, 0.0) * 1.0,
-               {x + 0.5, y + 0.5, z + 0.5},
+               opening(opts, {x + 0.5, y + 0.5, z + 0.5}),
                size,
-               Keyword.get(opts, :biome),
-               Keyword.get(opts, :structures, [{"*", nil}]),
-               Keyword.get(opts, :next_map)
+               answers(opts)
              )
            end),
          {:ok, stacks} <- stacks(tags) do
@@ -341,11 +338,8 @@ defmodule Valimc.Blocks.Loot do
                Keyword.get_lazy(opts, :registry, &registry/0),
                table,
                seed(seed),
-               Keyword.get(opts, :luck, 0.0) * 1.0,
-               {x + 0.5, y + 0.5, z + 0.5},
-               Keyword.get(opts, :biome),
-               Keyword.get(opts, :structures, [{"*", nil}]),
-               Keyword.get(opts, :next_map)
+               opening(opts, {x + 0.5, y + 0.5, z + 0.5}),
+               answers(opts)
              )
            end),
          {:ok, stacks} <- stacks(tags) do
@@ -354,6 +348,14 @@ defmodule Valimc.Blocks.Loot do
       {:ok, {:locate, _, _, _} = locate} -> locate
       error -> error
     end
+  end
+
+  # Where a table is opened and with what luck, and what it may ask the world.
+  defp opening(opts, origin), do: {Keyword.get(opts, :luck, 0.0) * 1.0, origin}
+
+  defp answers(opts) do
+    structures = Keyword.get(opts, :structures, [{"*", nil}])
+    {Keyword.get(opts, :biome), structures, Keyword.get(opts, :next_map)}
   end
 
   # What `entity_drops/5` and `block_drops/5` give: with the state of the
@@ -407,8 +409,7 @@ defmodule Valimc.Blocks.Loot do
         Keyword.get_lazy(opts, :registry, &registry/0),
         table,
         seed,
-        Keyword.get(opts, :luck, 0.0) * 1.0,
-        {x * 1.0, y * 1.0, z * 1.0},
+        opening(opts, {x * 1.0, y * 1.0, z * 1.0}),
         death,
         Keyword.get(opts, :biome)
       )

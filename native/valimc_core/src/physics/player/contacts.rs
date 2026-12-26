@@ -4,14 +4,14 @@
 //! Effects that need the player's living state (burning, damage) are
 //! returned as observations for the owner to apply.
 
+use super::Fault;
 use super::paths::{Path, Visit, Visits, Walked};
 use super::pose::{self, Dimensions};
 use super::rules::{self, Stuck};
-use super::Fault;
 use crate::physics::aabb::Aabb;
 use crate::physics::cells::CellSet;
 use crate::physics::collide;
-use crate::physics::facts::{Facts, Hazard, InsideKind, InsideShape, EMPTY, LAVA};
+use crate::physics::facts::{EMPTY, Facts, Hazard, InsideKind, InsideShape, LAVA};
 use crate::physics::source::BlockSource;
 use crate::physics::sweep::collided_along;
 use crate::physics::table::Context;
@@ -428,12 +428,11 @@ pub fn touched_walked(
         if let Some(f) = fluid {
             current.push(f);
         }
-        if block_hit {
-            if let Some(r) = request {
-                if r.0 != Source::HotFloor {
-                    out.immediate.push(r);
-                }
-            }
+        if block_hit
+            && let Some(r) = request
+            && r.0 != Source::HotFloor
+        {
+            out.immediate.push(r);
         }
         seen.insert(v.position);
         out.active = out.active

@@ -32,7 +32,6 @@ fn mob_living_facts_init(facts: Term) -> NifResult<(Atom, (bool, LeftOut))> {
 }
 
 /// The installed facts, or `{:error, :living_facts_missing}`.
-#[allow(dead_code)]
 pub(crate) fn facts() -> NifResult<&'static LivingFacts> {
     LIVING_FACTS.get().ok_or(rustler::Error::Term(
         Box::new(atoms::living_facts_missing()),

@@ -9,11 +9,11 @@
 
 use crate::mobs::ai::fmath::{emax, emin};
 use crate::mobs::level::Level;
+use crate::physics::Aabb;
 use crate::physics::facts::Facts;
 use crate::physics::ray;
-use crate::physics::source::{BlockSource, AIR};
+use crate::physics::source::{AIR, BlockSource};
 use crate::physics::table::{Context, Entry};
-use crate::physics::Aabb;
 
 /// `Direction` by its 3D value: axis (0 x, 1 y, 2 z) and sign.
 const FACES: [(usize, i32); 6] = [(1, -1), (1, 1), (2, -1), (2, 1), (0, -1), (0, 1)];
@@ -116,10 +116,10 @@ pub fn intersects(a: &Aabb, b: &Aabb) -> bool {
 /// `Shapes.free?/2`: no block's collider meets `b`, it stays inside the
 /// border, and no cell it touches is unreadable.
 pub fn free(level: &Level, b: &Aabb) -> bool {
-    if let Some([min_x, min_z, max_x, max_z]) = level.border {
-        if !(b.min[0] >= min_x && b.min[2] >= min_z && b.max[0] <= max_x && b.max[2] <= max_z) {
-            return false;
-        }
+    if let Some([min_x, min_z, max_x, max_z]) = level.border
+        && !(b.min[0] >= min_x && b.min[2] >= min_z && b.max[0] <= max_x && b.max[2] <= max_z)
+    {
+        return false;
     }
     let lo = |v: f64| (v - 1.0e-7).floor() as i32;
     let hi = |v: f64| (v + 1.0e-7).floor() as i32;
@@ -190,9 +190,9 @@ fn covered(rects: &[[f64; 4]]) -> bool {
     }
     let us = grid(rects.iter().flat_map(|r| [r[0], r[2]]));
     let vs = grid(rects.iter().flat_map(|r| [r[1], r[3]]));
-    for ua in us.windows(2) {
-        for va in vs.windows(2) {
-            let (u, v) = ((ua[0] + ua[1]) / 2.0, (va[0] + va[1]) / 2.0);
+    for [u0, u1] in us.array_windows() {
+        for [v0, v1] in vs.array_windows() {
+            let (u, v) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0);
             if !rects
                 .iter()
                 .any(|r| r[0] <= u && u <= r[2] && r[1] <= v && v <= r[3])
@@ -430,11 +430,7 @@ fn cells(from: [f64; 3], to: [f64; 3]) -> Vec<[i32; 3]> {
     });
     while t[0] <= 1.0 || t[1] <= 1.0 || t[2] <= 1.0 {
         let axis = if t[0] < t[1] {
-            if t[0] < t[2] {
-                0
-            } else {
-                2
-            }
+            if t[0] < t[2] { 0 } else { 2 }
         } else if t[1] < t[2] {
             1
         } else {

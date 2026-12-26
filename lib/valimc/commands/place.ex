@@ -170,7 +170,9 @@ defmodule Valimc.Commands.Place do
     {state, biome_source} = generator!(source.dimension, elem(spec, 0))
     own = Keyword.get(opts, :own, [])
 
-    case generate!(fn -> Native.worldgen_place_plan(state, biome_source, spec, pos, own) end) do
+    target = {spec, pos, own}
+
+    case generate!(fn -> Native.worldgen_place_plan(state, biome_source, target) end) do
       {:ok, :invalid} ->
         {key, arguments} = opts[:invalid]
         Error.fail!(key, arguments)
@@ -195,13 +197,11 @@ defmodule Valimc.Commands.Place do
                Native.worldgen_place(
                  state,
                  biome_source,
-                 spec,
-                 pos,
+                 target,
                  input,
                  base(),
                  seed,
-                 rules,
-                 own
+                 rules
                )
              end) do
           {:ok, nil} ->

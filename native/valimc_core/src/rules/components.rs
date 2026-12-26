@@ -16,8 +16,8 @@
 //! stops there, whole.
 
 use super::at;
-use super::power::{daylight_power, Kind};
-use super::updater::{Engine, World, ALL, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
+use super::power::{Kind, daylight_power};
+use super::updater::{ALL, CLIENTS, Engine, KNOWN_SHAPE, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::{BlockTable, FLUID_WATER, REDSTONE_CONDUCTOR};
 
 const DOWN: usize = 0;
@@ -894,14 +894,16 @@ impl<W: World> Engine<'_, W> {
                             self.step_on_dripleaf(pos, state, entity.min[1]);
                             continue;
                         }
-                        let touchable = match self.kind_of(state) {
+                        let touchable = matches!(
+                            self.kind_of(state),
                             Some((
-                                Kind::Plate { .. } | Kind::Weighted { .. } | Kind::Button { .. },
+                                Kind::Plate { .. }
+                                    | Kind::Weighted { .. }
+                                    | Kind::Button { .. }
+                                    | Kind::DetectorRail,
                                 _,
-                            )) => true,
-                            Some((Kind::DetectorRail, _)) => true,
-                            _ => false,
-                        };
+                            ))
+                        );
                         let wire = matches!(self.kind_of(state), Some((Kind::Tripwire, _)));
                         if wire {
                             let bounds = self

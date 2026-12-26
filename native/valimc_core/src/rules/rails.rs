@@ -11,7 +11,7 @@ use super::at;
 use super::components::EntityKind;
 use super::piston::MOVED;
 use super::power::Kind;
-use super::updater::{Destroyed, Engine, Update, World, ALL, UPDATE_LIMIT};
+use super::updater::{ALL, Destroyed, Engine, UPDATE_LIMIT, Update, World};
 use crate::physics::cart::{Rails, Track};
 use crate::worldgen::blocks::{BlockSet, BlockTable, REDSTONE_CONDUCTOR, SIGNAL_SOURCE};
 
@@ -319,7 +319,12 @@ impl<W: World> Engine<'_, W> {
             }
             if !straight {
                 let mut open = curves.iter().filter(|c| c.0).map(|c| c.1);
-                shape = if signal { open.last() } else { open.next() }.or(shape);
+                shape = if signal {
+                    open.next_back()
+                } else {
+                    open.next()
+                }
+                .or(shape);
             }
         }
         let above = self.rails_above(pos);

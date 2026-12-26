@@ -12,13 +12,14 @@ use super::fluid::{Emptied, Options};
 use super::growth::GROW_TREE;
 use super::piston::Event;
 use super::steps::{Step, Touched};
-use super::updater::{Engine, Report, World, ALL, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
+use super::updater::{ALL, CLIENTS, Engine, KNOWN_SHAPE, Report, UPDATE_LIMIT, World};
 use super::weather::Level;
 use super::{BlockAccess, Rules};
+use crate::BlockAt;
 use crate::column::{ColumnStore, HEIGHT, MIN_Y};
 use crate::hash::{CellMap, CellSet};
 use crate::piston::Moving;
-use crate::random_tick::{RandomTicks, OWNER, RULES};
+use crate::random_tick::{OWNER, RULES, RandomTicks};
 use crate::section::Storage;
 use crate::worldgen::blocks::{BlockTable, Heightmap};
 use crate::worldgen::random::Random;
@@ -37,7 +38,7 @@ pub type Change = ([i32; 3], u16);
 pub struct Outcome {
     /// Cells whose state the run changed, with their final state, in the
     /// order they first changed.
-    pub changes: Vec<([i32; 3], u16)>,
+    pub changes: Vec<BlockAt>,
     /// Block ticks scheduled: position, block, delay, `TickPriority`.
     pub block_ticks: Vec<([i32; 3], u16, i32, i32)>,
     /// Fluid ticks scheduled: position, fluid, delay.
@@ -66,7 +67,7 @@ pub struct Outcome {
     pub hidden: Vec<[i32; 3]>,
     /// The random phase's draws the owner ticks itself (`RandomPhase`):
     /// position and state.
-    pub drawn: Vec<([i32; 3], u16)>,
+    pub drawn: Vec<BlockAt>,
     /// The random phase's growing plants whose tick grows what the generator
     /// grows (a sapling's tree, `GROW_TREE`).
     pub grown: Vec<[i32; 3]>,
@@ -994,7 +995,7 @@ fn random_phase(
     engine: &mut Engine<Live>,
     phase: &RandomPhase,
     ticks: &mut RandomTicks,
-    drawn: &mut Vec<([i32; 3], u16)>,
+    drawn: &mut Vec<BlockAt>,
     grown: &mut Vec<[i32; 3]>,
 ) -> Result<(), String> {
     if phase.per_section == 0 || phase.mask == 0 {
@@ -1031,10 +1032,10 @@ fn random_phase(
                     chunk.1 * 16 + z as i32,
                 ];
                 let mut state = storage.get(crate::section::index(x, y, z));
-                if !engine.world.overlay.is_empty() {
-                    if let Some(&written) = engine.world.overlay.get(&pos) {
-                        state = written;
-                    }
+                if !engine.world.overlay.is_empty()
+                    && let Some(&written) = engine.world.overlay.get(&pos)
+                {
+                    state = written;
                 }
                 match ticks.handled(state) {
                     OWNER => drawn.push((pos, state)),
@@ -1068,23 +1069,34 @@ fn changes_hidden(world: &Live, sent: &CellSet<[i32; 3]>) -> Vec<[i32; 3]> {
         .collect()
 }
 
-/// What placing `item` at `target` writes (`Rules::place`, VMC-029d) over
-/// `stores` (as `run`) and the comparators' `outputs`, the click's inputs
-/// `values` by `placement::VARS`.
-/// The light and power inputs are filled in here from the target's light and
-/// its neighbours' signals; `seed` seeds the level random a placement draws
-/// from. A placement that reads past the group's edge is refused.
-#[allow(clippy::too_many_arguments)]
+/// A click that places a block: the item, where, its inputs by
+/// `placement::VARS` (the light and power inputs are `place`'s to fill in)
+/// and the seed of the level random a placement draws from.
+#[derive(Clone, Copy, Debug)]
+pub struct Click {
+    pub item: u16,
+    pub target: [i32; 3],
+    pub values: [u8; 13],
+    pub seed: i64,
+}
+
+/// What a click's placement writes (`Rules::place`, VMC-029d) over `stores`
+/// (as `run`) and the comparators' `outputs`. The light and power inputs come
+/// from the target's light and its neighbours' signals. A placement that
+/// reads past the group's edge is refused.
 pub fn place(
     rules: &Rules,
     stores: &[&ColumnStore],
     absent: &CellSet<(i32, i32)>,
-    item: u16,
-    mut values: [u8; 13],
-    target: [i32; 3],
-    seed: i64,
     outputs: &[([i32; 3], i32)],
-) -> Result<Option<Vec<([i32; 3], u16)>>, String> {
+    click: Click,
+) -> Result<Option<Vec<BlockAt>>, String> {
+    let Click {
+        item,
+        target,
+        mut values,
+        seed,
+    } = click;
     let mut random = Random::legacy(seed);
     let mut world = Live {
         stores,

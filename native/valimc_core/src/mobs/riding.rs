@@ -353,11 +353,7 @@ impl<'a> Points<'a> {
         let [w, h, _] = living_body::dimensions(rules, ty, &mob.body);
         let ratio = |d: f64, base: f64| {
             let base = base as f32 as f64;
-            if base > 0.0 {
-                d / base
-            } else {
-                1.0
-            }
+            if base > 0.0 { d / base } else { 1.0 }
         };
         Points {
             passengers,
@@ -435,10 +431,10 @@ pub fn vehicle_point(rules: &Rules, ty: Type, rider: &NativeMob, wide: f64) -> [
         "minecraft:cave_spider" => Some(0.21875),
         _ => None,
     };
-    if let Some(low) = low {
-        if wide <= f64::from(ty.facts.width as f32) * points.wide {
-            return [0.0, low * points.tall, 0.0];
-        }
+    if let Some(low) = low
+        && wide <= f64::from(ty.facts.width as f32) * points.wide
+    {
+        return [0.0, low * points.tall, 0.0];
     }
     rotate(points.scaled(points.vehicle), rider.body.yaw)
 }

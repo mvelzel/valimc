@@ -50,15 +50,15 @@ use crate::mobs::ai::brain::behavior::{self as b, Behavior, Timer, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::poi::{self, Types};
 use crate::mobs::ai::brain::{
-    self as brain, mob_ref, Activity, Brain, BrainFamily, Cond, Conds, Global, Mem, MemValue,
-    Package, Remember, Sensor, Tracker,
+    self as brain, Activity, Brain, BrainFamily, Cond, Conds, Global, Mem, MemValue, Package,
+    Remember, Sensor, Tracker, mob_ref,
 };
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::pois::{self, Occupancy};
 use crate::mobs::ai::turn::{Kinds, Seen, Turn};
-use crate::mobs::ai::{navigation, random_pos, think, Extra};
+use crate::mobs::ai::{Extra, navigation, random_pos, think};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, NavSpec, Registered};
@@ -67,7 +67,7 @@ use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::monsters::{entity, fields, int, value};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{self, Entity, Ref, Uuid};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 use crate::mobs::village::gossip::{GossipType, Gossips};
 use crate::mobs::village::{farming, food, merchant};
 use crate::physics::Aabb;
@@ -1677,10 +1677,11 @@ impl Trigger for RingBell {
         if t.level_float() <= f(0.95) {
             return false;
         }
-        if let Some(g) = t.mem_global(Mem::MeetingPoint) {
-            if pois::dist_sq(g.pos, t.block()) < 9 && is_bell(t, g.pos) {
-                t.effect(Effect::RingBell(g.pos));
-            }
+        if let Some(g) = t.mem_global(Mem::MeetingPoint)
+            && pois::dist_sq(g.pos, t.block()) < 9
+            && is_bell(t, g.pos)
+        {
+            t.effect(Effect::RingBell(g.pos));
         }
         true
     }
@@ -1835,15 +1836,14 @@ impl Timer for Celebrate {
     }
 
     fn tick(&mut self, t: &mut Turn) {
-        if t.int(100) == 0 {
-            if let Some(id) = t
+        if t.int(100) == 0
+            && let Some(id) = t
                 .level
                 .facts
                 .sounds
                 .id("minecraft:entity.villager.celebrate")
-            {
-                crate::mobs::ai::think::make_sound(t, id);
-            }
+        {
+            crate::mobs::ai::think::make_sound(t, id);
         }
         if t.int(200) == 0 && no_blocks_above(t, t.block()) {
             let dye = t.int(16);
@@ -2038,10 +2038,10 @@ impl Trigger for SetHiddenState {
         let heard = t.mem_int(Mem::HeardBellTime).unwrap_or(0);
         let timed_out = heard + HIDE_TIMEOUT <= t.level.time;
         if self.hidden <= STAY_HIDDEN && !timed_out {
-            if let Some(place) = t.mem_global(Mem::HidingPlace) {
-                if pois::dist_sq(place.pos, t.block()) < HIDDEN_CLOSE * HIDDEN_CLOSE {
-                    self.hidden += 1;
-                }
+            if let Some(place) = t.mem_global(Mem::HidingPlace)
+                && pois::dist_sq(place.pos, t.block()) < HIDDEN_CLOSE * HIDDEN_CLOSE
+            {
+                self.hidden += 1;
             }
         } else {
             t.forget(Mem::HeardBellTime);
@@ -2159,10 +2159,10 @@ impl Timer for PanicTrigger {
     // Every 100 ticks a panicking villager asks for a golem (three must
     // agree).
     fn tick(&mut self, t: &mut Turn) {
-        if t.level.time.rem_euclid(100) == 0 {
-            if let Some(v) = villager(t) {
-                v.spawn_golem_if_needed(t, 3);
-            }
+        if t.level.time.rem_euclid(100) == 0
+            && let Some(v) = villager(t)
+        {
+            v.spawn_golem_if_needed(t, 3);
         }
     }
 }
@@ -2853,12 +2853,13 @@ fn share_food(t: &mut Turn, o: &Seen) {
         .filter(|s| crate::mobs::living::items::item_id(s) == wheat)
         .map(crate::mobs::living::items::count)
         .sum();
-    if farmer && wheat_count > 32 {
-        if let Some(stack) = food::half_stack(facts, &mut t.mob.body.data, |s| {
+    if farmer
+        && wheat_count > 32
+        && let Some(stack) = food::half_stack(facts, &mut t.mob.body.data, |s| {
             crate::mobs::living::items::item_id(s) == wheat
-        }) {
-            throw_item(t, stack, to);
-        }
+        })
+    {
+        throw_item(t, stack, to);
     }
     let requested = |p: &str| {
         facts
@@ -2877,10 +2878,11 @@ fn share_food(t: &mut Turn, o: &Seen) {
             .and_then(|id| facts.items.name(id))
             .is_some_and(|n| theirs.iter().any(|t| t == n))
     };
-    if !theirs.is_empty() && food::inventory(t.data()).iter().flatten().any(&wanted) {
-        if let Some(stack) = food::half_stack(facts, &mut t.mob.body.data, wanted) {
-            throw_item(t, stack, to);
-        }
+    if !theirs.is_empty()
+        && food::inventory(t.data()).iter().flatten().any(&wanted)
+        && let Some(stack) = food::half_stack(facts, &mut t.mob.body.data, wanted)
+    {
+        throw_item(t, stack, to);
     }
 }
 
@@ -3354,13 +3356,13 @@ impl Trigger for BrownianWalk {
                     .block(c)
                     .is_some_and(|s| t.level.state_flag(s, crate::mobs::level::STURDY_UP))
         });
-        if let Some(c) = target {
-            if t.level.fits(&t.bbox()) {
-                t.remember(
-                    Mem::WalkTarget,
-                    bs::walk(Tracker::block(c), f(self.speed), 0),
-                );
-            }
+        if let Some(c) = target
+            && t.level.fits(&t.bbox())
+        {
+            t.remember(
+                Mem::WalkTarget,
+                bs::walk(Tracker::block(c), f(self.speed), 0),
+            );
         }
         true
     }
@@ -3539,11 +3541,7 @@ impl Hooks for Villager {
 
     /// `getVoicePitch`: a baby's is higher.
     fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
-        if baby(data) {
-            1.5
-        } else {
-            1.0
-        }
+        if baby(data) { 1.5 } else { 1.0 }
     }
 }
 

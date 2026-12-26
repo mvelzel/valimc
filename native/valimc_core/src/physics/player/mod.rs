@@ -204,8 +204,10 @@ impl<'a> World<'a> {
             requested,
             ctx,
             &extra,
-            step,
-            grounded,
+            collide::Footing {
+                max_step: step,
+                on_ground: grounded,
+            },
         )?;
         Ok(moved.actual)
     }

@@ -10,7 +10,24 @@
 
 mod support;
 
-use support::mob_scenes::{Digest, Kind, Scene, MIXED};
+use support::mob_scenes::{Kind, MIXED, Scene};
+
+/// FNV-1a over what the kernel returned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Digest(u64);
+
+impl Digest {
+    fn new() -> Digest {
+        Digest(0xcbf2_9ce4_8422_2325)
+    }
+
+    fn add(&mut self, text: &str) {
+        for byte in text.bytes() {
+            self.0 ^= byte as u64;
+            self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+}
 
 /// A crowd-heavy owner: two pens packed with animals among walkers.
 const CROWDED: &[(Kind, usize)] = &[(Kind::Crowd, 70), (Kind::Walker, 10), (Kind::Idle, 10)];

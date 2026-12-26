@@ -18,7 +18,7 @@ use crate::mobs::sensing::{Entity, GameMode, Kind, Ref, Uuid};
 use crate::mobs::term::Value;
 use crate::physics::border::Border;
 use crate::physics::table::Context;
-use crate::physics::{ray, Aabb};
+use crate::physics::{Aabb, ray};
 
 /// How much less a mob's charge needs of its speeds than a player's.
 const MOB_FACTOR: f32 = 0.2;

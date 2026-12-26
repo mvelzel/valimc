@@ -39,7 +39,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use super::blocks::Heightmap;
-use super::climate::{quantize, ParameterList};
+use super::climate::{ParameterList, quantize};
 use super::json::Json;
 use super::providers::HeightProvider;
 use super::random::{Positional, Random};
@@ -48,8 +48,8 @@ use super::surface::BiomeClimate;
 use super::template::OwnTemplates;
 use super::terrain::{Aquifer, AquiferSamplers, TerrainBlocks};
 use super::volume::Volume;
-use piece::{encapsulating, BoundingBox, Nbt, Piece};
-use placement::{java_round, Placement};
+use piece::{BoundingBox, Nbt, Piece, encapsulating};
+use placement::{Placement, java_round};
 
 /// `TerrainAdjustment`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -640,10 +640,10 @@ impl Heights {
                 .compute_substance(&mut ctx, x, block_y, z, density[y as usize] as f64)
                 .unwrap_or(self.blocks.default_block);
             states[y as usize] = state;
-            if let Some(test) = until {
-                if test(state) {
-                    return Ok((states, Some(block_y + 1)));
-                }
+            if let Some(test) = until
+                && test(state)
+            {
+                return Ok((states, Some(block_y + 1)));
             }
         }
         Ok((states, None))
@@ -1014,7 +1014,7 @@ impl StructureEnv {
             }
             StructureKind::WoodlandMansion => mansion::generate(&mut gc)?,
             StructureKind::Unsupported(kind) => {
-                return Err(format!("structure type {kind} is not generated yet"))
+                return Err(format!("structure type {kind} is not generated yet"));
             }
         };
         let Some(pieces) = pieces.filter(|p| !p.is_empty()) else {

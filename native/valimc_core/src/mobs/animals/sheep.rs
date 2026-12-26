@@ -5,7 +5,7 @@
 //! its parents' crafted mix, else either's, drawn from the level's random.
 //! Shearing and dyeing are its interactions.
 
-use super::{age, age_up, can_age_up, Animal, Species};
+use super::{Animal, Species, age, age_up, can_age_up};
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;

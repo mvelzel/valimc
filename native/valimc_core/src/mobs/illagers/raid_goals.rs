@@ -22,14 +22,14 @@ use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{Goal, MOVE};
 use crate::mobs::ai::navigation;
-use crate::mobs::ai::paths::{bottom_center, NavPath};
+use crate::mobs::ai::paths::{NavPath, bottom_center};
 use crate::mobs::ai::pois;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Kinds, Seen, Turn};
 use crate::mobs::kinds::Registration;
 use crate::mobs::living::items;
 use crate::mobs::raids::{self, Note};
-use crate::mobs::sensing::{inflate, intersects, Entity, SensedItem, Uuid};
+use crate::mobs::sensing::{Entity, SensedItem, Uuid, inflate, intersects};
 use crate::mobs::term::Value;
 use crate::physics::Aabb;
 
@@ -287,10 +287,10 @@ impl ObtainBanner {
         let Some(own) = &mut self.path else {
             return true;
         };
-        if let Some(held) = navigation::path(t) {
-            if held.nodes == own.nodes {
-                own.index = held.index;
-            }
+        if let Some(held) = navigation::path(t)
+            && held.nodes == own.nodes
+        {
+            own.index = held.index;
         }
         own.done()
     }
@@ -431,10 +431,10 @@ impl Goal for Celebration {
 
     fn tick(&mut self, t: &mut Turn) {
         let sound = self.adjusted(100) as i32;
-        if t.int(sound) == 0 {
-            if let Some(id) = t.level.facts.sounds.id(self.sound) {
-                crate::mobs::ai::think::make_sound(t, id);
-            }
+        if t.int(sound) == 0
+            && let Some(id) = t.level.facts.sounds.id(self.sound)
+        {
+            crate::mobs::ai::think::make_sound(t, id);
         }
         let jump = self.adjusted(50) as i32;
         if t.mob.body.mob.riding.vehicle_id.is_none() && t.int(jump) == 0 {

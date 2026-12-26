@@ -6,7 +6,7 @@
 //! (`AirWhereUnreadable`).
 
 use super::cells::CellMap;
-use super::table::{ShapeTable, LARGE, MOVING_PISTON};
+use super::table::{LARGE, MOVING_PISTON, ShapeTable};
 use crate::column::{MIN_Y, SECTIONS};
 use crate::piston::Moving;
 use crate::section::Storage;

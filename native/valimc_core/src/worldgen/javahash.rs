@@ -344,11 +344,7 @@ impl JavaHashSet {
     }
 
     fn parent(&self, x: u32) -> u32 {
-        if x == NONE {
-            NONE
-        } else {
-            self.n(x).parent
-        }
+        if x == NONE { NONE } else { self.n(x).parent }
     }
 
     fn balance_insertion(&mut self, mut root: u32, mut x: u32) -> u32 {
@@ -584,11 +580,7 @@ impl JavaHashSet {
             } else {
                 self.m(pp).right = s;
             }
-            if sr != NONE {
-                sr
-            } else {
-                p
-            }
+            if sr != NONE { sr } else { p }
         } else if pl != NONE {
             pl
         } else if pr != NONE {

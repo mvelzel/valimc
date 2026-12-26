@@ -1,6 +1,6 @@
 //! Network encodings for chunk data (26.3 `LevelChunkSection.write`).
 
-use crate::flags::{BlockFlags, AIR, FLUID};
+use crate::flags::{AIR, BlockFlags, FLUID};
 use crate::section::{Biomes, Storage, VOLUME};
 
 pub fn varint(out: &mut Vec<u8>, value: u32) {

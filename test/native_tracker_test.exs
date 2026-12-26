@@ -102,11 +102,7 @@ defmodule Valimc.NativeTrackerTest do
 
         {spawn, frames} =
           Native.tracker_parity(
-            @id,
-            @uuid,
-            facts.id,
-            facts.update_interval,
-            facts.track_deltas,
+            {@id, @uuid, facts.id, facts.update_interval, facts.track_deltas},
             Tracking.packet_ids(),
             states |> Enum.map(&pack/1) |> IO.iodata_to_binary(),
             changes

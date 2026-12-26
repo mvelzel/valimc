@@ -12,7 +12,7 @@
 //! swims are half again as loud. Going home, its travel's target and its
 //! laying count are its mind's own (`TurtleOwn`).
 
-use super::{age, Animal, Species};
+use super::{Animal, Species, age};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, emax, f, lerp, rotlerp};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE};
@@ -671,10 +671,11 @@ impl Goal for GoHome {
         if next.is_none() {
             next = random_pos::default_towards(t, 8, 7, target, f(QUARTER));
         }
-        if let Some(p) = next {
-            if !close && !GoHome::water(t, p) {
-                next = random_pos::default_towards(t, 16, 5, target, f(QUARTER));
-            }
+        if let Some(p) = next
+            && !close
+            && !GoHome::water(t, p)
+        {
+            next = random_pos::default_towards(t, 16, 5, target, f(QUARTER));
         }
         match next {
             None => self.stuck = true,

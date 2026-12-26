@@ -34,7 +34,7 @@ use crate::mobs::ai::goals::{
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::navigation::{self, NavKind};
 use crate::mobs::ai::turn::{Eyes, Seen, Targeting, Turn};
-use crate::mobs::ai::{random_pos, spawn, Extra};
+use crate::mobs::ai::{Extra, random_pos, spawn};
 use crate::mobs::animals::{self, age, can_age_up};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
@@ -43,8 +43,8 @@ use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::level::{FluidKind, Query};
 use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, Slot, Travel, TravelKind};
-use crate::mobs::sensing::{inflate, intersects, Drive, Entity, Kind as RefKind, Ref, SensedItem};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::sensing::{Drive, Entity, Kind as RefKind, Ref, SensedItem, inflate, intersects};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 use crate::path::SWIMMABLE;
 
 pub const DOLPHIN: &str = "minecraft:dolphin";
@@ -215,11 +215,7 @@ fn toss(t: &mut Turn) -> bool {
 
 impl Hooks for Dolphin {
     fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
-        if age(data) < 0 {
-            1.5
-        } else {
-            1.0
-        }
+        if age(data) < 0 { 1.5 } else { 1.0 }
     }
 
     /// `SmoothSwimmingLookControl(10)`.

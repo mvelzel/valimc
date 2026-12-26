@@ -4,11 +4,11 @@
 //! `checkSpawnRules` and `checkSpawnObstruction`.
 
 use super::facts::{
-    bits, DimensionFacts, Facts, Mobs, Obstruction, Placement, Rule, TypeFacts, Walk,
+    DimensionFacts, Facts, Mobs, Obstruction, Placement, Rule, TypeFacts, Walk, bits,
 };
 use super::level::{Level, Source, WORLD_SURFACE};
 use crate::facts::StateFacts;
-use crate::physics::collide::{no_collision, Extra};
+use crate::physics::collide::{Extra, no_collision};
 use crate::physics::{Aabb, Context, ShapeTable};
 use crate::worldgen::random::Random;
 

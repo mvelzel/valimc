@@ -6,7 +6,7 @@
 //! (`worldgen::speleothem`).
 
 use super::at;
-use super::updater::{Engine, World, ALL, UPDATE_LIMIT};
+use super::updater::{ALL, Engine, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::{
     BlockTable, FLUID_EMPTY, FLUID_LAVA, FLUID_WATER, SOLID_RENDER, STURDY,
 };

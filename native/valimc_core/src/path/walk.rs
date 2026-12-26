@@ -1,7 +1,7 @@
 //! `WalkNodeEvaluator` and `AmphibiousNodeEvaluator` (which extends it).
 
 use super::types::*;
-use super::{Search, FROG_PREFERS, LAND};
+use super::{FROG_PREFERS, LAND, Search};
 use crate::physics::Aabb;
 
 /// `Direction.Plane.HORIZONTAL`'s order (north, east, south, west) as steps.
@@ -250,6 +250,16 @@ fn diagonal_node_valid(s: &Search, node: Option<usize>) -> bool {
     })
 }
 
+/// A step onto a neighbour: how high it may jump, the floor it leaves, which
+/// way it goes and the path type it stands in.
+#[derive(Clone, Copy)]
+struct Stride {
+    jump: i32,
+    height: f64,
+    direction: [i32; 3],
+    current: u8,
+}
+
 fn jump_size(s: &mut Search, [x, y, z]: [i32; 3]) -> (i32, u8) {
     let above = s.cached(x, y + 1, z);
     let current = s.cached(x, y, z);
@@ -267,10 +277,16 @@ pub(super) fn neighbors(s: &mut Search, current: usize) -> Vec<usize> {
     let [x, y, z] = pos;
     let (jump, kind) = jump_size(s, pos);
     let height = floor_level(s, x, y, z);
+    let stride = |direction| Stride {
+        jump,
+        height,
+        direction,
+        current: kind,
+    };
     let mut out = Vec::with_capacity(16);
     let mut around = [None; 4];
     for (i, [dx, _, dz]) in HORIZONTAL.into_iter().enumerate() {
-        let node = accepted(s, x + dx, y, z + dz, jump, height, [dx, 0, dz], kind);
+        let node = accepted(s, [x + dx, y, z + dz], stride([dx, 0, dz]));
         around[i] = node;
         if neighbor_valid(s, node, current) {
             out.extend(node);
@@ -280,16 +296,7 @@ pub(super) fn neighbors(s: &mut Search, current: usize) -> Vec<usize> {
         let second = clockwise(i);
         let [sx, _, sz] = HORIZONTAL[second];
         if diagonal_valid(s, current, around[i], around[second]) {
-            let node = accepted(
-                s,
-                x + dx + sx,
-                y,
-                z + dz + sz,
-                jump,
-                height,
-                [dx, 0, dz],
-                kind,
-            );
+            let node = accepted(s, [x + dx + sx, y, z + dz + sz], stride([dx, 0, dz]));
             if diagonal_node_valid(s, node) {
                 out.extend(node);
             }
@@ -306,8 +313,19 @@ pub(super) fn amphibious_neighbors(s: &mut Search, current: usize, shallow: bool
     let [x, y, z] = pos;
     let (jump, kind) = jump_size(s, pos);
     let height = floor_level(s, x, y, z);
-    let up = accepted(s, x, y + 1, z, (jump - 1).max(0), height, [0, 1, 0], kind);
-    let down = accepted(s, x, y - 1, z, jump, height, [0, -1, 0], kind);
+    let down = Stride {
+        jump,
+        height,
+        direction: [0, -1, 0],
+        current: kind,
+    };
+    let up = Stride {
+        jump: (jump - 1).max(0),
+        direction: [0, 1, 0],
+        ..down
+    };
+    let up = accepted(s, [x, y + 1, z], up);
+    let down = accepted(s, [x, y - 1, z], down);
     if neighbor_valid(s, up, current) && up.is_some_and(|n| s.nodes[n].kind == WATER) {
         out.extend(up);
     }
@@ -388,18 +406,13 @@ fn reach_without_collision(s: &mut Search, node: usize) -> bool {
     true
 }
 
-#[allow(clippy::too_many_arguments)]
-fn jump_on(
-    s: &mut Search,
-    x: i32,
-    y: i32,
-    z: i32,
-    jump: i32,
-    height: f64,
-    direction: [i32; 3],
-    current: u8,
-) -> Option<usize> {
-    let above = accepted(s, x, y + 1, z, jump - 1, height, direction, current)?;
+fn jump_on(s: &mut Search, [x, y, z]: [i32; 3], stride: Stride) -> Option<usize> {
+    let higher = Stride {
+        jump: stride.jump - 1,
+        ..stride
+    };
+    let above = accepted(s, [x, y + 1, z], higher)?;
+    let direction = stride.direction;
     let mob = s.mob;
     if mob.width >= 1.0 {
         return Some(above);
@@ -415,11 +428,7 @@ fn jump_on(
     let low = floor_level(s, cx.floor() as i32, y + 1, cz.floor() as i32) + 0.001;
     let high = mob.height as f64 + floor_level(s, ax, ay, az) - 0.002;
     let grow = Aabb::new([cx - half, low, cz - half], [cx + half, high, cz + half]);
-    if s.collides(&grow) {
-        None
-    } else {
-        Some(above)
-    }
+    if s.collides(&grow) { None } else { Some(above) }
 }
 
 fn first_non_water_below(
@@ -462,43 +471,34 @@ fn first_ground_below(s: &mut Search, x: i32, y: i32, z: i32) -> usize {
 }
 
 /// `WalkNodeEvaluator.findAcceptedNode`.
-#[allow(clippy::too_many_arguments)]
-fn accepted(
-    s: &mut Search,
-    x: i32,
-    y: i32,
-    z: i32,
-    jump: i32,
-    height: f64,
-    direction: [i32; 3],
-    current: u8,
-) -> Option<usize> {
+fn accepted(s: &mut Search, pos: [i32; 3], stride: Stride) -> Option<usize> {
+    let [x, y, z] = pos;
     let target_height = floor_level(s, x, y, z);
-    if target_height - height > 1.125f64.max(s.mob.step as f64) {
+    if target_height - stride.height > 1.125f64.max(s.mob.step as f64) {
         return None;
     }
     let kind = s.cached(x, y, z);
     let cost = s.malus(kind);
     let mut best = (cost >= 0.0).then(|| cost_to_max(s, [x, y, z], kind, cost));
-    if partial(current) {
-        if let Some(n) = best {
-            if s.nodes[n].malus >= 0.0 && !reach_without_collision(s, n) {
-                best = None;
-            }
-        }
+    if partial(stride.current)
+        && let Some(n) = best
+        && s.nodes[n].malus >= 0.0
+        && !reach_without_collision(s, n)
+    {
+        best = None;
     }
     let amphibious = s.amphibious();
     if kind == WALKABLE || (amphibious && kind == WATER) {
         return best;
     }
     if (best.is_none() || best.is_some_and(|n| s.nodes[n].malus < 0.0))
-        && jump > 0
+        && stride.jump > 0
         && (kind != FENCE || s.mob.can_walk_over_fences)
         && kind != UNPASSABLE_RAIL
         && kind != TRAPDOOR
         && kind != POWDER_SNOW
     {
-        jump_on(s, x, y, z, jump, height, direction, current)
+        jump_on(s, pos, stride)
     } else if !amphibious && kind == WATER && !s.mob.can_float {
         first_non_water_below(s, x, y, z, best)
     } else if kind == OPEN {

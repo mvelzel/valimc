@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use super::{Condition, Ctx, Death, FloatProvider, Function, IntProvider, Loot, LootWorld, Stack};
 use crate::worldgen::json::Json;
-use crate::worldgen::random::{mix_stafford13, seed_from_hash, Random};
+use crate::worldgen::random::{Random, mix_stafford13, seed_from_hash};
 
 /// A trade's cost (`TradeCost`): an item, its count and, when it asks for
 /// components, the potion it must hold (the only exact component trades
@@ -267,10 +267,10 @@ impl TradeCost {
 impl Loot {
     /// `VillagerTrade.getOffer`.
     fn offer(&self, trade: &Trade, ctx: &mut Ctx) -> Result<Option<Offer>, String> {
-        if let Some(p) = &trade.predicate {
-            if !p.test(ctx) {
-                return Ok(None);
-            }
+        if let Some(p) = &trade.predicate
+            && !p.test(ctx)
+        {
+            return Ok(None);
         }
         let mut result = Stack::new(&trade.gives.0);
         result.count = trade.gives.1;
@@ -284,14 +284,13 @@ impl Loot {
         if let Some(extra) = result.additional_trade_cost.take() {
             additional = additional.wrapping_add(extra);
         }
-        if let Some(set) = &trade.double_price {
-            if result
+        if let Some(set) = &trade.double_price
+            && result
                 .stored_enchantments
                 .iter()
                 .any(|(e, _)| set.contains(e))
-            {
-                additional = additional.wrapping_mul(2);
-            }
+        {
+            additional = additional.wrapping_mul(2);
         }
         let buy = trade.wants.item_cost(self, ctx, additional);
         if buy.count < 1 {

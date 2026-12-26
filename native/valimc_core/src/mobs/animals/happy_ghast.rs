@@ -28,8 +28,8 @@ use crate::mobs::ai::mind::{LookAt, Own};
 use crate::mobs::ai::navigation::{self, NavKind};
 use crate::mobs::ai::selector::Selector;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::{random_pos, shapes, think, Opaque};
-use crate::mobs::animals::{age, grown, tamable, Animal, Species};
+use crate::mobs::ai::{Opaque, random_pos, shapes, think};
+use crate::mobs::animals::{Animal, Species, age, grown, tamable};
 use crate::mobs::brains::{self, animal};
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
@@ -43,7 +43,7 @@ use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Entity, Uuid};
 use crate::mobs::term::{Atom, Value};
 use crate::physics::facts::{LAVA, WATER};
-use crate::physics::{sweep, Aabb};
+use crate::physics::{Aabb, sweep};
 use std::any::Any;
 
 pub const HAPPY_GHAST: &str = "minecraft:happy_ghast";
@@ -552,11 +552,7 @@ fn face(t: &mut Turn, x: f64, z: f64) {
 
 // Its motion as `aiStep` left it: tiny parts zeroed.
 fn dead(v: f64) -> f64 {
-    if v.abs() < 0.003 {
-        0.0
-    } else {
-        v
-    }
+    if v.abs() < 0.003 { 0.0 } else { v }
 }
 
 impl Species for HappyGhast {
@@ -766,11 +762,7 @@ impl Species for HappyGhast {
     }
 
     fn volume(&self, body: &Body, volume: f64) -> f64 {
-        if young(&body.data) {
-            1.0
-        } else {
-            volume
-        }
+        if young(&body.data) { 1.0 } else { volume }
     }
 
     fn even_voice(&self) -> bool {

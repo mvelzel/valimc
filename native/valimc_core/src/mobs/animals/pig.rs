@@ -3,7 +3,7 @@
 //! own sounds) and its eating sound. A saddled one is steered with a carrot
 //! on a stick (`steering`, VMC-046d1).
 
-use super::{steering, variants, Animal, Eating, Species};
+use super::{Animal, Eating, Species, steering, variants};
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::{

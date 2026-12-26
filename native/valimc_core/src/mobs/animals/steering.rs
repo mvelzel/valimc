@@ -4,12 +4,12 @@
 //! (`boost_time`, which clients see), how far it is its mind's: neither is
 //! saved. How fast it runs is its rider's client's to reckon.
 
-use super::{age, Species};
+use super::{Species, age};
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat;
 use crate::mobs::kinds::interact::{Done, Hand, Interaction, Outcome};
-use crate::mobs::kinds::{gear, Kind};
+use crate::mobs::kinds::{Kind, gear};
 use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::{Body, FamilyData, NativeMob, Slot};
 use crate::mobs::term::{Atom, Value};

@@ -21,12 +21,12 @@
 //! `hit` nil, `{:block, location, face, cell, inside, border}`, `{:entity,
 //! id, location}` or `{:entities, [{id, location}]}`.
 
-use crate::physics::{aabb, atoms, facts, ok, t3, union, v3, view, BoxT, Vec3};
+use crate::physics::{BoxT, Vec3, aabb, atoms, facts, ok, t3, union, v3, view};
 use rustler::{Atom, Encoder, Env, NifResult, Term};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::border::Border;
 use valimc_core::physics::item::ItemFault;
-use valimc_core::physics::projectile::{self, Hit, Input, Kind, Projectile, Target};
-use valimc_core::physics::Aabb;
+use valimc_core::physics::projectile::{self, Hit, Input, Kind, Projectile, Surroundings, Target};
 
 mod kinds {
     rustler::atoms! {
@@ -255,7 +255,14 @@ fn run<'a>(
                     owner: Some(id) == *owner,
                 })
                 .collect();
-            match projectile::step(&view, facts, input, &mine, border.as_ref(), fast_lava) {
+            let around = Surroundings {
+                source: &view,
+                facts,
+                targets: &mine,
+                border: border.as_ref(),
+                fast_lava,
+            };
+            match projectile::step(&around, input) {
                 Ok(s) => (
                     atoms::ok(),
                     encode_state(env, &s.projectile),

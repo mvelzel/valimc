@@ -4,15 +4,15 @@
 //! `crate::background`'s threads and send their results.
 
 use crate::background::submit;
-use crate::{bytes, raise, reply, Bin};
+use crate::{Bin, bytes, raise, reply};
 use rustler::{Atom, Binary, Encoder, Env, NifResult, ResourceArc, Term};
 use std::sync::Mutex;
 use valimc_core::map;
-use valimc_core::worldgen::compiler::BiomeSource;
-use valimc_core::worldgen::region::{lend, ProtoChunk};
+use valimc_core::worldgen::compiler::{BiomeSource, Placement, Placing};
+use valimc_core::worldgen::region::{ProtoChunk, lend};
 use valimc_core::worldgen::sampler::Context;
 use valimc_core::worldgen::starts::StartTable;
-use valimc_core::worldgen::structure::locate::{closest_biome, Skip};
+use valimc_core::worldgen::structure::locate::{Skip, closest_biome};
 use valimc_core::worldgen::surface;
 
 mod atoms {
@@ -430,45 +430,43 @@ fn decode(state: &WorldgenState, encoded: &[u8]) -> Result<ResourceArc<ProtoCell
 fn gen_reference(
     state: ResourceArc<WorldgenState>,
     biome_source: String,
+    area: ReferenceArea,
+    structures: bool,
+) -> NifResult<(Atom, Vec<ResourceArc<ProtoCell>>)> {
+    reply(reference(&state, &biome_source, &area, structures))
+}
+
+/// `{origin, size, order}`: `size` × `size` chunks from `origin`, decorated in `order`.
+#[derive(rustler::NifTuple)]
+struct ReferenceArea {
     origin: (i32, i32),
     size: i32,
     order: Vec<(i32, i32)>,
-    structures: bool,
-) -> NifResult<(Atom, Vec<ResourceArc<ProtoCell>>)> {
-    reply(reference(
-        &state,
-        &biome_source,
-        origin,
-        size,
-        &order,
-        structures,
-    ))
 }
 
 /// `gen_reference` in the background (a chunk made alone).
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn gen_reference_background<'a>(
     env: Env<'a>,
     tag: Term<'a>,
     state: ResourceArc<WorldgenState>,
     biome_source: String,
-    origin: (i32, i32),
-    size: i32,
-    order: Vec<(i32, i32)>,
+    area: ReferenceArea,
     structures: bool,
 ) -> Atom {
     submit(env, tag, true, move || {
-        reference(&state, &biome_source, origin, size, &order, structures)
+        reference(&state, &biome_source, &area, structures)
     })
 }
 
 fn reference(
     state: &WorldgenState,
     biome_source: &str,
-    origin: (i32, i32),
-    size: i32,
-    order: &[(i32, i32)],
+    &ReferenceArea {
+        origin,
+        size,
+        ref order,
+    }: &ReferenceArea,
     structures: bool,
 ) -> Result<Vec<ResourceArc<ProtoCell>>, String> {
     if !(1..=64).contains(&size) {
@@ -794,8 +792,7 @@ fn worldgen_map_outline<'a>(
 /// leaves its entities out; a strict jigsaw keeps its jigsaw blocks.
 type PlaceSpec = (String, Vec<String>, i32, f64, bool);
 
-fn place_spec(spec: &PlaceSpec) -> Result<valimc_core::worldgen::compiler::Placement, String> {
-    use valimc_core::worldgen::compiler::Placement;
+fn place_spec(spec: &PlaceSpec) -> Result<Placement, String> {
     use valimc_core::worldgen::template::{Mirror, Rotation};
     let (kind, names, max_depth, integrity, strict) = spec;
     let name = |i: usize| -> Result<String, String> {
@@ -876,7 +873,6 @@ type GrownResult = (Vec<((i32, i32, i32), u16, u16)>, Vec<FullBlockEntity>);
 /// flat `base` profile) with the level random `seed`; nil when nothing grew
 /// (no such block there, or the tree did not fit).
 #[rustler::nif(schedule = "DirtyCpu")]
-#[allow(clippy::too_many_arguments)]
 fn worldgen_grow(
     state: ResourceArc<WorldgenState>,
     biome_source: String,
@@ -907,17 +903,14 @@ fn worldgen_grow(
         let Some(generated) = grows.and_then(|s| growth.generated(&rules.rules.table, s)) else {
             return Ok(None);
         };
-        let (placement, at) = valimc_core::worldgen::compiler::Placement::grown(generated, pos);
-        let Some(placed) = state.place(
-            &biome_source,
-            &placement,
-            at,
-            protos,
-            seed,
-            Some(&rules.rules),
-            &Default::default(),
-        )?
-        else {
+        let (placement, at) = Placement::grown(generated, pos);
+        let what = Placing {
+            biome_source: &biome_source,
+            placement: &placement,
+            pos: at,
+            own: &Default::default(),
+        };
+        let Some(placed) = state.place(&what, protos, seed, Some(&rules.rules))? else {
             return Ok(None);
         };
         let blocks = placed
@@ -938,6 +931,14 @@ impl rustler::Resource for OwnTemplate {}
 
 type OwnList = Vec<(String, ResourceArc<OwnTemplate>)>;
 
+/// `{spec, pos, own}`: what `/place` places, where, and the world's own templates.
+#[derive(rustler::NifTuple)]
+struct PlaceTarget {
+    spec: PlaceSpec,
+    pos: (i32, i32, i32),
+    own: OwnList,
+}
+
 fn own_templates(own: OwnList) -> valimc_core::worldgen::template::OwnTemplates {
     let own = own.into_iter().map(|(id, t)| (id, t.0.clone()));
     std::sync::Arc::new(own.collect())
@@ -952,13 +953,16 @@ fn worldgen_own_template(entry: Term) -> NifResult<(Atom, ResourceArc<OwnTemplat
     })())
 }
 
+/// How far something reaches along x, y and z.
+type Size = (i32, i32, i32);
+
 /// The size of a template of the packs, or nil when they have none.
 #[rustler::nif(schedule = "DirtyCpu")]
 fn worldgen_template_size(
     state: ResourceArc<WorldgenState>,
     biome_source: String,
     id: String,
-) -> NifResult<(Atom, Option<(i32, i32, i32)>)> {
+) -> NifResult<(Atom, Option<Size>)> {
     reply((|| {
         let mut state = state.lease()?;
         let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
@@ -976,22 +980,20 @@ fn worldgen_place_plan<'a>(
     env: Env<'a>,
     state: ResourceArc<WorldgenState>,
     biome_source: String,
-    spec: PlaceSpec,
-    pos: (i32, i32, i32),
-    own: OwnList,
+    target: PlaceTarget,
 ) -> NifResult<(Atom, Term<'a>)> {
     use valimc_core::worldgen::compiler::Plan;
     reply((|| {
-        let placement = place_spec(&spec)?;
+        let placement = place_spec(&target.spec)?;
         let mut state = state.lease()?;
         let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
         Ok(
-            match state.place_plan(
-                &biome_source,
-                &placement,
-                [pos.0, pos.1, pos.2],
-                &own_templates(own),
-            )? {
+            match state.place_plan(&Placing {
+                biome_source: &biome_source,
+                placement: &placement,
+                pos: target.pos.into(),
+                own: &own_templates(target.own),
+            })? {
                 Plan::Chunks { checked, area } => (atoms::chunks(), checked, area).encode(env),
                 Plan::Invalid => atoms::invalid().encode(env),
                 Plan::Failed => atoms::failed().encode(env),
@@ -1016,67 +1018,35 @@ type PlacedResult = (
 fn worldgen_place(
     state: ResourceArc<WorldgenState>,
     biome_source: String,
-    spec: PlaceSpec,
-    pos: (i32, i32, i32),
+    target: PlaceTarget,
     chunks: Vec<(i32, i32, Option<Binary>)>,
     base: Vec<u16>,
     seed: i64,
     rules: ResourceArc<crate::rules::BlockRules>,
-    own: OwnList,
 ) -> NifResult<(Atom, Option<PlacedResult>)> {
-    reply(place(
-        &state,
-        &biome_source,
-        &spec,
-        pos,
-        &chunks,
-        &base,
-        seed,
-        &rules,
-        own,
-    ))
-}
-
-fn place(
-    state: &WorldgenState,
-    biome_source: &str,
-    spec: &PlaceSpec,
-    pos: (i32, i32, i32),
-    chunks: &[(i32, i32, Option<Binary>)],
-    base: &[u16],
-    seed: i64,
-    rules: &crate::rules::BlockRules,
-    own: OwnList,
-) -> Result<Option<PlacedResult>, String> {
-    let placement = place_spec(spec)?;
-    let mut state = state.lease()?;
-    let biome_source = BiomeSource::parse(biome_source, state.registry())?;
-    let mut protos = Vec::with_capacity(chunks.len());
-    for (x, z, image) in chunks {
-        protos.push(state.place_chunk(
-            &biome_source,
-            (*x, *z),
-            image.as_ref().map(|b| b.as_slice()),
-            base,
-        )?);
-    }
-    let Some(placed) = state.place(
-        &biome_source,
-        &placement,
-        [pos.0, pos.1, pos.2],
-        protos,
-        seed,
-        Some(&rules.rules),
-        &own_templates(own),
-    )?
-    else {
-        return Ok(None);
-    };
-    let t = |p: [i32; 3]| (p[0], p[1], p[2]);
-    let block_entities = full_block_entities(placed.block_entities);
-    Ok(Some((
-        placed.blocks.into_iter().map(|(p, s)| (t(p), s)).collect(),
-        block_entities,
-        placed.entities.iter().map(FullEntity::from).collect(),
-    )))
+    reply((|| {
+        let placement = place_spec(&target.spec)?;
+        let mut state = state.lease()?;
+        let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
+        let mut protos = Vec::with_capacity(chunks.len());
+        for (x, z, image) in &chunks {
+            let image = image.as_ref().map(|b| b.as_slice());
+            protos.push(state.place_chunk(&biome_source, (*x, *z), image, &base)?);
+        }
+        let what = Placing {
+            biome_source: &biome_source,
+            placement: &placement,
+            pos: target.pos.into(),
+            own: &own_templates(target.own),
+        };
+        let Some(placed) = state.place(&what, protos, seed, Some(&rules.rules))? else {
+            return Ok(None);
+        };
+        let blocks = placed.blocks.into_iter();
+        Ok(Some((
+            blocks.map(|(p, s)| (p.into(), s)).collect(),
+            full_block_entities(placed.block_entities),
+            placed.entities.iter().map(FullEntity::from).collect(),
+        )))
+    })())
 }

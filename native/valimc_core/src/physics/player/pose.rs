@@ -183,7 +183,7 @@ pub fn fit(
                     geometry: geometry(catalog, pose, p)?,
                     fits,
                     queries,
-                })
+                });
             }
             Choice::Needs(pose) if fits.len() < 3 => {
                 let g = geometry(catalog, pose, p)?;

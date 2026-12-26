@@ -78,9 +78,7 @@ compare = fn scene ->
     Valimc.Native.redstone_scene(
       rules,
       for({{x, y, z}, s} <- cells, do: {x, y, z, s}),
-      actions,
-      entities,
-      days,
+      {actions, entities, days},
       200,
       scene["seed"],
       scene["tnt_explodes"]

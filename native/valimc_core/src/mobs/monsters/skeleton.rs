@@ -20,7 +20,7 @@ use crate::mobs::ai::goals::{
     NearestAttackableTarget, RandomLookAround, RandomStroll, RangedBowAttack, RestrictSun,
     TargetKind, TargetTest,
 };
-use crate::mobs::ai::hooks::{item_id, Hooks};
+use crate::mobs::ai::hooks::{Hooks, item_id};
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::Family;
@@ -90,11 +90,7 @@ impl Skeleton {
 /// `intervals/1`: the bow goal's least interval on hard and otherwise
 /// (`getHardAttackInterval`, `getAttackInterval`).
 fn intervals(slow: bool) -> (i64, i64) {
-    if slow {
-        (50, 70)
-    } else {
-        (20, 40)
-    }
+    if slow { (50, 70) } else { (20, 40) }
 }
 
 impl Hooks for Skeleton {}

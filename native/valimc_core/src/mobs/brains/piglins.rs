@@ -205,10 +205,10 @@ pub fn step(t: &mut Turn, zombified: u16, sound: &str, lets_go: impl FnOnce(&mut
     if !outside(t) {
         return;
     }
-    if t.level.difficulty != Difficulty::Peaceful {
-        if let Some(sound) = t.level.facts.sounds.id(sound) {
-            think::make_sound(t, sound);
-        }
+    if t.level.difficulty != Difficulty::Peaceful
+        && let Some(sound) = t.level.facts.sounds.id(sound)
+    {
+        think::make_sound(t, sound);
     }
     lets_go(t);
     t.effect(Effect::Convert(zombified));

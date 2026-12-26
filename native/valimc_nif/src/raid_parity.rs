@@ -7,7 +7,7 @@
 use crate::mob_section as ms;
 use crate::mob_term;
 use crate::raid_world::{healths, op_term, spawnable};
-use crate::spawn::{parity::scene_of, world, SPAWN};
+use crate::spawn::{SPAWN, parity::scene_of, world};
 use rustler::{Encoder, Env, NifResult, Term};
 use std::collections::HashMap;
 use valimc_core::mobs::ai::pois;

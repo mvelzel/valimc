@@ -15,10 +15,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use valimc_core::column::{ColumnStore, HEIGHT, MIN_Y};
 use valimc_core::random_tick::RandomTicks;
 use valimc_core::rules::components::{EntityBox, EntityKind};
-use valimc_core::rules::fluid::{Options, BREAK};
+use valimc_core::rules::fluid::{BREAK, Options};
 use valimc_core::rules::live::{self, Action, Input, Outcome, RandomPhase};
 use valimc_core::worldgen::random::Random;
-use valimc_core::worldgen::sculk::{add_cursors, Cursor};
+use valimc_core::worldgen::sculk::{Cursor, add_cursors};
 
 /// A scene action: tick, kind (0 set, 1 a bucket emptied, 2 a pickup, 3 a
 /// cell's random tick, 4 rain starting or stopping; after the tick's chunk
@@ -202,27 +202,38 @@ impl Scene {
     }
 }
 
+/// What is around a scene: the fluid settings' bits `options` and the `level`
+/// (`rules::level`). `biomes`, if given, are the west and the east stores';
+/// the stores are then lit, and relit after each tick. `chunk_ticks`, if
+/// given, is the position generator's seed and the random tick speed of the
+/// chunk ticks (`ServerLevel.tickThunder` and `tickChunk`) of the two chunks
+/// of every store nearest the scene, store by store.
+#[derive(rustler::NifTuple)]
+struct SceneWorld<'a> {
+    options: u32,
+    level: Binary<'a>,
+    biomes: Option<(u16, u16)>,
+    chunk_ticks: Option<(i32, u32)>,
+}
+
 /// One FluidOracle scene: from `cells`, `ticks` game ticks with `actions`,
-/// the level random seeded with `seed`, the fluid settings' bits `options` and
-/// the `level` around it (`rules::level`). `biomes`, if given, are the west and
-/// the east stores'; the stores are then lit, and relit after each tick.
-/// `chunk_ticks`, if given, is the position generator's seed and the random tick
-/// speed of the chunk ticks (`ServerLevel.tickThunder` and `tickChunk`) of the
-/// two chunks of every store nearest the scene, store by store. Per
-/// tick with any change, event or action, its outcome.
+/// the level random seeded with `seed`. Per tick with any change, event or
+/// action, its outcome.
 #[rustler::nif(schedule = "DirtyCpu")]
-#[allow(clippy::too_many_arguments)]
 fn fluid_scene(
     rules: ResourceArc<BlockRules>,
     cells: Vec<(i32, i32, i32, u16)>,
     actions: Vec<SceneAction>,
     ticks: i64,
     seed: i64,
-    options: u32,
-    level: Binary,
-    biomes: Option<(u16, u16)>,
-    chunk_ticks: Option<(i32, u32)>,
+    world: SceneWorld,
 ) -> Result<Vec<SceneTick>, Atom> {
+    let SceneWorld {
+        options,
+        level,
+        biomes,
+        chunk_ticks,
+    } = world;
     let rules = &rules.rules;
     let table = rules.table.clone();
     let mut scene = Scene {

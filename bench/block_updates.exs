@@ -48,11 +48,11 @@ results =
     runs =
       case mode do
         :batched ->
-          [fn -> BlockRules.run(store, previous, [], []).updates end]
+          [fn -> BlockRules.run(store, [], %{changes: previous}, []).updates end]
 
         :per_position ->
           for {pos, old} <- previous,
-              do: fn -> BlockRules.run(store, %{pos => old}, [], []).updates end
+              do: fn -> BlockRules.run(store, [], %{changes: %{pos => old}}, []).updates end
       end
 
     {micros, fastest, updates, samples} = time.(runs)

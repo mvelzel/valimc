@@ -13,11 +13,11 @@ use super::facts::{Climate, MobFacts};
 use super::random::LegacyRandom;
 use crate::column::ColumnStore;
 use crate::facts::StateFacts;
+use crate::physics::Aabb;
 use crate::physics::collide;
 use crate::physics::facts::{Facts as PhysicsFacts, FluidSet, LAVA, WATER};
 use crate::physics::source::BlockSource;
 use crate::physics::table::Context;
-use crate::physics::Aabb;
 use std::collections::HashMap;
 
 /// Flag bits of the block fact table (`flag_bits`) the AI asks.

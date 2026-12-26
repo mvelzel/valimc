@@ -10,7 +10,7 @@
 //! Its wings and how long it may not sit on a shoulder yet are its mind's
 //! (`Wings`); vanilla saves neither.
 
-use super::tamable::{self, done, FollowOwner, SitWhenOrdered};
+use super::tamable::{self, FollowOwner, SitWhenOrdered, done};
 use super::{Animal, Species};
 use crate::mobs::ai::control::flying;
 use crate::mobs::ai::effect::Effect;
@@ -23,7 +23,7 @@ use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::navigation::NavKind;
 use crate::mobs::ai::spawn::level_int;
 use crate::mobs::ai::turn::{Eyes, Kinds, Turn};
-use crate::mobs::ai::{random_pos, Extra};
+use crate::mobs::ai::{Extra, random_pos};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered, Registration};

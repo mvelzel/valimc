@@ -21,7 +21,7 @@ use super::animal::{count_down, panic};
 use crate::mobs::ai::brain::behavior::{self as b, Timer, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::{
-    sensors, Activity, Brain, BrainFamily, Conds, Mem, MemValue, Package, Sensor, Tracker,
+    Activity, Brain, BrainFamily, Conds, Mem, MemValue, Package, Sensor, Tracker, sensors,
 };
 use crate::mobs::ai::control::flying;
 use crate::mobs::ai::effect::Effect;
@@ -39,7 +39,7 @@ use crate::mobs::model::{Body, FamilyData, Slot, TravelKind};
 use crate::mobs::monsters::{fields, flag, int, states, value};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{self, Entity, GameMode, Kind as RefKind, Ref, SensedItem, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::term::{Atom, NIL, Value};
 use crate::mobs::village::food;
 use std::any::Any;
 

@@ -67,8 +67,7 @@ defmodule Valimc.Physics.Kernel do
       floats(movement),
       context(context),
       extra,
-      max_step * 1.0,
-      ground
+      {max_step * 1.0, ground}
     )
     |> case do
       {:ok, {actual, horizontal, vertical, below, stepped}} ->
@@ -440,8 +439,7 @@ defmodule Valimc.Physics.Kernel do
       floats(center),
       radius * 1.0,
       seed,
-      min_y,
-      height,
+      {min_y, height},
       resist
     )
   end

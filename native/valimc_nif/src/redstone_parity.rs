@@ -181,20 +181,31 @@ impl Scene {
     }
 }
 
-/// One RedstoneOracle scene over `ticks` game ticks, the level random seeded
-/// with `seed`; per tick with anything to report, its outcome.
-#[rustler::nif(schedule = "DirtyCpu")]
-#[allow(clippy::too_many_arguments)]
-fn redstone_scene(
-    rules: ResourceArc<BlockRules>,
-    cells: Vec<(i32, i32, i32, u16)>,
+/// What happens in a scene and when: the actions, what stands where, and the
+/// days' light.
+#[derive(rustler::NifTuple)]
+struct Script {
     actions: Vec<SceneAction>,
     entities: Vec<SceneEntity>,
     days: Vec<SceneDay>,
+}
+
+/// One RedstoneOracle scene over `ticks` game ticks, the level random seeded
+/// with `seed`; per tick with anything to report, its outcome.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn redstone_scene(
+    rules: ResourceArc<BlockRules>,
+    cells: Vec<(i32, i32, i32, u16)>,
+    script: Script,
     ticks: i64,
     seed: i64,
     tnt_explodes: bool,
 ) -> Result<Vec<SceneTick>, Atom> {
+    let Script {
+        actions,
+        entities,
+        days,
+    } = script;
     let rules = &rules.rules;
     let table = rules.table.clone();
     let sound_names = rules

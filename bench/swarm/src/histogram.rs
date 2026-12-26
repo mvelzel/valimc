@@ -1,5 +1,5 @@
 //! Durations counted in buckets, sixteen to each doubling, so at most 7% apart.
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Clone)]
 pub struct Histogram {

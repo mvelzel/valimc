@@ -6,8 +6,8 @@ use super::shapes;
 use super::turn::Turn;
 use crate::mobs::kinds::Kind;
 use crate::mobs::living::body;
-use crate::physics::table::Context;
 use crate::physics::Aabb;
+use crate::physics::table::Context;
 
 /// The mob's size by its data, without a pose of its AI's.
 pub fn standing(t: &Turn) -> [f64; 3] {
@@ -98,9 +98,10 @@ pub fn fit(t: &mut Turn, [old_width, old_height]: [f64; 2]) {
     };
     if let Some([x, y, z]) = find(t, dy, height) {
         t.mob.position = [x, y - height / 2.0, z];
-    } else if width > old_width && height > old_height {
-        if let Some([x, y, z]) = find(t, 1.0e-6, old_height) {
-            t.mob.position = [x, y - old_height / 2.0 + 1.0e-6, z];
-        }
+    } else if width > old_width
+        && height > old_height
+        && let Some([x, y, z]) = find(t, 1.0e-6, old_height)
+    {
+        t.mob.position = [x, y - old_height / 2.0 + 1.0e-6, z];
     }
 }

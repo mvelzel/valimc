@@ -17,12 +17,12 @@ use super::fmath::{emax, f};
 use super::turn::Turn;
 use crate::mobs::combat::Rules;
 use crate::mobs::facts::Equippable;
-use crate::mobs::kinds::gear::slot_of;
 use crate::mobs::kinds::Kind;
+use crate::mobs::kinds::gear::slot_of;
 use crate::mobs::living::items;
 use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::Slot;
-use crate::mobs::sensing::{inflate, intersects, SensedItem};
+use crate::mobs::sensing::{SensedItem, inflate, intersects};
 use crate::mobs::term::Value;
 use crate::physics::Aabb;
 

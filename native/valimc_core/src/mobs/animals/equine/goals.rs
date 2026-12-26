@@ -1,6 +1,6 @@
 //! The goals of horses and llamas alone.
 
-use super::{int, modify_temper, other, own, put, rear, Breed, CaravanTail, EquineOwn};
+use super::{Breed, CaravanTail, EquineOwn, int, modify_temper, other, own, put, rear};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{block, reduced};
 use crate::mobs::ai::goal::Goal;
@@ -11,7 +11,7 @@ use crate::mobs::ai::goals::{
 use crate::mobs::ai::turn::{Kinds, Seen, Targeting, Turn};
 use crate::mobs::ai::{leash, navigation, random_pos};
 use crate::mobs::animals::{age, tamable};
-use crate::mobs::sensing::{inflate, Ref, Uuid};
+use crate::mobs::sensing::{Ref, Uuid, inflate};
 
 /// Its breed, by its type.
 fn breed(t: &Turn) -> Breed {

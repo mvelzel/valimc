@@ -490,10 +490,7 @@ checked =
                 Native.mob_section_oracle_villager(
                   section.ref,
                   id,
-                  gates,
-                  order,
-                  sensors,
-                  refresh,
+                  {gates, order, sensors, refresh},
                   timing
                 )
 

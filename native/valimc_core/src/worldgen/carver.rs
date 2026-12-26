@@ -3,30 +3,9 @@
 //! drawing their shapes from value providers (`providers`). Applying the mask
 //! to the chunk is `Worldgen::build_terrain`'s last step.
 
-use std::sync::OnceLock;
-
+use super::java::{mth_cos as cos, mth_sin as sin};
 use super::json::Json;
 use super::random::Random;
-
-/// `Mth.SIN`: 65,536 sines of a full turn, as floats.
-fn sin_table() -> &'static [f32] {
-    static TABLE: OnceLock<Vec<f32>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        (0..65536)
-            .map(|i| super::java::sin(i as f64 / 10430.378350470453) as f32)
-            .collect()
-    })
-}
-
-/// `Mth.sin`.
-pub fn sin(v: f64) -> f32 {
-    sin_table()[((v * 10430.378350470453) as i64 & 65535) as usize]
-}
-
-/// `Mth.cos`.
-pub fn cos(v: f64) -> f32 {
-    sin_table()[((v * 10430.378350470453 + 16384.0) as i64 & 65535) as usize]
-}
 
 const PI_F: f32 = std::f64::consts::PI as f32;
 const TAU_F: f32 = (std::f64::consts::PI * 2.0) as f32;
@@ -211,18 +190,35 @@ impl CarvingMask {
     }
 }
 
-/// `WorldCarver.carveEllipsoid`.
-#[allow(clippy::too_many_arguments)]
-fn carve_ellipsoid(
-    chunk: (i32, i32),
-    x: f64,
-    y: f64,
-    z: f64,
+/// An ellipsoid as wide one way as the other.
+struct Ellipsoid {
+    centre: (f64, f64, f64),
     horizontal: f64,
     vertical: f64,
-    mask: &mut CarvingMask,
-    skip: &dyn Fn(f64, f64, f64, i32) -> bool,
-) {
+}
+
+/// A tunnel from where it starts: its way, its size and how far along it is.
+struct Tunnel {
+    start: (f64, f64, f64),
+    horizontal_rotation: f32,
+    vertical_rotation: f32,
+    thickness: f32,
+    /// How much higher than wide.
+    y_scale: f64,
+    step: i32,
+    distance: i32,
+}
+
+/// Whether the cell at a place in the ellipsoid (of its radii) and a height stays.
+type Skip<'a> = &'a dyn Fn(f64, f64, f64, i32) -> bool;
+
+/// `WorldCarver.carveEllipsoid`.
+fn carve_ellipsoid(chunk: (i32, i32), body: Ellipsoid, mask: &mut CarvingMask, skip: Skip) {
+    let Ellipsoid {
+        centre: (x, y, z),
+        horizontal,
+        vertical,
+    } = body;
     let (min_x, min_z) = (chunk.0 * 16, chunk.1 * 16);
     let (center_x, center_z) = ((min_x + 8) as f64, (min_z + 8) as f64);
     let max_delta = 16.0 + horizontal * 2.0;
@@ -291,7 +287,12 @@ impl Cave {
                 let y_scale = self.room_vertical_radius_multiplier.sample(random) as f64;
                 let thickness = 1.0 + random.next_float() * 6.0;
                 let radius = 1.5 + (sin(HALF_PI_F as f64) * thickness) as f64;
-                carve_ellipsoid(chunk, x + 1.0, y, z, radius, radius * y_scale, mask, &skip);
+                let room = Ellipsoid {
+                    centre: (x + 1.0, y, z),
+                    horizontal: radius,
+                    vertical: radius * y_scale,
+                };
+                carve_ellipsoid(chunk, room, mask, &skip);
                 tunnels += random.next_int_bounded(4);
             }
             for _ in 0..tunnels {
@@ -300,20 +301,16 @@ impl Cave {
                 let thickness = self.thickness_sample(random);
                 let distance = max_distance - random.next_int_bounded(max_distance / 4);
                 let seed = random.next_long();
-                self.tunnel(
-                    chunk,
-                    seed,
-                    (x, y, z),
-                    (horizontal, vertical),
-                    thickness,
+                let tunnel = Tunnel {
+                    start: (x, y, z),
                     horizontal_rotation,
                     vertical_rotation,
-                    0,
+                    thickness,
+                    y_scale: start_vertical,
+                    step: 0,
                     distance,
-                    start_vertical,
-                    mask,
-                    &skip,
-                );
+                };
+                self.tunnel(chunk, seed, tunnel, (horizontal, vertical), mask, &skip);
             }
         }
     }
@@ -328,22 +325,24 @@ impl Cave {
         thickness
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn tunnel(
         &self,
         chunk: (i32, i32),
         seed: i64,
-        (mut x, mut y, mut z): (f64, f64, f64),
+        tunnel: Tunnel,
         (horizontal_mul, vertical_mul): (f64, f64),
-        thickness: f32,
-        mut horizontal_rotation: f32,
-        mut vertical_rotation: f32,
-        step: i32,
-        distance: i32,
-        y_scale: f64,
         mask: &mut CarvingMask,
-        skip: &dyn Fn(f64, f64, f64, i32) -> bool,
+        skip: Skip,
     ) {
+        let Tunnel {
+            start: (mut x, mut y, mut z),
+            mut horizontal_rotation,
+            mut vertical_rotation,
+            thickness,
+            y_scale,
+            step,
+            distance,
+        } = tunnel;
         let mut random = Random::legacy(seed);
         let split = random.next_int_bounded(distance / 2) + distance / 4;
         let steep = random.next_int_bounded(6) == 0;
@@ -376,21 +375,17 @@ impl Cave {
             if current == split && thickness > 1.0 {
                 for turn in [-HALF_PI_F, HALF_PI_F] {
                     let seed = random.next_long();
-                    let branch = random.next_float() * 0.5 + 0.5;
-                    self.tunnel(
-                        chunk,
-                        seed,
-                        (x, y, z),
-                        (horizontal_mul, vertical_mul),
-                        branch,
-                        horizontal_rotation + turn,
-                        vertical_rotation / 3.0,
-                        current,
+                    let branch = Tunnel {
+                        start: (x, y, z),
+                        horizontal_rotation: horizontal_rotation + turn,
+                        vertical_rotation: vertical_rotation / 3.0,
+                        thickness: random.next_float() * 0.5 + 0.5,
+                        y_scale: 1.0,
+                        step: current,
                         distance,
-                        1.0,
-                        mask,
-                        skip,
-                    );
+                    };
+                    let scales = (horizontal_mul, vertical_mul);
+                    self.tunnel(chunk, seed, branch, scales, mask, skip);
                 }
                 return;
             }
@@ -398,16 +393,12 @@ impl Cave {
                 if !can_reach(chunk, x, z, current, distance, thickness) {
                     return;
                 }
-                carve_ellipsoid(
-                    chunk,
-                    x,
-                    y,
-                    z,
-                    horizontal * horizontal_mul,
-                    vertical * vertical_mul,
-                    mask,
-                    skip,
-                );
+                let body = Ellipsoid {
+                    centre: (x, y, z),
+                    horizontal: horizontal * horizontal_mul,
+                    vertical: vertical * vertical_mul,
+                };
+                carve_ellipsoid(chunk, body, mask, skip);
             }
         }
     }
@@ -432,34 +423,35 @@ impl Canyon {
         let thickness = self.thickness.sample(random);
         let distance = (max_distance as f32 * self.distance_factor.sample(random)) as i32;
         let seed = random.next_long();
-        self.tunnel(
-            c,
-            chunk,
-            seed,
-            (x, y, z),
-            thickness,
+        let tunnel = Tunnel {
+            start: (x, y, z),
             horizontal_rotation,
             vertical_rotation,
-            distance,
+            thickness,
             y_scale,
-            mask,
-        );
+            step: 0,
+            distance,
+        };
+        self.tunnel(c, chunk, seed, tunnel, mask);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn tunnel(
         &self,
         c: GenContext,
         chunk: (i32, i32),
         seed: i64,
-        (mut x, mut y, mut z): (f64, f64, f64),
-        thickness: f32,
-        mut horizontal_rotation: f32,
-        mut vertical_rotation: f32,
-        distance: i32,
-        y_scale: f64,
+        tunnel: Tunnel,
         mask: &mut CarvingMask,
     ) {
+        let Tunnel {
+            start: (mut x, mut y, mut z),
+            mut horizontal_rotation,
+            mut vertical_rotation,
+            thickness,
+            y_scale,
+            step,
+            distance,
+        } = tunnel;
         let mut random = Random::legacy(seed);
         let mut widths = vec![0.0f32; c.height.max(0) as usize];
         let mut width = 1.0f32;
@@ -476,7 +468,7 @@ impl Canyon {
             (xd * xd + zd * zd) * widths[index - 1] as f64 + yd * yd / 6.0 >= 1.0
         };
         let (mut y_rota, mut x_rota) = (0.0f32, 0.0f32);
-        for current in 0..distance {
+        for current in step..distance {
             let mut horizontal =
                 1.5 + (sin((current as f32 * PI_F / distance as f32) as f64) * thickness) as f64;
             let vertical = horizontal * y_scale;
@@ -512,7 +504,12 @@ impl Canyon {
                 if !can_reach(chunk, x, z, current, distance, thickness) {
                     return;
                 }
-                carve_ellipsoid(chunk, x, y, z, horizontal, vertical, mask, &skip);
+                let body = Ellipsoid {
+                    centre: (x, y, z),
+                    horizontal,
+                    vertical,
+                };
+                carve_ellipsoid(chunk, body, mask, &skip);
             }
         }
     }
@@ -521,21 +518,6 @@ impl Canyon {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worldgen::random::sha256;
-
-    #[test]
-    fn sine_table_equals_vanillas() {
-        let bytes: Vec<u8> = sin_table()
-            .iter()
-            .flat_map(|v| v.to_bits().to_be_bytes())
-            .collect();
-        let hex: String = sha256(&bytes).iter().map(|b| format!("{b:02x}")).collect();
-        // SHA-256 of vanilla 26.3's Mth.SIN (big-endian float bits).
-        assert_eq!(
-            hex,
-            "87a67a39fff59636acb04edcda4ef622831037291f11fb61586c57596771dac2"
-        );
-    }
 
     #[test]
     fn mask_segments_run_across_columns() {

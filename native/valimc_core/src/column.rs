@@ -4,11 +4,11 @@ use crate::cell_count::CellCounts;
 use crate::flags::{BlockFlags, MOTION_BLOCKING, WORLD_SURFACE};
 use crate::hash::CellMap;
 use crate::light::LightFacts;
-use crate::light_grid::{light_alone, Blocks, ChunkLight, Kind, Layer, LightGrid, TooLarge};
+use crate::light_grid::{Blocks, ChunkLight, Kind, Layer, LightGrid, TooLarge, light_alone};
 use crate::piston::Moving;
 use crate::random_tick::RandomTicks;
 use crate::saved_biomes::{self, SavedBiomes};
-use crate::section::{index, Biomes, Storage, VOLUME};
+use crate::section::{Biomes, Storage, VOLUME, index};
 use crate::snapshot::ChunkSnapshot;
 use crate::wire;
 use std::collections::HashMap;
@@ -339,11 +339,12 @@ pub fn sky_source(sections: &[Arc<Storage>], x: usize, z: usize, facts: &LightFa
     let mut above = 0u16;
     for s in (0..sections.len()).rev() {
         let section = &*sections[s];
-        if let Storage::Single(state) = section {
-            if !facts.sky_blocked(above, *state) && !facts.sky_blocked(*state, *state) {
-                above = *state;
-                continue;
-            }
+        if let Storage::Single(state) = section
+            && !facts.sky_blocked(above, *state)
+            && !facts.sky_blocked(*state, *state)
+        {
+            above = *state;
+            continue;
         }
         for y in (0..16).rev() {
             let state = section.get(index(x, y, z));
@@ -574,10 +575,10 @@ fn changed_cells(chunk: (i32, i32), old: &Column, new: &Column, out: &mut Vec<(i
         if Arc::ptr_eq(&old.sections[s], &new.sections[s]) {
             continue;
         }
-        if let (Storage::Single(a), Storage::Single(b)) = (&*old.sections[s], &*new.sections[s]) {
-            if a == b {
-                continue;
-            }
+        if let (Storage::Single(a), Storage::Single(b)) = (&*old.sections[s], &*new.sections[s])
+            && a == b
+        {
+            continue;
         }
         for i in 0..VOLUME {
             if old.sections[s].get(i) != new.sections[s].get(i) {
@@ -1379,7 +1380,6 @@ impl ColumnStore {
     /// count of cells that changed and the column images of the chunks with
     /// changes, for the owner to persist. Columns without stored biomes hold
     /// `default_biome` everywhere.
-    #[allow(clippy::too_many_arguments)]
     pub fn fill_biomes(
         &mut self,
         chunks: &[(i32, i32)],
@@ -1889,9 +1889,11 @@ mod tests {
         assert_eq!(light_of(&store, (0, 0)), before);
         assert_eq!(store.light_update(&facts, &positions, None), Ok(lit));
         assert_eq!(block(&store, 0, 70, 5), 0);
-        assert!(store
-            .put_column((0, 0), Column::from_layers(&ground()), &flags)
-            .is_ok());
+        assert!(
+            store
+                .put_column((0, 0), Column::from_layers(&ground()), &flags)
+                .is_ok()
+        );
     }
 
     #[test]

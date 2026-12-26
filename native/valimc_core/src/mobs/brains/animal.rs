@@ -3,6 +3,7 @@
 //! `CountDownCooldownTicks`, `FollowTemptation`, `AnimalMakeLove`,
 //! `AnimalPanic` and `RandomLookAround`.
 
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Timer};
 use crate::mobs::ai::brain::behaviors::{self as bs, Speed};
 use crate::mobs::ai::brain::sensors;
@@ -12,9 +13,8 @@ use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Seen, Targeting, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::facts::Slot;
-use crate::mobs::level::{manhattan, FluidKind};
+use crate::mobs::level::{FluidKind, manhattan};
 use crate::mobs::sensing::{self, Entity, GameMode, Ref};
 
 use Cond::{Absent, Present, Registered};

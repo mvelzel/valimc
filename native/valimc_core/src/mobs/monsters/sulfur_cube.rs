@@ -29,21 +29,21 @@ use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::ai::{Extra, Selector};
 use crate::mobs::animals::{self, age, can_age_up};
 use crate::mobs::combat::{self, Event, Family, Hit, Knock, Outcome, Rules, SoundKind, SoundRef};
-use crate::mobs::facts::ai::{CubeArchetypes, CubeContact, CubeTraits};
 use crate::mobs::facts::MobFacts;
+use crate::mobs::facts::ai::{CubeArchetypes, CubeContact, CubeTraits};
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Launch};
 use crate::mobs::kinds::{
     self, Interaction, Kind, Outcome as Interacted, Registered, Registration,
 };
 use crate::mobs::level::Level;
 use crate::mobs::living::facts::tag;
-use crate::mobs::living::{health, items, mob as living_mob};
+use crate::mobs::living::{body as living_body, health, items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, Mob, MotionSet, NativeMob, Number, Slot};
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::sensing::{inflate, intersects, Entity, GameMode, Ref, SensedItem};
+use crate::mobs::sensing::{Entity, GameMode, Ref, SensedItem, inflate, intersects};
 use crate::mobs::term::{Atom, Map, Value};
-use crate::physics::mob::Ball;
 use crate::physics::Aabb;
+use crate::physics::mob::Ball;
 
 pub const SULFUR_CUBE: &str = "minecraft:sulfur_cube";
 
@@ -171,14 +171,12 @@ fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-/// A hit's knockback of a cube with a block (`SulfurCube.knockback`): its
+/// The push of a hit on a cube with a block (`SulfurCube.knockback`): its
 /// direction turns by how far off the cube's middle the attacker looks, the
 /// block's power goes from across to up the lower it looks at it and turns
 /// by how far above or below it stands, all by the root of the damage and
 /// what the block lets through.
-#[allow(clippy::too_many_arguments)]
 pub fn strike(
-    velocity: [f64; 3],
     position: [f64; 3],
     [width, height]: [f32; 2],
     aim: &combat::Aim,
@@ -224,11 +222,7 @@ pub fn strike(
     let across = (out[0] * scale * left * 0.4).clamp(-128.0, 128.0) as f64;
     let up = (out[1] * scale * left).clamp(-128.0, 128.0) as f64;
     let along = fmath::normalize([xd as f64, 0.0, zd as f64]);
-    [
-        velocity[0] - along[0] * across,
-        velocity[1] + up * 1.2,
-        velocity[2] - along[2] * across,
-    ]
+    [-along[0] * across, up * 1.2, -along[2] * across]
 }
 
 impl SulfurCube {
@@ -560,11 +554,7 @@ impl SulfurCube {
 
 impl Hooks for SulfurCube {
     fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
-        if baby(data) {
-            1.5
-        } else {
-            1.0
-        }
+        if baby(data) { 1.5 } else { 1.0 }
     }
 
     fn item(&self, _level: &Level, tag: Tag, item: Option<i32>) -> bool {
@@ -759,8 +749,7 @@ impl Family for SulfurCube {
         );
         let [w, h, _] = scaled(self.size, int(&body.data, "size"));
         let traits = self.traits(&body.mob);
-        body.velocity = strike(
-            body.velocity,
+        let push = strike(
             position,
             [w, h],
             &aim,
@@ -769,6 +758,7 @@ impl Family for SulfurCube {
             traits.power,
             resistance,
         );
+        living_body::push(body, push);
         events.push(Event::Sound {
             sound: SoundRef::Id(traits.hit_sound),
             source: super::source(rules.facts, self.type_id),
@@ -1045,25 +1035,16 @@ impl Kind for SulfurCube {
             return Vec::new();
         }
         let width = scaled(self.size, size)[0] as f64;
-        cube::halves(
-            rules,
-            body,
-            self.type_id,
-            width,
-            position,
-            2,
-            random,
-            |new| {
-                set_size(
-                    rules.facts,
-                    self.type_id,
-                    &mut new.mob,
-                    &mut new.data,
-                    size / 2,
-                );
-                new.data.set_age(NEWBORN);
-            },
-        )
+        cube::halves(rules, body, width, position, 2, random, |new| {
+            set_size(
+                rules.facts,
+                self.type_id,
+                &mut new.mob,
+                &mut new.data,
+                size / 2,
+            );
+            new.data.set_age(NEWBORN);
+        })
     }
 
     fn resize(&self, rules: &Rules, body: &mut Body, size: i64) {

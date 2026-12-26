@@ -15,13 +15,13 @@
 //!   croaking, strolling, and getting out of the water.
 
 use super::animal;
-use super::long_jump::{self, sample, Jumper};
+use super::long_jump::{self, Jumper, sample};
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Timer, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
-use crate::mobs::ai::brain::{fight, sensors};
 use crate::mobs::ai::brain::{
     Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Sensor, Tracker,
 };
+use crate::mobs::ai::brain::{fight, sensors};
 use crate::mobs::ai::control::look;
 use crate::mobs::ai::control::smooth_swimming::{self, SmoothSwimming};
 use crate::mobs::ai::effect::Effect;
@@ -30,16 +30,16 @@ use crate::mobs::ai::goals::panic::CAUSES;
 use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::navigation::NavKind;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{navigation, random_pos, resize, shapes, Extra};
-use crate::mobs::animals::{credit, variants, Animal, Species};
+use crate::mobs::ai::{Extra, navigation, random_pos, resize, shapes};
+use crate::mobs::animals::{Animal, Species, credit, variants};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{InteractEvent, Interaction};
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered};
-use crate::mobs::level::{manhattan, FluidKind, Level};
+use crate::mobs::level::{FluidKind, Level, manhattan};
 use crate::mobs::model::{Body, FamilyData, Travel, TravelKind};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Entity, Ref, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::term::{Atom, NIL, Value};
 use crate::path::types;
 use std::any::Any;
 

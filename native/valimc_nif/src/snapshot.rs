@@ -8,7 +8,7 @@
 
 use crate::atoms;
 use crate::facts::{FLAGS, LIGHT};
-use crate::region::{error, packed_blocks, with_store, Region};
+use crate::region::{Region, error, packed_blocks, with_store};
 use rustler::{Atom, Binary, Env, NewBinary, NifResult, ResourceArc, Term};
 use std::collections::HashMap;
 use valimc_core::flags::AIR;

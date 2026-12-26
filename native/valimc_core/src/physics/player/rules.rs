@@ -6,18 +6,19 @@
 
 use super::Fault;
 use crate::physics::aabb::Aabb;
+use crate::worldgen::java;
 
 #[inline]
 pub fn f32r(v: f64) -> f64 {
     v as f32 as f64
 }
 
-pub(crate) const SIN_SCALE: f64 = 10_430.378350470453;
+pub(crate) use java::MTH_SCALE as SIN_SCALE;
 pub const EPSILON: f64 = 9.999999747378752e-6;
 
 /// `Mth.sin` of a table index.
 pub(crate) fn trig(index: i64) -> f64 {
-    f32r(((index & 65_535) as f64 / SIN_SCALE).sin())
+    java::mth_sine(index) as f64
 }
 
 pub(crate) fn angle(degrees: f64) -> f64 {
@@ -393,9 +394,7 @@ pub fn look_y(pitch: f64) -> Result<f64, Fault> {
         return Err(Fault::Limit("invalid_swim_pitch"));
     }
     let a = angle(pitch);
-    Ok(-f32r(
-        (((a * SIN_SCALE) as i64 & 65_535) as f64 / SIN_SCALE).sin(),
-    ))
+    Ok(-trig((a * SIN_SCALE) as i64))
 }
 
 /// `Entity.calculateViewVector`: where a head at `pitch` and `yaw` looks.
@@ -470,11 +469,7 @@ pub fn rocket_boost(v: [f64; 3], pitch: f64, yaw: f64) -> [f64; 3] {
 /// a glider's speed (0 for none).
 pub fn wall_damage(before: [f64; 3], after: [f64; 3], collided: bool) -> f64 {
     let damage = f32r((horizontal(before) - horizontal(after)) * 10.0 - 3.0);
-    if collided {
-        damage.max(0.0)
-    } else {
-        0.0
-    }
+    if collided { damage.max(0.0) } else { 0.0 }
 }
 
 /// Swimming's pre-travel blend toward the look vector.

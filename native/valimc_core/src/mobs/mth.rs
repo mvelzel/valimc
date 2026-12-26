@@ -4,7 +4,7 @@
 //! approximation (`physics::mob::atan2`).
 
 pub use crate::physics::mob::atan2;
-use std::sync::OnceLock;
+pub use crate::worldgen::java::{mth_cos as cos, mth_sin as sin};
 
 /// `180.0F / (float)Math.PI` as javac folds it into one double.
 const DEGREES: f64 = 57.2957763671875;
@@ -38,11 +38,7 @@ pub fn difference(from: f32, to: f32) -> f32 {
 
 /// `Mth.clamp` of floats (Java's: below min gives min, else at most max).
 pub fn clamp(value: f32, min: f32, max: f32) -> f32 {
-    if value < min {
-        min
-    } else {
-        value.min(max)
-    }
+    if value < min { min } else { value.min(max) }
 }
 
 /// `Mth.rotateIfNecessary(base, target, max)`.
@@ -110,27 +106,6 @@ pub fn floor(value: f64) -> i32 {
 /// `BlockPos.containing(x, y, z)`.
 pub fn block(position: [f64; 3]) -> [i32; 3] {
     [floor(position[0]), floor(position[1]), floor(position[2])]
-}
-
-const RADIANS: f64 = 10_430.378350470453;
-
-fn sine_table() -> &'static [f32] {
-    static TABLE: OnceLock<Vec<f32>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        (0..65_536)
-            .map(|i| (i as f64 / RADIANS).sin() as f32)
-            .collect()
-    })
-}
-
-/// `Mth.sin` of `value` radians (the 65,536-entry float table).
-pub fn sin(value: f64) -> f32 {
-    sine_table()[((value * RADIANS) as i64 & 65_535) as usize]
-}
-
-/// `Mth.cos` of `value` radians.
-pub fn cos(value: f64) -> f32 {
-    sine_table()[((value * RADIANS + 16_384.0) as i64 & 65_535) as usize]
 }
 
 #[cfg(test)]

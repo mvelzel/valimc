@@ -167,7 +167,7 @@ impl Shapes {
             Entry::Unmodelled => {
                 return Err(format!(
                     "updateShape of state {state} toward direction {d} is not modelled"
-                ))
+                ));
             }
             Entry::Rule(rule) => &self.rules[rule as usize],
         };

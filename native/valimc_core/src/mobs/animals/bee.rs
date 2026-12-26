@@ -15,7 +15,7 @@
 //! effect (`Effect::EnterHive`).
 
 use super::tamable::done;
-use super::{anger, Animal, Species};
+use super::{Animal, Species, anger};
 use crate::mobs::ai::control::{flying, look};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
@@ -28,7 +28,7 @@ use crate::mobs::ai::goals::{
 };
 use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::navigation::{self, NavKind};
-use crate::mobs::ai::pois::{self, dist_sq, Occupancy};
+use crate::mobs::ai::pois::{self, Occupancy, dist_sq};
 use crate::mobs::ai::spawn::level_double;
 use crate::mobs::ai::turn::{Seen, Turn};
 use crate::mobs::ai::{paths, random_pos};
@@ -36,9 +36,9 @@ use crate::mobs::combat::{self, Event, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Interaction, Outcome};
 use crate::mobs::kinds::{KindMotion, NavSpec, Registered, Registration};
-use crate::mobs::level::{manhattan, Difficulty, Level};
+use crate::mobs::level::{Difficulty, Level, manhattan};
 use crate::mobs::model::{Body, FamilyData, NativeMob, Rung, TravelKind};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 
 type Cell = [i32; 3];
 

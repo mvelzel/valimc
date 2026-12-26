@@ -7,7 +7,7 @@ use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::model::FamilyData;
 use crate::mobs::sensing::{Kind, Ref, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::term::{Atom, NIL, Value};
 
 /// The data of a mob that is not angry.
 pub fn defaults() -> [(Atom, Value); 2] {

@@ -27,7 +27,7 @@ use crate::mobs::ai::brain::{
 };
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{spawn, think, Opaque};
+use crate::mobs::ai::{Opaque, spawn, think};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, NavSpec, Registered};
@@ -74,10 +74,10 @@ impl PiglinBrute {
 
     /// `PiglinBruteAi.findNearestValidAttackTarget`.
     fn find_target(t: &mut Turn) -> Option<Seen> {
-        if let Some(angry) = t.remembered(Mem::AngryAt) {
-            if sensors::attackable_ignoring_sight(t, &angry.reference) {
-                return Some(angry);
-            }
+        if let Some(angry) = t.remembered(Mem::AngryAt)
+            && sensors::attackable_ignoring_sight(t, &angry.reference)
+        {
+            return Some(angry);
         }
         t.remembered(Mem::NearestVisibleAttackablePlayer)
             .or_else(|| t.remembered(Mem::NearestVisibleNemesis))
@@ -85,10 +85,10 @@ impl PiglinBrute {
 
     // `playActivitySound`: only a fight has one.
     fn activity_sound(t: &mut Turn) {
-        if t.active(Activity::Fight) {
-            if let Some(sound) = t.level.facts.sounds.id(ANGRY) {
-                think::make_sound(t, sound);
-            }
+        if t.active(Activity::Fight)
+            && let Some(sound) = t.level.facts.sounds.id(ANGRY)
+        {
+            think::make_sound(t, sound);
         }
     }
 }

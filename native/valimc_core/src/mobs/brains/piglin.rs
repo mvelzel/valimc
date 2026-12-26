@@ -41,20 +41,20 @@
 //! hoglins) flees (what it shares with brutes: `piglins`); a player opening or breaking what piglins guard angers
 //! the idle ones near.
 
-use super::piglins::{self, broadcast, dont_hunt, Band, Change};
+use super::piglins::{self, Band, Change, broadcast, dont_hunt};
 use crate::mobs::ai::brain::behavior::{self as b, Behavior, Trigger};
 use crate::mobs::ai::brain::behaviors::{self as bs, Pick, Speed, Test};
 use crate::mobs::ai::brain::fight::{self, Away};
-use crate::mobs::ai::brain::{crossbow, sensors, spear};
 use crate::mobs::ai::brain::{
-    sensed_memory, Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Reaction,
-    Sensor,
+    Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Reaction, Sensor,
+    sensed_memory,
 };
+use crate::mobs::ai::brain::{crossbow, sensors, spear};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
-use crate::mobs::ai::hooks::{item_id, Hooks};
+use crate::mobs::ai::hooks::{Hooks, item_id};
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{navigation, pickup, random_pos, ride, spawn, think, Extra, Opaque};
+use crate::mobs::ai::{Extra, Opaque, navigation, pickup, random_pos, ride, spawn, think};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::{MobFacts, Slot as FactSlot};
 use crate::mobs::kinds::interact::{Done, Drop, Hand as Used, Interaction, Launch, Outcome};
@@ -64,7 +64,7 @@ use crate::mobs::model::{Body, FamilyData, Hand, Mob, Number, Slot};
 use crate::mobs::monsters::{entity, fields, flag, item, value};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{self, Entity, GameMode, Kind as RefKind, Ref, SensedItem, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::term::{Atom, NIL, Value};
 use crate::mobs::village::food;
 use std::any::Any;
 
@@ -273,10 +273,10 @@ impl Piglin {
         if Piglin::near_zombified(t) {
             return None;
         }
-        if let Some(a) = angry {
-            if sensors::attackable_ignoring_sight(t, &a.reference) {
-                return Some(a);
-            }
+        if let Some(a) = angry
+            && sensors::attackable_ignoring_sight(t, &a.reference)
+        {
+            return Some(a);
         }
         if t.has(Mem::UniversalAnger) && t.has(Mem::NearestVisibleAttackablePlayer) {
             return t.remembered(Mem::NearestVisibleAttackablePlayer);
@@ -307,10 +307,10 @@ impl Piglin {
         if attacker.kind() == RefKind::Player {
             t.remember_for(Mem::AdmiringDisabled, MemValue::True, 400);
         }
-        if let Some(avoided) = t.remembered(Mem::AvoidTarget) {
-            if type_of(&avoided) != type_of(&attacker) {
-                t.forget(Mem::AvoidTarget);
-            }
+        if let Some(avoided) = t.remembered(Mem::AvoidTarget)
+            && type_of(&avoided) != type_of(&attacker)
+        {
+            t.forget(Mem::AvoidTarget);
         }
         if baby(t) {
             t.remember_for(Mem::AvoidTarget, MemValue::Ref(attacker.reference), 100);
@@ -349,10 +349,10 @@ impl Piglin {
         };
         let mut nearest = target;
         for m in [Mem::AvoidTarget, Mem::AttackTarget] {
-            if let Some(other) = t.remembered(m) {
-                if bs::distance_sq(t, &other) < bs::distance_sq(t, &nearest) {
-                    nearest = other;
-                }
+            if let Some(other) = t.remembered(m)
+                && bs::distance_sq(t, &other) < bs::distance_sq(t, &nearest)
+            {
+                nearest = other;
             }
         }
         self.avoid_and_rest(t, nearest.reference);
@@ -593,8 +593,14 @@ impl BrainFamily for Piglin {
         _data: &FamilyData,
         random: &mut LegacyRandom,
     ) -> Brain {
-        let [look_gate, move_gate, celebrate_gate, avoid_look_gate, avoid_move_gate, ride_gate] =
-            super::gates(uuid, [0x5A17, 0x9E37, 0x3C6E, 0x7F4A, 0x1B5D, 0x2D3B]);
+        let [
+            look_gate,
+            move_gate,
+            celebrate_gate,
+            avoid_look_gate,
+            avoid_move_gate,
+            ride_gate,
+        ] = super::gates(uuid, [0x5A17, 0x9E37, 0x3C6E, 0x7F4A, 0x1B5D, 0x2D3B]);
         use Cond::Present;
         let core = vec![
             bs::look_sink(45, 90),
@@ -749,10 +755,10 @@ impl BrainFamily for Piglin {
             Activity::Ride,
             Activity::Idle,
         ]);
-        if t.activity() != old {
-            if let Some(sound) = t.level.facts.sounds.id(self.activity_sound(t)) {
-                think::make_sound(t, sound);
-            }
+        if t.activity() != old
+            && let Some(sound) = t.level.facts.sounds.id(self.activity_sound(t))
+        {
+            think::make_sound(t, sound);
         }
         let target = t.mem_ref(Mem::AttackTarget);
         t.set_aggressive(target.is_some());
@@ -1242,11 +1248,7 @@ impl Hooks for Piglin {
     }
 
     fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
-        if flag(data, "baby") {
-            1.5
-        } else {
-            1.0
-        }
+        if flag(data, "baby") { 1.5 } else { 1.0 }
     }
 }
 
@@ -1317,11 +1319,11 @@ impl Kind for Piglin {
     fn custom_step(&self, t: &mut Turn) {
         const TURNED: &str = "minecraft:entity.piglin.converted_to_zombified";
         piglins::step(t, self.band.zombified, TURNED, |t| {
-            if t.has(Mem::AdmiringItem) {
-                if let Some(held) = Piglin::offhand(t) {
-                    t.mob.body.mob.equipment.set(Slot::Offhand, None);
-                    t.effect(Effect::Drop(held));
-                }
+            if t.has(Mem::AdmiringItem)
+                && let Some(held) = Piglin::offhand(t)
+            {
+                t.mob.body.mob.equipment.set(Slot::Offhand, None);
+                t.effect(Effect::Drop(held));
             }
             let carried = food::inventory(t.data());
             food::set_inventory(&mut t.mob.body.data, vec![None; carried.len()]);

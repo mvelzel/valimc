@@ -1,9 +1,9 @@
 //! Oracle parity and benchmark entry points (scripts/check_*.exs, bench/),
 //! built only with the `parity` feature (dev, test and bench builds).
 
-use crate::codec::{imported_column, SectionSpec};
+use crate::codec::{SectionSpec, imported_column};
 use crate::facts::{FLAGS, LIGHT};
-use crate::region::{error, with_owned, with_store, Region};
+use crate::region::{Region, error, with_owned, with_store};
 use crate::worldgen::{WorldgenRegistry, WorldgenState};
 use crate::{atoms, bytes, done, reply};
 use rustler::{Atom, Binary, Encoder, Env, NewBinary, NifResult, ResourceArc, Term};
@@ -24,7 +24,7 @@ fn light_columns<'a>(
     chunks_z: usize,
 ) -> Result<Vec<(i32, i32, Binary<'a>)>, Atom> {
     use valimc_core::column::{Column, SECTIONS};
-    use valimc_core::light_grid::{light_alone, Blocks, Kind, LightGrid};
+    use valimc_core::light_grid::{Blocks, Kind, LightGrid, light_alone};
     let facts = LIGHT.get().ok_or(atoms::light_facts_missing())?;
     if chunks_x > 128 || chunks_z > 128 {
         return Err(atoms::out_of_region());
@@ -690,7 +690,7 @@ fn thread_cpu_ns() -> u64 {
         tv_sec: i64,
         tv_nsec: i64,
     }
-    extern "C" {
+    unsafe extern "C" {
         fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
     }
     #[cfg(target_os = "macos")]
@@ -892,7 +892,7 @@ fn rules_scene(
     floor: Vec<(i32, i32, i32, u16)>,
     sets: Vec<(i32, i32, i32, u16)>,
 ) -> Result<Vec<SceneStep>, Atom> {
-    use valimc_core::rules::updater::{Engine, ALL, UPDATE_LIMIT};
+    use valimc_core::rules::updater::{ALL, Engine, UPDATE_LIMIT};
     let rules = &rules.rules;
     let air = rules
         .table
@@ -924,9 +924,12 @@ fn rules_scene(
     Ok(steps)
 }
 
+/// Block states and where they are.
+type Cells = Vec<(i32, i32, i32, u16)>;
+
 /// A placement case: the item, its inputs (by `placement::VARS`), the
 /// target and the cells around it (air elsewhere).
-type PlacementCase = (u16, Vec<u8>, (i32, i32, i32), Vec<(i32, i32, i32, u16)>);
+type PlacementCase = (u16, Vec<u8>, (i32, i32, i32), Cells);
 
 /// `PlacementOracle`'s coverage matrix on the placement rules (VMC-029d):
 /// per case what placing writes (`nil`: refused), draws answering 0.
@@ -934,7 +937,7 @@ type PlacementCase = (u16, Vec<u8>, (i32, i32, i32), Vec<(i32, i32, i32, u16)>);
 fn rules_placement_cases(
     rules: ResourceArc<crate::rules::BlockRules>,
     cases: Vec<PlacementCase>,
-) -> Result<Vec<Option<Vec<(i32, i32, i32, u16)>>>, Atom> {
+) -> Result<Vec<Option<Cells>>, Atom> {
     let rules = &rules.rules;
     let air = rules
         .table
@@ -961,8 +964,8 @@ fn rules_placement_cases(
 
 // ---- Physics kernel primitives over explicit shapes (VMC-077l) ----
 
-use crate::facts::{shape as decode_shape, ShapeT};
-use crate::physics::{aabb, context, facts as physics_facts, t3, v3, BoxT, ContextT, Vec3};
+use crate::facts::{ShapeT, shape as decode_shape};
+use crate::physics::{BoxT, ContextT, Vec3, aabb, context, facts as physics_facts, t3, v3};
 use std::borrow::Cow;
 use valimc_core::physics::collide::{self as kernel, Collider};
 use valimc_core::physics::shape::box_shape;
@@ -1057,8 +1060,10 @@ fn physics_parity_step(
         },
         &aabb(body),
         v3(movement),
-        max_step as f32,
-        grounded,
+        kernel::Footing {
+            max_step: max_step as f32,
+            on_ground: grounded,
+        },
     )
     .map_err(|_| rustler::Error::BadArg)?;
     let q = moved.step_query.map(|q| {

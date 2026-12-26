@@ -2,19 +2,19 @@
 //! (`scripts/check_*.exs`), built only with the `parity` feature: one NIF
 //! that takes an operation and its arguments.
 
-use crate::physics::{aabb, context, facts, t3, v3, view, BoxT, ContextT, Vec3};
-use crate::player::{contact, fault, fires, path, path_t, player, source, PathT, PlayerT};
+use crate::physics::{BoxT, ContextT, Vec3, aabb, context, facts, t3, v3, view};
+use crate::player::{PathT, PlayerT, contact, fault, fires, path, path_t, player, source};
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, Term};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::border::Border;
 use valimc_core::physics::collide::{self, Extra};
+use valimc_core::physics::player::World;
 use valimc_core::physics::player::contacts::{self, Body, Toucher};
 use valimc_core::physics::player::paths;
 use valimc_core::physics::player::pose::{self, Intent};
 use valimc_core::physics::player::rules::{
     self, Air, FluidControls, FluidMotion, SneakEdges, Stuck, TravelContact,
 };
-use valimc_core::physics::player::World;
-use valimc_core::physics::Aabb;
 
 mod atoms {
     rustler::atoms! {
@@ -381,16 +381,18 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
             subject: [subject.0, subject.1],
         };
         let ctx = context(ctx);
-        reply!(pose::fit(catalog, current, &intent(&i), v3(p), &mut |b| {
-            Ok(collide::no_collision(
-                &source,
-                &facts.shapes,
-                b,
-                &ctx,
-                &extra,
-            )?)
-        })
-        .map(|f| (f.pose, f.fits, f.queries)))
+        reply!(
+            pose::fit(catalog, current, &intent(&i), v3(p), &mut |b| {
+                Ok(collide::no_collision(
+                    &source,
+                    &facts.shapes,
+                    b,
+                    &ctx,
+                    &extra,
+                )?)
+            })
+            .map(|f| (f.pose, f.fits, f.queries))
+        )
     } else if op == atoms::travel() {
         let (m, c): (Vec3, TravelT) = args.decode()?;
         let c = TravelContact {

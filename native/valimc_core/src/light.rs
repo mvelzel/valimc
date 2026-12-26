@@ -92,7 +92,7 @@ impl LightFacts {
 /// reference `light_grid`'s tests compare the engine with.
 #[cfg(test)]
 pub(crate) mod reference {
-    use super::{LightFacts, HEIGHT};
+    use super::{HEIGHT, LightFacts};
 
     const OFFSETS: [(i32, i32, i32); 6] = [
         (0, -1, 0),

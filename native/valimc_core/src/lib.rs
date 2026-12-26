@@ -30,6 +30,9 @@ pub mod transformation;
 pub mod wire;
 pub mod worldgen;
 
+/// A block state and where it is.
+pub type BlockAt = ([i32; 3], u16);
+
 pub use column::{Column, ColumnStore, StoreError};
 pub use facts::StateFacts;
 pub use flags::BlockFlags;

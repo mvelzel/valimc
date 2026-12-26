@@ -3,7 +3,7 @@
 //! each spawning chunk's attempts with their packs, and the creatures a chunk
 //! gets when it generates.
 
-use super::facts::{Category, Spawner, TypeFacts, CATEGORIES};
+use super::facts::{CATEGORIES, Category, Spawner, TypeFacts};
 use super::level::WORLD_SURFACE;
 use super::rules::{Player, World};
 use crate::attribute::Attribute;
@@ -404,7 +404,7 @@ impl<'w> Tick<'w, '_> {
                 let Some(kind) = world.facts.kind(spawner.kind) else {
                     return;
                 };
-                if !self.valid_position_for_type(category, &spawner, kind, pos, d) {
+                if !self.valid_position_for_type(category, spawner, kind, pos, d) {
                     continue;
                 }
                 let (allowed, charge) = self.state.potential(world, spawner.kind, pos);
@@ -527,11 +527,7 @@ fn counts(count: &IntProvider) -> (i32, i32) {
 /// `Mth.ceil(float)`.
 fn ceil(v: f32) -> i32 {
     let i = v as i32;
-    if v > i as f32 {
-        i + 1
-    } else {
-        i
-    }
+    if v > i as f32 { i + 1 } else { i }
 }
 
 /// `spawnMobsForChunkGeneration` for chunk `(cx, cz)`, drawing from
@@ -652,23 +648,35 @@ pub enum Despawn {
     Reset,
 }
 
-/// `Mob.checkDespawn` for a mob of `kind` at `pos`: `persistent` for
+/// What of a mob decides whether it stays: `persistent` for
 /// `isPersistenceRequired`, `idle` its `noActionTime`, `lived` its
 /// `tickCount`, `patrolling` a raider's patrol, `jockey` a chicken jockey's
-/// chicken, which goes though others stay; the random despawn draws from
-/// `random` (vanilla: the mob's own).
-#[allow(clippy::too_many_arguments)]
+/// chicken, which goes though others stay.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stay {
+    pub persistent: bool,
+    pub idle: i32,
+    pub lived: i32,
+    pub patrolling: bool,
+    pub jockey: bool,
+}
+
+/// `Mob.checkDespawn` for a mob of `kind` at `pos`; the random despawn draws
+/// from `random` (vanilla: the mob's own).
 pub fn despawn(
     world: &World,
     kind: &TypeFacts,
     pos: [f64; 3],
-    persistent: bool,
-    idle: i32,
-    lived: i32,
-    patrolling: bool,
-    jockey: bool,
+    stay: Stay,
     random: &mut Random,
 ) -> Despawn {
+    let Stay {
+        persistent,
+        idle,
+        lived,
+        patrolling,
+        jockey,
+    } = stay;
     if kind.removal == super::facts::Removal::NoCheck {
         return Despawn::Keep;
     }

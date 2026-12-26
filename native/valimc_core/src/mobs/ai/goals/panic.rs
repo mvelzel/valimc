@@ -8,7 +8,7 @@ use crate::mobs::ai::navigation;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::animals::tamable;
-use crate::mobs::level::{manhattan, FluidKind};
+use crate::mobs::level::{FluidKind, manhattan};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panic {

@@ -1,7 +1,7 @@
 //! One scripted client: joins, answers what a client must answer, moves and acts at
 //! twenty ticks a second, and times what comes back.
 use crate::histogram::Histogram;
-use crate::wire::{self, put_position, put_text, put_varint, Fields};
+use crate::wire::{self, Fields, put_position, put_text, put_varint};
 use crate::{Phase, Shared};
 use miniz_oxide::inflate::core::DecompressorOxide;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};

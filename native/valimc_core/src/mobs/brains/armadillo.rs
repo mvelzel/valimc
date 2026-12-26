@@ -24,7 +24,7 @@ use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::animals::{age, Animal, Eating, Species};
+use crate::mobs::animals::{Animal, Eating, Species, age};
 use crate::mobs::combat::{self, Event, Hit, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
@@ -96,11 +96,7 @@ fn switch(t: &mut Turn, to: i64) {
 }
 
 fn voice(data: &FamilyData) -> f32 {
-    if age(data) < 0 {
-        1.5
-    } else {
-        1.0
-    }
+    if age(data) < 0 { 1.5 } else { 1.0 }
 }
 
 /// `canStayRolledUp`.

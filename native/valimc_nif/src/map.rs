@@ -23,6 +23,9 @@ struct Holder {
 
 type Rectangle = (u8, u8, u8, u8);
 
+/// A map's colours and the rectangle of them that changed.
+type Redrawn<'a> = (Binary<'a>, Rectangle);
+
 /// One tick of `holder` on the map `colours`: `{changed, passed}`, `changed`
 /// the new colours and their changed rectangle (`{min_x, min_y, max_x,
 /// max_y}`) or nil, `passed` which of `markers` (block columns) it drew over.
@@ -33,7 +36,7 @@ fn map_draw<'a>(
     snapshots: Vec<&'a Snapshot>,
     holder: Holder,
     markers: Vec<(i32, i32)>,
-) -> Result<(Option<(Binary<'a>, Rectangle)>, Vec<usize>), Atom> {
+) -> Result<(Option<Redrawn<'a>>, Vec<usize>), Atom> {
     let flags = FLAGS.get().ok_or(atoms::flags_missing())?;
     let facts = MAP.get().ok_or(atoms::flags_missing())?;
     if !matches!(holder.scale, 1 | 2 | 4 | 8 | 16) {

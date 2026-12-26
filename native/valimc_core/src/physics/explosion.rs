@@ -209,11 +209,7 @@ pub fn blocked(
     });
     while t[0] <= 1.0 || t[1] <= 1.0 || t[2] <= 1.0 {
         let axis = if t[0] < t[1] {
-            if t[0] < t[2] {
-                0
-            } else {
-                2
-            }
+            if t[0] < t[2] { 0 } else { 2 }
         } else if t[1] < t[2] {
             1
         } else {

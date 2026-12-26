@@ -104,11 +104,7 @@ fn invalid<T>(what: &'static str) -> Result<T> {
 }
 
 fn check(ok: bool, what: &'static str) -> Result<()> {
-    if ok {
-        Ok(())
-    } else {
-        invalid(what)
-    }
+    if ok { Ok(()) } else { invalid(what) }
 }
 
 fn unsupported<T>(what: &'static str) -> Result<T> {
@@ -122,19 +118,11 @@ fn f32r(value: f64) -> f64 {
 
 /// `erlang:max/2` and `min/2` on numbers: the first argument when equal.
 fn erl_max(a: f64, b: f64) -> f64 {
-    if a < b {
-        b
-    } else {
-        a
-    }
+    if a < b { b } else { a }
 }
 
 fn erl_min(a: f64, b: f64) -> f64 {
-    if a > b {
-        b
-    } else {
-        a
-    }
+    if a > b { b } else { a }
 }
 
 fn int32(value: i64, what: &'static str) -> Result<i32> {
@@ -1614,7 +1602,7 @@ fn restore_float(float: &Value) -> Result<FloatControl> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mobs::term::{compare, NIL};
+    use crate::mobs::term::{NIL, compare};
 
     fn facts() -> RecordFacts {
         let mut facts = RecordFacts::new(40, 2048.0);

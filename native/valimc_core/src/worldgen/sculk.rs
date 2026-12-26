@@ -301,8 +301,8 @@ impl Spreader<'_> {
             .find(|&spread| self.can_spread_into(table, cells, pos, spread))
     }
 
-    /// `spreadFromFaceTowardDirection`: placed through `placeBlock`.
-    #[allow(clippy::too_many_arguments)]
+    /// `spreadFromFaceTowardDirection`: placed through `placeBlock` and marked for
+    /// post-processing.
     fn spread_toward<C: Cells>(
         &self,
         table: &BlockTable,
@@ -311,7 +311,6 @@ impl Spreader<'_> {
         pos: [i32; 3],
         start: usize,
         direction: usize,
-        post_process: bool,
     ) -> bool {
         let Some((at, face)) = self.spread_position(table, cells, state, pos, start, direction)
         else {
@@ -321,14 +320,11 @@ impl Spreader<'_> {
         let Some(spread) = self.block.placement(table, cells, old, at, face) else {
             return false;
         };
-        if post_process {
-            cells.mark(at);
-        }
+        cells.mark(at);
         cells.set(at, spread, 2)
     }
 
     /// `spreadFromFaceTowardRandomDirection`.
-    #[allow(clippy::too_many_arguments)]
     fn spread_random<C: Cells>(
         &self,
         table: &BlockTable,
@@ -336,12 +332,11 @@ impl Spreader<'_> {
         state: u16,
         pos: [i32; 3],
         start: usize,
-        post_process: bool,
     ) {
         let mut directions = [DOWN, UP, NORTH, SOUTH, WEST, EAST];
         shuffle(&mut directions, cells);
         for direction in directions {
-            if self.spread_toward(table, cells, state, pos, start, direction, post_process) {
+            if self.spread_toward(table, cells, state, pos, start, direction) {
                 return;
             }
         }
@@ -354,7 +349,6 @@ impl Spreader<'_> {
         cells: &mut C,
         state: u16,
         pos: [i32; 3],
-        post_process: bool,
     ) -> i64 {
         let mut placed = 0;
         for start in 0..6 {
@@ -362,7 +356,7 @@ impl Spreader<'_> {
                 continue;
             }
             for direction in 0..6 {
-                if self.spread_toward(table, cells, state, pos, start, direction, post_process) {
+                if self.spread_toward(table, cells, state, pos, start, direction) {
                     placed += 1;
                 }
             }
@@ -485,7 +479,7 @@ impl MultifaceGrowth {
                     block: &self.block,
                     config: self.config,
                 };
-                spreader.spread_random(table, cells, state, pos, dir, true);
+                spreader.spread_random(table, cells, state, pos, dir);
             }
             return true;
         }
@@ -813,7 +807,7 @@ impl Sculk {
                         config: Config::VeinSameSpace,
                     };
                     let here = cells.get(pos);
-                    return same.spread_all(table, cells, here, pos, true) > 0;
+                    return same.spread_all(table, cells, here, pos) > 0;
                 }
                 Some(faces) if faces != 0 => {
                     if !table.is_air(state) && !is_water_source(table, state) {
@@ -824,9 +818,7 @@ impl Sculk {
                 Some(_) => {}
             }
         }
-        self.vein_spreader()
-            .spread_all(table, cells, state, pos, true)
-            > 0
+        self.vein_spreader().spread_all(table, cells, state, pos) > 0
     }
 
     /// `SculkVeinBlock.regrow`.
@@ -861,7 +853,6 @@ impl Sculk {
     }
 
     /// `attemptUseCharge`: the cursor's new charge.
-    #[allow(clippy::too_many_arguments)]
     fn use_charge<C: Cells>(
         &self,
         table: &BlockTable,
@@ -911,10 +902,10 @@ impl Sculk {
                         } else {
                             self.sensor
                         };
-                        if table.fluid(cells.get(above)) != FLUID_EMPTY {
-                            if let Some(wet) = table.with(growth, "waterlogged", "true") {
-                                growth = wet;
-                            }
+                        if table.fluid(cells.get(above)) != FLUID_EMPTY
+                            && let Some(wet) = table.with(growth, "waterlogged", "true")
+                        {
+                            growth = wet;
                         }
                         cells.set(above, growth, 3);
                         cells.grown(pos, growth);
@@ -980,7 +971,7 @@ impl Sculk {
             cells.set(support_pos, self.sculk_default, 3);
             cells.spread(support_pos, Some(taken));
             self.vein_spreader()
-                .spread_all(table, cells, self.sculk_default, support_pos, true);
+                .spread_all(table, cells, self.sculk_default, support_pos);
             let skip = support ^ 1;
             for (dir, step) in DIRECTIONS.iter().enumerate() {
                 if dir == skip {

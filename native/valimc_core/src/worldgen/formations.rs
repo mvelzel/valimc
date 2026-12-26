@@ -9,7 +9,7 @@ use super::blocks::{BlockSet, BlockTable, OCCLUDES, SOLID, SOLID_RENDER};
 use super::feature::Decoration;
 use super::json::Json;
 use super::noise::{NormalNoise, Stack};
-use super::predicate::{offset, BlockPredicate};
+use super::predicate::{BlockPredicate, offset};
 use super::providers::IntProvider;
 use super::random::Random;
 use super::region::Region;
@@ -70,6 +70,21 @@ struct Shape {
     ellipse_a: i32,
     ellipse_c: i32,
     ellipse: bool,
+}
+
+/// A cell an iceberg may fill: its offset, in a layer `radius` wide (`a` for an
+/// ellipse) of a half `height` high.
+struct Cell {
+    at: [i32; 3],
+    radius: i32,
+    a: i32,
+    height: i32,
+}
+
+/// The ellipse cut out of an iceberg.
+struct Cut {
+    angle: f64,
+    middle: [i32; 3],
 }
 
 /// `signedDist < 0.0`: a NaN distance (an ellipse axis of 0) is outside.
@@ -144,21 +159,18 @@ impl Iceberg {
                         Self::radius_round(random, y, over, width)
                     };
                     if ellipse || xo < radius {
-                        self.generate_block(
-                            d,
-                            region,
-                            random,
-                            &shape,
-                            over,
-                            [xo, y, zo],
+                        let cell = Cell {
+                            at: [xo, y, zo],
                             radius,
                             a,
-                        );
+                            height: over,
+                        };
+                        self.generate_block(d, region, random, &shape, cell);
                     }
                 }
             }
         }
-        self.smooth(d, region, origin, width, over, ellipse, ellipse_a);
+        self.smooth(d, region, &shape, width, over);
         for xo in -a..a {
             for zo in -a..a {
                 let mut y = -1;
@@ -171,16 +183,13 @@ impl Iceberg {
                     };
                     let radius = Self::radius_steep(random, -y, under, width);
                     if xo < radius {
-                        self.generate_block(
-                            d,
-                            region,
-                            random,
-                            &shape,
-                            under,
-                            [xo, y, zo],
+                        let cell = Cell {
+                            at: [xo, y, zo],
                             radius,
-                            new_a,
-                        );
+                            a: new_a,
+                            height: under,
+                        };
+                        self.generate_block(d, region, random, &shape, cell);
                     }
                     y -= 1;
                 }
@@ -226,42 +235,43 @@ impl Iceberg {
         } else {
             random.next_double() * 2.0 * std::f64::consts::PI
         };
+        let cut = Cut {
+            angle,
+            middle: local,
+        };
         for y in 0..height - 3 {
             let radius = Self::radius_round(random, y, height, width);
-            self.carve(d, region, radius, y, shape, false, angle, local);
+            self.carve(d, region, shape, &cut, radius, y);
         }
         let mut y = -1;
         while y > -height + random.next_int_bounded(5) {
             let radius = Self::radius_steep(random, -y, height, width);
-            self.carve(d, region, radius, y, shape, true, angle, local);
+            self.carve(d, region, shape, &cut, radius, y);
             y -= 1;
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn carve(
         &self,
         d: &Decoration,
         region: &mut Region,
+        shape: &Shape,
+        cut: &Cut,
         radius: i32,
         y: i32,
-        shape: &Shape,
-        under_water: bool,
-        angle: f64,
-        local: [i32; 3],
     ) {
         let table = d.table.as_ref();
         let a = radius + 1 + shape.ellipse_a / 3;
         let c = (radius - 3).min(3) + shape.ellipse_c / 2 - 1;
         for xo in -a..a {
             for zo in -a..a {
-                if !inside(Self::signed_ellipse(xo, zo, local, a, c, angle)) {
+                if !inside(Self::signed_ellipse(xo, zo, cut.middle, a, c, cut.angle)) {
                     continue;
                 }
                 let pos = offset(shape.origin, [xo, y, zo]);
                 let s = region.get(pos);
                 if self.is_iceberg(table, s) || table.block_of(s) == self.snow_block {
-                    if under_water {
+                    if y < 0 {
                         region.set(pos, self.water_state, 3);
                     } else {
                         region.set(pos, self.air, 3);
@@ -275,18 +285,20 @@ impl Iceberg {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn generate_block(
         &self,
         d: &Decoration,
         region: &mut Region,
         random: &mut Random,
         shape: &Shape,
-        height: i32,
-        [xo, y, zo]: [i32; 3],
-        radius: i32,
-        a: i32,
+        cell: Cell,
     ) {
+        let Cell {
+            at: [xo, y, zo],
+            radius,
+            a,
+            height,
+        } = cell;
         let signed = if shape.ellipse {
             let mut c = shape.ellipse_c;
             if y > 0 && height - y <= 3 {
@@ -309,19 +321,17 @@ impl Iceberg {
         if signed > compare && random.next_double() > 0.9 {
             return;
         }
-        self.set_block(d, region, random, pos, height - y, height, shape);
+        self.set_block(d, region, random, shape, pos, &cell);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn set_block(
         &self,
         d: &Decoration,
         region: &mut Region,
         random: &mut Random,
-        pos: [i32; 3],
-        h_diff: i32,
-        height: i32,
         shape: &Shape,
+        pos: [i32; 3],
+        &Cell { at, height, .. }: &Cell,
     ) {
         let table = d.table.as_ref();
         let s = region.get(pos);
@@ -333,7 +343,7 @@ impl Iceberg {
         let divisor = if shape.ellipse { 3 } else { 2 };
         if shape.snow_on_top
             && b != self.water
-            && (h_diff as f64)
+            && ((height - at[1]) as f64)
                 <= (random.next_int_bounded((height / divisor).max(1)) as f64) + height as f64 * 0.6
             && randomness
         {
@@ -374,23 +384,17 @@ impl Iceberg {
         (scale / 2.0).ceil() as i32
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn smooth(
-        &self,
-        d: &Decoration,
-        region: &mut Region,
-        origin: [i32; 3],
-        width: i32,
-        height: i32,
-        ellipse: bool,
-        ellipse_a: i32,
-    ) {
+    fn smooth(&self, d: &Decoration, region: &mut Region, shape: &Shape, width: i32, height: i32) {
         let table = d.table.as_ref();
-        let a = if ellipse { ellipse_a } else { width / 2 };
+        let a = if shape.ellipse {
+            shape.ellipse_a
+        } else {
+            width / 2
+        };
         for x in -a..=a {
             for z in -a..=a {
                 for y in 0..=height {
-                    let pos = offset(origin, [x, y, z]);
+                    let pos = offset(shape.origin, [x, y, z]);
                     let s = region.get(pos);
                     let iceberg = self.is_iceberg(table, s);
                     if !iceberg && table.block_of(s) != self.snow {
@@ -613,10 +617,10 @@ impl Geode {
 
     fn noise(&self, seed: i64) -> Result<Arc<Stack>, String> {
         let mut cache = self.noise.lock().map_err(|_| "geode noise poisoned")?;
-        if let Some((s, noise)) = cache.as_ref() {
-            if *s == seed {
-                return Ok(noise.clone());
-            }
+        if let Some((s, noise)) = cache.as_ref()
+            && *s == seed
+        {
+            return Ok(noise.clone());
         }
         let parameters = NormalNoise::create_parity(-4, &[1.0])?;
         let noise = Arc::new(parameters.create(&mut Random::legacy(seed)));
@@ -967,22 +971,22 @@ impl MonsterRoom {
                 if walls == 1 {
                     let state = self.reorient(table, region, chest_pos)?;
                     safe_set(table, region, chest_pos, state, &self.protected);
-                    if let Some(be) = region.block_entity(chest_pos)? {
-                        if matches!(be.kind, "minecraft:chest" | "minecraft:trapped_chest") {
-                            be.loot_table = Some("minecraft:chests/simple_dungeon".into());
-                            be.loot_seed = random.next_long();
-                        }
+                    if let Some(be) = region.block_entity(chest_pos)?
+                        && matches!(be.kind, "minecraft:chest" | "minecraft:trapped_chest")
+                    {
+                        be.loot_table = Some("minecraft:chests/simple_dungeon".into());
+                        be.loot_seed = random.next_long();
                     }
                     break;
                 }
             }
         }
         safe_set(table, region, origin, self.spawner_state, &self.protected);
-        if let Some(be) = region.block_entity(origin)? {
-            if be.kind == "minecraft:mob_spawner" {
-                let mob = MOBS[random.next_int_bounded(4) as usize];
-                be.spawner_entity = Some(mob.into());
-            }
+        if let Some(be) = region.block_entity(origin)?
+            && be.kind == "minecraft:mob_spawner"
+        {
+            let mob = MOBS[random.next_int_bounded(4) as usize];
+            be.spawner_entity = Some(mob.into());
         }
         Ok(true)
     }

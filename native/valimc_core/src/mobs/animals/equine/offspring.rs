@@ -3,7 +3,7 @@
 //! mother's.
 
 use super::{
-    base, fresh, int, other, set_health, Bases, Breed, Equine, Of, HEALTH, JUMP_STRENGTH, SPEED,
+    Bases, Breed, Equine, HEALTH, JUMP_STRENGTH, Of, SPEED, base, fresh, int, other, set_health,
 };
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
@@ -76,14 +76,15 @@ pub struct Herd {
 /// `finalizeSpawn` of a `breed` in a herd.
 pub fn finalize(breed: Breed, t: &mut Turn, reason: &Atom, herd: &mut Herd) {
     // A zombie horse that spawns by itself comes with a horseman.
-    if breed == Breed::Zombie && reason.as_str() == "natural" {
-        if let Some(mut rider) = spawn::rider(t, "minecraft:zombie", reason, |_| {}) {
-            if let Some(spear) = animals::item(t.level.facts, "minecraft:iron_spear") {
-                let spear = crate::mobs::monsters::stack(spear);
-                rider.body.mob.equipment.set(Slot::Mainhand, Some(spear));
-            }
-            t.effect(Effect::SpawnBody(Box::new(rider)));
+    if breed == Breed::Zombie
+        && reason.as_str() == "natural"
+        && let Some(mut rider) = spawn::rider(t, "minecraft:zombie", reason, |_| {})
+    {
+        if let Some(spear) = animals::item(t.level.facts, "minecraft:iron_spear") {
+            let spear = crate::mobs::monsters::stack(spear);
+            rider.body.mob.equipment.set(Slot::Mainhand, Some(spear));
         }
+        t.effect(Effect::SpawnBody(Box::new(rider)));
     }
     if breed.camel() {
         super::camel::spawned(t);

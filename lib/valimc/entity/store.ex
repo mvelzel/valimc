@@ -895,15 +895,9 @@ defmodule Valimc.Entity.Store do
     do: row
 
   defp native_sync(%{native: ref}, id, position, %NativeBody{} = row) do
-    case Native.mob_section_sync(
-           ref,
-           id,
-           position,
-           {row.yaw, row.pitch, row.head_yaw},
-           row.velocity,
-           row.on_ground,
-           row.portal_cooldown
-         ) do
+    stance = {position, {row.yaw, row.pitch, row.head_yaw}, row.velocity, row.on_ground}
+
+    case Native.mob_section_sync(ref, id, stance, row.portal_cooldown) do
       {:ok, {_, _, {_, new}}} -> NativeBody.merge(new, row)
       {:error, _} -> row
     end

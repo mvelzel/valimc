@@ -236,10 +236,7 @@ defmodule Valimc.World.BlockRules do
 
     stores = for %Valimc.World.Blocks{ref: sibling} <- siblings, do: sibling
 
-    args = [
-      ref,
-      stores,
-      native(),
+    packed = {
       pack(changes),
       pack(ticks),
       for(
@@ -248,13 +245,14 @@ defmodule Valimc.World.BlockRules do
         do: <<x::32-signed, y::32-signed, z::32-signed, fluid>>
       ),
       for(action <- actions, into: <<>>, do: pack_action(action)),
-      absent,
-      :rand.uniform(1 <<< 62),
       Map.get(input, :options, 0),
       pack_redstone(Map.get(input, :redstone)),
       pack_random(random),
-      level(Map.get(input, :level, %{}))
-    ]
+      level(Map.get(input, :level, %{})),
+      :rand.uniform(1 <<< 62)
+    }
+
+    args = [ref, stores, native(), absent, packed]
 
     {:ok,
      {{changed, destroyed, scheduled, fluid, events, results}, {stopped, skipped, updates},
@@ -708,7 +706,9 @@ defmodule Valimc.World.BlockRules do
     seed = :rand.uniform(1 <<< 62)
     outputs = for {{x, y, z}, output} <- outputs, do: {{x, y, z}, output}
 
-    case Native.block_place(ref, stores, native(), item, values, position, absent, seed, outputs) do
+    click = {item, position, values, seed}
+
+    case Native.block_place(ref, stores, native(), absent, outputs, click) do
       {:ok, nil} -> nil
       {:ok, writes} -> for {x, y, z, state} <- writes, do: {{x, y, z}, state}
     end

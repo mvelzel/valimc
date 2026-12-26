@@ -2,8 +2,8 @@
 //! vanilla stages check them on the real facts).
 
 use super::super::combat::{self, Attacker, Event, Hit, NoFamilies, NoMind, Rules, SoundRef};
-use super::super::facts::tests::json;
 use super::super::facts::MobFacts;
+use super::super::facts::tests::json;
 use super::super::model::{Effects, Health, NativeMob, Rung, Slot};
 use super::super::random::LegacyRandom;
 use super::super::term::{Map, Value};
@@ -1008,7 +1008,7 @@ fn attributes_values_and_mob_hits() {
     assert_eq!(hit.attacker.as_ref().unwrap().entity_id, 5);
     assert_eq!(hit.extra_knockback.unwrap().0, 0.0);
     let synced = mob::synced(&fx.living, &fx.mob, ty, &zombie.body.mob.attributes);
-    assert!(synced.windows(2).all(|w| w[0].id < w[1].id));
+    assert!(synced.array_windows().all(|[a, b]| a.id < b.id));
     let values = body::values(&rules, ty, &zombie.body);
     assert_eq!(values.len(), 12);
     assert_eq!(values[7].1, Value::Float(20.0));
@@ -1054,7 +1054,7 @@ fn the_ai_mind_hears_hurts_and_resets_its_ambient_timer() {
 /// effects and what it does.
 #[test]
 fn requirements_ask_what_an_entity_wears_has_and_does() {
-    use enchant::{Context, EntityView, ValueHook, SNEAKING, SPRINTING};
+    use enchant::{Context, EntityView, SNEAKING, SPRINTING, ValueHook};
     let mob = mob_facts();
     let value = |predicate: &str, view: &EntityView| {
         let text = format!(

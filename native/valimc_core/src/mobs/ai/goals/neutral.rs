@@ -4,11 +4,11 @@
 //! angry at. A type passes its persistent anger range (`{min, max}` ticks).
 //! `ResetUniversalAngerTargetGoal` is its goal.
 
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::level::{Difficulty, Level};
 use crate::mobs::sensing::{self, Entity, GameMode, Kind, Ref};
 use crate::physics::Aabb;

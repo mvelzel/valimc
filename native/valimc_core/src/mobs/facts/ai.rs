@@ -5,8 +5,8 @@
 //! packet's fields. `Mth.atan2`'s tables are `physics::mob`'s and each
 //! state's path type and flags the path crate's (`path_facts_init`).
 
-use super::{float_bits, hex_bytes, int, map, optional_string, string, Context, Slot};
-use crate::mobs::living::enchant::{float_provider, FloatProvider};
+use super::{Context, Slot, float_bits, hex_bytes, int, map, optional_string, string};
+use crate::mobs::living::enchant::{FloatProvider, float_provider};
 use crate::physics::cells::CellMap;
 use crate::worldgen::json::Json;
 

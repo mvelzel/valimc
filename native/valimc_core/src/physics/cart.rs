@@ -6,17 +6,17 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::collide::{collide_with, colliders, scan_cells, Extra};
+use super::collide::{Extra, collide_with, colliders, scan_cells};
 use super::facts::Facts;
-use super::fluid::{contacts, current_in, normalize, Pushed};
+use super::fluid::{Pushed, contacts, current_in, normalize};
 use super::item::ItemFault;
-use super::loose::{bounded, breaks_fall, f32r, position_ok, translated, MAX_SCAN};
+use super::loose::{MAX_SCAN, bounded, breaks_fall, f32r, position_ok, translated};
 use super::mob::{atan2, push};
-use super::passage::{falling, pass, Passed, Passer};
+use super::passage::{Passed, Passer, falling, pass};
 use super::player::contacts::Touched;
 use super::player::paths::{self, Path};
 use super::player::pose::Dimensions;
-use super::response::{respond, Response};
+use super::response::{Response, respond};
 use super::source::{BlockSource, Unreadable};
 use super::support::{motion_at, on_pos, supporting};
 use super::vehicle::body;
@@ -523,12 +523,13 @@ fn along_track(
     cart.velocity = [speed * dx / length, vy, speed * dz / length];
     let mut halts = track == Track::Powered(false);
     // A rider's keys give a slow minecart a nudge.
-    if let Some(intent) = cart.intent.filter(|i| square(*i) > 0.0) {
-        if square(normalize(intent)) > 0.0 && flat(cart.velocity) < 0.01 {
-            cart.velocity[0] += intent[0] * 0.001;
-            cart.velocity[2] += intent[2] * 0.001;
-            halts = false;
-        }
+    if let Some(intent) = cart.intent.filter(|i| square(*i) > 0.0)
+        && square(normalize(intent)) > 0.0
+        && flat(cart.velocity) < 0.01
+    {
+        cart.velocity[0] += intent[0] * 0.001;
+        cart.velocity[2] += intent[2] * 0.001;
+        halts = false;
     }
     if halts {
         cart.velocity = if flat(cart.velocity).sqrt() < 0.03 {
@@ -815,11 +816,12 @@ pub fn tick_all(w: &World, carts: &mut [Cart], near: &[Near]) -> Vec<Result<Outc
             } else {
                 n.living && n.rides != Some(i)
             };
-            if pushes && n.bbox.intersects(&boxes[i]) {
-                if let Some(p) = shove(next.position, n.position) {
-                    add(&mut next.velocity, [-p[0], -p[1]]);
-                    out.pushed.push((j, [p[0] / 4.0, 0.0, p[1] / 4.0]));
-                }
+            if pushes
+                && n.bbox.intersects(&boxes[i])
+                && let Some(p) = shove(next.position, n.position)
+            {
+                add(&mut next.velocity, [-p[0], -p[1]]);
+                out.pushed.push((j, [p[0] / 4.0, 0.0, p[1] / 4.0]));
             }
         }
         // Not vanilla's order: what it may reach, sideways at its top speed.
@@ -841,9 +843,7 @@ pub fn tick_all(w: &World, carts: &mut [Cart], near: &[Near]) -> Vec<Result<Outc
         );
         let result = step(w, &mut next, &solids, &mut out).and_then(|()| {
             let own = cart_box(&next);
-            meet(
-                i, &mut next, &own, carts, &boxes, near, &mut taken, &mut out,
-            );
+            meet(i, &mut next, carts, &boxes, near, &mut taken, &mut out);
             fluids(w, &mut next, &mut out)?;
             out.speed = next.velocity;
             boxes[i] = own;
@@ -856,17 +856,16 @@ pub fn tick_all(w: &World, carts: &mut [Cart], near: &[Near]) -> Vec<Result<Outc
 }
 
 /// `pushAndPickupEntities`.
-#[allow(clippy::too_many_arguments)]
 fn meet(
     i: usize,
     cart: &mut Cart,
-    own: &Aabb,
     carts: &mut [Cart],
     boxes: &[Aabb],
     near: &[Near],
     taken: &mut [bool],
     out: &mut Outcome,
 ) {
+    let own = cart_box(cart);
     let side = 0.2f32 as f64;
     let area = Aabb::new(
         [own.min[0] - side, own.min[1], own.min[2] - side],

@@ -2,8 +2,8 @@
 //! diagonals, breaching the surface for a dolphin.
 
 use super::types::*;
-use super::walk::{clockwise, ALL, HORIZONTAL};
-use super::{Search, SWIMMABLE};
+use super::walk::{ALL, HORIZONTAL, clockwise};
+use super::{SWIMMABLE, Search};
 
 /// `getStart`: the box's lower corner, half a block up.
 pub(super) fn start(s: &mut Search) -> usize {

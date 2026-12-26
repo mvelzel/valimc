@@ -133,11 +133,7 @@ pub fn biome_type(t: &mut Turn) -> i64 {
     let biome = Some(t.level.biome(t.block()));
     let n = spawn::level_int(t, 100);
     if facts.biome_in(biome, "minecraft:spawns_white_rabbits") {
-        if n < 80 {
-            1
-        } else {
-            3
-        }
+        if n < 80 { 1 } else { 3 }
     } else if facts.biome_in(biome, "minecraft:spawns_gold_rabbits") {
         4
     } else if n < 50 {

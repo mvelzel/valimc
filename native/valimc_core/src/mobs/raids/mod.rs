@@ -207,7 +207,6 @@ impl Bar {
 
     fn set_progress(&mut self, progress: f32, out: &mut Output) {
         // `progress != this.progress` on floats: NaN always differs.
-        #[allow(clippy::float_cmp)]
         if progress != self.progress {
             self.progress = progress;
             self.op_all(BarOp::Progress(progress), out);
@@ -498,11 +497,7 @@ fn clamp01(v: f32) -> f32 {
     if v < 0.0 {
         0.0
     } else if v.is_nan() || v > 1.0 {
-        if v.is_nan() {
-            v
-        } else {
-            1.0
-        }
+        if v.is_nan() { v } else { 1.0 }
     } else {
         v
     }
@@ -756,10 +751,10 @@ impl Raid {
                 if s.patrol_leader {
                     self.remove_leader(wave);
                 }
-                if let Some(hero) = s.hero {
-                    if !self.heroes.contains(&hero) {
-                        self.heroes.push(hero);
-                    }
+                if let Some(hero) = s.hero
+                    && !self.heroes.contains(&hero)
+                {
+                    self.heroes.push(hero);
                 }
                 if self.remove_member(&uuid, false, out).is_some() {
                     out.leave.push(uuid);
@@ -813,10 +808,10 @@ impl Raid {
                 } else {
                     let cached = self.spawn_pos.is_some();
                     let mut find = !cached && self.cooldown % 5 == 0;
-                    if let Some(p) = self.spawn_pos {
-                        if !world.entity_ticking(p) {
-                            find = true;
-                        }
+                    if let Some(p) = self.spawn_pos
+                        && !world.entity_ticking(p)
+                    {
+                        find = true;
                     }
                     if find {
                         self.spawn_pos = self.find_spawn_pos(world, 8);
@@ -1039,11 +1034,7 @@ impl Raid {
             }
             RaiderKind::Ravager => i32::from(!easy && bonus),
         };
-        if n > 0 {
-            self.random.int(n + 1)
-        } else {
-            0
-        }
+        if n > 0 { self.random.int(n + 1) } else { 0 }
     }
 
     /// `spawnGroup(level, pos)`: each type's default count and bonus

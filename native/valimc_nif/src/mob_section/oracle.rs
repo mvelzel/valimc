@@ -98,28 +98,38 @@ fn mob_section_oracle_brain(
     Ok(atoms::ok())
 }
 
-/// A villager `id` as the village oracle made it (after
-/// `mob_section_oracle_prepare`): its brain built with the oracle's
-/// gates (`[{key, random state}]`) and activity order (`[{priority,
-/// [activity]}]`), its sensors' countdowns, the gates each remade brain
-/// takes, at the `scheduled` activity from game time
-/// `time`; then its mind's random the state `random` and, where given,
-/// when it last slept.
-#[rustler::nif]
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn mob_section_oracle_villager(
-    env: Env,
-    res: ResourceArc<MobSectionRes>,
-    id: i32,
+/// A brain as the village oracle made it: its gates (`[{key, random state}]`)
+/// and activity order (`[{priority, [activity]}]`), its sensors' countdowns
+/// and the gates each remade brain takes.
+#[derive(rustler::NifTuple)]
+struct OracleBrain {
     gates: Vec<(String, u64)>,
     order: Vec<(i32, Vec<String>)>,
     sensors: Vec<i32>,
     refresh: Vec<Vec<(String, u64)>>,
+}
+
+/// A villager `id` as the village oracle made it (after
+/// `mob_section_oracle_prepare`): its brain, at the `scheduled` activity from game time
+/// `time`; then its mind's random the state `random` and, where given,
+/// when it last slept.
+#[rustler::nif]
+fn mob_section_oracle_villager(
+    env: Env,
+    res: ResourceArc<MobSectionRes>,
+    id: i32,
+    brain: OracleBrain,
     timing: (String, i64, u64, Option<i64>),
 ) -> NifResult<Atom> {
     use valimc_core::mobs::ai::brain::{Activity, Mem, MemValue};
     use valimc_core::mobs::brains::villager::Villager;
     use valimc_core::mobs::random::LegacyRandom;
+    let OracleBrain {
+        gates,
+        order,
+        sensors,
+        refresh,
+    } = brain;
     let (scheduled, time, random, slept) = timing;
     let rules = rules()?;
     let kinds = crate::mob_facts::kinds()?;

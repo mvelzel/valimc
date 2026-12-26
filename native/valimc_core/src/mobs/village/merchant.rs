@@ -15,7 +15,7 @@
 use crate::mobs::combat::{self, Event, Rules, SoundRef};
 use crate::mobs::model::{NativeMob, Rung};
 use crate::mobs::sensing::Uuid;
-use crate::mobs::term::{Map, Value, NIL};
+use crate::mobs::term::{Map, NIL, Value};
 
 pub const VILLAGER: &str = "minecraft:villager";
 pub const WANDERING_TRADER: &str = "minecraft:wandering_trader";
@@ -428,25 +428,24 @@ pub fn gossip_event(
     let mut gossips = super::gossip::Gossips::of(data.get("gossips"));
     gossips.add(target, ty, amount);
     data.set("gossips", gossips.value());
-    if uuid_of(data, "trading") == Some(*target) {
-        if let Some(mut offers) = data
+    if uuid_of(data, "trading") == Some(*target)
+        && let Some(mut offers) = data
             .get("offers")
             .and_then(Value::as_list)
             .map(<[Value]>::to_vec)
-        {
-            prices(data, Some(*target), &mut offers);
-            data.set("offers", Value::List(offers));
-        }
+    {
+        prices(data, Some(*target), &mut offers);
+        data.set("offers", Value::List(offers));
     }
 }
 
 /// `updateSpecialPrices` for its trading player, if any.
 pub fn reprice(mob: &mut NativeMob) {
-    if trading(mob).is_some() {
-        if let Some(mut offers) = offers_of(mob) {
-            special_prices(mob, &mut offers);
-            mob.body.data.set("offers", Value::List(offers));
-        }
+    if trading(mob).is_some()
+        && let Some(mut offers) = offers_of(mob)
+    {
+        special_prices(mob, &mut offers);
+        mob.body.data.set("offers", Value::List(offers));
     }
 }
 

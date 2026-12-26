@@ -4,7 +4,7 @@
 //! jockey's (`IsChickenJockey`) and the ticks before it lays (`EggLayTime`,
 //! 6,000 to 11,999).
 
-use super::{age, variants, Animal, Species};
+use super::{Animal, Species, age, variants};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE};

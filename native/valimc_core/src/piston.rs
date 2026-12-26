@@ -44,11 +44,7 @@ impl Moving {
     /// `getMovementDirection`.
     pub fn movement(&self) -> usize {
         let d = self.direction as usize;
-        if self.extending {
-            d
-        } else {
-            d ^ 1
-        }
+        if self.extending { d } else { d ^ 1 }
     }
 
     /// The big-endian record the owner and the stores exchange: position,

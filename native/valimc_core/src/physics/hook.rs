@@ -6,20 +6,20 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::collide::{collide_with, colliders, scan_cells, Extra};
-use super::facts::{Facts, EMPTY, WATER};
-use super::fluid::{contacts, current_in, surface, Pushed};
+use super::collide::{Extra, collide_with, colliders, scan_cells};
+use super::facts::{EMPTY, Facts, WATER};
+use super::fluid::{Pushed, contacts, current_in, surface};
 use super::item::ItemFault;
 use super::loose::{bounded, breaks_fall, f32r, position_ok, translated};
 use super::mob::atan2;
-use super::passage::{self, falling, Kind, Passed, Passer};
+use super::passage::{self, Kind, Passed, Passer, falling};
 use super::player::paths::{self, Path};
 use super::player::pose::Dimensions;
 use super::projectile::{
-    horizontal, length_sqr, lerp_rotation, move_hit_in, normalize, outside_owner, pitch, scale,
-    Hit, Projectile, Target, RADIANS_TO_DEGREES,
+    Hit, Projectile, RADIANS_TO_DEGREES, Surroundings, Target, horizontal, length_sqr,
+    lerp_rotation, move_hit_in, normalize, outside_owner, pitch, scale,
 };
-use super::response::{respond, Response};
+use super::response::{Response, respond};
 use super::source::{BlockSource, Unreadable};
 use super::support::{motion_at, on_pos, supporting};
 use super::table::Context;
@@ -428,13 +428,16 @@ impl Tick<'_> {
             last_state: None,
         };
         self.hit = move_hit_in(
-            self.w.source,
-            self.w.facts,
+            &Surroundings {
+                source: self.w.source,
+                facts: self.w.facts,
+                targets: self.around.targets,
+                border: self.w.border,
+                fast_lava: self.w.fast_lava,
+            },
             &flying,
             &body(h.position),
-            self.around.targets,
             h.age + 1,
-            self.w.border,
             &falling(h.position[1], h.fall),
         )?;
         match &self.hit {

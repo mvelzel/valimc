@@ -41,7 +41,7 @@ use valimc_core::spawning::census::Counted;
 use valimc_core::spawning::facts::{Category, Facts};
 use valimc_core::spawning::level::{Level, WORLD_SURFACE};
 use valimc_core::spawning::reinforce;
-use valimc_core::spawning::rules::{overlaps, Player, World};
+use valimc_core::spawning::rules::{Player, World, overlaps};
 use valimc_core::spawning::spawner::{self, Charges, Despawn, Drawn, SpawnState, Tick};
 use valimc_core::spawning::structures::{Area, Areas, Kept};
 use valimc_core::spawning::trial_spawner;
@@ -313,10 +313,10 @@ struct Chunk<'g> {
 
 impl<'g, 'r> Stores<'g, 'r> {
     fn section(&self, key: (i32, i32)) -> Option<usize> {
-        if let Some((k, i)) = self.last.get() {
-            if k == key {
-                return Some(i);
-            }
+        if let Some((k, i)) = self.last.get()
+            && k == key
+        {
+            return Some(i);
         }
         let i = *self.index.get(&key)?;
         self.last.set(Some((key, i)));
@@ -328,10 +328,10 @@ impl<'g, 'r> Stores<'g, 'r> {
     }
 
     fn chunk(&self, at: (i32, i32)) -> Option<Chunk<'g>> {
-        if let Some(c) = self.column.get() {
-            if c.at == at {
-                return Some(c);
-            }
+        if let Some(c) = self.column.get()
+            && c.at == at
+        {
+            return Some(c);
         }
         let i = self.section(key_of(at))?;
         if self.absent[i] & bit(at) != 0 {
@@ -401,10 +401,10 @@ impl Level for Stores<'_, '_> {
     }
 
     fn biome(&self, p: [i32; 3]) -> u16 {
-        if let Some((at, biome)) = self.biome.get() {
-            if at == p {
-                return biome;
-            }
+        if let Some((at, biome)) = self.biome.get()
+            && at == p
+        {
+            return biome;
         }
         let quart = valimc_core::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
         let biome = self
@@ -772,10 +772,10 @@ fn spawns(
             if !charged.contains(&kind) || !level.holds((at[0] >> 4, at[2] >> 4)) {
                 return;
             }
-            if let Some(&(_, c)) = world.mobs(at).costs.get(&kind) {
-                if c != 0.0 {
-                    out.push((at, c));
-                }
+            if let Some(&(_, c)) = world.mobs(at).costs.get(&kind)
+                && c != 0.0
+            {
+                out.push((at, c));
             }
         };
         for guard in guards.iter().flatten() {
@@ -844,31 +844,13 @@ fn spawns(
     // `checkDespawn`, after the spawning as vanilla's entity tick: the
     // owners' mobs, then the native ones, section by section in id order.
     let (mut discarded, mut reset) = (Vec::new(), Vec::new());
-    let mut check = |key: (i32, i32),
-                     id: u32,
-                     kind: u16,
-                     pos: [f64; 3],
-                     persistent: bool,
-                     idle: i32,
-                     lived: i32,
-                     patrolling: bool,
-                     jockey: bool| {
+    let mut check = |key: (i32, i32), id: u32, kind: u16, pos: [f64; 3], stay: spawner::Stay| {
         let Some(kind) = facts.kind(kind) else {
             return;
         };
-        match spawner::despawn(
-            world,
-            kind,
-            pos,
-            persistent,
-            idle,
-            lived,
-            patrolling,
-            jockey,
-            &mut finalize,
-        ) {
+        match spawner::despawn(world, kind, pos, stay, &mut finalize) {
             Despawn::Discard => discarded.push((key, id)),
-            Despawn::Reset if idle > 0 => reset.push((key, id)),
+            Despawn::Reset if stay.idle > 0 => reset.push((key, id)),
             _ => {}
         }
     };
@@ -903,11 +885,13 @@ fn spawns(
                 id as u32,
                 c.kind,
                 slot.mob.position,
-                c.persistent,
-                clamp(idle),
-                clamp(lived),
-                flag("patrolling"),
-                flag("jockey"),
+                spawner::Stay {
+                    persistent: c.persistent,
+                    idle: clamp(idle),
+                    lived: clamp(lived),
+                    patrolling: flag("patrolling"),
+                    jockey: flag("jockey"),
+                },
             );
         }
     }

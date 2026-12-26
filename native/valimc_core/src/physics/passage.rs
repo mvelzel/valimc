@@ -5,8 +5,8 @@
 //! contacts its owner turns into damage.
 
 use super::collide::inside_shape;
-use super::facts::{Facts, InsideKind, EMPTY};
-use super::item::{context, ItemFault};
+use super::facts::{EMPTY, Facts, InsideKind};
+use super::item::{ItemFault, context};
 use super::player::contacts::{self, Body, Source, Touched, Toucher};
 use super::player::paths::{Path, Visits, Walked};
 use super::player::pose::Dimensions;

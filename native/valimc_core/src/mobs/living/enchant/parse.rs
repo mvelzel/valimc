@@ -146,10 +146,10 @@ fn within(json: &Json) -> R<(i32, i32)> {
 fn items(mob: &MobFacts, json: &Json) -> R<Result<Vec<i32>, String>> {
     known(json, &["items"])?;
     let names = names(json.field("items")?)?;
-    if let [tag] = names.as_slice() {
-        if tag.starts_with('#') {
-            return Ok(Err(tag_name(tag)?));
-        }
+    if let [tag] = names.as_slice()
+        && tag.starts_with('#')
+    {
+        return Ok(Err(tag_name(tag)?));
     }
     let id = |name: &String| {
         let id = mob.items.id(&whole(name));
@@ -723,7 +723,7 @@ impl Engine {
             engine
                 .definitions
                 .insert(name.clone(), read.map_err(|e| format!("{name}: {e}"))?);
-            engine.asks |= engine.definitions[name].questions.len() > 0;
+            engine.asks |= !engine.definitions[name].questions.is_empty();
             let left_out = left_out.into_iter().map(|reason| (name.clone(), reason));
             engine.unsupported.extend(left_out);
         }

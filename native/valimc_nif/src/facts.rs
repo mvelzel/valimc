@@ -7,14 +7,14 @@ use crate::{atoms, done};
 use rustler::{Atom, Binary, NifMap, NifResult, Term};
 use valimc_core::light::LightFacts;
 use valimc_core::map::MapColours;
+use valimc_core::physics::Aabb;
+use valimc_core::physics::VoxelShape;
 use valimc_core::physics::facts::{
     self as physics, Boundary, Climb, Fluid, Hazard, Inside, InsideKind, InsideShape, Motion,
     PlayerFacts,
 };
 use valimc_core::physics::player::pose::Dimensions;
 use valimc_core::physics::table::Entry;
-use valimc_core::physics::Aabb;
-use valimc_core::physics::VoxelShape;
 use valimc_core::{BlockFlags, StateFacts};
 
 pub(crate) static FLAGS: Cell<BlockFlags> = Cell::new();
@@ -247,10 +247,12 @@ fn physics_facts(p: &Physics, flags: Vec<u64>, count: usize) -> Option<physics::
         shapes,
         entries,
         shape_states,
-        scaffolding,
-        shape(&p.scaffolding_stable)?,
-        shape(&p.scaffolding_bottom)?,
-        p.scaffolding_below_height,
+        valimc_core::physics::Scaffolding {
+            states: scaffolding,
+            stable: shape(&p.scaffolding_stable)?,
+            bottom: shape(&p.scaffolding_bottom)?,
+            below_height: p.scaffolding_below_height,
+        },
         shape(&p.powder_snow_falling)?,
     )?;
     table.piston_heads = p
@@ -308,12 +310,9 @@ fn physics_facts(p: &Physics, flags: Vec<u64>, count: usize) -> Option<physics::
     let mut facts = physics::Facts::new(
         table,
         flags,
-        p.motion_states.as_slice().to_vec(),
-        motion,
-        p.fluid_states.as_slice().to_vec(),
-        fluids,
-        p.boundary_states.as_slice().to_vec(),
-        boundaries,
+        (p.motion_states.as_slice().to_vec(), motion),
+        (p.fluid_states.as_slice().to_vec(), fluids),
+        (p.boundary_states.as_slice().to_vec(), boundaries),
     )?;
     facts.player = player;
     // Explosion resistance per state (VMC-050a); a negative palette entry is none.

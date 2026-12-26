@@ -425,7 +425,7 @@ impl MobSection {
         let census = &mut self.census;
         self.slots
             .iter_mut()
-            .filter(move |(&id, _)| keep(id))
+            .filter(move |&(&id, _)| keep(id))
             .map(move |(&id, s)| {
                 note(census, id, s, limit);
                 (id, &mut s.mob)
@@ -625,10 +625,10 @@ impl MobSection {
                 .filter(|s| s.player || riders.contains(&s.id))
                 .collect();
             for &r in &riders {
-                if !mount.passengers.iter().any(|p| p.id == r) {
-                    if let Some(slot) = self.slots.get(&r) {
-                        mount.passengers.push(Seated::mob(slot.mob.uuid, r));
-                    }
+                if !mount.passengers.iter().any(|p| p.id == r)
+                    && let Some(slot) = self.slots.get(&r)
+                {
+                    mount.passengers.push(Seated::mob(slot.mob.uuid, r));
                 }
             }
             for r in arrived {
@@ -911,14 +911,13 @@ impl MobSection {
             // motion pass: the settled hash tells, without building its
             // record.
             let settled = Written::settled_of(&slot.mob);
-            if !full {
-                if let Some(w) = slot.written {
-                    if w.settled == settled {
-                        slot.waiting = true;
-                        cut.waiting = true;
-                        continue;
-                    }
-                }
+            if !full
+                && let Some(w) = slot.written
+                && w.settled == settled
+            {
+                slot.waiting = true;
+                cut.waiting = true;
+                continue;
             }
             let value = record::record(&slot.mob);
             let mut h = ChangeHasher::default();

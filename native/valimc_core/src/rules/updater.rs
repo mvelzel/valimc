@@ -21,7 +21,7 @@
 //! dropped: updates stop at owner borders until owners hold everything that
 //! can interact (VMC-077j).
 
-use super::{at, BlockAccess, Rules};
+use super::{BlockAccess, Rules, at};
 use crate::worldgen::blocks::{BlockTable, LIQUID_BLOCK};
 use crate::worldgen::random::Random;
 

@@ -3,12 +3,13 @@
 //! differently and are kept apart exactly as vanilla keeps them. A `Context`
 //! carries the cache cells shared by all samplers sampled through it.
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use super::beard::Beardifier;
-use super::density::{leaky_relu, squeeze, Axis, Metric, Unary};
+use super::density::{Axis, Metric, Unary, leaky_relu, squeeze};
 use super::java::{clamp, floor_div, floor_f32, floor_mod, fmax, fmin};
-use super::noise::{end_island_height, lerp, lerp3, Simplex, Stack};
+use super::noise::{Simplex, Stack, end_island_height, lerp, lerp3};
 use super::volume::{Volume, X, Y, Z};
 
 /// Context fields a sampler reads (blending and structure terrain); without
@@ -317,8 +318,8 @@ fn spline(node: &SplineNode, input: &mut dyn FnMut(usize) -> f32) -> f32 {
         }
     };
     // `Mth.binarySearch` for the first location above x (none for NaN).
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
-    let start = locations.partition_point(|&l| !(x < l)) as isize - 1;
+    let start =
+        locations.partition_point(|l| x.partial_cmp(l) != Some(Ordering::Less)) as isize - 1;
     let last = locations.len() - 1;
     if start < 0 {
         return extend(spline(&values[0], input), 0);

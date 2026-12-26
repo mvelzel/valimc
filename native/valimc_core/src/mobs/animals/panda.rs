@@ -10,7 +10,7 @@
 //! how long is its data's, which the client reads; none of it is saved, so a
 //! fresh mind starts it over. `Moods` is what only it knows.
 
-use super::{age, item_near, launch, take, tamable, Animal, Species};
+use super::{Animal, Species, age, item_near, launch, take, tamable};
 use crate::mobs::ai::control::jump;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f, reduced};
@@ -28,7 +28,7 @@ use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, Mob, MotionSet, Slot};
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::sensing::{inflate, Ref, SensedItem};
+use crate::mobs::sensing::{Ref, SensedItem, inflate};
 use crate::mobs::term::{Atom, Value};
 
 /// What it picks up and eats.
@@ -653,10 +653,10 @@ impl Species for Panda {
         if !facts.animal.food(self.type_id, Some(id)) {
             return Outcome::Pass;
         }
-        if let Some(s) = state.as_mut().filter(|s| s.target.is_some()) {
-            if let Some(m) = s.own.family_mut::<Moods>() {
-                m.got_bamboo = true;
-            }
+        if let Some(s) = state.as_mut().filter(|s| s.target.is_some())
+            && let Some(m) = s.own.family_mut::<Moods>()
+        {
+            m.got_bamboo = true;
         }
         let infinite = i.request.infinite;
         let mut done = Done {

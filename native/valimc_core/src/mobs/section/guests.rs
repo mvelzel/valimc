@@ -7,7 +7,7 @@
 //! it lives, with what it went through. A guest of a section whose owner
 //! holds it still (a plan runs on it) is a copy that is only seen.
 
-use super::{note, MobSection, Slot};
+use super::{MobSection, Slot, note};
 use crate::mobs::riding::{self, Mount};
 
 /// How far around the turning mobs guests are taken in, in chunks: the
@@ -145,12 +145,13 @@ impl MobSection {
     /// Guest `id` moves by `velocity` from its next turn on. Where that turn
     /// is still to come in this tick (`waits`), it tells where it went.
     pub fn pushed(&mut self, id: i32, velocity: [f64; 3], waits: bool) {
-        if let Some(slot) = self.slots.get_mut(&id) {
-            if !crate::mobs::tick::dragon(&slot.mob) && slot.mob.body.velocity != velocity {
-                slot.mob.body.velocity = velocity;
-                slot.quiet = false;
-                slot.touched |= !waits;
-            }
+        if let Some(slot) = self.slots.get_mut(&id)
+            && !crate::mobs::tick::dragon(&slot.mob)
+            && slot.mob.body.velocity != velocity
+        {
+            slot.mob.body.velocity = velocity;
+            slot.quiet = false;
+            slot.touched |= !waits;
         }
     }
 
@@ -167,12 +168,12 @@ impl MobSection {
         };
         self.uuids.remove(&slot.mob.uuid);
         self.timed.remove(&guest.id);
-        if slot.chunk != guest.chunk {
-            if let Some(ids) = self.chunks.get_mut(&slot.chunk) {
-                ids.remove(&guest.id);
-                if ids.is_empty() {
-                    self.chunks.remove(&slot.chunk);
-                }
+        if slot.chunk != guest.chunk
+            && let Some(ids) = self.chunks.get_mut(&slot.chunk)
+        {
+            ids.remove(&guest.id);
+            if ids.is_empty() {
+                self.chunks.remove(&slot.chunk);
             }
         }
         self.leave_riders(&mut slot, guests);
@@ -186,10 +187,10 @@ impl MobSection {
         slot.touched |= guest.touched;
         slot.noted = guest.noted;
         // It got off a boat or a minecart here.
-        if let (Some(v), None) = (guest.vehicle, slot.mob.body.mob.riding.vehicle_id) {
-            if let Some(mount) = home.mounts.get_mut(&v) {
-                mount.passengers.retain(|p| p.id != guest.id);
-            }
+        if let (Some(v), None) = (guest.vehicle, slot.mob.body.mob.riding.vehicle_id)
+            && let Some(mount) = home.mounts.get_mut(&v)
+        {
+            mount.passengers.retain(|p| p.id != guest.id);
         }
         if changed {
             let limit = home.note_limit();

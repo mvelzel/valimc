@@ -4,14 +4,14 @@ use super::*;
 
 const RANGE: &str = "minecraft:waypoint_transmit_range";
 
+/// `{id, base | nil, [{modifier id, amount, operation}], [{effect id,
+/// amplifier}]}`.
+type Transmitter = (i32, Option<f64>, Vec<(String, f64, i32)>, Vec<(i32, u8)>);
+
 /// The mobs whose own transmit range was changed, which alone may transmit a
-/// waypoint (a living type's is 0): `[{id, base | nil, [{modifier id, amount,
-/// operation}], [{effect id, amplifier}]}]`.
+/// waypoint (a living type's is 0).
 #[rustler::nif]
-#[allow(clippy::type_complexity)]
-fn mob_section_waypoints(
-    res: ResourceArc<MobSectionRes>,
-) -> NifResult<Vec<(i32, Option<f64>, Vec<(String, f64, i32)>, Vec<(i32, u8)>)>> {
+fn mob_section_waypoints(res: ResourceArc<MobSectionRes>) -> NifResult<Vec<Transmitter>> {
     let inner = read(&res)?;
     Ok(inner
         .section

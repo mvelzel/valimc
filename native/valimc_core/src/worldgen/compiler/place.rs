@@ -10,17 +10,19 @@ use std::sync::Arc;
 
 use super::{BiomeSource, Worldgen};
 use crate::column::{Column, HEIGHT as COLUMN_HEIGHT, MIN_Y as COLUMN_MIN_Y};
-use crate::rules::growth::{draw, Generated, Grower};
 use crate::rules::Rules;
+use crate::rules::growth::{Generated, Grower, draw};
 use crate::worldgen::blocks::BLOCK_ENTITY;
 use crate::worldgen::random::Random;
 use crate::worldgen::region::{Area, BlockEntityData, ProtoChunk, Region};
 use crate::worldgen::structure::jigsaw::JigsawConfig;
 use crate::worldgen::structure::piece::BoundingBox;
-use crate::worldgen::structure::place::{place_in_chunk, Ctx, Placer};
-use crate::worldgen::structure::{jigsaw_place, Start};
+use crate::worldgen::structure::place::{Ctx, Placer, place_in_chunk};
+use crate::worldgen::structure::{Start, jigsaw_place};
 use crate::worldgen::surface;
-use crate::worldgen::template::{Mirror, OwnTemplates, PlaceSettings, Processor, Rotation};
+use crate::worldgen::template::{
+    Mirror, OwnTemplates, PlaceAt, PlaceSettings, Processor, Rotation,
+};
 
 /// What `/place` places.
 #[derive(Clone, Debug)]
@@ -125,8 +127,8 @@ fn chunk_of(x: i32, z: i32) -> (i32, i32) {
 
 fn union(a: ((i32, i32), (i32, i32)), b: ((i32, i32), (i32, i32))) -> ((i32, i32), (i32, i32)) {
     (
-        (a.0 .0.min(b.0 .0), a.0 .1.min(b.0 .1)),
-        (a.1 .0.max(b.1 .0), a.1 .1.max(b.1 .1)),
+        (a.0.0.min(b.0.0), a.0.1.min(b.0.1)),
+        (a.1.0.max(b.1.0), a.1.1.max(b.1.1)),
     )
 }
 
@@ -152,6 +154,14 @@ fn jigsaw_config(pool: &str, target: &str, max_depth: i32) -> Result<JigsawConfi
     ]))
 }
 
+/// A placement at a block, with the structures the world has of its own.
+pub struct Placing<'a> {
+    pub biome_source: &'a BiomeSource,
+    pub placement: &'a Placement,
+    pub pos: [i32; 3],
+    pub own: &'a OwnTemplates,
+}
+
 impl Worldgen {
     fn structure_index(&mut self, biome_source: &BiomeSource, id: &str) -> Result<usize, String> {
         let env = self.structure_env(biome_source)?;
@@ -162,14 +172,14 @@ impl Worldgen {
             .ok_or_else(|| format!("unknown structure {id}"))
     }
 
-    /// Plans `placement` at block `pos`.
-    pub fn place_plan(
-        &mut self,
-        biome_source: &BiomeSource,
-        placement: &Placement,
-        pos: [i32; 3],
-        own: &OwnTemplates,
-    ) -> Result<Plan, String> {
+    /// Plans a placement.
+    pub fn place_plan(&mut self, what: &Placing) -> Result<Plan, String> {
+        let &Placing {
+            biome_source,
+            placement,
+            pos,
+            own,
+        } = what;
         let here = chunk_of(pos[0], pos[2]);
         let plan = match placement {
             Placement::Feature(_)
@@ -243,10 +253,10 @@ impl Worldgen {
                 }
             }
         };
-        if let Plan::Chunks { area, .. } = plan {
-            if area.1 .0 - area.0 .0 >= MAX_SPAN || area.1 .1 - area.0 .1 >= MAX_SPAN {
-                return Ok(Plan::TooLarge);
-            }
+        if let Plan::Chunks { area, .. } = plan
+            && (area.1.0 - area.0.0 >= MAX_SPAN || area.1.1 - area.0.1 >= MAX_SPAN)
+        {
+            return Ok(Plan::TooLarge);
         }
         Ok(plan)
     }
@@ -299,14 +309,17 @@ impl Worldgen {
     /// returns false (a feature or template that placed nothing).
     pub fn place(
         &mut self,
-        biome_source: &BiomeSource,
-        placement: &Placement,
-        pos: [i32; 3],
+        what: &Placing,
         chunks: Vec<ProtoChunk>,
         seed: i64,
         live: Option<&Rules>,
-        own: &OwnTemplates,
     ) -> Result<Option<Placed>, String> {
+        let &Placing {
+            biome_source,
+            placement,
+            pos,
+            own,
+        } = what;
         let decoration = self.decoration(biome_source)?;
         let templates = match placement {
             Placement::Template { .. } | Placement::Jigsaw { .. } => {
@@ -391,11 +404,9 @@ impl Worldgen {
                         &decoration,
                         &mut region,
                         &template,
-                        pos,
-                        pos,
+                        PlaceAt::alone(pos, update),
                         &settings,
                         &mut random,
-                        update,
                     )?
                 }
                 Placement::Structure(_) => {
@@ -506,41 +517,40 @@ fn grow_tree(
     let table = decoration.table.clone();
     let sapling = region.get(pos);
     let block = table.block_of(sapling);
-    if let Some(mega) = draw(&grower.mega, &mut |b| random.next_int_bounded(b)) {
-        if let Some(feature) = decoration.features.get(mega).cloned() {
-            // `findTwoByTwoSaplingPos`: dx 0 then -1, each with dz 0 then -1.
-            let square = [(0, 0), (0, -1), (-1, 0), (-1, -1)]
-                .into_iter()
-                .find(|&(dx, dz)| {
-                    [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|&(x, z)| {
-                        table.block_of(region.get([pos[0] + dx + x, pos[1], pos[2] + dz + z]))
-                            == block
-                    })
-                });
-            if let Some((dx, dz)) = square {
-                let cells: Vec<([i32; 3], u16)> = [(0, 0), (1, 0), (0, 1), (1, 1)]
-                    .iter()
-                    .map(|&(x, z)| {
-                        let p = [pos[0] + dx + x, pos[1], pos[2] + dz + z];
-                        (p, region.get(p))
-                    })
-                    .collect();
-                for &(p, state) in &cells {
-                    region.set(p, table.remains[state as usize], 818);
-                }
-                if feature.place(
-                    decoration,
-                    region,
-                    random,
-                    [pos[0] + dx, pos[1], pos[2] + dz],
-                )? {
-                    return Ok(true);
-                }
-                for &(p, state) in &cells {
-                    region.set(p, state, 260);
-                }
-                return Ok(false);
+    if let Some(mega) = draw(&grower.mega, &mut |b| random.next_int_bounded(b))
+        && let Some(feature) = decoration.features.get(mega).cloned()
+    {
+        // `findTwoByTwoSaplingPos`: dx 0 then -1, each with dz 0 then -1.
+        let square = [(0, 0), (0, -1), (-1, 0), (-1, -1)]
+            .into_iter()
+            .find(|&(dx, dz)| {
+                [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|&(x, z)| {
+                    table.block_of(region.get([pos[0] + dx + x, pos[1], pos[2] + dz + z])) == block
+                })
+            });
+        if let Some((dx, dz)) = square {
+            let cells: Vec<([i32; 3], u16)> = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .iter()
+                .map(|&(x, z)| {
+                    let p = [pos[0] + dx + x, pos[1], pos[2] + dz + z];
+                    (p, region.get(p))
+                })
+                .collect();
+            for &(p, state) in &cells {
+                region.set(p, table.remains[state as usize], 818);
             }
+            if feature.place(
+                decoration,
+                region,
+                random,
+                [pos[0] + dx, pos[1], pos[2] + dz],
+            )? {
+                return Ok(true);
+            }
+            for &(p, state) in &cells {
+                region.set(p, state, 260);
+            }
+            return Ok(false);
         }
     }
     let flowers = table.tag("minecraft:flowers")?.clone();

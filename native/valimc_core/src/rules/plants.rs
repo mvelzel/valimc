@@ -10,9 +10,9 @@
 //! `GROW_TREE` and the owner places them through the generator as a
 //! sapling's tree (`Growth::generated`), with the generator's own draws.
 
-use super::growth::{int, offset, with_int, Kind, Plan, Plant, BONE_MEAL_USED, HORIZONTAL};
+use super::growth::{BONE_MEAL_USED, HORIZONTAL, Kind, Plan, Plant, int, offset, with_int};
 use super::growth::{HORIZONTAL_NAMES, PASS, USED};
-use super::updater::{Engine, World, ALL, CLIENTS};
+use super::updater::{ALL, CLIENTS, Engine, World};
 use crate::column::{HEIGHT, MIN_Y};
 use crate::worldgen::blocks::{
     BlockTable, FLUID_EMPTY, FLUID_FLOWING_WATER, FLUID_WATER, FULL_COLLISION, STURDY,
@@ -66,11 +66,7 @@ pub(super) fn is_water(table: &BlockTable, state: u16) -> bool {
 
 impl Plant {
     fn step(&self) -> i32 {
-        if self.up {
-            1
-        } else {
-            -1
-        }
+        if self.up { 1 } else { -1 }
     }
 
     /// `canGrowInto`: water (the block, at any level) for kelp, air for the

@@ -928,7 +928,7 @@ impl SnapshotArc {
 impl std::ops::Deref for SnapshotArc {
     type Target = valimc_core::snapshot::ChunkSnapshot;
     fn deref(&self) -> &Self::Target {
-        &self.0 .0
+        &self.0.0
     }
 }
 
@@ -1267,18 +1267,16 @@ fn physics_mobs_finish(resource: rustler::ResourceArc<MobTicker>) -> NifResult<V
 /// `{:ok, {cells, unreadable}}` with the cells its rays reach (sorted, as
 /// `{{x, y, z}, state}`, air included) and
 /// whether a ray stopped at a cell the view cannot read. `seed` seeds the
-/// `LegacyRandomSource` its rays draw from; the world spans `min_y` and
-/// `height` cells. Always dirty: about 30,000 cell reads at radius 4.
+/// `LegacyRandomSource` its rays draw from; the world spans `{min_y,
+/// height}` cells. Always dirty: about 30,000 cell reads at radius 4.
 #[rustler::nif(schedule = "DirtyCpu")]
-#[allow(clippy::too_many_arguments)]
 fn physics_explosion<'a>(
     env: Env<'a>,
     view_term: Term<'a>,
     center: Vec3,
     radius: f64,
     seed: i64,
-    min_y: i32,
-    height: i32,
+    (min_y, height): (i32, i32),
     resist: (Atom, Vec<u16>),
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
@@ -1550,7 +1548,7 @@ fn physics_pistons<'a>(
     border: Option<(f64, f64, f64, f64)>,
     authoritative: bool,
 ) -> NifResult<Term<'a>> {
-    use valimc_core::physics::piston::{push_all, Push, PushBody, PushStates, World};
+    use valimc_core::physics::piston::{Push, PushBody, PushStates, World, push_all};
     let facts = facts()?;
     let packed = pushes.as_slice();
     let record = valimc_core::piston::PACKED;

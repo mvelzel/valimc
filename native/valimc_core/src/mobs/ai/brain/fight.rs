@@ -7,17 +7,17 @@
 //! `GoToTargetLocation`, `StartCelebratingIfTargetDead` and
 //! `StopBeingAngryIfTargetDead`.
 
-use super::behavior::{one_shot, Behavior, Trigger};
+use super::behavior::{Behavior, Trigger, one_shot};
 use super::behaviors::{
-    distance_sq, flee, leading, look_at_entity, walk, walk_to_entity, Speed, Test,
+    Speed, Test, distance_sq, flee, leading, look_at_entity, walk, walk_to_entity,
 };
 use super::sensors::visible_contains;
 use super::{Cond, Conds, Mem, MemValue, Tracker};
+use crate::mobs::ai::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goals::melee_attack::within_reach;
 use crate::mobs::ai::hooks::item_id;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::Effect;
 use crate::mobs::model::{Hand, Slot};
 use crate::mobs::sensing::Kind;
 
@@ -123,10 +123,10 @@ impl Trigger for StopIfInvalid {
             },
         };
         if !keep {
-            if let Some(tag) = self.on_stop {
-                if let Some(fam) = t.family() {
-                    fam.on_stop(t, tag, target.as_ref());
-                }
+            if let Some(tag) = self.on_stop
+                && let Some(fam) = t.family()
+            {
+                fam.on_stop(t, tag, target.as_ref());
             }
             t.forget(Mem::AttackTarget);
         }
@@ -514,10 +514,11 @@ impl Trigger for WalkAway {
         if t.distance_sq(avoid) >= self.distance * self.distance {
             return false;
         }
-        if let Some(w) = walk {
-            if w.speed == self.speed && leading(t, &w, avoid) < 0.0 {
-                return false;
-            }
+        if let Some(w) = walk
+            && w.speed == self.speed
+            && leading(t, &w, avoid) < 0.0
+        {
+            return false;
         }
         flee(t, avoid, self.speed, 10);
         true

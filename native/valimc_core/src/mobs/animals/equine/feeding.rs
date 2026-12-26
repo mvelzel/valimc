@@ -3,9 +3,9 @@
 //! betters an untamed one's temper and, tamed, makes it fall in love;
 //! anything else held to an untamed one makes it mad.
 
-use super::{int, modify_temper, rear, Breed, Equine, Of};
+use super::{Breed, Equine, Of, int, modify_temper, rear};
 use crate::mobs::ai::fmath::f;
-use crate::mobs::animals::{self, age, age_up, can_fall_in_love, tamable, Animal};
+use crate::mobs::animals::{self, Animal, age, age_up, can_fall_in_love, tamable};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::model::{Body, FamilyData, LeashHolder};
@@ -110,19 +110,22 @@ impl<B: Of> Equine<B> {
         let item = i.request.item_id();
         // The undead do not let a golden dandelion by.
         let dandelion = baby && item == Some(self.dandelion) && B::BREED != Breed::Zombie;
-        if B::BREED != Breed::Skeleton && !ridden && !opens && !dandelion {
-            if let Some(id) = item {
-                if i.rules.facts.animal.food(self.type_id, Some(id)) {
-                    return self.fed(i, id);
-                }
-                if !tame {
-                    return success(self.make_mad(i));
-                }
-                if id == self.chest {
-                    if let Some(done) = self.chest_on(i) {
-                        return done;
-                    }
-                }
+        if B::BREED != Breed::Skeleton
+            && !ridden
+            && !opens
+            && !dandelion
+            && let Some(id) = item
+        {
+            if i.rules.facts.animal.food(self.type_id, Some(id)) {
+                return self.fed(i, id);
+            }
+            if !tame {
+                return success(self.make_mad(i));
+            }
+            if id == self.chest
+                && let Some(done) = self.chest_on(i)
+            {
+                return done;
             }
         }
         if ridden || baby {

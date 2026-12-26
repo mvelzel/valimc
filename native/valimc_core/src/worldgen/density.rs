@@ -9,7 +9,7 @@
 
 use std::hash::{Hash, Hasher};
 
-use super::interval::{Interval, INFINITE, NAI};
+use super::interval::{INFINITE, Interval, NAI};
 use super::java::{clamp, fmax, fmin};
 use super::json::Json;
 
@@ -422,7 +422,7 @@ impl Df {
                     .map(Df::parse)
                     .collect::<Result<Vec<_>, String>>()?;
                 if thresholds.len() + 1 != functions.len()
-                    || thresholds.windows(2).any(|w| w[1].0 < w[0].0)
+                    || thresholds.array_windows().any(|[a, b]| b.0 < a.0)
                 {
                     return Err(
                         "interval_select needs ordered thresholds, one fewer than functions".into(),
@@ -667,18 +667,17 @@ impl Df {
                 to_value,
                 ..
             } => Interval::encapsulating_values(from_value.0, to_value.0),
-            Df::Shift { noise, .. } => Interval::mul(
-                Interval::symmetric(env.noise_range(noise)?),
-                Interval::exact(4.0),
-            ),
+            Df::Shift { noise, .. } => {
+                Interval::symmetric(env.noise_range(noise)?) * Interval::exact(4.0)
+            }
             Df::Unary(op, input) => unary_range(*op, input.range(env)?),
             Df::Binary(op, l, r) => {
                 let (l, r) = (l.range(env)?, r.range(env)?);
                 match op {
-                    Binary::Add => Interval::add(l, r),
-                    Binary::Sub => Interval::sub(l, r),
-                    Binary::Mul => Interval::mul(l, r),
-                    Binary::Div => Interval::div(l, r),
+                    Binary::Add => l + r,
+                    Binary::Sub => l - r,
+                    Binary::Mul => l * r,
+                    Binary::Div => l * Interval::reciprocal(r),
                     Binary::Min => Interval::min_of(l, r),
                     Binary::Max => Interval::max_of(l, r),
                 }
@@ -747,7 +746,7 @@ fn unary_range(op: Unary, input: Interval) -> Interval {
         Unary::HalfNegative => Interval::map_monotonic(input, |x| leaky_relu(0.5, x)),
         Unary::QuarterNegative => Interval::map_monotonic(input, |x| leaky_relu(0.25, x)),
         Unary::Reciprocal => Interval::reciprocal(input),
-        Unary::Negate => Interval::sub(Interval::exact(0.0), input),
+        Unary::Negate => Interval::exact(0.0) - input,
         Unary::Squeeze => Interval::map_monotonic(input, squeeze),
         Unary::Log => {
             if input.max < 0.0 {
@@ -786,11 +785,7 @@ fn unary_range(op: Unary, input: Interval) -> Interval {
 fn pow_exact(base: Interval, exponent: f32) -> Interval {
     let at = |b: f32| {
         let v = (b as f64).powf(exponent as f64) as f32;
-        if v.is_nan() {
-            NAI
-        } else {
-            Interval::exact(v)
-        }
+        if v.is_nan() { NAI } else { Interval::exact(v) }
     };
     if base.is_nai() {
         return NAI;
@@ -817,11 +812,9 @@ fn blended_range(smear_y: f64) -> Interval {
     let mut value_factor = (0.99998474_f32 as f64) / ((1u64 << octaves) as f64 - 1.0);
     let mut range = Interval::exact(0.0);
     for _ in 0..octaves {
-        let layer = Interval::mul(
-            Interval::symmetric(((smear_y * factor).abs() + 2.0) as f32),
-            Interval::exact(value_factor as f32),
-        );
-        range = Interval::add(range, layer);
+        let layer = Interval::symmetric(((smear_y * factor).abs() + 2.0) as f32)
+            * Interval::exact(value_factor as f32);
+        range = range + layer;
         factor /= 2.0;
         value_factor *= 2.0;
     }

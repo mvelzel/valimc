@@ -9,7 +9,7 @@ defmodule Valimc.World.PatrolSpawner do
   within ten blocks are loaded and patrols may come (the attribute
   `can_pillager_patrol_spawn`: after the early game, the overworld clock's
   120000th tick, and not in mushroom fields), `ceil(local difficulty) + 1` pillagers stand on the
-  surface (`Valimc.Native.spawn_patrol/8`): the first leads, the rest follow
+  surface (`Valimc.Native.spawn_patrol/6`): the first leads, the rest follow
   a few blocks apart. They finalize as patrol spawns; the leader draws its
   patrol target there.
 
@@ -137,9 +137,7 @@ defmodule Valimc.World.PatrolSpawner do
         siblings,
         absent,
         group.environment,
-        EntityTypes.id(@pillager),
-        {x, y, z},
-        size,
+        {EntityTypes.id(@pillager), {x, y, z}, size},
         random
       )
 

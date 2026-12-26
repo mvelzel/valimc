@@ -6,16 +6,16 @@
 //! and the initial mob fluid and eye samples are live (`physics.rs`).
 
 use crate::physics::{
-    aabb, atoms, context, extra, facts, ok, records, t3, unreadable, v3, view, BoxT, ContextT,
-    ExtraT, SceneRes, Vec3,
+    BoxT, ContextT, ExtraT, SceneRes, Vec3, aabb, atoms, context, extra, facts, ok, records, t3,
+    unreadable, v3, view,
 };
 use rustler::{Binary, Encoder, Env, NifResult, ResourceArc, Term};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::collide;
 use valimc_core::physics::fluid::{self, Pushed};
 use valimc_core::physics::response;
 use valimc_core::physics::source::Scene;
 use valimc_core::physics::sweep;
-use valimc_core::physics::Aabb;
 
 /// Cells one scene may span (its states take two bytes each).
 const SCENE_CELLS: usize = 1 << 24;
@@ -45,10 +45,9 @@ fn ground(term: Term) -> NifResult<Ground> {
 }
 
 /// `Entity.collide` of `body` moving `movement`, with step-up up to
-/// `max_step` (0 for none): `{:ok, {actual, horizontal, vertical, below,
+/// `max_step` (0 for none) from its `ground`, the last pair: `{:ok, {actual, horizontal, vertical, below,
 /// stepped}}`.
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn physics_move<'a>(
     env: Env<'a>,
     view_term: Term<'a>,
@@ -56,8 +55,7 @@ fn physics_move<'a>(
     movement: Vec3,
     ctx: ContextT,
     extra_t: ExtraT,
-    max_step: f64,
-    ground_t: Term<'a>,
+    (max_step, ground_t): (f64, Term<'a>),
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let body = aabb(body);
@@ -95,8 +93,10 @@ fn physics_move<'a>(
             movement,
             &ctx,
             &extra,
-            max_step as f32,
-            g,
+            collide::Footing {
+                max_step: max_step as f32,
+                on_ground: g,
+            },
         )
     });
     Ok(match moved {

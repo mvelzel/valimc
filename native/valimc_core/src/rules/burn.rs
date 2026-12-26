@@ -8,7 +8,7 @@
 //! `priv/physics/fire.json` (`FireOracle facts`).
 
 use super::at;
-use super::updater::{Engine, World, ALL, UPDATE_LIMIT};
+use super::updater::{ALL, Engine, UPDATE_LIMIT, World};
 use crate::worldgen::blocks::{BlockSet, BlockTable, STURDY};
 use crate::worldgen::json::Json;
 use std::collections::HashMap;

@@ -6,7 +6,7 @@
 use super::super::blocks::{Heightmap, LIQUID, SOLID_RENDER};
 use super::super::random::Random;
 use super::super::region::Entity;
-use super::piece::{encapsulating, BoundingBox, Direction, Piece, PieceKind};
+use super::piece::{BoundingBox, Direction, Piece, PieceKind, encapsulating};
 use super::place::{Ctx, Frame};
 use super::{BiomeSet, GenContext};
 
@@ -566,16 +566,10 @@ pub fn post_process(piece: &mut Piece, c: &mut Ctx, blocking: &BiomeSet) -> Resu
             sections,
             placed_spider,
             ..
-        } => corridor(
-            c,
-            &f,
-            &wood,
-            cave_air,
-            *has_rails,
-            *spider_corridor,
-            *sections,
-            placed_spider,
-        ),
+        } => {
+            let spider = spider_corridor.then_some(placed_spider);
+            corridor(c, &f, &wood, cave_air, *sections, *has_rails, spider)
+        }
         MineshaftPiece::Crossing { two_floored, .. } => {
             crossing(c, &f, &wood, cave_air, *two_floored, piece.bbox);
             Ok(())
@@ -675,45 +669,25 @@ fn invalid_location(b: &BoundingBox, c: &mut Ctx, blocking: &BiomeSet) -> Result
     Ok(false)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn corridor(
     c: &mut Ctx,
     f: &Frame,
     wood: &Wood,
     cave_air: u16,
-    has_rails: bool,
-    spider_corridor: bool,
     sections: i32,
-    placed_spider: &mut bool,
+    has_rails: bool,
+    mut placed_spider: Option<&mut bool>,
 ) -> Result<(), String> {
     let length = sections * 5 - 1;
     c.generate_box(f, (0, 0, 0), (2, 1, length), cave_air, cave_air, false);
-    c.maybe_box(
-        f,
-        0.8,
-        (0, 2, 0),
-        (2, 2, length),
-        cave_air,
-        cave_air,
-        false,
-        false,
-    );
-    if spider_corridor {
+    c.maybe_box(f, 0.8, (0, 2, 0), (2, 2, length), cave_air, false);
+    if placed_spider.is_some() {
         let cobweb = c.state("cobweb")?;
-        c.maybe_box(
-            f,
-            0.6,
-            (0, 0, 0),
-            (2, 1, length),
-            cobweb,
-            cave_air,
-            false,
-            true,
-        );
+        c.maybe_box(f, 0.6, (0, 0, 0), (2, 1, length), cobweb, true);
     }
     for section in 0..sections {
         let z = 2 + section * 5;
-        support(c, f, wood, cave_air, 0, 0, z, 2, 2)?;
+        support(c, f, wood, cave_air, z)?;
         for (probability, x, dz) in [
             (0.1, 0, -1),
             (0.1, 2, -1),
@@ -732,17 +706,19 @@ fn corridor(
         if c.random.next_int_bounded(100) == 0 {
             minecart_chest(c, f, 0, 0, z + 1)?;
         }
-        if spider_corridor && !*placed_spider {
+        if let Some(placed) = placed_spider.as_deref_mut()
+            && !*placed
+        {
             let spider_z = z - 1 + c.random.next_int_bounded(3);
             let pos = f.world(1, 0, spider_z);
             if c.chunk_box.is_inside(pos[0], pos[1], pos[2]) && c.is_interior(f, 1, 0, spider_z) {
-                *placed_spider = true;
+                *placed = true;
                 let spawner = c.state("spawner")?;
                 c.set(pos, spawner, 2);
-                if let Some(entity) = c.region.block_entity(pos)? {
-                    if entity.kind == "minecraft:mob_spawner" {
-                        entity.spawner_entity = Some("minecraft:cave_spider".into());
-                    }
+                if let Some(entity) = c.region.block_entity(pos)?
+                    && entity.kind == "minecraft:mob_spawner"
+                {
+                    entity.spawner_entity = Some("minecraft:cave_spider".into());
                 }
             }
         }
@@ -805,18 +781,8 @@ fn minecart_chest(c: &mut Ctx, f: &Frame, x: i32, y: i32, z: i32) -> Result<bool
 
 /// `placeSupport`: fences and a planks beam (or two planks) across the
 /// corridor where the ceiling above is solid, sometimes with torches.
-#[allow(clippy::too_many_arguments)]
-fn support(
-    c: &mut Ctx,
-    f: &Frame,
-    wood: &Wood,
-    cave_air: u16,
-    x0: i32,
-    y0: i32,
-    z: i32,
-    y1: i32,
-    x1: i32,
-) -> Result<(), String> {
+fn support(c: &mut Ctx, f: &Frame, wood: &Wood, cave_air: u16, z: i32) -> Result<(), String> {
+    let (x0, y0, x1, y1) = (0, 0, 2, 2);
     if !(x0..=x1).all(|x| !c.placer.table.is_air(c.get_block(f, x, y1 + 1, z))) {
         return Ok(());
     }

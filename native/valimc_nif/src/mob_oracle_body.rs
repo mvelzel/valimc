@@ -16,11 +16,11 @@ use valimc_core::mobs::level::{Level, Unknown};
 use valimc_core::mobs::model::{Control, NativeMob};
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{Entity, GameMode, SensedItem, SensedPlayer, Sensing};
-use valimc_core::mobs::term::{Map, Value, NIL};
+use valimc_core::mobs::term::{Map, NIL, Value};
 use valimc_core::mobs::tick;
 use valimc_core::mobs::vitals::{self, Moved};
-use valimc_core::physics::source::BlockSource;
 use valimc_core::physics::Aabb;
+use valimc_core::physics::source::BlockSource;
 
 mod atoms {
     rustler::atoms! {

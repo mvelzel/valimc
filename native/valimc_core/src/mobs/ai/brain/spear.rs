@@ -3,7 +3,7 @@
 //! it with the spear lowered (`SpearAttack`), and gets away before the next
 //! charge (`SpearRetreat`). `spear_status` says which is next.
 
-use super::behavior::{forever, timed, Behavior, Timer};
+use super::behavior::{Behavior, Timer, forever, timed};
 use super::behaviors::look_at_entity;
 use super::{Cond, Conds, Mem, MemValue};
 use crate::mobs::ai::turn::{Seen, Turn};

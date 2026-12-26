@@ -6,19 +6,24 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::blocks::{
-    BlockSet, BlockTable, Heightmap, DOUBLE_PLANT, FLUID_WATER, LIQUID, LIQUID_BLOCK, MOSSY_CARPET,
+    BlockSet, BlockTable, DOUBLE_PLANT, FLUID_WATER, Heightmap, LIQUID, LIQUID_BLOCK, MOSSY_CARPET,
     REPLACEABLE, SOLID, STURDY,
 };
 use super::javahash::JavaHashSet;
 use super::json::Json;
 use super::placement::{Modifier, PlacedFeature};
-use super::predicate::{offset, BlockPredicate, RuleTest};
+use super::predicate::{BlockPredicate, RuleTest, offset};
 use super::providers::{GenContext, IntProvider, Weighted};
 use super::random::Random;
 use super::region::Region;
 use super::state_provider::{Providers, StateProvider};
-use super::surface::{temperature, BiomeClimate};
+use super::surface::{BiomeClimate, temperature};
+use crate::BlockAt;
 use crate::rules::Rules;
+
+/// A tick a shape update scheduled: its offset, whether a fluid's, and its
+/// block or fluid id.
+pub type ScheduledTick = ([i32; 3], bool, u16);
 
 const DIRECTIONS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -36,11 +41,7 @@ pub enum Feature {
     BlockPile {
         provider: Arc<StateProvider>,
     },
-    Ore {
-        targets: Vec<(RuleTest, u16)>,
-        size: i32,
-        discard_on_air: f32,
-    },
+    Ore(Ore),
     Disk {
         provider: Arc<StateProvider>,
         target: BlockPredicate,
@@ -73,13 +74,7 @@ pub enum Feature {
         allowed: BlockPredicate,
         prioritize_tip: bool,
     },
-    Lake {
-        fluid: Arc<StateProvider>,
-        barrier: Arc<StateProvider>,
-        can_place: BlockPredicate,
-        can_replace_with_air_or_fluid: BlockPredicate,
-        can_replace_with_barrier: BlockPredicate,
-    },
+    Lake(Lake),
     FreezeTopLayer,
     BlueIce,
     BlockBlob {
@@ -286,11 +281,11 @@ impl<'a> Parser<'a> {
         let feature = match kind {
             "minecraft:ore" => {
                 let (targets, size, discard_on_air) = ore_config(json, table)?;
-                Feature::Ore {
+                Feature::Ore(Ore {
                     targets,
                     size,
                     discard_on_air,
-                }
+                })
             }
             "minecraft:disk" => Feature::Disk {
                 provider: self.provider(json.field("state_provider")?)?,
@@ -366,7 +361,7 @@ impl<'a> Parser<'a> {
                 allowed: BlockPredicate::parse(json.field("allowed_placement")?, table)?,
                 prioritize_tip: json.field("prioritize_tip")?.as_bool()?,
             },
-            "minecraft:lake" => Feature::Lake {
+            "minecraft:lake" => Feature::Lake(Lake {
                 fluid: self.provider(json.field("fluid")?)?,
                 barrier: self.provider(json.field("barrier")?)?,
                 can_place: match json.get("can_place_feature") {
@@ -381,7 +376,7 @@ impl<'a> Parser<'a> {
                     json.field("can_replace_with_barrier")?,
                     table,
                 )?,
-            },
+            }),
             "minecraft:freeze_top_layer" => Feature::FreezeTopLayer,
             "minecraft:blue_ice" => Feature::BlueIce,
             "minecraft:block_blob" => Feature::BlockBlob {
@@ -678,10 +673,10 @@ impl Decoration {
                         }
                         bits[word] |= 1 << (key % 64);
                     }
-                    if let Some(&(s, index)) = index_of.get(placed) {
-                        if s == step {
-                            indices.push(index);
-                        }
+                    if let Some(&(s, index)) = index_of.get(placed)
+                        && s == step
+                    {
+                        indices.push(index);
                     }
                 }
                 biome_steps[id].push(indices);
@@ -823,11 +818,10 @@ impl Decoration {
     /// state, a direction and its neighbours (offset, state; air elsewhere),
     /// updated at the centre of an otherwise empty chunk. Per case the new
     /// state and the ticks scheduled (offset, fluid, id).
-    #[allow(clippy::type_complexity)]
     pub fn shape_cases(
         &self,
-        cases: &[(u16, usize, Vec<([i32; 3], u16)>)],
-    ) -> Result<Vec<(u16, Vec<([i32; 3], bool, u16)>)>, String> {
+        cases: &[(u16, usize, Vec<BlockAt>)],
+    ) -> Result<Vec<(u16, Vec<ScheduledTick>)>, String> {
         let (min_y, height) = (-64, 384);
         let air = self.table.default_state("air")?;
         let chunk = super::region::ProtoChunk::new(
@@ -980,10 +974,8 @@ impl Decoration {
             };
             let mut indices: Vec<usize> = Vec::new();
             for (biome, &on) in possible.iter().enumerate() {
-                if on {
-                    if let Some(list) = self.biome_steps[biome].get(step) {
-                        indices.extend(list);
-                    }
+                if on && let Some(list) = self.biome_steps[biome].get(step) {
+                    indices.extend(list);
                 }
             }
             indices.sort_unstable();
@@ -1030,11 +1022,7 @@ pub struct VegetationPatch {
 impl VegetationPatch {
     /// The surface's direction (`CaveSurface.getDirection`) as an index.
     fn inwards(&self) -> usize {
-        if self.ceiling {
-            1
-        } else {
-            0
-        }
+        if self.ceiling { 1 } else { 0 }
     }
 
     fn place(
@@ -1197,7 +1185,7 @@ impl Feature {
         let table = d.table.as_ref();
         Ok(match self {
             Feature::Unsupported(kind) => {
-                return Err(format!("feature type {kind} is not implemented"))
+                return Err(format!("feature type {kind} is not implemented"));
             }
             Feature::Tree(tree) => return tree.place(d, region, random, origin),
             Feature::VegetationPatch(patch) => return patch.place(d, region, random, origin),
@@ -1250,11 +1238,7 @@ impl Feature {
                 placed
             }
             Feature::NoOp => true,
-            Feature::Ore {
-                targets,
-                size,
-                discard_on_air,
-            } => place_ore(d, region, random, origin, targets, *size, *discard_on_air),
+            Feature::Ore(ore) => ore.place(d, region, random, origin),
             Feature::Disk {
                 provider,
                 target,
@@ -1494,23 +1478,7 @@ impl Feature {
                 }
                 true
             }
-            Feature::Lake {
-                fluid,
-                barrier,
-                can_place,
-                can_replace_with_air_or_fluid,
-                can_replace_with_barrier,
-            } => place_lake(
-                d,
-                region,
-                random,
-                origin,
-                fluid,
-                barrier,
-                can_place,
-                can_replace_with_air_or_fluid,
-                can_replace_with_barrier,
-            )?,
+            Feature::Lake(lake) => lake.place(d, region, random, origin)?,
             Feature::FreezeTopLayer => {
                 for dx in 0..16 {
                     for dz in 0..16 {
@@ -1632,299 +1600,323 @@ impl Feature {
     }
 }
 
-/// `OreFeature.place`.
-fn place_ore(
-    d: &Decoration,
-    region: &mut Region,
-    random: &mut Random,
-    origin: [i32; 3],
-    targets: &[(RuleTest, u16)],
+/// `OreConfiguration`.
+#[derive(Debug)]
+pub struct Ore {
+    targets: Vec<(RuleTest, u16)>,
     size: i32,
-    discard: f32,
-) -> bool {
-    let table = d.table.as_ref();
-    let dir = random.next_float() * std::f64::consts::PI as f32;
-    let spread = size as f32 / 8.0;
-    let max_radius = ((size as f32 / 16.0 * 2.0 + 1.0) / 2.0).ceil() as i32;
-    let (sin, cos) = (super::java::sin(dir as f64), super::java::cos(dir as f64));
-    let x0 = origin[0] as f64 + sin * spread as f64;
-    let x1 = origin[0] as f64 - sin * spread as f64;
-    let z0 = origin[2] as f64 + cos * spread as f64;
-    let z1 = origin[2] as f64 - cos * spread as f64;
-    let y0 = (origin[1] + random.next_int_bounded(3) - 2) as f64;
-    let y1 = (origin[1] + random.next_int_bounded(3) - 2) as f64;
-    let spread_ceil = spread.ceil() as i32;
-    let x_start = origin[0] - spread_ceil - max_radius;
-    let y_start = origin[1] - 2 - max_radius;
-    let z_start = origin[2] - spread_ceil - max_radius;
-    let size_xz = 2 * (spread_ceil + max_radius);
-    let size_y = 2 * (2 + max_radius);
-    for xp in x_start..=x_start + size_xz {
-        for zp in z_start..=z_start + size_xz {
-            if y_start <= region.height_at(Heightmap::OceanFloorWg, xp, zp) {
-                return ore_do_place(
-                    table,
-                    region,
-                    random,
-                    size,
-                    discard,
-                    targets,
-                    [x0, x1, z0, z1, y0, y1],
-                    [x_start, y_start, z_start],
-                    size_xz,
-                    size_y,
-                );
-            }
-        }
-    }
-    false
+    discard_on_air: f32,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn ore_do_place(
-    table: &BlockTable,
-    region: &mut Region,
-    random: &mut Random,
-    size: i32,
-    discard: f32,
-    targets: &[(RuleTest, u16)],
-    [x0, x1, z0, z1, y0, y1]: [f64; 6],
-    [x_start, y_start, z_start]: [i32; 3],
+/// Where a vein runs: between two points, inside a box.
+struct Vein {
+    ends: [[f64; 3]; 2],
+    start: [i32; 3],
     size_xz: i32,
     size_y: i32,
-) -> bool {
-    let n = size as usize;
-    let mut data = vec![0.0f64; n * 4];
-    let lerp = |t: f32, a: f64, b: f64| a + t as f64 * (b - a);
-    for i in 0..n {
-        let step = i as f32 / size as f32;
-        let ss = random.next_double() * size as f64 / 16.0;
-        let sin = super::carver::sin((std::f64::consts::PI as f32 * step) as f64);
-        let r = (((sin + 1.0) as f64) * ss + 1.0) / 2.0;
-        data[i * 4] = lerp(step, x0, x1);
-        data[i * 4 + 1] = lerp(step, y0, y1);
-        data[i * 4 + 2] = lerp(step, z0, z1);
-        data[i * 4 + 3] = r;
-    }
-    for a in 0..n.saturating_sub(1) {
-        if data[a * 4 + 3] <= 0.0 {
-            continue;
-        }
-        for b in a + 1..n {
-            if data[b * 4 + 3] <= 0.0 {
-                continue;
-            }
-            let dx = data[a * 4] - data[b * 4];
-            let dy = data[a * 4 + 1] - data[b * 4 + 1];
-            let dz = data[a * 4 + 2] - data[b * 4 + 2];
-            let dr = data[a * 4 + 3] - data[b * 4 + 3];
-            if dr * dr > dx * dx + dy * dy + dz * dz {
-                if dr > 0.0 {
-                    data[b * 4 + 3] = -1.0;
-                } else {
-                    data[a * 4 + 3] = -1.0;
-                }
-            }
-        }
-    }
-    // `BulkSectionAccess.getBlockState`: air outside the world's height.
-    let air = region.air;
-    let bulk = |region: &mut Region, p: [i32; 3]| {
-        if region.is_outside_build_height(p[1]) {
-            air
-        } else {
-            region.get(p)
-        }
-    };
-    let mut tested: Vec<u64> = Vec::new();
-    let mut placed = 0;
-    for i in 0..n {
-        let r = data[i * 4 + 3];
-        if r < 0.0 {
-            continue;
-        }
-        let (xx, yy, zz) = (data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
-        let x_min = ((xx - r).floor() as i32).max(x_start);
-        let y_min = ((yy - r).floor() as i32).max(y_start);
-        let z_min = ((zz - r).floor() as i32).max(z_start);
-        let x_max = ((xx + r).floor() as i32).max(x_min);
-        let y_max = ((yy + r).floor() as i32).max(y_min);
-        let z_max = ((zz + r).floor() as i32).max(z_min);
-        for x in x_min..=x_max {
-            let xd = (x as f64 + 0.5 - xx) / r;
-            if xd * xd >= 1.0 {
-                continue;
-            }
-            for y in y_min..=y_max {
-                let yd = (y as f64 + 0.5 - yy) / r;
-                if xd * xd + yd * yd >= 1.0 {
-                    continue;
-                }
-                for z in z_min..=z_max {
-                    let zd = (z as f64 + 0.5 - zz) / r;
-                    if xd * xd + yd * yd + zd * zd >= 1.0 || region.is_outside_build_height(y) {
-                        continue;
-                    }
-                    let bit = (x - x_start
-                        + (y - y_start) * size_xz
-                        + (z - z_start) * size_xz * size_y) as usize;
-                    if tested.len() <= bit / 64 {
-                        tested.resize(bit / 64 + 1, 0);
-                    }
-                    if tested[bit / 64] & (1 << (bit % 64)) != 0 {
-                        continue;
-                    }
-                    tested[bit / 64] |= 1 << (bit % 64);
-                    let pos = [x, y, z];
-                    if !region.can_write(pos) {
-                        continue;
-                    }
-                    let state = region.get(pos);
-                    for (target, ore) in targets {
-                        if !target.test(table, state, pos, random) {
-                            continue;
-                        }
-                        let skip_air_check = if discard <= 0.0 {
-                            true
-                        } else if discard >= 1.0 {
-                            false
-                        } else {
-                            random.next_float() >= discard
-                        };
-                        let ok = skip_air_check
-                            || !DIRECTIONS
-                                .iter()
-                                .any(|dir| table.is_air(bulk(region, offset(pos, *dir))));
-                        if ok {
-                            region.set_raw(pos, *ore);
-                            placed += 1;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    placed > 0
 }
 
-#[allow(clippy::too_many_arguments)]
-fn place_lake(
-    d: &Decoration,
-    region: &mut Region,
-    random: &mut Random,
-    origin: [i32; 3],
-    fluid: &StateProvider,
-    barrier: &StateProvider,
-    can_place: &BlockPredicate,
-    can_replace_with_air_or_fluid: &BlockPredicate,
-    can_replace_with_barrier: &BlockPredicate,
-) -> Result<bool, String> {
-    let table = d.table.as_ref();
-    if origin[1] <= d.context.min_y + 4 {
-        return Ok(false);
+impl Ore {
+    /// `OreFeature.place`.
+    fn place(
+        &self,
+        d: &Decoration,
+        region: &mut Region,
+        random: &mut Random,
+        origin: [i32; 3],
+    ) -> bool {
+        let size = self.size;
+        let table = d.table.as_ref();
+        let dir = random.next_float() * std::f64::consts::PI as f32;
+        let spread = size as f32 / 8.0;
+        let max_radius = ((size as f32 / 16.0 * 2.0 + 1.0) / 2.0).ceil() as i32;
+        let (sin, cos) = (super::java::sin(dir as f64), super::java::cos(dir as f64));
+        let x0 = origin[0] as f64 + sin * spread as f64;
+        let x1 = origin[0] as f64 - sin * spread as f64;
+        let z0 = origin[2] as f64 + cos * spread as f64;
+        let z1 = origin[2] as f64 - cos * spread as f64;
+        let y0 = (origin[1] + random.next_int_bounded(3) - 2) as f64;
+        let y1 = (origin[1] + random.next_int_bounded(3) - 2) as f64;
+        let spread_ceil = spread.ceil() as i32;
+        let x_start = origin[0] - spread_ceil - max_radius;
+        let y_start = origin[1] - 2 - max_radius;
+        let z_start = origin[2] - spread_ceil - max_radius;
+        let size_xz = 2 * (spread_ceil + max_radius);
+        let size_y = 2 * (2 + max_radius);
+        for xp in x_start..=x_start + size_xz {
+            for zp in z_start..=z_start + size_xz {
+                if y_start <= region.height_at(Heightmap::OceanFloorWg, xp, zp) {
+                    let vein = Vein {
+                        ends: [[x0, y0, z0], [x1, y1, z1]],
+                        start: [x_start, y_start, z_start],
+                        size_xz,
+                        size_y,
+                    };
+                    return self.place_vein(table, region, random, vein);
+                }
+            }
+        }
+        false
     }
-    let origin = offset(origin, [-8, -4, -8]);
-    let mut grid = [false; 2048];
-    let cell = |x: usize, z: usize, y: usize| (x * 16 + z) * 8 + y;
-    let spots = random.next_int_bounded(4) + 4;
-    for _ in 0..spots {
-        let xr = random.next_double() * 6.0 + 3.0;
-        let yr = random.next_double() * 4.0 + 2.0;
-        let zr = random.next_double() * 6.0 + 3.0;
-        let xp = random.next_double() * (16.0 - xr - 2.0) + 1.0 + xr / 2.0;
-        let yp = random.next_double() * (8.0 - yr - 4.0) + 2.0 + yr / 2.0;
-        let zp = random.next_double() * (16.0 - zr - 2.0) + 1.0 + zr / 2.0;
-        for xx in 1..15 {
-            for zz in 1..15 {
-                for yy in 1..7 {
-                    let xd = (xx as f64 - xp) / (xr / 2.0);
-                    let yd = (yy as f64 - yp) / (yr / 2.0);
-                    let zd = (zz as f64 - zp) / (zr / 2.0);
-                    if xd * xd + yd * yd + zd * zd < 1.0 {
-                        grid[cell(xx, zz, yy)] = true;
+
+    /// `OreFeature.doPlace`.
+    fn place_vein(
+        &self,
+        table: &BlockTable,
+        region: &mut Region,
+        random: &mut Random,
+        vein: Vein,
+    ) -> bool {
+        let Vein {
+            ends: [[x0, y0, z0], [x1, y1, z1]],
+            start: [x_start, y_start, z_start],
+            size_xz,
+            size_y,
+        } = vein;
+        let (size, discard) = (self.size, self.discard_on_air);
+        let n = size as usize;
+        let mut data = vec![0.0f64; n * 4];
+        let lerp = |t: f32, a: f64, b: f64| a + t as f64 * (b - a);
+        for i in 0..n {
+            let step = i as f32 / size as f32;
+            let ss = random.next_double() * size as f64 / 16.0;
+            let sin = super::java::mth_sin((std::f64::consts::PI as f32 * step) as f64);
+            let r = (((sin + 1.0) as f64) * ss + 1.0) / 2.0;
+            data[i * 4] = lerp(step, x0, x1);
+            data[i * 4 + 1] = lerp(step, y0, y1);
+            data[i * 4 + 2] = lerp(step, z0, z1);
+            data[i * 4 + 3] = r;
+        }
+        for a in 0..n.saturating_sub(1) {
+            if data[a * 4 + 3] <= 0.0 {
+                continue;
+            }
+            for b in a + 1..n {
+                if data[b * 4 + 3] <= 0.0 {
+                    continue;
+                }
+                let dx = data[a * 4] - data[b * 4];
+                let dy = data[a * 4 + 1] - data[b * 4 + 1];
+                let dz = data[a * 4 + 2] - data[b * 4 + 2];
+                let dr = data[a * 4 + 3] - data[b * 4 + 3];
+                if dr * dr > dx * dx + dy * dy + dz * dz {
+                    if dr > 0.0 {
+                        data[b * 4 + 3] = -1.0;
+                    } else {
+                        data[a * 4 + 3] = -1.0;
                     }
                 }
             }
         }
-    }
-    let edge = |grid: &[bool; 2048], xx: usize, zz: usize, yy: usize| {
-        !grid[cell(xx, zz, yy)]
-            && (xx < 15 && grid[cell(xx + 1, zz, yy)]
-                || xx > 0 && grid[cell(xx - 1, zz, yy)]
-                || zz < 15 && grid[cell(xx, zz + 1, yy)]
-                || zz > 0 && grid[cell(xx, zz - 1, yy)]
-                || yy < 7 && grid[cell(xx, zz, yy + 1)]
-                || yy > 0 && grid[cell(xx, zz, yy - 1)])
-    };
-    let fluid_state = fluid.state(d, region, random, origin);
-    for xx in 0..16 {
-        for zz in 0..16 {
-            for yy in 0..8 {
-                if edge(&grid, xx, zz, yy) {
-                    let pos = offset(origin, [xx as i32, yy as i32, zz as i32]);
-                    let state = region.get(pos);
-                    if yy >= 4 && table.flag(state, LIQUID) {
-                        return Ok(false);
-                    }
-                    if yy < 4 && !table.flag(state, SOLID) && state != fluid_state {
-                        return Ok(false);
-                    }
-                    if !can_place.test(d, region, pos) {
-                        return Ok(false);
-                    }
-                }
+        // `BulkSectionAccess.getBlockState`: air outside the world's height.
+        let air = region.air;
+        let bulk = |region: &mut Region, p: [i32; 3]| {
+            if region.is_outside_build_height(p[1]) {
+                air
+            } else {
+                region.get(p)
             }
-        }
-    }
-    for xx in 0..16 {
-        for zz in 0..16 {
-            for yy in 0..8 {
-                if grid[cell(xx, zz, yy)] {
-                    let pos = offset(origin, [xx as i32, yy as i32, zz as i32]);
-                    if can_replace_with_air_or_fluid.test(d, region, pos) {
-                        let air = yy >= 4;
-                        region.set(pos, if air { d.known.cave_air } else { fluid_state }, 2);
-                        if air {
-                            region.schedule_block_tick(pos, table.block_of(d.known.cave_air));
-                            d.mark_above(region, pos);
+        };
+        let mut tested: Vec<u64> = Vec::new();
+        let mut placed = 0;
+        for i in 0..n {
+            let r = data[i * 4 + 3];
+            if r < 0.0 {
+                continue;
+            }
+            let (xx, yy, zz) = (data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+            let x_min = ((xx - r).floor() as i32).max(x_start);
+            let y_min = ((yy - r).floor() as i32).max(y_start);
+            let z_min = ((zz - r).floor() as i32).max(z_start);
+            let x_max = ((xx + r).floor() as i32).max(x_min);
+            let y_max = ((yy + r).floor() as i32).max(y_min);
+            let z_max = ((zz + r).floor() as i32).max(z_min);
+            for x in x_min..=x_max {
+                let xd = (x as f64 + 0.5 - xx) / r;
+                if xd * xd >= 1.0 {
+                    continue;
+                }
+                for y in y_min..=y_max {
+                    let yd = (y as f64 + 0.5 - yy) / r;
+                    if xd * xd + yd * yd >= 1.0 {
+                        continue;
+                    }
+                    for z in z_min..=z_max {
+                        let zd = (z as f64 + 0.5 - zz) / r;
+                        if xd * xd + yd * yd + zd * zd >= 1.0 || region.is_outside_build_height(y) {
+                            continue;
+                        }
+                        let bit = (x - x_start
+                            + (y - y_start) * size_xz
+                            + (z - z_start) * size_xz * size_y)
+                            as usize;
+                        if tested.len() <= bit / 64 {
+                            tested.resize(bit / 64 + 1, 0);
+                        }
+                        if tested[bit / 64] & (1 << (bit % 64)) != 0 {
+                            continue;
+                        }
+                        tested[bit / 64] |= 1 << (bit % 64);
+                        let pos = [x, y, z];
+                        if !region.can_write(pos) {
+                            continue;
+                        }
+                        let state = region.get(pos);
+                        for (target, ore) in &self.targets {
+                            if !target.test(table, state, pos, random) {
+                                continue;
+                            }
+                            let skip_air_check = if discard <= 0.0 {
+                                true
+                            } else if discard >= 1.0 {
+                                false
+                            } else {
+                                random.next_float() >= discard
+                            };
+                            let ok = skip_air_check
+                                || !DIRECTIONS
+                                    .iter()
+                                    .any(|dir| table.is_air(bulk(region, offset(pos, *dir))));
+                            if ok {
+                                region.set_raw(pos, *ore);
+                                placed += 1;
+                                break;
+                            }
                         }
                     }
                 }
             }
         }
+        placed > 0
     }
-    let barrier_state = barrier.state(d, region, random, origin);
-    if !table.is_air(barrier_state) {
+}
+
+/// `LakeFeature.Configuration`.
+#[derive(Debug)]
+pub struct Lake {
+    fluid: Arc<StateProvider>,
+    barrier: Arc<StateProvider>,
+    can_place: BlockPredicate,
+    can_replace_with_air_or_fluid: BlockPredicate,
+    can_replace_with_barrier: BlockPredicate,
+}
+
+impl Lake {
+    /// `LakeFeature.place`.
+    fn place(
+        &self,
+        d: &Decoration,
+        region: &mut Region,
+        random: &mut Random,
+        origin: [i32; 3],
+    ) -> Result<bool, String> {
+        let table = d.table.as_ref();
+        if origin[1] <= d.context.min_y + 4 {
+            return Ok(false);
+        }
+        let origin = offset(origin, [-8, -4, -8]);
+        let mut grid = [false; 2048];
+        let cell = |x: usize, z: usize, y: usize| (x * 16 + z) * 8 + y;
+        let spots = random.next_int_bounded(4) + 4;
+        for _ in 0..spots {
+            let xr = random.next_double() * 6.0 + 3.0;
+            let yr = random.next_double() * 4.0 + 2.0;
+            let zr = random.next_double() * 6.0 + 3.0;
+            let xp = random.next_double() * (16.0 - xr - 2.0) + 1.0 + xr / 2.0;
+            let yp = random.next_double() * (8.0 - yr - 4.0) + 2.0 + yr / 2.0;
+            let zp = random.next_double() * (16.0 - zr - 2.0) + 1.0 + zr / 2.0;
+            for xx in 1..15 {
+                for zz in 1..15 {
+                    for yy in 1..7 {
+                        let xd = (xx as f64 - xp) / (xr / 2.0);
+                        let yd = (yy as f64 - yp) / (yr / 2.0);
+                        let zd = (zz as f64 - zp) / (zr / 2.0);
+                        if xd * xd + yd * yd + zd * zd < 1.0 {
+                            grid[cell(xx, zz, yy)] = true;
+                        }
+                    }
+                }
+            }
+        }
+        let edge = |grid: &[bool; 2048], xx: usize, zz: usize, yy: usize| {
+            !grid[cell(xx, zz, yy)]
+                && (xx < 15 && grid[cell(xx + 1, zz, yy)]
+                    || xx > 0 && grid[cell(xx - 1, zz, yy)]
+                    || zz < 15 && grid[cell(xx, zz + 1, yy)]
+                    || zz > 0 && grid[cell(xx, zz - 1, yy)]
+                    || yy < 7 && grid[cell(xx, zz, yy + 1)]
+                    || yy > 0 && grid[cell(xx, zz, yy - 1)])
+        };
+        let fluid_state = self.fluid.state(d, region, random, origin);
         for xx in 0..16 {
             for zz in 0..16 {
                 for yy in 0..8 {
-                    if edge(&grid, xx, zz, yy) && (yy < 4 || random.next_int_bounded(2) != 0) {
+                    if edge(&grid, xx, zz, yy) {
                         let pos = offset(origin, [xx as i32, yy as i32, zz as i32]);
                         let state = region.get(pos);
-                        if table.flag(state, SOLID) && can_replace_with_barrier.test(d, region, pos)
-                        {
-                            region.set(pos, barrier_state, 2);
-                            d.mark_above(region, pos);
+                        if yy >= 4 && table.flag(state, LIQUID) {
+                            return Ok(false);
+                        }
+                        if yy < 4 && !table.flag(state, SOLID) && state != fluid_state {
+                            return Ok(false);
+                        }
+                        if !self.can_place.test(d, region, pos) {
+                            return Ok(false);
                         }
                     }
                 }
             }
         }
-    }
-    let water = table.fluid(fluid_state);
-    if water == FLUID_WATER || water == super::blocks::FLUID_FLOWING_WATER {
         for xx in 0..16 {
             for zz in 0..16 {
-                let pos = offset(origin, [xx, 4, zz]);
-                let biome = region.biome(pos);
-                if d.should_freeze(region, biome, pos)
-                    && can_replace_with_air_or_fluid.test(d, region, pos)
-                {
-                    region.set(pos, d.known.ice, 2);
+                for yy in 0..8 {
+                    if grid[cell(xx, zz, yy)] {
+                        let pos = offset(origin, [xx as i32, yy as i32, zz as i32]);
+                        if self.can_replace_with_air_or_fluid.test(d, region, pos) {
+                            let air = yy >= 4;
+                            region.set(pos, if air { d.known.cave_air } else { fluid_state }, 2);
+                            if air {
+                                region.schedule_block_tick(pos, table.block_of(d.known.cave_air));
+                                d.mark_above(region, pos);
+                            }
+                        }
+                    }
                 }
             }
         }
+        let barrier_state = self.barrier.state(d, region, random, origin);
+        if !table.is_air(barrier_state) {
+            for xx in 0..16 {
+                for zz in 0..16 {
+                    for yy in 0..8 {
+                        if edge(&grid, xx, zz, yy) && (yy < 4 || random.next_int_bounded(2) != 0) {
+                            let pos = offset(origin, [xx as i32, yy as i32, zz as i32]);
+                            let state = region.get(pos);
+                            if table.flag(state, SOLID)
+                                && self.can_replace_with_barrier.test(d, region, pos)
+                            {
+                                region.set(pos, barrier_state, 2);
+                                d.mark_above(region, pos);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let water = table.fluid(fluid_state);
+        if water == FLUID_WATER || water == super::blocks::FLUID_FLOWING_WATER {
+            for xx in 0..16 {
+                for zz in 0..16 {
+                    let pos = offset(origin, [xx, 4, zz]);
+                    let biome = region.biome(pos);
+                    if d.should_freeze(region, biome, pos)
+                        && self.can_replace_with_air_or_fluid.test(d, region, pos)
+                    {
+                        region.set(pos, d.known.ice, 2);
+                    }
+                }
+            }
+        }
+        Ok(true)
     }
-    Ok(true)
 }

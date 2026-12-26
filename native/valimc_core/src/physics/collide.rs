@@ -4,9 +4,9 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::shape::{box_shape, Place, VoxelShape, EPSILON};
+use super::shape::{EPSILON, Place, VoxelShape, box_shape};
 use super::source::{BlockSource, Unreadable};
-use super::table::{Context, ShapeTable, LARGE, MOVING_PISTON};
+use super::table::{Context, LARGE, MOVING_PISTON, ShapeTable};
 use std::borrow::Cow;
 
 /// A collider: a block-local shape and where it is placed.
@@ -282,9 +282,15 @@ pub struct Moved {
     pub step_query: Option<Aabb>,
 }
 
-/// `Entity.collide`: the movement `body` may make, with step-up up to
-/// `max_step` when grounded (or landing) and blocked horizontally.
-#[allow(clippy::too_many_arguments)]
+/// How a body steps up: as high as `max_step`, when grounded (or landing) and
+/// blocked horizontally.
+#[derive(Clone, Copy, Debug)]
+pub struct Footing {
+    pub max_step: f32,
+    pub on_ground: bool,
+}
+
+/// `Entity.collide`: the movement `body` may make, with step-up.
 pub fn collide(
     source: &dyn BlockSource,
     table: &ShapeTable,
@@ -292,15 +298,13 @@ pub fn collide(
     movement: [f64; 3],
     ctx: &Context,
     extra: &Extra,
-    max_step: f32,
-    on_ground: bool,
+    footing: Footing,
 ) -> Result<Moved, Unreadable> {
     collide_by(
         &mut |query| colliders(source, table, query, ctx, extra),
         body,
         movement,
-        max_step,
-        on_ground,
+        footing,
     )
 }
 
@@ -310,8 +314,10 @@ pub fn collide_by<'t>(
     colliders_for: &mut dyn FnMut(&Aabb) -> Result<Vec<Collider<'t>>, Unreadable>,
     body: &Aabb,
     movement: [f64; 3],
-    max_step: f32,
-    on_ground: bool,
+    Footing {
+        max_step,
+        on_ground,
+    }: Footing,
 ) -> Result<Moved, Unreadable> {
     let base = if movement[0] * movement[0] + movement[1] * movement[1] + movement[2] * movement[2]
         == 0.0

@@ -10,7 +10,7 @@ use super::at;
 use super::components::facing;
 use super::plants::is_water;
 use super::power::Kind;
-use super::updater::{Engine, World, ALL, UPDATE_LIMIT};
+use super::updater::{ALL, Engine, UPDATE_LIMIT, World};
 use crate::mobs::level::Precipitation;
 use crate::worldgen::blocks::{BlockTable, FLUID_LAVA, FLUID_WATER, LIQUID_BLOCK};
 use crate::worldgen::json::Json;

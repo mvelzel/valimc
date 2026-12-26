@@ -11,7 +11,7 @@ use valimc_core::mobs::animals::rabbit::HopState;
 use valimc_core::mobs::combat::{Event, SoundRef};
 use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::sensing::{Kind, Ref};
-use valimc_core::mobs::term::{Value, NIL};
+use valimc_core::mobs::term::{NIL, Value};
 
 mod atoms {
     rustler::atoms! {
@@ -67,14 +67,14 @@ fn own<'a>(env: Env<'a>, own: &valimc_core::mobs::ai::mind::Own) -> NifResult<Te
     for (k, v) in family_own(own) {
         map = put(map, k, &v)?;
     }
-    if let Some(o) = own.family::<EndermanOwn>() {
-        if let Some(reaction) = o.hurt {
-            let reaction = match reaction {
-                Reaction::Away => atoms::away(),
-                Reaction::Maybe => atoms::maybe(),
-            };
-            map = map.map_put(atoms::hurt(), reaction)?;
-        }
+    if let Some(o) = own.family::<EndermanOwn>()
+        && let Some(reaction) = o.hurt
+    {
+        let reaction = match reaction {
+            Reaction::Away => atoms::away(),
+            Reaction::Maybe => atoms::maybe(),
+        };
+        map = map.map_put(atoms::hurt(), reaction)?;
     }
     Ok(map)
 }
@@ -104,14 +104,14 @@ fn family_own(own: &valimc_core::mobs::ai::mind::Own) -> Vec<(&'static str, Valu
         opt("attack", o.attack);
         opt("flower", o.flower);
     }
-    if let Some(o) = own.family::<ShulkerOwn>() {
-        if let Some(r) = o.hurt {
-            let r = match r {
-                Reaction::Teleport => "teleport",
-                Reaction::Bullet => "bullet",
-            };
-            out.push(("hurt", Value::atom(r)));
-        }
+    if let Some(o) = own.family::<ShulkerOwn>()
+        && let Some(r) = o.hurt
+    {
+        let r = match r {
+            Reaction::Teleport => "teleport",
+            Reaction::Bullet => "bullet",
+        };
+        out.push(("hurt", Value::atom(r)));
     }
     if let Some(o) = own.family::<BlazeOwn>() {
         out.push(("offset", Value::Float(o.offset)));

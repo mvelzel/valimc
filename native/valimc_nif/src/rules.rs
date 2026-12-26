@@ -68,13 +68,13 @@ use valimc_core::attribute::{Attribute, BlockAttributes};
 use valimc_core::column::ColumnStore;
 use valimc_core::hash::CellSet;
 use valimc_core::random_tick::RandomTicks;
+use valimc_core::rules::Rules;
 use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::Options;
-use valimc_core::rules::live::{Action, Input, RandomPhase};
+use valimc_core::rules::live::{Action, Click, Input, RandomPhase};
 use valimc_core::rules::rails::Tracks;
 use valimc_core::rules::steps::Step;
 use valimc_core::rules::weather::Level;
-use valimc_core::rules::Rules;
 use valimc_core::worldgen::random::Random;
 use valimc_core::worldgen::sculk::Cursor;
 
@@ -334,7 +334,8 @@ type Updated<'a> = (
     ),
 );
 
-/// A run's packed inputs.
+/// A run's inputs, packed, and the seed of its level random.
+#[derive(rustler::NifTuple)]
 pub(crate) struct Packed<'a> {
     changes: Binary<'a>,
     ticks: Binary<'a>,
@@ -344,6 +345,7 @@ pub(crate) struct Packed<'a> {
     redstone: Binary<'a>,
     random: Binary<'a>,
     level: Binary<'a>,
+    seed: i64,
 }
 
 /// The tick's random phase (VMC-081g1): `<<per_section::32, mask::64>>`, none
@@ -532,45 +534,52 @@ fn context(packed: &[u8]) -> Result<Context, Atom> {
     Ok(context)
 }
 
-/// What placing `item` at `position` writes (VMC-029d), reading the
-/// section and its group's other sections (`siblings`) and the comparators'
-/// `outputs` (a repeater's lock): `[{x, y, z, state}]`
-/// (the placed block first among them) or `nil` when vanilla refuses it.
-/// `values` are the click's inputs by `placement::VARS` (the light ones are
-/// read here); `seed` seeds the random a placement draws from.
+/// A block state and where it is.
+type CellTerm = (i32, i32, i32, u16);
+
+/// A click that places a block: the item, where, its inputs by
+/// `placement::VARS` (the light ones are read here) and the seed of the
+/// random a placement draws from.
+#[derive(rustler::NifTuple)]
+struct ClickTerm {
+    item: u16,
+    position: (i32, i32, i32),
+    values: Vec<u8>,
+    seed: i64,
+}
+
+/// What a click's placement writes (VMC-029d), reading the section and its
+/// group's other sections (`siblings`) and the comparators' `outputs` (a
+/// repeater's lock): `[{x, y, z, state}]` (the placed block first among them)
+/// or `nil` when vanilla refuses it.
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn block_place(
     region: ResourceArc<Region>,
     siblings: Vec<ResourceArc<Region>>,
     rules: ResourceArc<BlockRules>,
-    item: u16,
-    values: Vec<u8>,
-    position: (i32, i32, i32),
     absent: Vec<(i32, i32)>,
-    seed: i64,
     outputs: Vec<((i32, i32, i32), i32)>,
-) -> Result<Option<Vec<(i32, i32, i32, u16)>>, Atom> {
-    let values: [u8; 13] = values.try_into().map_err(|_| atoms::invalid_state())?;
+    click: ClickTerm,
+) -> Result<Option<Vec<CellTerm>>, Atom> {
+    let (x, y, z) = click.position;
+    let click = Click {
+        item: click.item,
+        target: [x, y, z],
+        values: click
+            .values
+            .try_into()
+            .map_err(|_| atoms::invalid_state())?,
+        seed: click.seed,
+    };
     let outputs: Vec<([i32; 3], i32)> = outputs
         .into_iter()
         .map(|((x, y, z), output)| ([x, y, z], output))
         .collect();
-    let (x, y, z) = position;
     let absent: CellSet<(i32, i32)> = absent.into_iter().collect();
     let guards = lock_group(&region, &siblings)?;
     let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
-    let writes = valimc_core::rules::live::place(
-        &rules.rules,
-        &stores,
-        &absent,
-        item,
-        values,
-        [x, y, z],
-        seed,
-        &outputs,
-    )
-    .map_err(|_| atoms::invalid_state())?;
+    let writes = valimc_core::rules::live::place(&rules.rules, &stores, &absent, &outputs, click)
+        .map_err(|_| atoms::invalid_state())?;
     Ok(writes.map(|writes| {
         writes
             .into_iter()
@@ -604,94 +613,45 @@ fn lock_group<'r>(
 const NORMAL_BUDGET: u64 = 2_048;
 
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn block_updates<'a>(
     env: Env<'a>,
     region: ResourceArc<Region>,
     siblings: Vec<ResourceArc<Region>>,
     rules: ResourceArc<BlockRules>,
-    changes: Binary<'a>,
-    ticks: Binary<'a>,
-    fluid_ticks: Binary<'a>,
-    actions: Binary<'a>,
     absent: Vec<(i32, i32)>,
-    seed: i64,
-    options: u32,
-    redstone: Binary<'a>,
-    random: Binary<'a>,
-    level: Binary<'a>,
+    packed: Packed<'a>,
 ) -> Result<Updated<'a>, Atom> {
-    let packed = Packed {
-        changes,
-        ticks,
-        fluid_ticks,
-        actions,
-        options,
-        redstone,
-        random,
-        level,
-    };
+    let budget = Some(NORMAL_BUDGET);
     updates(
         env,
         &region,
         &siblings,
         &rules.rules,
-        &packed,
         absent,
-        seed,
-        Some(NORMAL_BUDGET),
+        &packed,
+        budget,
     )
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
-#[allow(clippy::too_many_arguments)]
 fn block_updates_dirty<'a>(
     env: Env<'a>,
     region: ResourceArc<Region>,
     siblings: Vec<ResourceArc<Region>>,
     rules: ResourceArc<BlockRules>,
-    changes: Binary<'a>,
-    ticks: Binary<'a>,
-    fluid_ticks: Binary<'a>,
-    actions: Binary<'a>,
     absent: Vec<(i32, i32)>,
-    seed: i64,
-    options: u32,
-    redstone: Binary<'a>,
-    random: Binary<'a>,
-    level: Binary<'a>,
+    packed: Packed<'a>,
 ) -> Result<Updated<'a>, Atom> {
-    let packed = Packed {
-        changes,
-        ticks,
-        fluid_ticks,
-        actions,
-        options,
-        redstone,
-        random,
-        level,
-    };
-    updates(
-        env,
-        &region,
-        &siblings,
-        &rules.rules,
-        &packed,
-        absent,
-        seed,
-        None,
-    )
+    updates(env, &region, &siblings, &rules.rules, absent, &packed, None)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn updates<'a>(
     env: Env<'a>,
     region: &Region,
     siblings: &[ResourceArc<Region>],
     rules: &Rules,
-    packed: &Packed,
     absent: Vec<(i32, i32)>,
-    seed: i64,
+    packed: &Packed,
     budget: Option<u64>,
 ) -> Result<Updated<'a>, Atom> {
     let absent: CellSet<(i32, i32)> = absent.into_iter().collect();
@@ -707,7 +667,6 @@ fn updates<'a>(
         rules,
         packed,
         &absent,
-        seed,
         budget,
         phase.as_ref().zip(ticks.as_mut()),
     );
@@ -717,13 +676,11 @@ fn updates<'a>(
     Ok(encode(env, &outcome?))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_locked(
     guards: &[MutexGuard<'_, ColumnStore>],
     rules: &Rules,
     packed: &Packed,
     absent: &CellSet<(i32, i32)>,
-    seed: i64,
     budget: Option<u64>,
     phase: Option<(&RandomPhase, &mut RandomTicks)>,
 ) -> Result<valimc_core::rules::live::Outcome, Atom> {
@@ -756,7 +713,7 @@ fn run_locked(
         border: context.border,
         build: context.build,
     };
-    let mut random = Random::legacy(seed);
+    let mut random = Random::legacy(packed.seed);
     valimc_core::rules::live::run_ticking(
         rules,
         &stores,

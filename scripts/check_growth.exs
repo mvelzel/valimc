@@ -25,10 +25,7 @@ compare = fn scene ->
       actions,
       400,
       scene["seed"],
-      scene["sky"],
-      scene["darken"],
-      scene["rain"],
-      scene["corals"]
+      {scene["sky"], scene["darken"], scene["rain"], scene["corals"]}
     )
 
   ours = Map.new(ours, fn {t, changes, events, results} -> {t, {changes, events, results}} end)

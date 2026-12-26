@@ -9,11 +9,11 @@
 
 use std::sync::Arc;
 
-use super::updater::{Engine, World, ALL, UPDATE_LIMIT, UPDATE_SHAPE_ORDER};
-use super::{at, BlockAccess};
+use super::updater::{ALL, Engine, UPDATE_LIMIT, UPDATE_SHAPE_ORDER, World};
+use super::{BlockAccess, at};
 use crate::worldgen::blocks::BlockTable;
 use crate::worldgen::json::Json;
-use crate::worldgen::predicate::{direction, BlockPredicate, Place};
+use crate::worldgen::predicate::{BlockPredicate, Place, direction};
 use crate::worldgen::providers::GenContext;
 use crate::worldgen::random::Random;
 use crate::worldgen::state_provider::{Providers, StateProvider};

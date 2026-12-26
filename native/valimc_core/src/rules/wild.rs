@@ -14,9 +14,9 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use super::growth::{int, offset, with_int, HORIZONTAL};
-use super::updater::{Destroyed, Engine, World, ALL, CLIENTS, UPDATE_LIMIT};
-use super::{at, Rules};
+use super::growth::{HORIZONTAL, int, offset, with_int};
+use super::updater::{ALL, CLIENTS, Destroyed, Engine, UPDATE_LIMIT, World};
+use super::{Rules, at};
 use crate::worldgen::blocks::{
     BlockSet, BlockTable, FLUID_FLOWING_WATER, FLUID_WATER, LIQUID_BLOCK, REPLACEABLE,
     SOLID_RENDER, STURDY,
@@ -749,10 +749,10 @@ impl<W: World> Engine<'_, W> {
         };
         let chance = (older + 1) as f32 / (older + same + 1) as f32;
         let chance = chance * chance * if own == 0 { 0.75 } else { 1.0 };
-        if self.world.next_float() < chance {
-            if let Some(next) = rules.storm.next_age(table, state) {
-                self.set_block(pos, next, ALL, UPDATE_LIMIT);
-            }
+        if self.world.next_float() < chance
+            && let Some(next) = rules.storm.next_age(table, state)
+        {
+            self.set_block(pos, next, ALL, UPDATE_LIMIT);
         }
     }
 

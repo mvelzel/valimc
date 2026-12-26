@@ -2,8 +2,8 @@
 //! paths moves took since the last tick, at most 100, and the ordered block
 //! visits of a body along them (`checkInsideBlocks`).
 
-use super::pose::{self, Dimensions};
 use super::Fault;
+use super::pose::{self, Dimensions};
 use crate::physics::aabb::Aabb;
 use crate::physics::sweep;
 

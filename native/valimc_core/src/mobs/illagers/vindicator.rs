@@ -11,6 +11,7 @@
 //!   chance to enchant it.
 
 use super::raider::{self, HoldGround, LongDistancePatrol, Raiders};
+use crate::mobs::ai::Opaque;
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
@@ -22,7 +23,6 @@ use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::MindState;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::Opaque;
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};

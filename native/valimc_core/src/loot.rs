@@ -15,6 +15,21 @@ use std::collections::{HashMap, HashSet};
 use crate::worldgen::json::Json;
 use crate::worldgen::random::Random;
 
+/// An enchantment's id and level.
+pub type EnchantmentLevel = (String, i32);
+
+/// An enchanting table's offer: its level cost (0 for none) and the clue.
+pub type Offer = (i32, Option<EnchantmentLevel>);
+
+/// `EnchantmentsByCostWithDifficulty`: a cost from `min` to `min + span`,
+/// scaled by the local difficulty, spent on the enchantments of `tag`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ByCost {
+    pub min: i32,
+    pub span: i32,
+    pub tag: String,
+}
+
 pub mod trades;
 
 /// An item stack as loot tables build it: the item, its count and the
@@ -493,10 +508,10 @@ impl EntityPredicate {
             EntityTarget::Attacker => death.attacker_type.as_ref(),
             EntityTarget::DirectAttacker => death.direct_attacker_type.as_ref(),
         };
-        if let Some(types) = &self.types {
-            if !kind.is_some_and(|k| types.contains(k)) {
-                return false;
-            }
+        if let Some(types) = &self.types
+            && !kind.is_some_and(|k| types.contains(k))
+        {
+            return false;
         }
         // Only the victim's flags, vehicle and properties, and only attackers'
         // items, are known.
@@ -1131,7 +1146,7 @@ impl Loot {
                             other => {
                                 return Err(format!(
                                     "location predicate {other} is not implemented"
-                                ))
+                                ));
                             }
                         }
                     }
@@ -1209,7 +1224,7 @@ impl Loot {
                         other => {
                             return Err(format!(
                                 "damage source predicate {other} is not implemented"
-                            ))
+                            ));
                         }
                     }
                 }
@@ -1310,7 +1325,7 @@ impl Loot {
                     }
                 }
                 (other, _) => {
-                    return Err(format!("damage source entity {other} is not implemented"))
+                    return Err(format!("damage source entity {other} is not implemented"));
                 }
             }
         }
@@ -1339,7 +1354,9 @@ impl Loot {
                                 types = Some(vec![t.clone()])
                             }
                             (other, _) => {
-                                return Err(format!("vehicle predicate {other} is not implemented"))
+                                return Err(format!(
+                                    "vehicle predicate {other} is not implemented"
+                                ));
                             }
                         }
                     }
@@ -1395,7 +1412,7 @@ impl Loot {
                                 .map(|i| i.as_str().map(str::to_string))
                                 .collect::<Result<_, _>>()?,
                             other => {
-                                return Err(format!("component predicate {component} {other:?}"))
+                                return Err(format!("component predicate {component} {other:?}"));
                             }
                         };
                         predicate.component_sets.push((component.clone(), set));
@@ -1441,7 +1458,7 @@ impl Loot {
                             "has_raid" => has_raid = v.as_bool()?,
                             "is_captain" => captain = v.as_bool()?,
                             other => {
-                                return Err(format!("raider predicate {other} is not implemented"))
+                                return Err(format!("raider predicate {other} is not implemented"));
                             }
                         }
                     }
@@ -2202,18 +2219,15 @@ impl Loot {
     }
 
     /// `EnchantmentsByCostWithDifficulty.enchant` (a mob's spawn equipment,
-    /// VMC-043b): a cost from `min` to `min + span` scaled by the local
-    /// difficulty's special multiplier, then `selectEnchantment` over the
-    /// enchantments of `tag`, each upgraded onto the item's `enchantments`.
-    #[allow(clippy::too_many_arguments)]
+    /// VMC-043b): its cost by the local difficulty's special multiplier, then
+    /// `selectEnchantment` over its enchantments, each upgraded onto the
+    /// item's `enchantments`.
     pub fn enchant_by_cost(
         &self,
         item: &str,
         enchantments: &[(String, i32)],
-        min: i32,
-        span: i32,
+        ByCost { min, span, tag }: &ByCost,
         special: f32,
-        tag: &str,
         random: &mut Random,
     ) -> Result<Vec<(String, i32)>, String> {
         let set = self.holder_set("minecraft:enchantment", &Json::String(format!("#{tag}")))?;
@@ -2227,8 +2241,8 @@ impl Loot {
                     .ok_or_else(|| format!("unknown enchantment {m}"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let max = min + (special * span as f32) as i32;
-        let cost = next_int(random, min, max);
+        let max = min + (special * *span as f32) as i32;
+        let cost = next_int(random, *min, max);
         let mut stack = Stack::new(item);
         stack.enchantments = enchantments.to_vec();
         for (e, level) in self.select_enchantments(random, &stack, cost, &source) {
@@ -2246,7 +2260,7 @@ impl Loot {
         item: &str,
         bookcases: i32,
         seed: i32,
-    ) -> Result<[(i32, Option<(String, i32)>); 3], String> {
+    ) -> Result<[Offer; 3], String> {
         let mut random = Random::legacy(seed as i64);
         let mut costs = [0i32; 3];
         for (slot, cost) in costs.iter_mut().enumerate() {
@@ -2255,7 +2269,7 @@ impl Loot {
                 *cost = 0;
             }
         }
-        let mut offers: [(i32, Option<(String, i32)>); 3] = Default::default();
+        let mut offers: [Offer; 3] = Default::default();
         for slot in 0..3 {
             offers[slot].0 = costs[slot];
             if costs[slot] > 0 {
@@ -2491,10 +2505,10 @@ impl Loot {
     }
 
     fn pool_items(&self, pool: &Pool, ctx: &mut Ctx, sink: &mut Sink) -> Result<(), String> {
-        if let Some(c) = &pool.condition {
-            if !c.test(ctx) {
-                return Ok(());
-            }
+        if let Some(c) = &pool.condition
+            && !c.test(ctx)
+        {
+            return Ok(());
         }
         let mut decorated = |stack: Stack, ctx: &mut Ctx| -> Result<(), String> {
             let stack = match &pool.modifier {
@@ -2526,10 +2540,10 @@ impl Loot {
         outer: &[&'a Function],
         out: &mut Vec<Choice<'a>>,
     ) -> bool {
-        if let Some(c) = &entry.condition {
-            if !c.test(ctx) {
-                return false;
-            }
+        if let Some(c) = &entry.condition
+            && !c.test(ctx)
+        {
+            return false;
         }
         let mut modifiers = Vec::with_capacity(outer.len() + 1);
         modifiers.extend(entry.modifier.as_ref());

@@ -7,14 +7,14 @@
 //! mobs as sensed rows), the path facts and its family's hooks. What leaves
 //! the mob collects in `effects`, oldest first.
 
+use super::Extra;
 use super::effect::Effect;
 use super::fmath::{self, emax, emin, f};
-use super::hooks::{item_id, Hooks};
+use super::hooks::{Hooks, item_id};
 use super::mind::{LookAt, MindState, Own, Swing};
-use super::Extra;
 use crate::mobs::cue::{self, Cue, Grain, Noise};
 use crate::mobs::facts::ai::{AiMob, Step, StepSound};
-use crate::mobs::level::{Level, INVISIBLE};
+use crate::mobs::level::{INVISIBLE, Level};
 use crate::mobs::living::enchant::Draws;
 use crate::mobs::model::{Control, FamilyData, Hand, Mind, NativeMob, Rung, Slot, Using};
 use crate::mobs::random::LegacyRandom;
@@ -285,6 +285,16 @@ pub struct Turn<'t, 'w> {
     seed: u64,
 }
 
+/// What a mob thinks as: its type with its AI facts, its `[width, height,
+/// eye]` and its family's hooks.
+#[derive(Clone, Copy)]
+pub struct Nature<'w> {
+    pub type_id: u16,
+    pub facts: &'w AiMob,
+    pub dimensions: [f64; 3],
+    pub hooks: &'w dyn Hooks,
+}
+
 /// A controlled mob vehicle, out of its section for its rider's turn.
 pub struct Steer<'t> {
     pub id: i32,
@@ -360,22 +370,23 @@ impl Draws for Turn<'_, '_> {
 }
 
 impl<'t, 'w> Turn<'t, 'w> {
-    /// The turn of `mob` (network id `id`, of type `type_id` with AI facts
-    /// `facts` and `[width, height, eye]` dimensions). Its mind is detached
+    /// The turn of `mob` (network id `id`). Its mind is detached
     /// until the turn ends (a mob without one thinks with a fresh one seeded
     /// from its uuid, `Self.fresh`; a mind without live state starts one).
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         mob: &'t mut NativeMob,
         id: i32,
-        type_id: u16,
-        facts: &'w AiMob,
-        dimensions: [f64; 3],
+        nature: Nature<'w>,
         level: &'t mut Level<'w>,
         sensing: &'t mut Sensing<Extra>,
         paths: &'w PathFacts,
-        hooks: &'w dyn Hooks,
     ) -> Turn<'t, 'w> {
+        let Nature {
+            type_id,
+            facts,
+            dimensions,
+            hooks,
+        } = nature;
         let uuid = mob.uuid;
         let mind = mob.body.mob.ai.take().unwrap_or_else(|| Mind {
             random: LegacyRandom::from_uuid(&uuid),
@@ -730,11 +741,11 @@ impl<'t, 'w> Turn<'t, 'w> {
     pub fn sprint_particle(&mut self) {
         let [x, y, z] = self.pos();
         let cell = [fmath::floor(x), fmath::floor(y - 0.2), fmath::floor(z)];
-        if let Some(state) = self.level.block(cell) {
-            if !self.level.state_flag(state, INVISIBLE) {
-                self.double();
-                self.double();
-            }
+        if let Some(state) = self.level.block(cell)
+            && !self.level.state_flag(state, INVISIBLE)
+        {
+            self.double();
+            self.double();
         }
     }
 
@@ -901,10 +912,11 @@ impl<'t, 'w> Turn<'t, 'w> {
 
     /// `LivingEntity.swing`: an arm swing unless one is in its first half.
     pub fn swing(&mut self, hand: Hand) {
-        if let Some(s) = self.mind.swing {
-            if s.ticks <= s.duration / 2 && s.ticks > 0 {
-                return;
-            }
+        if let Some(s) = self.mind.swing
+            && s.ticks <= s.duration / 2
+            && s.ticks > 0
+        {
+            return;
         }
         let duration = self.swing_duration();
         self.mind.swing = Some(Swing { duration, ticks: 0 });

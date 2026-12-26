@@ -7,10 +7,11 @@
 use super::contacts::{self, Body, Slowing, Touched, Toucher};
 use super::paths::{self, Paths};
 use super::pose;
-use super::rules::{self, Air, FluidControls, FluidMotion, SneakEdges, Step, EPSILON};
+use super::rules::{self, Air, EPSILON, FluidControls, FluidMotion, SneakEdges, Step};
 use super::{Fault, Motion, Player, World};
+use crate::BlockAt;
 use crate::physics::aabb::Aabb;
-use crate::physics::facts::{InsideKind, EMPTY};
+use crate::physics::facts::{EMPTY, InsideKind};
 use crate::physics::fluid::{self, Depths, Pushed};
 use crate::physics::passage;
 use crate::physics::response::{self, Response};
@@ -451,7 +452,7 @@ impl Player {
         requested: [f64; 3],
         actual: [f64; 3],
         m: &Material,
-    ) -> Result<([f64; 3], Option<([i32; 3], u16)>), Fault> {
+    ) -> Result<([f64; 3], Option<BlockAt>), Fault> {
         if !rules::bounded(velocity, 64.0) {
             return Err(Fault::Limit("invalid_collision_response"));
         }

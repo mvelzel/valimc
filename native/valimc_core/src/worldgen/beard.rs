@@ -5,7 +5,7 @@
 //! references the chunk and adapts terrain, and the jigsaw junctions near
 //! it; sampling sums each one's contribution in that order, in `f32`.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use super::java::floor_div;
 use super::structure::jigsaw::{Element, Projection};
@@ -43,27 +43,24 @@ pub struct Beardifier {
 
 /// `BEARD_KERNEL`: e^(-d²/16) at the cell centre's height, over 24³ cells
 /// (z, then x, then y), each rounded to `f32`.
-fn kernel() -> &'static [f32] {
-    static KERNEL: OnceLock<Vec<f32>> = OnceLock::new();
-    KERNEL.get_or_init(|| {
-        let mut kernel = vec![0.0f32; (KERNEL_SIZE * KERNEL_SIZE * KERNEL_SIZE) as usize];
-        for z in 0..KERNEL_SIZE {
-            for x in 0..KERNEL_SIZE {
-                for y in 0..KERNEL_SIZE {
-                    let (dx, dy, dz) = (
-                        (x - KERNEL_RADIUS) as f64,
-                        (y - KERNEL_RADIUS) as f64 + 0.5,
-                        (z - KERNEL_RADIUS) as f64,
-                    );
-                    let distance = dx * dx + dy * dy + dz * dz;
-                    let i = (z * KERNEL_SIZE * KERNEL_SIZE + x * KERNEL_SIZE + y) as usize;
-                    kernel[i] = std::f64::consts::E.powf(-distance / 16.0) as f32;
-                }
+static KERNEL: LazyLock<Vec<f32>> = LazyLock::new(|| {
+    let mut kernel = vec![0.0f32; (KERNEL_SIZE * KERNEL_SIZE * KERNEL_SIZE) as usize];
+    for z in 0..KERNEL_SIZE {
+        for x in 0..KERNEL_SIZE {
+            for y in 0..KERNEL_SIZE {
+                let (dx, dy, dz) = (
+                    (x - KERNEL_RADIUS) as f64,
+                    (y - KERNEL_RADIUS) as f64 + 0.5,
+                    (z - KERNEL_RADIUS) as f64,
+                );
+                let distance = dx * dx + dy * dy + dz * dz;
+                let i = (z * KERNEL_SIZE * KERNEL_SIZE + x * KERNEL_SIZE + y) as usize;
+                kernel[i] = std::f64::consts::E.powf(-distance / 16.0) as f32;
             }
         }
-        kernel
-    })
-}
+    }
+    kernel
+});
 
 /// `Mth.fastInvSqrt(double)`: one Newton step from the magic constant.
 fn fast_inv_sqrt(x: f64) -> f64 {
@@ -94,7 +91,7 @@ fn beard(dx: i32, dy: i32, dz: i32, dy_to_ground: i32) -> f32 {
     let height = dy_to_ground as f32 + 0.5;
     let distance = (dx as f32) * (dx as f32) + height * height + (dz as f32) * (dz as f32);
     let value = -height * (fast_inv_sqrt((distance / 2.0) as f64) as f32) / 2.0;
-    value * kernel()[(z * KERNEL_SIZE * KERNEL_SIZE + x * KERNEL_SIZE + y) as usize]
+    value * KERNEL[(z * KERNEL_SIZE * KERNEL_SIZE + x * KERNEL_SIZE + y) as usize]
 }
 
 fn include(a: Option<BoundingBox>, b: BoundingBox) -> Option<BoundingBox> {
@@ -325,7 +322,7 @@ mod tests {
 
     #[test]
     fn the_kernel_peaks_at_its_centre() {
-        let k = kernel();
+        let k = &*KERNEL;
         let centre = (12 * 576 + 12 * 24 + 12) as usize;
         assert!((k[centre] - (-0.25f64 / 16.0).exp() as f32).abs() < 1e-6);
         assert!(k.iter().all(|&v| v > 0.0 && v <= k[centre]));

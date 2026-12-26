@@ -7,7 +7,7 @@
 //! strafes the player who broke it.
 
 use super::codec::{self, Brain};
-use super::flight::{add, Flight};
+use super::flight::{Flight, add};
 use super::paths::Graph;
 use super::phases::{PhaseEffect, Phases};
 use super::{DragonEffect, DragonEvent, Env, Player};
@@ -17,7 +17,7 @@ use crate::mobs::combat::{self, Attacker, Event, Hit, Rules};
 use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::{Body, Mind, NativeMob};
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::term::{Map, Value, NIL};
+use crate::mobs::term::{Map, NIL, Value};
 
 /// `2.5000003E-7F`: the body turns only once it moves more than this.
 const STILL: f64 = 2.5000003e-7_f32 as f64;
@@ -623,44 +623,44 @@ pub fn crystal_destroyed(
     }
     store(&mut mob.body, &actor);
     let mut events = Vec::new();
-    if actor.crystal.as_deref() == Some(crystal.as_slice()) {
-        if let Some(source) = rules.facts.damage_types.id("minecraft:explosion") {
-            let hit = Hit {
-                dragon_part: Some(0),
-                attacker: player.map(|p| p.attacker.clone()),
-                direct: Some(Attacker {
-                    creative: false,
-                    uuid: direct.uuid,
-                    entity_id: direct.entity_id,
-                    player: false,
-                    entity_type: "minecraft:end_crystal".to_owned(),
-                    mainhand: None,
-                    luck: 0.0,
-                    owner: None,
-                    properties: Vec::new(),
-                }),
-                position: Some(direct.position),
-                ..Hit::new(source, 10.0)
-            };
-            events = combat::hit_body(rules, mob, &hit).0;
-        }
+    if actor.crystal.as_deref() == Some(crystal.as_slice())
+        && let Some(source) = rules.facts.damage_types.id("minecraft:explosion")
+    {
+        let hit = Hit {
+            dragon_part: Some(0),
+            attacker: player.map(|p| p.attacker.clone()),
+            direct: Some(Attacker {
+                creative: false,
+                uuid: direct.uuid,
+                entity_id: direct.entity_id,
+                player: false,
+                entity_type: "minecraft:end_crystal".to_owned(),
+                mainhand: None,
+                luck: 0.0,
+                owner: None,
+                properties: Vec::new(),
+            }),
+            position: Some(direct.position),
+            ..Hit::new(source, 10.0)
+        };
+        events = combat::hit_body(rules, mob, &hit).0;
     }
-    if let Some(p) = player.filter(|p| p.eligible) {
-        if phase_of(&mob.body) == 0 {
-            let mut actor = match codec::brain(mob.body.data.get("brain")) {
-                Brain::Actor(a) => *a,
-                _ => actor,
-            };
-            actor.phases.random = random(&mob.body);
-            actor.phases.flight.position = mob.position;
-            if let Some(graph) = &actor.graph {
-                env.graph = graph.clone();
-            }
-            actor.phases.strafe(&p.player, p.term(), env);
-            mob.body.data.set("phase", Value::Int(actor.phases.phase));
-            put_random(&mut mob.body, actor.phases.random);
-            store(&mut mob.body, &actor);
+    if let Some(p) = player.filter(|p| p.eligible)
+        && phase_of(&mob.body) == 0
+    {
+        let mut actor = match codec::brain(mob.body.data.get("brain")) {
+            Brain::Actor(a) => *a,
+            _ => actor,
+        };
+        actor.phases.random = random(&mob.body);
+        actor.phases.flight.position = mob.position;
+        if let Some(graph) = &actor.graph {
+            env.graph = graph.clone();
         }
+        actor.phases.strafe(&p.player, p.term(), env);
+        mob.body.data.set("phase", Value::Int(actor.phases.phase));
+        put_random(&mut mob.body, actor.phases.random);
+        store(&mut mob.body, &actor);
     }
     events
 }

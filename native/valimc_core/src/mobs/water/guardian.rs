@@ -32,7 +32,7 @@ use crate::mobs::ai::goals::{
 use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::navigation::{self, NavKind};
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
-use crate::mobs::ai::{spawn, Extra};
+use crate::mobs::ai::{Extra, spawn};
 use crate::mobs::combat::{Event, Family, Hit, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, NavSpec, Registered, Registration};

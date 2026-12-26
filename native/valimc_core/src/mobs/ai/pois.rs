@@ -396,10 +396,10 @@ pub fn release(level: &mut Level, pos: [i32; 3]) {
 /// claiming memory names a position (`Pois.claims/1`); added to `claims`.
 pub fn claims(brain: &Brain, dimension: &Atom, claims: &mut Claims) {
     for m in CLAIMING {
-        if let Some(MemValue::Global(g)) = brain.memories.get(m) {
-            if &g.dimension == dimension {
-                *claims.entry(g.pos).or_insert(0) += 1;
-            }
+        if let Some(MemValue::Global(g)) = brain.memories.get(m)
+            && &g.dimension == dimension
+        {
+            *claims.entry(g.pos).or_insert(0) += 1;
         }
     }
 }
@@ -437,10 +437,10 @@ pub fn store_claims<'a>(
                 if let Some(kept) = &mind.memories {
                     let memories = super::brain::restore_memories(kept);
                     for m in CLAIMING {
-                        if let Some(g) = memories.global(m) {
-                            if &g.dimension == dimension {
-                                *out.entry(g.pos).or_insert(0) += 1;
-                            }
+                        if let Some(g) = memories.global(m)
+                            && &g.dimension == dimension
+                        {
+                            *out.entry(g.pos).or_insert(0) += 1;
                         }
                     }
                 }

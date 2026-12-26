@@ -25,8 +25,8 @@ use crate::mobs::ai::goal::{LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::{self as target_goal, TargetOptions};
 use crate::mobs::ai::goals::{
-    neutral, HurtByTarget, MeleeAttack, NearestAttackableTarget, RandomStroll, ResetUniversalAnger,
-    SpearUse, TargetKind, TargetTest,
+    HurtByTarget, MeleeAttack, NearestAttackableTarget, RandomStroll, ResetUniversalAnger,
+    SpearUse, TargetKind, TargetTest, neutral,
 };
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::Anger;
@@ -122,10 +122,10 @@ impl ZombifiedPiglin {
             put(t, |o| o.next_alert = Some(n - 1));
             return;
         }
-        if let Some(target) = t.target() {
-            if t.sees(&target.reference) {
-                self.alert_others(t, target.reference);
-            }
+        if let Some(target) = t.target()
+            && t.sees(&target.reference)
+        {
+            self.alert_others(t, target.reference);
         }
         let n = t.int(41) as i64;
         put(t, |o| o.next_alert = Some(80 + n));

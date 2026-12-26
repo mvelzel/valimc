@@ -4,10 +4,10 @@
 //! roofs, corridor floors, inner walls and rooms (`MansionPiecePlacer`).
 
 use super::super::random::Random;
-use super::super::template::{Mirror, Rotation, ROTATIONS};
-use super::piece::{rotated, Direction, Piece, PieceKind, TemplateKind, TemplatePiece};
-use super::templated::template_box;
+use super::super::template::{Mirror, ROTATIONS, Rotation};
 use super::GenContext;
+use super::piece::{Direction, Piece, PieceKind, TemplateKind, TemplatePiece, rotated};
+use super::templated::template_box;
 
 const CORRIDOR: i32 = 1;
 const ROOM: i32 = 2;
@@ -504,7 +504,6 @@ impl Placer<'_, '_> {
     }
 
     /// `traverseOuterWalls`.
-    #[allow(clippy::too_many_arguments)]
     fn outer_walls(
         &mut self,
         data: &mut Placement,
@@ -830,7 +829,6 @@ impl Placer<'_, '_> {
         self.add(&name, pos, piece_rot, Mirror::None)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn room_1x2(
         &mut self,
         room_pos: Pos,

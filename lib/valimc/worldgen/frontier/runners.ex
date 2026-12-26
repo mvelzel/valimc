@@ -70,9 +70,7 @@ defmodule Valimc.Worldgen.Frontier.Runners do
                  &1,
                  worldgen,
                  source,
-                 {x - 1, z - 1},
-                 3,
-                 [chunk],
+                 {{x - 1, z - 1}, 3, [chunk]},
                  structures
                )
              ),

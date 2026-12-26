@@ -29,7 +29,7 @@ defmodule Valimc.WorldgenProtoTest do
 
   # The 5 × 5 around `centre` as cells, its 3 × 3 decorated in `order`.
   defp decorated(state, {x, z}, order) do
-    {:ok, cells} = Native.gen_reference(state, @source, {x - 2, z - 2}, 5, order, false)
+    {:ok, cells} = Native.gen_reference(state, @source, {{x - 2, z - 2}, 5, order}, false)
     cells
   end
 

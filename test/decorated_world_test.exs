@@ -59,7 +59,7 @@ defmodule Valimc.DecoratedWorldTest do
   # decorations ran, VMC-081c) over terrain.
   defp expected(worldgen, {rx, rz} = key, order) do
     origin = {rx * 8 - 2, rz * 8 - 2}
-    {:ok, cells} = Native.gen_reference(worldgen, @source, origin, 12, order, true)
+    {:ok, cells} = Native.gen_reference(worldgen, @source, {origin, 12, order}, true)
 
     for {x, z} <- RegionGeneration.chunks_of(key) do
       cell = Enum.at(cells, (z - rz * 8 + 2) * 12 + (x - rx * 8 + 2))

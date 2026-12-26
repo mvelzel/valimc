@@ -31,12 +31,12 @@ use crate::mobs::ai::hooks::{Hooks, Tag};
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::navigation::{self, NavKind};
 use crate::mobs::ai::turn::{Kinds, Seen, Turn};
-use crate::mobs::ai::{resize, spawn, think, Extra, Opaque};
+use crate::mobs::ai::{Extra, Opaque, resize, spawn, think};
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::model::{Body, Control, FamilyData, Impulse, MotionSet, Travel, TravelKind};
-use crate::mobs::sensing::{inflate, intersects, Entity, GameMode, Kind as RefKind, Ref, Uuid};
+use crate::mobs::sensing::{Entity, GameMode, Kind as RefKind, Ref, Uuid, inflate, intersects};
 use crate::mobs::term::{Atom, Value};
 
 pub const COD: &str = "minecraft:cod";
@@ -249,11 +249,7 @@ impl Fish {
     }
 
     fn max_school(&self, type_id: u16) -> i64 {
-        if type_id == self.salmon {
-            5
-        } else {
-            8
-        }
+        if type_id == self.salmon { 5 } else { 8 }
     }
 
     // ## Its tick

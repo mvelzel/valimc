@@ -366,15 +366,16 @@ defmodule Valimc.World.Section.Arena do
                 {player.id, player.position, player.height * 1.0, player.eligible,
                  player.attacker}
 
+            direct =
+              {crystal.uuid, crystal.entity_id,
+               {crystal.x * 1.0, crystal.y * 1.0, crystal.z * 1.0}}
+
             case Native.mob_section_dragon_crystal(
                    ref,
                    state.mob_world,
                    Shots.native_level(state.dimension, state.game_tick),
                    id,
-                   crystal.uuid,
-                   {crystal.uuid, crystal.entity_id,
-                    {crystal.x * 1.0, crystal.y * 1.0, crystal.z * 1.0}},
-                   striker,
+                   {crystal.uuid, direct, striker},
                    native_dragon(state)
                  ) do
               {:ok, {_, events, {position, row}}} ->

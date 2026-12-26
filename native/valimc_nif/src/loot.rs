@@ -5,6 +5,7 @@ use crate::codec::nbt_atoms;
 use crate::worldgen::json_of;
 use crate::{binary, reply};
 use rustler::{Atom, Encoder, Env, NifResult, ResourceArc, Term};
+use valimc_core::loot::{EnchantmentLevel, Offer};
 
 mod atoms {
     rustler::atoms! { unknown_loot_table }
@@ -55,6 +56,34 @@ struct LootAnswers {
 
 /// Structure searches answered by tag: `[{tag, {x, y, z} | nil}]`.
 type StructureAnswers = Vec<(String, Option<(i32, i32, i32)>)>;
+
+/// `LootAnswers` as they come: the biome, the structures and the next map id.
+#[derive(rustler::NifTuple)]
+struct AnswersTerm {
+    biome: Option<String>,
+    structures: StructureAnswers,
+    next_map: Option<i32>,
+}
+
+/// Where a table is opened, and with what luck.
+#[derive(rustler::NifTuple)]
+struct Opening {
+    luck: f64,
+    origin: (f64, f64, f64),
+}
+
+impl Opening {
+    fn origin(&self) -> [f64; 3] {
+        let (x, y, z) = self.origin;
+        [x, y, z]
+    }
+}
+
+impl From<AnswersTerm> for LootAnswers {
+    fn from(term: AnswersTerm) -> Self {
+        LootAnswers::new(term.biome, term.structures, term.next_map)
+    }
+}
 
 impl LootAnswers {
     fn new(biome: Option<String>, structures: StructureAnswers, next_map: Option<i32>) -> Self {
@@ -364,6 +393,8 @@ impl LootSource {
 }
 
 /// The items' tags and the state of what they were drawn from (`LootSource::after`).
+type Drawn<'a> = (Vec<Term<'a>>, Option<LootState>);
+
 fn drawn<'a>(
     env: Env<'a>,
     source: &LootSource,
@@ -371,7 +402,7 @@ fn drawn<'a>(
         Vec<valimc_core::loot::Stack>,
         valimc_core::worldgen::random::Random,
     ),
-) -> (Vec<Term<'a>>, Option<LootState>) {
+) -> Drawn<'a> {
     (
         items.iter().map(|s| loot_stack(env, s)).collect(),
         source.after(&random),
@@ -381,26 +412,22 @@ fn drawn<'a>(
 /// `LootTable.fill` of an empty container with `size` slots and a stored
 /// seed: the slots (item tags or nil) and the next free map id.
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn loot_fill<'a>(
     env: Env<'a>,
     registry: ResourceArc<LootRegistry>,
     table: String,
     seed: i64,
-    luck: f64,
-    origin: (f64, f64, f64),
+    at: Opening,
     size: usize,
-    biome: Option<String>,
-    structures: StructureAnswers,
-    next_map: Option<i32>,
+    answers: AnswersTerm,
 ) -> NifResult<(Atom, Term<'a>)> {
     known(&registry, &table)?;
-    let mut world = LootAnswers::new(biome, structures, next_map);
+    let mut world = LootAnswers::from(answers);
     let slots = match registry.loot.fill(
         &table,
         loot_random(seed),
-        luck as f32,
-        [origin.0, origin.1, origin.2],
+        at.luck as f32,
+        at.origin(),
         size,
         &mut world,
     ) {
@@ -421,28 +448,24 @@ fn loot_fill<'a>(
 /// `LootTable.getRandomItems` (brushable blocks with a stored seed, `/loot`):
 /// the item tags, the next free map id and the sequence's state (`drawn`).
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn loot_items<'a>(
     env: Env<'a>,
     registry: ResourceArc<LootRegistry>,
     table: String,
     source: LootSource,
-    luck: f64,
-    origin: (f64, f64, f64),
-    biome: Option<String>,
-    structures: StructureAnswers,
-    next_map: Option<i32>,
+    at: Opening,
+    answers: AnswersTerm,
 ) -> NifResult<(Atom, Term<'a>)> {
     known(&registry, &table)?;
-    let mut world = LootAnswers::new(biome, structures, next_map);
+    let mut world = LootAnswers::from(answers);
     reply(
         registry
             .loot
             .items(
                 &table,
                 source.random(),
-                luck as f32,
-                [origin.0, origin.1, origin.2],
+                at.luck as f32,
+                at.origin(),
                 &mut world,
             )
             .map(|items| {
@@ -468,13 +491,15 @@ type DamageTerm = (
     bool,
     Vec<(String, String)>,
 );
+/// An attacker's type and its main-hand stack's enchantments.
+type AttackerTerm = (Option<String>, Vec<EnchantmentLevel>);
 type DeathTerm = (
     bool,
     bool,
     Option<String>,
     bool,
-    Option<(Option<String>, Vec<(String, i32)>)>,
-    Option<(Option<String>, Vec<(String, i32)>)>,
+    Option<AttackerTerm>,
+    Option<AttackerTerm>,
     // The victim's type and properties, and the killing damage (VMC-043d): its type's
     // tags, its direct and source entities' types, whether they are one, the
     // source entity's properties; or nil.
@@ -487,11 +512,10 @@ fn loot_entity<'a>(
     registry: ResourceArc<LootRegistry>,
     table: String,
     source: LootSource,
-    luck: f64,
-    origin: (f64, f64, f64),
+    at: Opening,
     death: DeathTerm,
     biome: Option<String>,
-) -> NifResult<(Atom, (Vec<Term<'a>>, Option<LootState>))> {
+) -> NifResult<(Atom, Drawn<'a>)> {
     known(&registry, &table)?;
     let (
         on_fire,
@@ -512,8 +536,8 @@ fn loot_entity<'a>(
             .entity_items(
                 &table,
                 source.random(),
-                luck as f32,
-                [origin.0, origin.1, origin.2],
+                at.luck as f32,
+                at.origin(),
                 valimc_core::loot::Death {
                     entity_type,
                     on_fire,
@@ -551,7 +575,7 @@ fn loot_entity<'a>(
 type BreakTerm = (
     String,
     Vec<(String, String)>,
-    (String, Vec<(String, i32)>),
+    (String, Vec<EnchantmentLevel>),
     bool,
     Option<f64>,
     Vec<((i32, i32, i32), String, Vec<(String, String)>)>,
@@ -566,7 +590,7 @@ fn loot_block<'a>(
     source: LootSource,
     origin: (f64, f64, f64),
     block: BreakTerm,
-) -> NifResult<(Atom, (Vec<Term<'a>>, Option<LootState>))> {
+) -> NifResult<(Atom, Drawn<'a>)> {
     known(&registry, &table)?;
     let (name, properties, (tool, tool_enchantments), entity, radius, neighbours, dynamic) = block;
     let mut world = LootAnswers::new(None, vec![("*".to_string(), None)], None);
@@ -631,10 +655,9 @@ fn loot_sequence(seed: i64, salt: i32, id: Option<String>) -> (i64, i64) {
 /// `origin`, drawing from the sequence state `{lo, hi}`:
 /// `{:offers, [{buy, buy_b, sell, max_uses, xp, price_multiplier}], {lo,
 /// hi}, next_map}` (costs and result as item tags), or `{:locate, tag,
-/// radius, skip_existing}` when an exploration map needs a structure `structures` does not
-/// answer (nothing is drawn).
+/// radius, skip_existing}` when an exploration map needs a structure `answers` does not
+/// hold (nothing is drawn).
 #[rustler::nif]
-#[allow(clippy::too_many_arguments)]
 fn loot_trades<'a>(
     env: Env<'a>,
     registry: ResourceArc<LootRegistry>,
@@ -642,10 +665,9 @@ fn loot_trades<'a>(
     state: (i64, i64),
     villager_type: String,
     origin: (f64, f64, f64),
-    structures: StructureAnswers,
-    next_map: Option<i32>,
+    answers: AnswersTerm,
 ) -> NifResult<(Atom, Term<'a>)> {
-    let mut world = LootAnswers::new(None, structures, next_map);
+    let mut world = LootAnswers::from(answers);
     let merchant = valimc_core::loot::trades::Merchant {
         villager_type,
         origin: [origin.0, origin.1, origin.2],
@@ -719,7 +741,7 @@ fn loot_table_offers(
     item: String,
     bookcases: i32,
     seed: i32,
-) -> NifResult<(Atom, Vec<(i32, Option<(String, i32)>)>)> {
+) -> NifResult<(Atom, Vec<Offer>)> {
     reply(
         registry
             .loot
@@ -736,9 +758,12 @@ fn loot_table_enchant(
     seed: i32,
     slot: i32,
     cost: i32,
-) -> NifResult<(Atom, Vec<(String, i32)>)> {
+) -> NifResult<(Atom, Vec<EnchantmentLevel>)> {
     reply(registry.loot.table_enchant(&item, seed, slot, cost))
 }
+
+/// Enchantments and the state of what they were drawn from.
+type Enchanted = (Vec<EnchantmentLevel>, Option<LootState>);
 
 /// The enchantments `item`, which says how `enchantable` it is, gets at `cost`
 /// out of `options` (all without), drawn from `source`, whose state after comes
@@ -751,7 +776,7 @@ fn loot_enchant_options(
     enchantable: i32,
     cost: i32,
     options: Option<Vec<String>>,
-) -> NifResult<(Atom, (Vec<(String, i32)>, Option<LootState>))> {
+) -> NifResult<(Atom, Enchanted)> {
     let mut random = source.random();
     let chosen =
         registry

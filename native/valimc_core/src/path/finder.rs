@@ -1,8 +1,8 @@
 //! `PathFinder.findPath` and its `BinaryHeap`, over a search's node arena.
 
 use super::{
-    distance, fly, manhattan, swim, walk, Evaluator, Found, Level, Path, PathFacts, PathNode,
-    Request, Search,
+    Evaluator, Found, Level, Path, PathFacts, PathNode, Request, Search, distance, fly, manhattan,
+    swim, walk,
 };
 use crate::physics::facts::Facts;
 use crate::physics::source::BlockSource;
@@ -324,10 +324,6 @@ fn search(s: &mut Search) -> Option<Path> {
             let (a, b) = (dist_to_target(&p), dist_to_target(&best));
             a < b || (a == b && p.nodes.len() < best.nodes.len())
         };
-        if better {
-            p
-        } else {
-            best
-        }
+        if better { p } else { best }
     })
 }

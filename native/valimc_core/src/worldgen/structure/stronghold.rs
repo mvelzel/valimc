@@ -6,11 +6,11 @@
 
 use super::super::carver::set_large_feature_seed;
 use super::super::random::Random;
+use super::GenContext;
 use super::piece::{
-    encapsulating, make_bounding_box, BoundingBox, Direction, Nbt, Piece, PieceKind,
+    BoundingBox, Direction, Nbt, Piece, PieceKind, encapsulating, make_bounding_box,
 };
 use super::place::{Ctx, Frame};
-use super::GenContext;
 
 /// `SmallDoorType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,10 +367,10 @@ impl Layout<'_> {
         if !any {
             return None;
         }
-        if let Some(factory) = self.imposed.take() {
-            if let Some(piece) = self.create(factory, foot, direction, depth) {
-                return Some(piece);
-            }
+        if let Some(factory) = self.imposed.take()
+            && let Some(piece) = self.create(factory, foot, direction, depth)
+        {
+            return Some(piece);
         }
         for _ in 0..5 {
             let mut selection = self.random.next_int_bounded(self.total_weight);
@@ -936,16 +936,7 @@ fn library(
     c.generate_box_with(f, (0, 0, 0), (13, height - 1, 14), true, smooth);
     small_door(c, f, door, 4, 1, 0)?;
     let cobweb = c.state("cobweb")?;
-    c.maybe_box(
-        f,
-        0.07,
-        (2, 1, 1),
-        (11, 4, 13),
-        cobweb,
-        cobweb,
-        false,
-        false,
-    );
+    c.maybe_box(f, 0.07, (2, 1, 1), (11, 4, 13), cobweb, false);
     let planks = c.state("oak_planks")?;
     let shelf = c.state("bookshelf")?;
     let east = c.placer.with(c.state("wall_torch")?, "facing", "east");
@@ -1122,10 +1113,10 @@ fn portal_room(
     }
     let spawner = c.state("spawner")?;
     c.set(pos, spawner, 2);
-    if let Some(entity) = c.region.block_entity(pos)? {
-        if entity.kind == "minecraft:mob_spawner" {
-            entity.spawner_entity = Some("minecraft:silverfish".into());
-        }
+    if let Some(entity) = c.region.block_entity(pos)?
+        && entity.kind == "minecraft:mob_spawner"
+    {
+        entity.spawner_entity = Some("minecraft:silverfish".into());
     }
     Ok(true)
 }

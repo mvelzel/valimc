@@ -7,11 +7,11 @@
 
 use super::border::Border;
 use super::facts::Facts;
-use super::fluid::{current, Depths, Pushed};
-use super::loose::{bounded, f32r, position_ok, Met, Mover};
+use super::fluid::{Depths, Pushed, current};
+use super::loose::{Met, Mover, bounded, f32r, position_ok};
+use super::player::Fault;
 use super::player::contacts::Touched;
 use super::player::pose::Dimensions;
-use super::player::Fault;
 use super::source::{BlockSource, Unreadable};
 use super::table::Context;
 

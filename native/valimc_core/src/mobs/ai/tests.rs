@@ -10,17 +10,17 @@ use super::hooks::DefaultHooks;
 use super::mind::{LookAt, MindState};
 use super::navigation::{self, NavKind, Navigation};
 use super::selector::{self, Selector, Which};
-use super::turn::Turn;
-use super::{random_pos, Effect, Extra};
+use super::turn::{Nature, Turn};
+use super::{Effect, Extra, random_pos};
+use crate::mobs::facts::MobFacts;
 use crate::mobs::facts::ai::AiMob;
 use crate::mobs::facts::tests::fixture;
-use crate::mobs::facts::MobFacts;
 use crate::mobs::level::tests::physics;
 use crate::mobs::level::{Level, Unknown};
 use crate::mobs::model::*;
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{GameMode, Kind, Ref, SensedPlayer, Sensing};
-use crate::path::{types, PathFacts, FLYABLE, LAND, SWIMMABLE, WATER_BLOCK};
+use crate::path::{FLYABLE, LAND, PathFacts, SWIMMABLE, WATER_BLOCK, types};
 use crate::physics::facts::Facts as PhysicsFacts;
 use crate::physics::source::States;
 use std::collections::HashMap;
@@ -219,13 +219,15 @@ fn run<R>(
     let mut t = Turn::new(
         m,
         1,
-        ZOMBIE,
-        &s.ai,
-        [0.6, 1.95, 1.74],
+        Nature {
+            type_id: ZOMBIE,
+            facts: &s.ai,
+            dimensions: [0.6, 1.95, 1.74],
+            hooks: &DefaultHooks,
+        },
         &mut level,
         sensing,
         &s.paths,
-        &DefaultHooks,
     );
     f(&mut t)
 }

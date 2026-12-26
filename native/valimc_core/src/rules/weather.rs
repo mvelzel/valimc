@@ -10,7 +10,7 @@
 use super::updater::{Engine, World};
 use crate::attribute::{Attribute, BlockAttributes};
 use crate::mobs::facts::registry::Climate;
-use crate::mobs::level::{precipitation, temperature, Precipitation};
+use crate::mobs::level::{Precipitation, precipitation, temperature};
 use crate::worldgen::json::Json;
 use crate::worldgen::surface::zoom;
 

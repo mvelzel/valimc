@@ -1,15 +1,15 @@
 //! A section's boats for Elixir (VMC-046a1): one call ticks them all over the
 //! published rows around them (`valimc_core::physics::boat`).
 
-use crate::physics::{aabb, facts, t3, v3, view, BoxT, Vec3};
-use crate::player::{fires, path, FiresT, PathT};
+use crate::physics::{BoxT, Vec3, aabb, facts, t3, v3, view};
+use crate::player::{FiresT, PathT, fires, path};
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, Term};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::boat::{self, Boat, Near, Status};
 use valimc_core::physics::border::Border;
 use valimc_core::physics::item::ItemFault;
 use valimc_core::physics::lead::End;
 use valimc_core::physics::player::pose::Dimensions;
-use valimc_core::physics::Aabb;
 
 mod atoms {
     rustler::atoms! {

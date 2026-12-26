@@ -12,7 +12,7 @@
 //! signal reaches; the other components' are `components.rs`'s.
 
 use super::at;
-use super::updater::{Destroyed, Engine, Update, World, ALL, CLIENTS, UPDATE_LIMIT};
+use super::updater::{ALL, CLIENTS, Destroyed, Engine, UPDATE_LIMIT, Update, World};
 use crate::worldgen::blocks::REDSTONE_CONDUCTOR;
 use crate::worldgen::javahash::JavaHashSet;
 

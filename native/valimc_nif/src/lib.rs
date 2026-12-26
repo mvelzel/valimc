@@ -152,8 +152,8 @@ impl<'a> rustler::Decoder<'a> for Bin {
 
 impl Encoder for Bin {
     fn encode<'a>(&self, env: Env<'a>) -> Term<'a> {
-        if self.0 .0.len() <= 64 {
-            return binary(env, &self.0 .0).encode(env);
+        if self.0.0.len() <= 64 {
+            return binary(env, &self.0.0).encode(env);
         }
         self.0.make_binary(env, |b| &b.0).encode(env)
     }

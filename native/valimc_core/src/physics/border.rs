@@ -2,7 +2,7 @@
 //! and `isInsideCloseToBorder`), for a stationary border.
 
 use super::aabb::Aabb;
-use super::shape::{box_shape, Place, VoxelShape};
+use super::shape::{Place, VoxelShape, box_shape};
 
 const EXTENT: f64 = 60_000_000.0;
 

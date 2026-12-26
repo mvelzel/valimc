@@ -47,11 +47,7 @@ impl Level {
             Level::Clamped(v, min, max) => v.at(level).clamp(*min, *max),
             Level::Fraction(n, d) => {
                 let d = d.at(level);
-                if d == 0.0 {
-                    0.0
-                } else {
-                    n.at(level) / d
-                }
+                if d == 0.0 { 0.0 } else { n.at(level) / d }
             }
             Level::Squared(added) => (level * level) as f32 + added,
             Level::Lookup(values, fallback) => {

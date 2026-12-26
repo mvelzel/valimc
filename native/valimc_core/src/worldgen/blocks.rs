@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use super::json::Json;
 use super::leaves::LeafFacts;
-use crate::facts::{StateFacts, FLAMMABLE};
+use crate::facts::{FLAMMABLE, StateFacts};
 
 /// Worldgen flags per state: the block fact table's flag bits 0..31.
 pub const AIR: u32 = 1;
@@ -247,9 +247,7 @@ impl BlockTable {
                 .collect::<Result<_, String>>()?;
             let size: usize = properties.iter().map(|p| p.values.len()).product();
             let first = first.as_i32()? as usize;
-            for state in first..first + size {
-                table.block_of[state] = id as u16;
-            }
+            table.block_of[first..first + size].fill(id as u16);
             let name = format!("minecraft:{}", name.as_str()?);
             table.ids.insert(name.clone(), id as u16);
             table.names.push(name);

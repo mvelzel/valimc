@@ -12,10 +12,10 @@
 //!
 //! The mob's own tick does the rest (`ai::leash`).
 
+use super::Kind;
 use super::gear;
 use super::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
-use super::Kind;
-use crate::mobs::ai::leash::{between, Holder};
+use crate::mobs::ai::leash::{Holder, between};
 use crate::mobs::living::body as living_body;
 use crate::mobs::living::items;
 use crate::mobs::living::mob::{self as living_mob, Type};

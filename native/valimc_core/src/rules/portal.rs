@@ -5,7 +5,7 @@
 //! but air, fire or portal blocks.
 
 use super::at;
-use super::updater::{Engine, World, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
+use super::updater::{CLIENTS, Engine, KNOWN_SHAPE, UPDATE_LIMIT, World};
 use crate::column::MIN_Y;
 use crate::worldgen::blocks::{BlockSet, BlockTable};
 

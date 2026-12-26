@@ -15,6 +15,7 @@
 
 use super::super::monsters::blaze::normalize;
 use super::super::monsters::{entity, fields, int, value};
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::control::flying;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
@@ -29,14 +30,13 @@ use crate::mobs::ai::hooks::{self, Hooks, Tag};
 use crate::mobs::ai::navigation::NavKind;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Targeting, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::combat::{Attacker, Family, Hit, Rules};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered, Registration};
-use crate::mobs::level::{Difficulty, FluidKind, Level, AIR};
+use crate::mobs::level::{AIR, Difficulty, FluidKind, Level};
 use crate::mobs::living::health;
 use crate::mobs::model::{Body, FamilyData};
-use crate::mobs::sensing::{inflate, Entity, Ref};
+use crate::mobs::sensing::{Entity, Ref, inflate};
 use crate::mobs::term::{Atom, Map, Value};
 
 pub const WITHER: &str = "minecraft:wither";

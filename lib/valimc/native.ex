@@ -121,7 +121,7 @@ defmodule Valimc.Native do
   def set_blocks(_region, _changes), do: :erlang.nif_error(:nif_not_loaded)
   def set_blocks_dirty(_region, _changes), do: :erlang.nif_error(:nif_not_loaded)
 
-  def encode_chunk(_region, _cx, _cz, _biome, _bits, _biome_bits, _window),
+  def encode_chunk(_region, _chunk, _biome, _bits, _biome_bits, _window),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def chunk_find(_region, _cx, _cz, _states), do: :erlang.nif_error(:nif_not_loaded)
@@ -161,7 +161,7 @@ defmodule Valimc.Native do
   def region_biome(_region, _zoom_seed, _position, _default_biome),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def fill_biomes(_region, _chunks, _min, _max, _biome, _filter, _default),
+  def fill_biomes(_region, _chunks, _box, _biome, _filter, _default),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def encode_biomes(_region, _cx, _cz, _default, _bits, _window),
@@ -178,59 +178,21 @@ defmodule Valimc.Native do
 
   def rules_new(_facts), do: :erlang.nif_error(:nif_not_loaded)
 
-  def block_updates(
-        _region,
-        _siblings,
-        _rules,
-        _changes,
-        _ticks,
-        _fluid_ticks,
-        _actions,
-        _absent,
-        _seed,
-        _options,
-        _redstone,
-        _random,
-        _level
-      ),
-      do: :erlang.nif_error(:nif_not_loaded)
+  def block_updates(_region, _siblings, _rules, _absent, _packed),
+    do: :erlang.nif_error(:nif_not_loaded)
 
-  def block_updates_dirty(
-        _region,
-        _siblings,
-        _rules,
-        _changes,
-        _ticks,
-        _fluid_ticks,
-        _actions,
-        _absent,
-        _seed,
-        _options,
-        _redstone,
-        _random,
-        _level
-      ),
-      do: :erlang.nif_error(:nif_not_loaded)
+  def block_updates_dirty(_region, _siblings, _rules, _absent, _packed),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   def rules_support_cases(_rules, _updates, _states), do: :erlang.nif_error(:nif_not_loaded)
 
   def rules_scene(_rules, _floor, _sets), do: :erlang.nif_error(:nif_not_loaded)
   def rules_placement_cases(_rules, _cases), do: :erlang.nif_error(:nif_not_loaded)
 
-  def block_place(
-        _region,
-        _siblings,
-        _rules,
-        _item,
-        _values,
-        _position,
-        _absent,
-        _seed,
-        _outputs
-      ),
-      do: :erlang.nif_error(:nif_not_loaded)
+  def block_place(_region, _siblings, _rules, _absent, _outputs, _click),
+    do: :erlang.nif_error(:nif_not_loaded)
 
-  def fluid_scene(_rules, _cells, _actions, _ticks, _seed, _options, _level, _biomes, _chunks),
+  def fluid_scene(_rules, _cells, _actions, _ticks, _seed, _world),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def piston_scene(_rules, _cells, _actions, _ticks, _seed),
@@ -239,10 +201,10 @@ defmodule Valimc.Native do
   def piston_pushes(_cells, _moving, _ticking, _bodies, _states),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def redstone_scene(_rules, _cells, _actions, _entities, _days, _ticks, _seed, _tnt),
+  def redstone_scene(_rules, _cells, _script, _ticks, _seed, _tnt),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def growth_scene(_rules, _cells, _actions, _ticks, _seed, _sky, _darken, _rain, _corals),
+  def growth_scene(_rules, _cells, _actions, _ticks, _seed, _sky),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def growth_trees(_rules, _worldgen, _cases), do: :erlang.nif_error(:nif_not_loaded)
@@ -367,7 +329,7 @@ defmodule Valimc.Native do
   def mob_section_track(_section, _mask, _fresh, _run, _ids),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def tracker_parity(_id, _uuid, _type, _interval, _deltas, _ids, _states, _changes),
+  def tracker_parity(_tracked, _ids, _states, _changes),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_settle(_section, _kept), do: :erlang.nif_error(:nif_not_loaded)
@@ -376,17 +338,8 @@ defmodule Valimc.Native do
 
   def mob_section_kill(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_dragon_crystal(
-        _section,
-        _world,
-        _level,
-        _id,
-        _crystal,
-        _direct,
-        _striker,
-        _arena
-      ),
-      do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_dragon_crystal(_section, _world, _level, _id, _shattered, _arena),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_push(_section, _id, _impulse), do: :erlang.nif_error(:nif_not_loaded)
 
@@ -401,7 +354,7 @@ defmodule Valimc.Native do
   def mob_section_mount(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_load(_section, _id, _changes), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_sync(_section, _id, _position, _rotation, _velocity, _on_ground, _cooldown),
+  def mob_section_sync(_section, _id, _stance, _cooldown),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_cooldown(_section, _id, _ticks), do: :erlang.nif_error(:nif_not_loaded)
@@ -444,7 +397,7 @@ defmodule Valimc.Native do
 
   def mob_section_oracle_brain_view(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_oracle_villager(_section, _id, _gates, _order, _sensors, _refresh, _timing),
+  def mob_section_oracle_villager(_section, _id, _brain, _timing),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_oracle_path(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
@@ -491,7 +444,7 @@ defmodule Valimc.Native do
   def physics_items_dirty(_view, _items, _border, _world),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_explosion(_view, _center, _radius, _seed, _min_y, _height, _resist),
+  def physics_explosion(_view, _center, _radius, _seed, _span, _resist),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_exposure(_view, _center, _bodies), do: :erlang.nif_error(:nif_not_loaded)
@@ -596,7 +549,7 @@ defmodule Valimc.Native do
   def spawn_position_ok(_region, _siblings, _absent, _environment, _kind, _pos, _reach),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def spawn_patrol(_region, _siblings, _absent, _environment, _kind, _pos, _size, _random),
+  def spawn_patrol(_region, _siblings, _absent, _environment, _muster, _random),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def spawn_generated(_region, _siblings, _absent, _environment, _creature_chance, _chunks),
@@ -694,7 +647,7 @@ defmodule Valimc.Native do
   def gen_cells_bytes(_cells), do: :erlang.nif_error(:nif_not_loaded)
   def gen_decode(_state, _encoded), do: :erlang.nif_error(:nif_not_loaded)
 
-  def gen_reference(_state, _biome_source, _origin, _size, _order, _structures),
+  def gen_reference(_state, _biome_source, _area, _structures),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def gen_full(_state, _cell, _protocol_biomes), do: :erlang.nif_error(:nif_not_loaded)
@@ -712,7 +665,7 @@ defmodule Valimc.Native do
   def gen_encode_background(_tag, _cell), do: :erlang.nif_error(:nif_not_loaded)
   def gen_decode_background(_tag, _state, _encoded), do: :erlang.nif_error(:nif_not_loaded)
 
-  def gen_reference_background(_tag, _state, _source, _origin, _size, _order, _structures),
+  def gen_reference_background(_tag, _state, _source, _area, _structures),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def gen_full_background(_tag, _state, _cell, _protocol_biomes, _sky),
@@ -746,13 +699,13 @@ defmodule Valimc.Native do
   def worldgen_template_size(_state, _biome_source, _id),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def worldgen_place_plan(_state, _biome_source, _spec, _pos, _own),
+  def worldgen_place_plan(_state, _biome_source, _target),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def worldgen_grow(_state, _biome_source, _rules, _pos, _chunks, _base, _seed),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def worldgen_place(_state, _biome_source, _spec, _pos, _chunks, _base, _seed, _rules, _own),
+  def worldgen_place(_state, _biome_source, _target, _chunks, _base, _seed, _rules),
     do: :erlang.nif_error(:nif_not_loaded)
 
   ## Loot (VMC-072a, entity drops VMC-037n)
@@ -768,13 +721,13 @@ defmodule Valimc.Native do
   def loot_enchant_options(_registry, _source, _item, _enchantable, _cost, _options),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def loot_fill(_registry, _table, _seed, _luck, _origin, _size, _biome, _structure, _next_map),
+  def loot_fill(_registry, _table, _seed, _opening, _size, _answers),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def loot_items(_registry, _table, _seed, _luck, _origin, _biome, _structure, _next_map),
+  def loot_items(_registry, _table, _seed, _opening, _answers),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def loot_entity(_registry, _table, _seed, _luck, _origin, _death, _biome),
+  def loot_entity(_registry, _table, _seed, _opening, _death, _biome),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def loot_block(_registry, _table, _seed, _origin, _block),
@@ -786,7 +739,7 @@ defmodule Valimc.Native do
   # Villager trades (VMC-044b1).
   def loot_sequence(_seed, _salt, _id), do: :erlang.nif_error(:nif_not_loaded)
 
-  def loot_trades(_registry, _set, _state, _villager_type, _origin, _structures, _next_map),
+  def loot_trades(_registry, _set, _state, _villager_type, _origin, _answers),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def loot_trade_sets(_registry, _profession, _level), do: :erlang.nif_error(:nif_not_loaded)
@@ -822,7 +775,7 @@ defmodule Valimc.Native do
   # The kernel's entry points one by one, for the oracle checks.
   def physics_scene(_packed), do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_move(_view, _body, _movement, _context, _extra, _max_step, _ground),
+  def physics_move(_view, _body, _movement, _context, _extra, _footing),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def physics_colliding(_view, _boxes, _context, _extra, _subject),

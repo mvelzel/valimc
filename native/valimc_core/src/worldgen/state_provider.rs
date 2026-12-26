@@ -271,10 +271,10 @@ impl StateProvider {
             StateProvider::Weighted(list) => *list.pick(random),
             StateProvider::RuleBased { fallback, rules } => {
                 for (predicate, then) in rules {
-                    if predicate.holds(table, place, pos) {
-                        if let Some(state) = then.offered(table, place, random, pos) {
-                            return Some(state);
-                        }
+                    if predicate.holds(table, place, pos)
+                        && let Some(state) = then.offered(table, place, random, pos)
+                    {
+                        return Some(state);
                     }
                 }
                 return fallback
@@ -404,10 +404,10 @@ fn copy_properties(table: &BlockTable, state: u16, from: u16) -> u16 {
     let mut out = state;
     let block = table.block_of(from) as usize;
     for property in &table.properties[block] {
-        if let Some(value) = table.value(from, &property.name) {
-            if let Some(next) = table.with(out, &property.name, value) {
-                out = next;
-            }
+        if let Some(value) = table.value(from, &property.name)
+            && let Some(next) = table.with(out, &property.name, value)
+        {
+            out = next;
         }
     }
     out

@@ -122,10 +122,8 @@ compare = fn scene ->
       actions,
       ticks,
       scene["seed"],
-      options,
-      Valimc.World.BlockRules.level(level),
-      biomes,
-      scene["positions"] && {scene["positions"], scene["random_tick_speed"]}
+      {options, Valimc.World.BlockRules.level(level), biomes,
+       scene["positions"] && {scene["positions"], scene["random_tick_speed"]}}
     )
 
   ours = Map.new(ours, fn {t, changes, events, results} -> {t, {changes, events, results}} end)

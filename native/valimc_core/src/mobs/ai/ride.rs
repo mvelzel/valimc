@@ -3,8 +3,8 @@
 //! mob itself says it rides and what the others sense of the two; the section
 //! links them once the turn is over (`MobSection::board`).
 
-use super::brain::{sensed_memory, Mem};
-use super::{leash, Effect, Turn};
+use super::brain::{Mem, sensed_memory};
+use super::{Effect, Turn, leash};
 use crate::mobs::riding::BOARDING_COOLDOWN;
 use crate::mobs::sensing::Uuid;
 

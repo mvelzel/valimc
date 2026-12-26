@@ -241,8 +241,11 @@ pub fn validate(
     let tick = candidate.tick(w, catalog, after.pose)?;
     let ticked = kinetics::apply(&motion, &tick);
     motion.stride.support = tick.stood;
-    let (jumped, travelled, exhaustion) =
-        travel(w, p, &candidate, requested, flags, eye_water, tick.water)?;
+    let Travel {
+        jumped,
+        travelled,
+        exhaustion,
+    } = travel(w, p, &candidate, requested, flags, eye_water, tick.water)?;
     Ok(Moved {
         accepted: !rejected,
         accepted_unchecked: !rules::rejected(spectator, false, !old_colliding, new_collision),
@@ -289,8 +292,14 @@ fn landing(
     Ok(landed.map(|distance| (m.legacy.0, m.legacy.1, distance)))
 }
 
-/// Whether a move jumped, how far it went, and what both cost in food.
-#[allow(clippy::type_complexity)]
+/// Whether a move jumped, how far it went, and what the jump and the way cost
+/// in food.
+struct Travel {
+    jumped: bool,
+    travelled: Option<(rules::Way, i32)>,
+    exhaustion: (f64, f64),
+}
+
 fn travel(
     w: &World,
     p: &Player,
@@ -299,7 +308,7 @@ fn travel(
     flags: u8,
     eye_water: bool,
     tick_water: bool,
-) -> Result<(bool, Option<(rules::Way, i32)>, (f64, f64)), Fault> {
+) -> Result<Travel, Fault> {
     let in_fluid = candidate.motion.swimming || eye_water || tick_water;
     let climbing = !in_fluid
         && contacts::climb(
@@ -326,14 +335,18 @@ fn travel(
         },
     );
     let jumped = p.jumping(movement[1], flags);
-    let costs = if p.invulnerable {
+    let exhaustion = if p.invulnerable {
         (0.0, 0.0)
     } else if jumped {
         (rules::food_jump(p.sprint), exhaustion)
     } else {
         (0.0, exhaustion)
     };
-    Ok((jumped, travelled, costs))
+    Ok(Travel {
+        jumped,
+        travelled,
+        exhaustion,
+    })
 }
 
 /// A resting player's tick.

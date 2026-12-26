@@ -9,7 +9,7 @@
 use super::fmath::{emax, f};
 use super::turn::Turn;
 use crate::mobs::level::Difficulty;
-use crate::path::{self, types, Evaluator, Mob, PathNode, Request};
+use crate::path::{self, Evaluator, Mob, PathNode, Request, types};
 use crate::physics::border::Border;
 
 /// A path being followed (`%{nodes, types, index, target, reached}`).

@@ -46,7 +46,7 @@ use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::level::Level;
 use crate::mobs::model::{Body, FamilyData, NativeMob};
 use crate::mobs::monsters::{entity, fields, int};
-use crate::mobs::sensing::{inflate, intersects, Entity};
+use crate::mobs::sensing::{Entity, inflate, intersects};
 use crate::mobs::term::{Atom, Map, Value};
 
 pub const RAVAGER: &str = "minecraft:ravager";

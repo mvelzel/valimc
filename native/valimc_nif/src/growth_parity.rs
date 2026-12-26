@@ -18,6 +18,7 @@ use valimc_core::column::{ColumnStore, HEIGHT};
 use valimc_core::rules::fluid::BREAK;
 use valimc_core::rules::live::{self, Action, Input, Outcome};
 use valimc_core::rules::weather::Level;
+use valimc_core::worldgen::compiler::Placing;
 use valimc_core::worldgen::random::Random;
 
 /// A scene action: tick, kind (0 set, 1 a random tick, 2 bone meal, 3 a block transformer),
@@ -98,23 +99,34 @@ impl Scene {
     }
 }
 
+/// What is over a scene: sky light `sky`, `skyDarken` `darken`, rain at every
+/// cell or none, and a biome that grows corals from bone meal or not.
+#[derive(rustler::NifTuple)]
+struct SceneSky {
+    sky: i32,
+    darken: i32,
+    rain: bool,
+    corals: bool,
+}
+
 /// One GrowthOracle scene: from `cells`, `ticks` game ticks with `actions`,
-/// the level random seeded with `seed`, sky light `sky`, `skyDarken`
-/// `darken`, rain at every cell or none, and a biome that grows corals from
-/// bone meal or not. Per tick with any change, event or result, its outcome.
+/// the level random seeded with `seed`. Per tick with any change, event or
+/// result, its outcome.
 #[rustler::nif(schedule = "DirtyCpu")]
-#[allow(clippy::too_many_arguments)]
 fn growth_scene(
     rules: ResourceArc<BlockRules>,
     cells: Vec<(i32, i32, i32, u16)>,
     actions: Vec<SceneAction>,
     ticks: i64,
     seed: i64,
-    sky: i32,
-    darken: i32,
-    rain: bool,
-    corals: bool,
+    over: SceneSky,
 ) -> Result<Vec<SceneTick>, Atom> {
+    let SceneSky {
+        sky,
+        darken,
+        rain,
+        corals,
+    } = over;
     let rules = &rules.rules;
     let table = rules.table.clone();
     let mut scene = Scene {
@@ -277,13 +289,15 @@ fn growth_trees(
                 .ok_or("nothing grows at the case's cell")?;
             let (placement, at) = Placement::grown(generated, [x, y, z]);
             let placed = worldgen.place(
-                &source,
-                &placement,
-                at,
+                &Placing {
+                    biome_source: &source,
+                    placement: &placement,
+                    pos: at,
+                    own: &Default::default(),
+                },
                 protos,
                 seed,
                 None,
-                &Default::default(),
             )?;
             Ok(placed.map(|p| {
                 let mut blocks: Vec<_> = p

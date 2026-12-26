@@ -44,8 +44,7 @@ defmodule Valimc.Menus.Offers do
            state,
            villager_type,
            {x * 1.0, y * 1.0, z * 1.0},
-           structures,
-           next_map
+           {nil, structures, next_map}
          ) do
       {:ok, {:offers, rows, state, next_map}} ->
         {:ok, Enum.map(rows, &offer/1), state, next_map}

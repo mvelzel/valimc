@@ -49,11 +49,7 @@ fn steer(t: &mut Turn, max_turn: f64, hovers: bool) {
         // `setXRot`: an angle up from level, near 360, is held to 90.
         let pitch = fmath::rotlerp(t.pitch(), fmath::pitch(yd, sd), max_turn);
         t.mob.body.pitch = fmath::clamp(pitch % 360.0, -90.0, 90.0);
-        if yd > 0.0 {
-            speed
-        } else {
-            -speed
-        }
+        if yd > 0.0 { speed } else { -speed }
     });
     set(t, speed, [None, climb, Some(speed)]);
 }

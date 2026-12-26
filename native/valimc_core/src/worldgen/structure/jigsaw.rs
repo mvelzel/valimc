@@ -13,8 +13,8 @@ use super::super::blocks::Heightmap;
 use super::super::json::Json;
 use super::super::providers::{GenContext as HeightContext, HeightProvider, Weighted};
 use super::super::random::Random;
-use super::super::template::{transform, Mirror, Rotation, ROTATIONS};
-use super::piece::{rotation_name, BoundingBox, Nbt, Piece, PieceKind};
+use super::super::template::{Mirror, ROTATIONS, Rotation, transform};
+use super::piece::{BoundingBox, Nbt, Piece, PieceKind, rotation_name};
 use super::templated::template_box;
 use super::{GenContext, StructureRegistry};
 

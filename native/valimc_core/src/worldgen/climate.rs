@@ -28,11 +28,7 @@ impl Parameter {
     fn distance(&self, target: i64) -> i64 {
         let above = target.wrapping_sub(self.max);
         let below = self.min.wrapping_sub(target);
-        if above > 0 {
-            above
-        } else {
-            below.max(0)
-        }
+        if above > 0 { above } else { below.max(0) }
     }
 
     fn span(&self, other: Option<Parameter>) -> Parameter {

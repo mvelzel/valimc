@@ -5,11 +5,11 @@
 //! shape update, which reads scheduled ticks and so is code rather than shape
 //! facts.
 
-use super::blocks::{BlockSet, BlockTable, Heightmap, FLUID_WATER, STURDY};
+use super::blocks::{BlockSet, BlockTable, FLUID_WATER, Heightmap, STURDY};
 use super::feature::Decoration;
 use super::json::Json;
 use super::predicate::offset;
-use super::providers::{between_inclusive, normal, FloatProvider, IntProvider};
+use super::providers::{FloatProvider, IntProvider, between_inclusive, normal};
 use super::random::Random;
 use super::region::Region;
 
@@ -81,7 +81,6 @@ impl Blocks {
     }
 
     /// `SpeleothemUtils.growSpeleothem`: from the base to the tip.
-    #[allow(clippy::too_many_arguments)]
     fn grow(
         &self,
         d: &Decoration,
@@ -254,8 +253,8 @@ impl Dripstone {
         let increment = 6.0f32 / radius as f32;
         let mut angle = 0.0f32;
         while angle < (std::f64::consts::PI * 2.0) as f32 {
-            let dx = (super::carver::cos(angle as f64) * radius as f32) as i32;
-            let dz = (super::carver::sin(angle as f64) * radius as f32) as i32;
+            let dx = (super::java::mth_cos(angle as f64) * radius as f32) as i32;
+            let dz = (super::java::mth_sin(angle as f64) * radius as f32) as i32;
             if kinds.empty_or_water_or_lava(table, region.get(offset(center, [dx, 0, dz]))) {
                 return false;
             }
@@ -289,7 +288,6 @@ impl Dripstone {
         false
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn place(
         &self,
         kinds: &Kinds,
@@ -426,8 +424,8 @@ impl LargeDripstone {
             Wind {
                 origin_y: origin[1],
                 speed: Some((
-                    (super::carver::cos(direction as f64) * speed) as f64,
-                    (super::carver::sin(direction as f64) * speed) as f64,
+                    (super::java::mth_cos(direction as f64) * speed) as f64,
+                    (super::java::mth_sin(direction as f64) * speed) as f64,
                 )),
                 max_offset: 16 - radius,
             }
@@ -469,6 +467,14 @@ pub struct SpeleothemCluster {
     water: u16,
 }
 
+/// What is drawn once for a cluster.
+struct Cluster {
+    origin: [i32; 3],
+    height: i32,
+    wetness: f32,
+    density: f32,
+}
+
 impl SpeleothemCluster {
     pub fn parse(json: &Json, table: &BlockTable) -> Result<SpeleothemCluster, String> {
         let i = |k: &str| json.field(k)?.as_i32();
@@ -503,9 +509,12 @@ impl SpeleothemCluster {
         if !self.kinds.empty_or_water(table, region.get(origin)) {
             return Ok(false);
         }
-        let height = self.height.sample(random);
-        let wetness = self.wetness.sample(random);
-        let density = self.density.sample(random);
+        let cluster = Cluster {
+            origin,
+            height: self.height.sample(random),
+            wetness: self.wetness.sample(random),
+            density: self.density.sample(random),
+        };
         let x_radius = self.radius.sample(random);
         let z_radius = self.radius.sample(random);
         for dx in -x_radius..=x_radius {
@@ -520,29 +529,25 @@ impl SpeleothemCluster {
                 } else {
                     self.edge_chance + t * (1.0 - self.edge_chance)
                 } as f64;
-                let pos = offset(origin, [dx, 0, dz]);
-                self.place_column(
-                    d, region, random, pos, dx, dz, wetness, chance, height, density,
-                )?;
+                self.place_column(d, region, random, &cluster, [dx, 0, dz], chance)?;
             }
         }
         Ok(true)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn place_column(
         &self,
         d: &Decoration,
         region: &mut Region,
         random: &mut Random,
-        pos: [i32; 3],
-        dx: i32,
-        dz: i32,
-        wetness: f32,
+        cluster: &Cluster,
+        from_origin: [i32; 3],
         chance: f64,
-        cluster_height: i32,
-        density: f32,
     ) -> Result<(), String> {
+        let pos = offset(cluster.origin, from_origin);
+        let height_here = |random: &mut Random, max: i32| {
+            self.speleothem_height(random, from_origin, cluster.density, max)
+        };
         let table = d.table.as_ref();
         let k = &self.kinds;
         let Some(base) = Column::scan(
@@ -558,7 +563,7 @@ impl SpeleothemCluster {
         if ceiling.is_none() && base.floor.is_none() {
             return Ok(());
         }
-        let want_pool = random.next_float() < wetness;
+        let want_pool = random.next_float() < cluster.wetness;
         let column = match base.floor {
             Some(floor)
                 if want_pool && self.can_place_pool(table, region, [pos[0], floor, pos[2]]) =>
@@ -580,10 +585,10 @@ impl SpeleothemCluster {
                 let thickness = self.layer_thickness.sample(random);
                 self.replace_with_base(d, region, [pos[0], c, pos[2]], thickness, UP);
                 let max = match floor {
-                    Some(f) => cluster_height.min(c - f),
-                    None => cluster_height,
+                    Some(f) => cluster.height.min(c - f),
+                    None => cluster.height,
                 };
-                self.speleothem_height(random, dx, dz, density, max)
+                height_here(random, max)
             }
             _ => 0,
         };
@@ -597,7 +602,7 @@ impl SpeleothemCluster {
                         + between_inclusive(random, -self.max_height_diff, self.max_height_diff))
                     .max(0)
                 } else {
-                    self.speleothem_height(random, dx, dz, density, cluster_height)
+                    height_here(random, cluster.height)
                 }
             }
             _ => 0,
@@ -643,8 +648,7 @@ impl SpeleothemCluster {
     fn speleothem_height(
         &self,
         random: &mut Random,
-        dx: i32,
-        dz: i32,
+        [dx, _, dz]: [i32; 3],
         density: f32,
         max_height: i32,
     ) -> i32 {
@@ -843,11 +847,9 @@ pub fn update_shape(
         table.in_tag(s, speleothems)
             && table.value(s, "vertical_direction") == Some(if dir == UP { "up" } else { "down" })
     };
-    if d == tip ^ 1 {
-        if !survives(table, &mut |p| access.get(p), state, pos) {
-            access.schedule_block_tick(pos, block, if tip == DOWN { 2 } else { 1 });
-            return Ok(state);
-        }
+    if d == tip ^ 1 && !survives(table, &mut |p| access.get(p), state, pos) {
+        access.schedule_block_tick(pos, block, if tip == DOWN { 2 } else { 1 });
+        return Ok(state);
     }
     let merge = table.value(state, "thickness") == Some("tip_merge");
     let front = access.get(offset(pos, DIRECTIONS[tip]));

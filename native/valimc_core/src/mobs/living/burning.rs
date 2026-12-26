@@ -10,11 +10,7 @@ const MAXIMUM: i64 = i32::MAX as i64;
 
 /// `Burning.assign/2`.
 pub fn assign(ticks: i32, invulnerable: bool) -> i32 {
-    if invulnerable {
-        ticks.min(1)
-    } else {
-        ticks
-    }
+    if invulnerable { ticks.min(1) } else { ticks }
 }
 
 /// `Burning.clear/1`: put out (a cooldown is kept).

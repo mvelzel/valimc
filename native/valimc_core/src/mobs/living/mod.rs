@@ -46,21 +46,13 @@ pub fn f(value: f64) -> f64 {
 /// Erlang's `min/2`: the first argument unless the second is smaller.
 #[inline]
 pub fn emin(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
+    if b < a { b } else { a }
 }
 
 /// Erlang's `max/2`: the first argument unless the second is larger.
 #[inline]
 pub fn emax(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
+    if b > a { b } else { a }
 }
 
 /// `Float.MAX_VALUE` widened.

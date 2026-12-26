@@ -45,13 +45,11 @@ rules = Valimc.World.BlockRules.native()
         case Native.worldgen_place(
                state,
                source,
-               spec,
-               {px, py, pz},
+               {spec, {px, py, pz}, []},
                input,
                base,
                seed,
-               rules,
-               []
+               rules
              ) do
           {:ok, nil} ->
             {false, []}

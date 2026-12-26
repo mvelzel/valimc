@@ -21,9 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::blocks::{BlockTable, Heightmap};
-use super::region::{BlockEntityData, Entity, ProtoChunk, SpawnStructure, HEIGHT};
-use crate::column::{image_of_cells, Column};
-use crate::section::{index as section_index, VOLUME};
+use super::region::{BlockEntityData, Entity, HEIGHT, ProtoChunk, SpawnStructure};
+use crate::column::{Column, image_of_cells};
+use crate::section::{VOLUME, index as section_index};
 
 const VERSION: u8 = 7;
 

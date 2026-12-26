@@ -10,11 +10,11 @@ use std::cell::RefCell;
 use std::collections::hash_map::{Entry, HashMap};
 use std::hash::BuildHasherDefault;
 
-use rustler::sys::{self, ErlNifCharEncoding, ERL_NIF_TERM};
+use rustler::sys::{self, ERL_NIF_TERM, ErlNifCharEncoding};
 use rustler::types::map::MapIterator;
 use rustler::{Binary, Encoder, Env, NifResult, Term, TermType};
 use valimc_core::hash::ChangeHasher;
-use valimc_core::mobs::term::{known_atom, Atom, Map, Value};
+use valimc_core::mobs::term::{Atom, Map, Value, known_atom};
 
 /// The value of `term`.
 pub fn decode(term: Term) -> NifResult<Value> {

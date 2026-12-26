@@ -24,14 +24,13 @@ use crate::mobs::ai::goal::{Goal, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::{TargetFields, TargetOptions};
 use crate::mobs::ai::goals::{
-    neutral, HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes, MoveTowardsTarget,
-    NearestAttackableTarget, RandomLookAround, RandomStroll, ResetUniversalAnger, TargetKind,
-    TargetTest,
+    HurtByTarget, LookAtPlayer, MeleeAttack, MobTypes, MoveTowardsTarget, NearestAttackableTarget,
+    RandomLookAround, RandomStroll, ResetUniversalAnger, TargetKind, TargetTest, neutral,
 };
-use crate::mobs::ai::hooks::{attribute, Hooks, Tag};
+use crate::mobs::ai::hooks::{Hooks, Tag, attribute};
 use crate::mobs::ai::mind::Anger;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Targeting, Turn};
-use crate::mobs::ai::{pois, random_pos, spawn, Extra};
+use crate::mobs::ai::{Extra, pois, random_pos, spawn};
 use crate::mobs::animals::anger;
 use crate::mobs::combat::{Event, Family, Rules, SoundRef};
 use crate::mobs::facts::MobFacts;
@@ -41,8 +40,8 @@ use crate::mobs::level::Level;
 use crate::mobs::living::health::heal;
 use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::monsters::{entity, fields, flag, item, value};
-use crate::mobs::sensing::{inflate, intersects, Entity, Kind as RefKind, Ref};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::sensing::{Entity, Kind as RefKind, Ref, inflate, intersects};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 
 pub const IRON_GOLEM: &str = "minecraft:iron_golem";
 

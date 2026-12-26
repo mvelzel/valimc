@@ -9,11 +9,11 @@
 //! `{cx, cz}` the search read.
 
 use crate::installed::Cell;
-use crate::physics::{facts, union, view, Vec3};
+use crate::physics::{Vec3, facts, union, view};
 use rustler::{Atom, Binary, Encoder, Env, NifMap, NifResult, Term};
 use valimc_core::path::{self, Evaluator, Mob, PathFacts, Request};
-use valimc_core::physics::border::Border;
 use valimc_core::physics::Aabb;
+use valimc_core::physics::border::Border;
 
 static PATHS: Cell<PathFacts> = Cell::new();
 

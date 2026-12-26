@@ -15,9 +15,9 @@ use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::level::{Difficulty, Environment, Level, Rules as LevelRules};
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{
-    Drive, Fights, GameMode, Kind, Mount, Perch, Ref, SensedItem, SensedPlayer, Sleep, EQUIPMENT,
+    Drive, EQUIPMENT, Fights, GameMode, Kind, Mount, Perch, Ref, SensedItem, SensedPlayer, Sleep,
 };
-use valimc_core::mobs::term::{Map, Value, NIL};
+use valimc_core::mobs::term::{Map, NIL, Value};
 use valimc_core::mobs::tick::tagged;
 use valimc_core::physics::Aabb;
 
@@ -313,11 +313,7 @@ impl LevelEnv {
         view: &'a dyn valimc_core::physics::source::BlockSource,
         air: &'a valimc_core::physics::source::AirWhereUnreadable<'a>,
     ) -> &'a dyn valimc_core::physics::source::BlockSource {
-        if self.no_chunks {
-            air
-        } else {
-            view
-        }
+        if self.no_chunks { air } else { view }
     }
 
     /// The level over `blocks` and `environment` with the level random

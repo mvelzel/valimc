@@ -9,10 +9,10 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::collide::{collide, Extra};
+use super::collide::{Extra, Footing, collide};
 use super::facts::Facts;
 use super::join::boxes;
-use super::response::{respond, Response};
+use super::response::{Response, respond};
 use super::source::{BlockSource, Unreadable};
 use super::support::{motion_at, on_pos, supporting};
 use super::table::Context;
@@ -185,12 +185,13 @@ impl BlockSource for Before<'_> {
 /// quarter), else the carried block.
 fn related_state(world: &World, m: &Moving) -> u16 {
     let table = &world.facts.shapes;
-    if !m.extending && m.source {
-        if let Some(&(_, sticky, facing)) = table.piston_bases.get(&m.moved) {
-            return table
-                .piston_head(sticky, m.progress > 0.25, facing)
-                .unwrap_or(m.moved);
-        }
+    if !m.extending
+        && m.source
+        && let Some(&(_, sticky, facing)) = table.piston_bases.get(&m.moved)
+    {
+        return table
+            .piston_head(sticky, m.progress > 0.25, facing)
+            .unwrap_or(m.moved);
     }
     m.moved
 }
@@ -416,8 +417,10 @@ pub fn displace(
         requested,
         &ctx,
         &extra,
-        body.step,
-        body.on_ground,
+        Footing {
+            max_step: body.step,
+            on_ground: body.on_ground,
+        },
     )?;
     let actual = moved.actual;
     let destination = super::loose::translated(body.position, requested, actual);

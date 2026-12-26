@@ -9,7 +9,7 @@ use super::flight::Flight;
 use super::paths::Graph;
 use super::phases::{PhaseEffect, Phases};
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::term::{Map, Value, NIL};
+use crate::mobs::term::{Map, NIL, Value};
 
 pub const ACTOR: &str = "Elixir.Valimc.Entity.Dragon.Actor";
 pub const PHASES: &str = "Elixir.Valimc.Entity.Dragon.Phases";

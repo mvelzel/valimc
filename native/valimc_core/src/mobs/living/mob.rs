@@ -7,8 +7,8 @@
 //! `addEffect` and `removeEffect` with the attribute modifiers effects give.
 
 use super::super::combat::{Family, Hit, Outcome};
-use super::super::facts::registry::EntityType;
 use super::super::facts::MobFacts;
+use super::super::facts::registry::EntityType;
 use super::super::model::{
     AttributeOverride, Attributes, Effects, Equipment, Health, Living, Mob, Modifier, Number, Rung,
     Slot,
@@ -18,8 +18,8 @@ use super::damage::{self, Resolved};
 use super::enchant::ValueHook;
 use super::enchanted;
 use super::enchantments::{self, Parties};
-use super::facts::{entity_tag, tag, LivingFacts};
-use super::{effects, emax, f, health, items, FLOAT_MAX};
+use super::facts::{LivingFacts, entity_tag, tag};
+use super::{FLOAT_MAX, effects, emax, f, health, items};
 
 /// `@player_memory`: ticks a mob remembers the player who hurt it.
 pub const PLAYER_MEMORY: i32 = 100;
@@ -118,8 +118,8 @@ pub fn tick(mob: &mut Mob) -> bool {
 /// `Mob.kill/1` (`genericKill` of Float.MAX_VALUE): true when it starts
 /// dying, false for one already dying.
 pub fn kill(mob: &mut Mob) -> bool {
-    let (window, selected) = health::hurt_window(&mob.living.health, FLOAT_MAX, true);
-    match damage::resolve_kill(&mut mob.living, window, selected) {
+    let window = health::hurt_window(&mob.living.health, FLOAT_MAX, true);
+    match damage::resolve_kill(&mut mob.living, window) {
         Resolved::Applied(_) => {
             health::die(&mut mob.living);
             true
@@ -147,10 +147,16 @@ pub fn stirs(facts: &LivingFacts, ty: Type, mob: &Mob, source: u16) -> bool {
     alive(mob) && !shielded(facts, mob, source) && !immune(facts, ty, source)
 }
 
+/// What its armour does about a hurt.
+pub enum Guard<'a> {
+    /// It takes the damage in the mob's place (`Outcome::absorbed`).
+    Absorbs,
+    /// It softens it and is worn by it, first: what breaks protects no more.
+    Wears(&'a mut dyn FnMut(&mut Mob, f64)),
+}
+
 /// `Mob.hurt/3` (`LivingEntity.hurtServer` up to its death): the outcome,
-/// or None (nothing changed) when it takes nothing. `absorbs`: its armour
-/// takes the damage in its place (`Outcome::absorbed`). `wear` has armour
-/// that only softens it worn by it, first: what breaks protects no more.
+/// or None (nothing changed) when it takes nothing.
 pub fn hurt(
     facts: &LivingFacts,
     mob_facts: &MobFacts,
@@ -158,8 +164,7 @@ pub fn hurt(
     mob: &mut Mob,
     on_ground: bool,
     hit: &Hit,
-    absorbs: bool,
-    wear: &mut dyn FnMut(&mut Mob, f64),
+    guard: Guard,
 ) -> Option<Outcome> {
     let source = hit.source;
     if !alive(mob)
@@ -179,13 +184,16 @@ pub fn hurt(
     }
     let this = enchanted::plain(ty, mob, on_ground);
     let parties = Parties::new(mob_facts, this, hit);
-    let (window, selected) = health::hurt_window(
+    let window = health::hurt_window(
         &mob.living.health,
         amount,
         facts.is(source, tag::BYPASSES_COOLDOWN),
     );
-    let armored = !absorbs && !facts.is(source, tag::BYPASSES_ARMOR) && selected.damage > 0.0;
-    if armored
+    let selected = window.1;
+    let absorbs = matches!(guard, Guard::Absorbs);
+    if let Guard::Wears(wear) = guard
+        && !facts.is(source, tag::BYPASSES_ARMOR)
+        && selected.damage > 0.0
         && damage::refused(
             facts,
             mob_facts,
@@ -215,7 +223,6 @@ pub fn hurt(
             &mut mob.living,
             &mob.equipment,
             window,
-            selected,
             &parties,
         )
     } else {
@@ -225,7 +232,6 @@ pub fn hurt(
             &mut mob.living,
             &mob.equipment,
             window,
-            selected,
             &parties,
             armor,
         )

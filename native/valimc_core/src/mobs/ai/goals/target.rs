@@ -5,14 +5,14 @@
 //! every other tick).
 
 use super::{MobTypes, TargetTest};
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::reduced;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Targeting, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::level::{Difficulty, Level};
-use crate::mobs::sensing::{inflate, intersects, Entity, Kind, Ref};
+use crate::mobs::sensing::{Entity, Kind, Ref, inflate, intersects};
 use crate::physics::Aabb;
 
 /// The fields every target goal's state has.

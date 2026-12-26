@@ -15,8 +15,8 @@ pub mod sight;
 
 use super::facts::Slot;
 use super::level::{Difficulty, Level};
-use crate::physics::cells::CellMap;
 use crate::physics::Aabb;
+use crate::physics::cells::CellMap;
 use grid::Grid;
 
 pub type Uuid = [u8; 16];
@@ -646,10 +646,11 @@ pub fn visibility<X>(level: &Level, target: Entity<'_, X>, type_id: u16) -> f64 
         v = v * 0.7 * p.armor_cover.max(0.1f32 as f64);
     }
     for (slot, item) in EQUIPMENT.iter().zip(&p.equipment) {
-        if let Some(hidden) = item.and_then(|i| level.facts.ai.visibility.get(&i)) {
-            if hidden.slot == *slot && hidden.types.contains(&type_id) {
-                v *= hidden.visibility;
-            }
+        if let Some(hidden) = item.and_then(|i| level.facts.ai.visibility.get(&i))
+            && hidden.slot == *slot
+            && hidden.types.contains(&type_id)
+        {
+            v *= hidden.visibility;
         }
     }
     v.clamp(0.0, 10.0)
@@ -694,10 +695,10 @@ pub fn test<X, S: Seer<X>>(
     if target.uuid() == seer.uuid() || !seen(target) {
         return false;
     }
-    if let Some(select) = conditions.select {
-        if !select(target, seer) {
-            return false;
-        }
+    if let Some(select) = conditions.select
+        && !select(target, seer)
+    {
+        return false;
     }
     if conditions.combat && (!can_attack(level, &*seer, target) || allied(level, &*seer, target)) {
         return false;

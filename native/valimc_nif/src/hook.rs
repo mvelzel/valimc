@@ -1,14 +1,14 @@
 //! A section's fishing hooks for Elixir (VMC-034q): one call casts one, one
 //! ticks them all over the published rows (`valimc_core::physics::hook`).
 
-use crate::physics::{aabb, atoms, facts, ok, t3, union, v3, view, BoxT, Vec3};
-use crate::projectile::{encode_hit, TargetT};
+use crate::physics::{BoxT, Vec3, aabb, atoms, facts, ok, t3, union, v3, view};
+use crate::projectile::{TargetT, encode_hit};
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, Term};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::border::Border;
 use valimc_core::physics::hook::{self, Around, Cue, Hook, Owner, Particle, State, Stepped};
 use valimc_core::physics::item::ItemFault;
 use valimc_core::physics::projectile::Target;
-use valimc_core::physics::Aabb;
 
 mod names {
     rustler::atoms! { flying, hooked, bobbing, splash, bite, particles, bubble, fishing }

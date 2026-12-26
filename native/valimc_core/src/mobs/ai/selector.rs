@@ -166,10 +166,10 @@ fn cleanup(t: &mut Turn, which: Which) {
     }
     let s = selector(t, which);
     for i in 0..4 {
-        if let Some(holder) = s.locks[i] {
-            if !s.entries[holder].running {
-                s.locks[i] = None;
-            }
+        if let Some(holder) = s.locks[i]
+            && !s.entries[holder].running
+        {
+            s.locks[i] = None;
         }
     }
 }

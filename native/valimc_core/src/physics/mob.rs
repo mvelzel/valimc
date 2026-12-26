@@ -18,7 +18,7 @@ use super::player::contacts::{self, Body, Slowing, Touched, Toucher};
 use super::player::kinetics::Material;
 use super::player::paths;
 use super::player::pose::{self, Dimensions};
-use super::player::rules::{self, Air, FluidMotion, EPSILON, SIN_SCALE};
+use super::player::rules::{self, Air, EPSILON, FluidMotion, SIN_SCALE};
 use super::player::{Fault, World};
 use super::response::{self, Response};
 use super::stride::{self, Going, Trod};
@@ -614,9 +614,8 @@ fn rotlerp(a: f32, b: f32, max: f32) -> f32 {
 /// `Mth.atan2`: vanilla's table approximation, not the platform's atan2.
 pub fn atan2(y: f64, x: f64) -> f64 {
     use crate::worldgen::java;
-    use std::sync::OnceLock;
-    static TABLES: OnceLock<([f64; 257], [f64; 257])> = OnceLock::new();
-    let (asin_tab, cos_tab) = TABLES.get_or_init(|| {
+    use std::sync::LazyLock;
+    static TABLES: LazyLock<([f64; 257], [f64; 257])> = LazyLock::new(|| {
         let mut a = [0.0; 257];
         let mut c = [0.0; 257];
         for i in 0..257 {
@@ -625,6 +624,7 @@ pub fn atan2(y: f64, x: f64) -> f64 {
         }
         (a, c)
     });
+    let (asin_tab, cos_tab) = &*TABLES;
     const FRAC_BIAS: f64 = f64::from_bits(4_805_340_802_404_319_232);
     let d2 = x * x + y * y;
     if d2.is_nan() {
@@ -989,10 +989,10 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     let body = m.body(start)?;
     // The AI's move control (a fish's): its eyes in water lift it, then its
     // push toward its target.
-    if let Control::Set { lift: true, .. } = m.control {
-        if eye_water {
-            m.velocity[1] += 0.005;
-        }
+    if let Control::Set { lift: true, .. } = m.control
+        && eye_water
+    {
+        m.velocity[1] += 0.005;
     }
     // Each add of its move control in order (a turtle's lift, then its push).
     for push in std::mem::take(&mut m.impulse) {
@@ -1299,7 +1299,6 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 levitation: m.levitation,
                 discard_friction: m.discard_friction,
                 omnidirectional: m.omnidirectional(),
-                ..Air::default()
             },
         )
     };
@@ -1545,11 +1544,11 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
         }
         let (next, landed) = rules::fall_step(m.fall_distance, by[1], d.on_ground, wet);
         m.fall_distance = next;
-        if let Some(far) = landed {
-            if landing.is_none_or(|(_, before)| far > before) {
-                landing = Some((material.legacy.1, far));
-                landing_pos = Some(material.legacy.0);
-            }
+        if let Some(far) = landed
+            && landing.is_none_or(|(_, before)| far > before)
+        {
+            landing = Some((material.legacy.1, far));
+            landing_pos = Some(material.legacy.0);
         }
         support = material;
     }
@@ -1700,8 +1699,10 @@ fn mob_move(
         requested,
         &ctx,
         &extra,
-        m.step_height() as f32,
-        m.on_ground,
+        collide::Footing {
+            max_step: m.step_height() as f32,
+            on_ground: m.on_ground,
+        },
     )?;
     let actual = moved.actual;
     if paths::records(actual, requested) {
@@ -1948,6 +1949,15 @@ pub struct Ticker {
     solid_count: usize,
     /// How many are of a kind that bars its own (`Mob::herd`).
     herd: usize,
+}
+
+/// One among a crowd, mob or player: its box, cell and side, and which it is.
+struct One {
+    own: Aabb,
+    at: (i64, i64),
+    side: Side,
+    mob: Option<usize>,
+    player: Option<usize>,
 }
 
 impl Ticker {
@@ -2209,16 +2219,10 @@ impl Ticker {
         near
     }
 
-    /// The mobs among those in cells beside `at` that `own` meets and that are
-    /// pushable by one on `side`, unless fewer than `least` are even near.
-    fn crowding(
-        &self,
-        own: &Aabb,
-        at: (i64, i64),
-        me: Option<usize>,
-        side: Side,
-        least: usize,
-    ) -> Vec<usize> {
+    /// The mobs `one` meets and may push, unless fewer than `least` are even
+    /// near.
+    fn crowding(&self, one: &One, least: usize) -> Vec<usize> {
+        let at = one.at;
         let near = || {
             (at.0 - 1..=at.0 + 1)
                 .flat_map(|x| (at.1 - 1..=at.1 + 1).map(move |z| (x, z)))
@@ -2232,11 +2236,11 @@ impl Ticker {
             .copied()
             .filter(|&j| {
                 let m = &self.current[j];
-                Some(j) != me
+                Some(j) != one.mob
                     && m.alive
                     && m.pushable
-                    && side.pushes(m.side)
-                    && m.body(m.position).is_ok_and(|b| own.intersects(&b))
+                    && one.side.pushes(m.side)
+                    && m.body(m.position).is_ok_and(|b| one.own.intersects(&b))
             })
             .collect()
     }
@@ -2250,44 +2254,38 @@ impl Ticker {
             return None;
         }
         let own = me.body(me.position).ok()?;
-        self.met(
-            &own,
-            self.cells[i],
-            Some(i),
-            None,
-            me.side,
-            players,
-            w,
-            least,
-        )
+        let one = One {
+            own,
+            at: self.cells[i],
+            side: me.side,
+            mob: Some(i),
+            player: None,
+        };
+        self.met(&one, players, w, least)
     }
 
     /// The same for player `p`.
     pub fn crowd_of(&self, p: usize, players: &[Pusher], w: &Crowd, least: usize) -> Option<Met> {
         let me = &players[p];
-        let at = self.key(me.feet);
-        self.met(&me.bbox, at, None, Some(p), me.side, players, w, least)
+        let one = One {
+            own: me.bbox,
+            at: self.key(me.feet),
+            side: me.side,
+            mob: None,
+            player: Some(p),
+        };
+        self.met(&one, players, w, least)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn met(
-        &self,
-        own: &Aabb,
-        at: (i64, i64),
-        me: Option<usize>,
-        player: Option<usize>,
-        side: Side,
-        players: &[Pusher],
-        w: &Crowd,
-        least: usize,
-    ) -> Option<Met> {
+    fn met(&self, one: &One, players: &[Pusher], w: &Crowd, least: usize) -> Option<Met> {
+        let One { own, side, .. } = one;
         let others = players.len() + w.boats.len() + w.carts.len();
-        let mobs = self.crowding(own, at, me, side, least.saturating_sub(others));
+        let mobs = self.crowding(one, least.saturating_sub(others));
         if mobs.len() + others < least {
             return None;
         }
         let players: Vec<usize> = (0..players.len())
-            .filter(|&q| Some(q) != player)
+            .filter(|&q| Some(q) != one.player)
             .filter(|&q| side.pushes(players[q].side) && own.intersects(&players[q].bbox))
             .collect();
         let vehicles = if side.pushes(Side::default()) {
@@ -2324,10 +2322,9 @@ impl Ticker {
                 && !self.current[i].vehicle
                 && side.pushes(self.current[i].side)
                 && own.intersects(bbox)
+                && let Some(p) = push(*feet, self.current[i].position)
             {
-                if let Some(p) = push(*feet, self.current[i].position) {
-                    self.current[i].velocity = add(self.current[i].velocity, p);
-                }
+                self.current[i].velocity = add(self.current[i].velocity, p);
             }
         }
         for j in self.touching(i) {
@@ -2360,10 +2357,10 @@ impl Ticker {
                 .filter(|m| m.alive && m.pushable && !m.vehicle && side.pushes(m.side))
             {
                 let Ok(b) = m.body(m.position) else { continue };
-                if b.intersects(bbox) {
-                    if let Some(p) = push(*feet, m.position) {
-                        m.velocity = add(m.velocity, p);
-                    }
+                if b.intersects(bbox)
+                    && let Some(p) = push(*feet, m.position)
+                {
+                    m.velocity = add(m.velocity, p);
                 }
             }
         }

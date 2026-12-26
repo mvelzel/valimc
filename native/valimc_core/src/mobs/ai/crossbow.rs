@@ -122,14 +122,15 @@ fn with_loaded(stack: &Value, projectiles: Vec<Value>) -> Value {
 /// The crossbow in `slot` emptied (`set(CHARGED_PROJECTILES, EMPTY)`), when
 /// it held anything.
 pub fn unload(t: &mut Turn, slot: Slot) {
-    if let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned() {
-        if is(t, &stack) && items::component(&stack, CHARGED).is_some() {
-            t.mob
-                .body
-                .mob
-                .equipment
-                .set(slot, Some(with_loaded(&stack, Vec::new())));
-        }
+    if let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned()
+        && is(t, &stack)
+        && items::component(&stack, CHARGED).is_some()
+    {
+        t.mob
+            .body
+            .mob
+            .equipment
+            .set(slot, Some(with_loaded(&stack, Vec::new())));
     }
 }
 
@@ -193,13 +194,15 @@ pub fn use_tick(t: &mut Turn, slot: Slot, stack: &Value, elapsed: i32) {
             }
         }
     }
-    if percent >= 1.0 && !charged(stack) && load(t, slot, stack) {
-        if let Some(s) = end {
-            let r = t.level.random.float();
-            let pitch = 1.0f32 / (r * 0.5 + 1.0) + 0.2;
-            let source = own_source(t);
-            sound(t, &s, source, 1.0, pitch as f64);
-        }
+    if percent >= 1.0
+        && !charged(stack)
+        && load(t, slot, stack)
+        && let Some(s) = end
+    {
+        let r = t.level.random.float();
+        let pitch = 1.0f32 / (r * 0.5 + 1.0) + 0.2;
+        let source = own_source(t);
+        sound(t, &s, source, 1.0, pitch as f64);
     }
 }
 
@@ -209,10 +212,10 @@ pub fn use_tick(t: &mut Turn, slot: Slot, stack: &Value, elapsed: i32) {
 pub fn release(t: &mut Turn) {
     if let Some(using) = t.mob.body.mob.using.clone() {
         let slot = slot(using.hand);
-        if let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned() {
-            if is(t, &stack) {
-                use_tick(t, slot, &stack, using.ticks);
-            }
+        if let Some(stack) = t.mob.body.mob.equipment.get(slot).cloned()
+            && is(t, &stack)
+        {
+            use_tick(t, slot, &stack, using.ticks);
         }
     }
     t.stop_using();
@@ -311,10 +314,10 @@ fn projectile_count(t: &mut Turn, stack: &Value) -> i32 {
 pub fn attack(t: &mut Turn, target: &Seen, power: f32) {
     let hand = hand(t);
     let slot = slot(hand);
-    if let Some(weapon) = t.mob.body.mob.equipment.get(slot).cloned() {
-        if is(t, &weapon) {
-            shoot(t, slot, &weapon, target, power);
-        }
+    if let Some(weapon) = t.mob.body.mob.equipment.get(slot).cloned()
+        && is(t, &weapon)
+    {
+        shoot(t, slot, &weapon, target, power);
     }
     t.mind.no_action = 0;
 }
@@ -538,11 +541,7 @@ fn cos_from_sin(sin: f32, angle: f32) -> f32 {
     if (b as f64) < 0.0 {
         b += 2.0 * PI;
     }
-    if b >= PI {
-        -cos
-    } else {
-        cos
-    }
+    if b >= PI { -cos } else { cos }
 }
 
 fn sin_cos(angle: f32) -> (f32, f32) {

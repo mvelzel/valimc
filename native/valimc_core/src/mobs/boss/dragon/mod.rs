@@ -33,7 +33,7 @@ use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::combat::{Event, Family, Hit, Outcome};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, Registered};
-use crate::mobs::level::{Level, AIR};
+use crate::mobs::level::{AIR, Level};
 use crate::mobs::model::{Body, FamilyData, Mind, Mob, NativeMob};
 use crate::mobs::monsters::{fields, value};
 use crate::mobs::sensing::{GameMode, Kind as RefKind, Ref, SensedPlayer};

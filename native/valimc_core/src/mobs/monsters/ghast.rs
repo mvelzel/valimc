@@ -199,11 +199,7 @@ pub struct Look;
 
 // Its motion as `aiStep` left it before the goals: tiny parts zeroed.
 fn dead(v: f64) -> f64 {
-    if v.abs() < 0.003 {
-        0.0
-    } else {
-        v
-    }
+    if v.abs() < 0.003 { 0.0 } else { v }
 }
 
 // `setYRot(-((float)atan2) * (180F / PI))` and the body with it.

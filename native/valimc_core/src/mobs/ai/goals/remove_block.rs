@@ -166,11 +166,7 @@ fn spiral(v: i32) -> i32 {
 fn order([dx, dy, dz]: [i32; 3]) -> [i32; 4] {
     let ring = dx.abs().max(dz.abs());
     let z = if dx.abs() < ring {
-        if dz == ring {
-            0
-        } else {
-            1
-        }
+        if dz == ring { 0 } else { 1 }
     } else {
         spiral(dz)
     };
@@ -219,10 +215,10 @@ impl Goal for RemoveBlock {
 
     fn tick(&mut self, t: &mut Turn) {
         self.base.tick(t);
-        if let Some(cell) = self.at_feet(t) {
-            if self.base.reached {
-                self.stamp(t, cell);
-            }
+        if let Some(cell) = self.at_feet(t)
+            && self.base.reached
+        {
+            self.stamp(t, cell);
         }
     }
 

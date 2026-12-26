@@ -10,17 +10,17 @@
 //! The Elixir's closures over the mob or a sensed entity are `Test`, `Pick`
 //! and `Speed`: the common cases, or a family's own by tag.
 
-use super::behavior::{self, one_shot, Behavior, Timer, Trigger};
+use super::behavior::{self, Behavior, Timer, Trigger, one_shot};
 use super::fight::Ticker;
 use super::sensors::{self, visible_closest};
 use super::{Cond, Conds, Global, Mem, MemValue, Tracker, WalkTarget};
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goals::door::{door_state, set_door};
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::paths::NavPath;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::sensing::{Entity, GameMode, Kind, Ref};
 
 use Cond::{Absent, Present, Registered};
@@ -216,10 +216,10 @@ impl Timer for LookSink {
     }
 
     fn tick(&mut self, t: &mut Turn) {
-        if let Some(tracker) = t.mem_tracker(Mem::LookTarget) {
-            if let Some(point) = position(t, &tracker) {
-                t.look_at_point(point);
-            }
+        if let Some(tracker) = t.mem_tracker(Mem::LookTarget)
+            && let Some(point) = position(t, &tracker)
+        {
+            t.look_at_point(point);
         }
     }
 
@@ -385,10 +385,11 @@ impl Timer for MoveSink {
     }
 
     fn stop(&mut self, t: &mut Turn) {
-        if let Some(walk) = t.mem_walk() {
-            if !reached(t, &walk) && t.nav().stuck {
-                self.cooldown = t.level_int(40);
-            }
+        if let Some(walk) = t.mem_walk()
+            && !reached(t, &walk)
+            && t.nav().stuck
+        {
+            self.cooldown = t.level_int(40);
         }
         navigation::stop(t);
         t.forget(Mem::WalkTarget);
@@ -833,12 +834,13 @@ impl Trigger for WalkToLookTarget {
     }
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
-        if self.test.holds(t) && !t.has(Mem::WalkTarget) {
-            if let Some(target) = t.mem_tracker(Mem::LookTarget) {
-                let speed = self.speed.get(t);
-                t.remember(Mem::WalkTarget, walk(target, speed, self.close));
-                return true;
-            }
+        if self.test.holds(t)
+            && !t.has(Mem::WalkTarget)
+            && let Some(target) = t.mem_tracker(Mem::LookTarget)
+        {
+            let speed = self.speed.get(t);
+            t.remember(Mem::WalkTarget, walk(target, speed, self.close));
+            return true;
         }
         false
     }
@@ -1095,19 +1097,20 @@ impl Trigger for InteractWithDoor {
 }
 
 fn through_doors(t: &mut Turn, from: [i32; 3], to: [i32; 3]) {
-    if let Some(state) = door_state(t, from) {
-        if mob_door(t, state) {
-            if !door_open(t, state) {
-                set_door(t, from, state, true);
-            }
-            remember_door(t, from);
+    if let Some(state) = door_state(t, from)
+        && mob_door(t, state)
+    {
+        if !door_open(t, state) {
+            set_door(t, from, state, true);
         }
+        remember_door(t, from);
     }
-    if let Some(state) = door_state(t, to) {
-        if mob_door(t, state) && !door_open(t, state) {
-            set_door(t, to, state, true);
-            remember_door(t, to);
-        }
+    if let Some(state) = door_state(t, to)
+        && mob_door(t, state)
+        && !door_open(t, state)
+    {
+        set_door(t, to, state, true);
+        remember_door(t, to);
     }
     if let Some(MemValue::Globals(doors)) = t.memory(Mem::DoorsToClose) {
         let doors = doors.clone();
@@ -1227,10 +1230,11 @@ impl Trigger for WalkAwayFrom {
         if dx * dx + dy * dy + dz * dz >= self.distance * self.distance {
             return false;
         }
-        if let Some(w) = walk {
-            if w.speed == self.speed && leading(t, &w, avoid) >= 0.0 {
-                return false;
-            }
+        if let Some(w) = walk
+            && w.speed == self.speed
+            && leading(t, &w, avoid) >= 0.0
+        {
+            return false;
         }
         flee(t, avoid, self.speed, 10);
         true

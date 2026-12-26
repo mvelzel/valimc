@@ -15,21 +15,13 @@ pub fn f(value: f64) -> f64 {
 /// Erlang's `min/2`: the first argument unless the second is smaller.
 #[inline]
 pub fn emin(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
+    if b < a { b } else { a }
 }
 
 /// Erlang's `max/2`: the first argument unless the second is larger.
 #[inline]
 pub fn emax(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
+    if b > a { b } else { a }
 }
 
 /// `180.0F / (float)Math.PI` as javac folds it into one double.
@@ -70,11 +62,7 @@ pub fn difference(from: f64, to: f64) -> f64 {
 
 /// `Mth.clamp` of floats.
 pub fn clamp(value: f64, min: f64, max: f64) -> f64 {
-    if value < min {
-        min
-    } else {
-        emin(value, max)
-    }
+    if value < min { min } else { emin(value, max) }
 }
 
 /// `Mth.rotateIfNecessary(base, target, max)`.

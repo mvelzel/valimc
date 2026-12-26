@@ -5,8 +5,9 @@
 //! `{from, to, axis}` tuples), input flags, mode and travel effects; results
 //! are maps the connection applies.
 
-use crate::physics::{aabb, facts, t3, v3, view, BoxT, Vec3};
+use crate::physics::{BoxT, Vec3, aabb, facts, t3, v3, view};
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, NifUntaggedEnum, Term};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::border::Border;
 use valimc_core::physics::mob::Attributes;
 use valimc_core::physics::player::contacts::{Contact, Source, Touched};
@@ -17,7 +18,6 @@ use valimc_core::physics::player::pose;
 use valimc_core::physics::player::rules::Way;
 use valimc_core::physics::player::{Fault, Mode, Motion, Player, World};
 use valimc_core::physics::stride::Stride;
-use valimc_core::physics::Aabb;
 
 mod atoms {
     rustler::atoms! {

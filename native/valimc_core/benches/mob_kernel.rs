@@ -8,7 +8,7 @@
 #[path = "../tests/support/mob_scenes.rs"]
 mod mob_scenes;
 
-use mob_scenes::{Kind, Scene, MIXED};
+use mob_scenes::{Kind, MIXED, Scene};
 use std::collections::BTreeMap;
 
 const CROWDED: &[(Kind, usize)] = &[(Kind::Crowd, 70), (Kind::Walker, 10), (Kind::Idle, 10)];

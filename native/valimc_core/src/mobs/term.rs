@@ -318,11 +318,7 @@ impl Value {
     }
 
     pub fn bool(value: bool) -> Value {
-        if value {
-            TRUE
-        } else {
-            FALSE
-        }
+        if value { TRUE } else { FALSE }
     }
 
     pub fn tuple<const N: usize>(items: [Value; N]) -> Value {
@@ -681,13 +677,13 @@ impl Map {
     /// A map of `pairs` in any order; `None` if a key repeats.
     pub fn from_pairs(mut pairs: Vec<(Value, Value)>) -> Option<Map> {
         if !pairs
-            .windows(2)
-            .all(|w| compare(&w[0].0, &w[1].0) == Ordering::Less)
+            .array_windows()
+            .all(|[a, b]| compare(&a.0, &b.0) == Ordering::Less)
         {
             pairs.sort_by(|a, b| compare(&a.0, &b.0));
             if pairs
-                .windows(2)
-                .any(|w| compare(&w[0].0, &w[1].0) == Ordering::Equal)
+                .array_windows()
+                .any(|[a, b]| compare(&a.0, &b.0) == Ordering::Equal)
             {
                 return None;
             }
@@ -817,7 +813,7 @@ mod tests {
 
     #[test]
     fn known_atoms_are_sorted_and_unique() {
-        assert!(KNOWN_ATOMS.windows(2).all(|w| w[0] < w[1]));
+        assert!(KNOWN_ATOMS.array_windows().all(|[a, b]| a < b));
         assert_eq!(known_atom("mob"), Some("mob"));
         assert_eq!(known_atom("not_a_record_atom"), None);
     }
@@ -848,9 +844,9 @@ mod tests {
             Binary(vec![0]),
             Binary(vec![1]),
         ];
-        for w in ordered.windows(2) {
-            assert_eq!(compare(&w[0], &w[1]), Ordering::Less, "{w:?}");
-            assert_eq!(compare(&w[1], &w[0]), Ordering::Greater, "{w:?}");
+        for [a, b] in ordered.array_windows() {
+            assert_eq!(compare(a, b), Ordering::Less, "{a:?} {b:?}");
+            assert_eq!(compare(b, a), Ordering::Greater, "{a:?} {b:?}");
         }
         assert_eq!(
             compare_int_float(i64::MAX, 9_223_372_036_854_775_807.0),

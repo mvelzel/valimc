@@ -35,8 +35,8 @@ use crate::mobs::living::mob as living_mob;
 use crate::mobs::model::{Body, FamilyData, NativeMob};
 use crate::mobs::monsters::{entity, fields, flag, int, item_tag, value};
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::sensing::{sight, Ref, SensedPlayer, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::sensing::{Ref, SensedPlayer, Uuid, sight};
+use crate::mobs::term::{Atom, NIL, Value};
 use crate::path::types;
 use std::any::Any;
 

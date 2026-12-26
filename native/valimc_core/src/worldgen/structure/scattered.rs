@@ -7,9 +7,9 @@ use super::super::providers::between_inclusive;
 use super::super::random::Random;
 use super::super::region::Entity;
 use super::piece::{
-    encapsulating, make_bounding_box, BoundingBox, Direction, Piece, PieceKind, ScatteredKind,
+    BoundingBox, Direction, Piece, PieceKind, ScatteredKind, encapsulating, make_bounding_box,
 };
-use super::place::{block_pos_long, Ctx, Frame, Op};
+use super::place::{Ctx, Frame, Op, block_pos_long};
 use super::{GenContext, StructureDef, StructureKind};
 
 /// A `ScatteredFeaturePiece` at a chunk's corner at y 64, facing a random
@@ -313,11 +313,11 @@ fn suspicious_sand(c: &mut Ctx, pos: [i32; 3]) -> Result<(), String> {
     }
     let state = c.state("suspicious_sand")?;
     c.set(pos, state, 2);
-    if let Some(entity) = c.region.block_entity(pos)? {
-        if entity.kind == "minecraft:brushable_block" {
-            entity.loot_table = Some(DESERT_PYRAMID_ARCHAEOLOGY.to_string());
-            entity.loot_seed = block_pos_long(pos);
-        }
+    if let Some(entity) = c.region.block_entity(pos)?
+        && entity.kind == "minecraft:brushable_block"
+    {
+        entity.loot_table = Some(DESERT_PYRAMID_ARCHAEOLOGY.to_string());
+        entity.loot_seed = block_pos_long(pos);
     }
     Ok(())
 }

@@ -6,7 +6,7 @@
 //! the first of two values within it.
 
 use super::aabb::Aabb;
-use super::shape::{VoxelShape, EPSILON};
+use super::shape::{EPSILON, VoxelShape};
 
 /// One axis's coordinates: a cube grid (`CubePointRange`, `i / parts`) or a
 /// list.
@@ -241,11 +241,7 @@ struct Merged {
 }
 
 fn gcd(a: usize, b: usize) -> usize {
-    if b == 0 {
-        a
-    } else {
-        gcd(b, a % b)
-    }
+    if b == 0 { a } else { gcd(b, a % b) }
 }
 
 /// `Shapes.createIndexMerger` for an `OR` join (both sides matter).

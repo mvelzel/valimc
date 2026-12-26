@@ -7,9 +7,9 @@
 use super::super::facts::MobFacts;
 use super::super::model::{Effects, Equipment, Health, Living};
 use super::enchantments::{self, Parties};
-use super::facts::{tag, LivingFacts};
+use super::facts::{LivingFacts, tag};
 use super::health::{self, Selected};
-use super::{emax, emin, f, FLOAT_MAX};
+use super::{FLOAT_MAX, emax, emin, f};
 
 /// How a resolved hit ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,15 +35,13 @@ pub struct Spared {
 pub type Armour<'a> = (f64, f64, &'a dyn Fn(f64) -> f64);
 
 /// `Damage.resolve/5` with `infinite: true` and the wearer's armour:
-/// `window` and `selected` are `Health.hurt_window/3`'s.
-#[allow(clippy::too_many_arguments)]
+/// `window` and `selected` are `health::hurt_window`'s.
 pub fn resolve(
     facts: &LivingFacts,
     mob: &MobFacts,
     living: &mut Living,
     equipment: &Equipment,
-    window: Health,
-    selected: Selected,
+    (window, selected): (Health, Selected),
     hit: &Parties,
     armor: Armour,
 ) -> Resolved {
@@ -97,8 +95,7 @@ pub fn absorb(
     mob: &MobFacts,
     living: &mut Living,
     equipment: &Equipment,
-    window: Health,
-    selected: Selected,
+    (window, selected): (Health, Selected),
     hit: &Parties,
 ) -> Resolved {
     if let Some(refused) = refused(facts, mob, living, equipment, selected, hit) {
@@ -110,7 +107,7 @@ pub fn absorb(
 
 /// `/kill`'s `resolve/5` (`genericKill`): Float.MAX_VALUE past
 /// invulnerability, armour, effects and absorption.
-pub fn resolve_kill(living: &mut Living, window: Health, selected: Selected) -> Resolved {
+pub fn resolve_kill(living: &mut Living, (window, selected): (Health, Selected)) -> Resolved {
     if living.health.value <= 0.0 || !selected.accepted {
         return Resolved::Ignored;
     }

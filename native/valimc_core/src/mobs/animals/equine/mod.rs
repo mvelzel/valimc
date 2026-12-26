@@ -24,7 +24,8 @@ pub mod offspring;
 pub mod trap;
 
 use super::tamable::{self, flag};
-use super::{age, Animal, Species};
+use super::{Animal, Species, age};
+use crate::mobs::ai::Opaque;
 use crate::mobs::ai::brain::BrainFamily;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
@@ -41,7 +42,6 @@ use crate::mobs::ai::leash;
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::Opaque;
 use crate::mobs::combat::{Event, Hit, Place, Rules, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::gear::Mount;
@@ -51,7 +51,7 @@ use crate::mobs::living::{body as living_body, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, NativeMob, Slot};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::Uuid;
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 use std::marker::PhantomData;
 
 /// Which of them it is.
@@ -98,11 +98,7 @@ impl Breed {
 
     /// `getMaxTemper`.
     pub fn max_temper(self) -> i32 {
-        if self.llama() {
-            30
-        } else {
-            100
-        }
+        if self.llama() { 30 } else { 100 }
     }
 
     /// `canPerformRearing`.
@@ -1017,11 +1013,7 @@ impl<B: Of> Species for Equine<B> {
 
     /// `Camel.canAddPassenger`; a hand only sets two on it.
     fn seats(&self, _body: &Body, _eye: f64) -> usize {
-        if B::BREED.camel() {
-            3
-        } else {
-            1
-        }
+        if B::BREED.camel() { 3 } else { 1 }
     }
 
     fn seat(&self, body: &Body, height: f64, place: Place) -> Option<[f64; 3]> {
@@ -1166,11 +1158,7 @@ impl<B: Of> Species for Equine<B> {
     }
 
     fn leash_speed(&self) -> f64 {
-        if B::BREED.llama() {
-            2.0
-        } else {
-            1.0
-        }
+        if B::BREED.llama() { 2.0 } else { 1.0 }
     }
 
     fn pulled(&self, t: &mut Turn) {

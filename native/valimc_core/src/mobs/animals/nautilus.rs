@@ -18,10 +18,10 @@
 
 use crate::mobs::ai::brain::behavior::{self as b, Timer};
 use crate::mobs::ai::brain::behaviors::{self as bs, Speed, Test};
-use crate::mobs::ai::brain::{fight, sensors};
 use crate::mobs::ai::brain::{
     Activity, Brain, BrainFamily, Cond, Conds, Mem, MemValue, Package, Reaction, Sensor,
 };
+use crate::mobs::ai::brain::{fight, sensors};
 use crate::mobs::ai::control::smooth_swimming::{self, SmoothSwimming};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
@@ -30,7 +30,7 @@ use crate::mobs::ai::navigation::NavKind;
 use crate::mobs::ai::turn::{Kinds, Seen, Targeting, Turn};
 use crate::mobs::ai::{shapes, spawn, think};
 use crate::mobs::animals::tamable::{self, flag};
-use crate::mobs::animals::{age, variants, Animal, Species};
+use crate::mobs::animals::{Animal, Species, age, variants};
 use crate::mobs::brains::animal;
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
@@ -96,11 +96,7 @@ fn wait(own: &Own) -> i32 {
 /// A change of its dash starts the wait for the next
 /// (`onSyncedDataUpdated`).
 fn waits(wait: i32) -> i32 {
-    if wait == 0 {
-        DASH_WAIT
-    } else {
-        wait
-    }
+    if wait == 0 { DASH_WAIT } else { wait }
 }
 
 /// The nautilus species, or the zombie one.
@@ -339,11 +335,9 @@ fn rests(t: &mut Turn) {
 /// `finalizeSpawn` before `AgeableMob`'s: a zombie one's variant by its
 /// biome, then its rest before it looks for a fight.
 pub fn spawned(t: &mut Turn, zombie: bool) {
-    if zombie {
-        if let Some(variant) = variants::pick_variant(t, VARIANTS) {
-            let data = &mut t.mob.body.data;
-            data.set("variant", Value::Binary(variant.into_bytes()));
-        }
+    if zombie && let Some(variant) = variants::pick_variant(t, VARIANTS) {
+        let data = &mut t.mob.body.data;
+        data.set("variant", Value::Binary(variant.into_bytes()));
     }
     rests(t);
 }
@@ -742,11 +736,11 @@ impl<const ZOMBIE: bool> BrainFamily for Nautilus<ZOMBIE> {
 
     /// `NautilusAi.setAngerTarget`.
     fn react(&self, t: &mut Turn, event: Reaction) {
-        if let Reaction::HurtBy(r) = event {
-            if sensors::attackable_ignoring_sight(t, &r) {
-                t.forget(Mem::CantReachWalkTargetSince);
-                t.remember_for(Mem::AngryAt, MemValue::Ref(r), ANGRY);
-            }
+        if let Reaction::HurtBy(r) = event
+            && sensors::attackable_ignoring_sight(t, &r)
+        {
+            t.forget(Mem::CantReachWalkTargetSince);
+            t.remember_for(Mem::AngryAt, MemValue::Ref(r), ANGRY);
         }
     }
 }

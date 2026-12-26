@@ -15,16 +15,16 @@
 //! returns in a changed `Self` is a change of the turn here, and its draws
 //! are the turn's.
 
+use crate::mobs::ai::Opaque;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::Own;
 use crate::mobs::ai::navigation::NavKind;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::Opaque;
 use crate::mobs::combat::{DefaultFamily, Families, Family, Rules};
-use crate::mobs::facts::ai::GoalFact;
 use crate::mobs::facts::MobFacts;
+use crate::mobs::facts::ai::GoalFact;
 use crate::mobs::model::{Body, FamilyData, Mind, MindState, Mob, NativeMob, TravelKind};
 use crate::mobs::sensing::SensedItem;
 use crate::mobs::term::{Atom, Value};
@@ -843,10 +843,10 @@ pub fn convert(
     crate::mobs::riding::inherit(body, &mut new);
     let from = facts.entities.id(&body.entity_type)?;
     let into = kinds.kind(to);
-    if kinds.kind(from).is_some_and(|k| k.baby(body)) {
-        if let Some(into) = into {
-            into.set_baby(&mut new.mob, &mut new.data, true);
-        }
+    if kinds.kind(from).is_some_and(|k| k.baby(body))
+        && let Some(into) = into
+    {
+        into.set_baby(&mut new.mob, &mut new.data, true);
     }
     if let Some(into) = into {
         into.after_conversion(facts, &mut new, from, special);

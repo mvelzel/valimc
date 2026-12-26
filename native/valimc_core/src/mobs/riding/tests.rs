@@ -2,8 +2,8 @@
 //! (the entity facts' attachments of 26.3).
 
 use super::super::combat::{NoFamilies, NoMind};
-use super::super::living::tests::{living_facts, mob_facts_with};
 use super::super::living::LivingFacts;
+use super::super::living::tests::{living_facts, mob_facts_with};
 use super::super::model::Seated;
 use super::*;
 

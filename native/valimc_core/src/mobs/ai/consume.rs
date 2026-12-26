@@ -217,10 +217,9 @@ pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
             .names
             .id("minecraft:honey_bottle")
             .map(|i| i as i32)
+        && let Some(poison) = facts.effects.id("minecraft:poison")
     {
-        if let Some(poison) = facts.effects.id("minecraft:poison") {
-            crate::mobs::living::effects::remove(&mut t.mob.body.mob.living.effects, poison as i32);
-        }
+        crate::mobs::living::effects::remove(&mut t.mob.body.mob.living.effects, poison as i32);
     }
     if let Some((diameter, trail)) = food.and_then(|food| food.teleport) {
         whisk(t, f64::from(diameter), trail);
@@ -319,12 +318,12 @@ fn potion_effects(facts: &MobFacts, contents: &Value) -> Vec<(i32, Rung)> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    if let Some(potion) = map.get_atom("potion").and_then(Value::as_int) {
-        if let Some(p) = facts.potions.get(potion as usize) {
-            for (id, rungs) in &p.effects {
-                if let Some(&rung) = rungs.first() {
-                    out.push((*id, rung));
-                }
+    if let Some(potion) = map.get_atom("potion").and_then(Value::as_int)
+        && let Some(p) = facts.potions.get(potion as usize)
+    {
+        for (id, rungs) in &p.effects {
+            if let Some(&rung) = rungs.first() {
+                out.push((*id, rung));
             }
         }
     }

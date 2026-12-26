@@ -37,7 +37,7 @@ use crate::mobs::kinds::{Kind, Registered, Registration};
 use crate::mobs::level::{Level, STURDY_UP};
 use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::monsters::entity;
-use crate::mobs::sensing::{inflate, Entity, Ref, Uuid};
+use crate::mobs::sensing::{Entity, Ref, Uuid, inflate};
 use crate::mobs::term::{Atom, Value};
 
 pub const EVOKER: &str = "minecraft:evoker";

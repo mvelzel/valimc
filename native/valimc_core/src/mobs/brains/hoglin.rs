@@ -35,19 +35,19 @@ use crate::mobs::ai::brain::{
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::ai::{spawn, think, Opaque};
+use crate::mobs::ai::{Opaque, spawn, think};
 use crate::mobs::animals::{self, Animal, Species};
 use crate::mobs::combat::Throw;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::facts::Slot;
-use crate::mobs::kinds::interact::Interaction;
 use crate::mobs::kinds::Registered;
+use crate::mobs::kinds::interact::Interaction;
 use crate::mobs::level::Level;
 use crate::mobs::model::{Body, FamilyData};
 use crate::mobs::monsters::{entity, fields, flag, item, states, value};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Entity, Kind as RefKind, Ref, Uuid};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 use std::any::Any;
 
 pub const HOGLIN: &str = "minecraft:hoglin";
@@ -450,10 +450,10 @@ impl BrainFamily for Hoglin {
     fn update_activity(&self, t: &mut Turn) {
         let old = t.activity();
         t.first_valid(&[Activity::Fight, Activity::Avoid, Activity::Idle]);
-        if t.activity() != old {
-            if let Some(sound) = self.activity_sound(t) {
-                think::make_sound(t, sound);
-            }
+        if t.activity() != old
+            && let Some(sound) = self.activity_sound(t)
+        {
+            think::make_sound(t, sound);
         }
         let target = t.mem_ref(Mem::AttackTarget);
         t.set_aggressive(target.is_some());
@@ -469,11 +469,11 @@ impl BrainFamily for Hoglin {
     }
 
     fn react(&self, t: &mut Turn, event: Reaction) {
-        if let Reaction::HurtBy(r) = event {
-            if let Some(attacker) = t.entity(Some(&r)) {
-                self.hurt_by(t, &attacker);
-                fight::follow_brain(t);
-            }
+        if let Reaction::HurtBy(r) = event
+            && let Some(attacker) = t.entity(Some(&r))
+        {
+            self.hurt_by(t, &attacker);
+            fight::follow_brain(t);
         }
     }
 

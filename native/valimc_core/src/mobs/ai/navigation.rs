@@ -12,7 +12,7 @@
 //! is never pending.
 
 use super::fmath::{self, f};
-use super::paths::{self, bottom_center, NavPath};
+use super::paths::{self, NavPath, bottom_center};
 use super::shapes::{self, Fluids};
 use super::turn::{Seen, Turn};
 use crate::mobs::level::Level;

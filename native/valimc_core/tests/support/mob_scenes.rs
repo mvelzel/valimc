@@ -6,15 +6,13 @@
 //! small deterministic AI between ticks. The kernel parity test digests what
 //! the kernel returns; the benchmark times it.
 
-#![allow(dead_code)]
-
 use std::sync::Arc;
 use valimc_core::column::{Column, HEIGHT, MIN_Y};
 use valimc_core::physics::aabb::Aabb;
 use valimc_core::physics::border::Border;
 use valimc_core::physics::facts::{
-    shape_table, Boundary, Climb, Facts, Fluid, Hazard, Inside, InsideKind, InsideShape, Motion,
-    PlayerFacts, LARGE_COLLISION, LAVA, WATER,
+    Boundary, Climb, Facts, Fluid, Hazard, Inside, InsideKind, InsideShape, LARGE_COLLISION, LAVA,
+    Motion, PlayerFacts, WATER, shape_table,
 };
 use valimc_core::physics::item::{self, ItemBody};
 use valimc_core::physics::mob::{
@@ -22,9 +20,9 @@ use valimc_core::physics::mob::{
 };
 use valimc_core::physics::player::pose::Dimensions;
 use valimc_core::physics::player::{Fault, World};
-use valimc_core::physics::shape::{box_shape, VoxelShape};
+use valimc_core::physics::shape::{VoxelShape, box_shape};
 use valimc_core::physics::source::Rows;
-use valimc_core::physics::table::Entry;
+use valimc_core::physics::table::{Entry, Scaffolding};
 use valimc_core::snapshot::ChunkSnapshot;
 
 pub const AIR: u16 = 0;
@@ -150,10 +148,12 @@ pub fn facts() -> Facts {
         shapes,
         entries,
         states,
-        vec![],
-        VoxelShape::empty(),
-        VoxelShape::empty(),
-        0.0,
+        Scaffolding {
+            states: vec![],
+            stable: VoxelShape::empty(),
+            bottom: VoxelShape::empty(),
+            below_height: 0.0,
+        },
         b([0.0; 3], [1.0, 0.9, 1.0]),
     )
     .unwrap();
@@ -252,12 +252,9 @@ pub fn facts() -> Facts {
     let mut facts = Facts::new(
         table,
         flags,
-        motion_states,
-        motions,
-        fluid_states,
-        fluids,
-        boundary_states,
-        boundaries,
+        (motion_states, motions),
+        (fluid_states, fluids),
+        (boundary_states, boundaries),
     )
     .unwrap();
     let climb_states = (0..STATES as u16)
@@ -902,10 +899,11 @@ impl Scene {
                 }
             }
             Plan::Ghast { area } => {
-                if let Some(f) = m.float.as_mut() {
-                    if f.wanted.is_none() && rng.chance(0.1) {
-                        f.wanted = Some(spot_y(rng, *area, 75.0, 92.0));
-                    }
+                if let Some(f) = m.float.as_mut()
+                    && f.wanted.is_none()
+                    && rng.chance(0.1)
+                {
+                    f.wanted = Some(spot_y(rng, *area, 75.0, 92.0));
                 }
             }
             Plan::Bat => {
@@ -1001,23 +999,6 @@ impl Scene {
             if let Ok(s) = &r {
                 *it = s.body;
             }
-        }
-    }
-}
-
-/// FNV-1a over what the kernel returned.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Digest(pub u64);
-
-impl Digest {
-    pub fn new() -> Digest {
-        Digest(0xcbf2_9ce4_8422_2325)
-    }
-
-    pub fn add(&mut self, text: &str) {
-        for byte in text.bytes() {
-            self.0 ^= byte as u64;
-            self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
         }
     }
 }

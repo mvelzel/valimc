@@ -3,16 +3,16 @@
 //! random target up to sixteen blocks away that is farther from it,
 //! walking, and sprinting within seven blocks.
 
-use super::{exempt, EntityTest};
+use super::{EntityTest, exempt};
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::paths::NavPath;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Eyes, Kinds, Targeting, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::level::Level;
-use crate::mobs::sensing::{inflate, intersects, Entity, Ref, Uuid};
+use crate::mobs::sensing::{Entity, Ref, Uuid, inflate, intersects};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvoidEntity {

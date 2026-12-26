@@ -14,8 +14,8 @@
 
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::Goal;
-use crate::mobs::ai::goals::target::{follow, TargetFields};
 use crate::mobs::ai::goals::NearestAttackableTarget;
+use crate::mobs::ai::goals::target::{TargetFields, follow};
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::{Seen, Targeting, Turn};
@@ -23,8 +23,8 @@ use crate::mobs::combat::Rules;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Outcome};
 use crate::mobs::level::Level;
 use crate::mobs::model::{Body, FamilyData};
-use crate::mobs::sensing::{Entity, Fights, Kind, Perch, Ref, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::sensing::{Entity, Fights, Kind, Perch, Ref, SensedPlayer, Uuid};
+use crate::mobs::term::{Atom, NIL, Value};
 use crate::path::types;
 use crate::physics::Aabb;
 
@@ -116,7 +116,6 @@ pub fn child(data: &FamilyData) -> Vec<(Atom, Value)> {
 // ## Its owner
 
 /// `getOwner`.
-#[allow(clippy::large_enum_variant)] // Read and matched at once.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Owner {
     /// It has none, or one that is not in its dimension.
@@ -125,7 +124,7 @@ pub enum Owner {
     Away,
     /// In another group, more than a section away.
     Abroad(Uuid),
-    Here(Seen, Fights),
+    Here(Seen),
 }
 
 /// Its owner as its section senses it.
@@ -138,7 +137,7 @@ pub fn owner_of(t: &Turn) -> Owner {
         uuid,
     };
     match t.sensing.entity(&r) {
-        Some(e @ Entity::Player(p)) => Owner::Here(Seen::of(e), p.fights),
+        Some(e @ Entity::Player(_)) => Owner::Here(Seen::of(e)),
         _ if t.level.away.contains(&uuid) => Owner::Away,
         _ => {
             t.level.missed.borrow_mut().insert(uuid);
@@ -152,16 +151,25 @@ pub fn owner_of(t: &Turn) -> Owner {
     }
 }
 
-/// Its owner's shoulders; None while the owner is not here.
-pub fn perch(t: &Turn) -> Option<Perch> {
+/// Its owner as a player of its section; None while the owner is not here.
+fn player<'t>(t: &'t Turn) -> Option<&'t SensedPlayer> {
     let uuid = owner(t.data())?;
-    let players = &t.sensing.players;
-    players.iter().find(|p| p.uuid == uuid).map(|p| p.perch)
+    t.sensing.players.iter().find(|p| p.uuid == uuid)
 }
 
-fn here(t: &Turn) -> Option<(Seen, Fights)> {
+/// Its owner's shoulders.
+pub fn perch(t: &Turn) -> Option<Perch> {
+    player(t).map(|p| p.perch)
+}
+
+/// Who fought its owner.
+fn fights(t: &Turn) -> Option<Fights> {
+    player(t).map(|p| p.fights)
+}
+
+fn here(t: &Turn) -> Option<Seen> {
     match owner_of(t) {
-        Owner::Here(seen, fights) => Some((seen, fights)),
+        Owner::Here(seen) => Some(seen),
         _ => None,
     }
 }
@@ -179,7 +187,7 @@ pub fn unable_to_move(t: &Turn) -> bool {
 /// `shouldTryTeleportToOwner`.
 pub fn far(t: &Turn) -> bool {
     match owner_of(t) {
-        Owner::Here(owner, _) => t.distance_sq(owner.position) >= FAR,
+        Owner::Here(owner) => t.distance_sq(owner.position) >= FAR,
         Owner::Abroad(_) => true,
         _ => false,
     }
@@ -189,7 +197,7 @@ pub fn far(t: &Turn) -> bool {
 /// owner and one up or down; the first it can stand on takes it.
 pub fn teleport_to_owner(t: &mut Turn) {
     match owner_of(t) {
-        Owner::Here(owner, _) => {
+        Owner::Here(owner) => {
             if let Some(at) = place_around(t, crate::mobs::ai::fmath::block(owner.position)) {
                 t.mob.position = at;
                 t.mind.snapped = Some([at[0], at[2]]);
@@ -326,8 +334,9 @@ impl Goal for SitWhenOrdered {
         match owner_of(t) {
             Owner::Missing => true,
             Owner::Away | Owner::Abroad(_) => ordered,
-            Owner::Here(owner, fights) => {
-                let defends = t.distance_sq(owner.position) < FAR && fights.hurt_by.is_some();
+            Owner::Here(owner) => {
+                let hurt = fights(t).is_some_and(|fights| fights.hurt_by.is_some());
+                let defends = t.distance_sq(owner.position) < FAR && hurt;
                 ordered && !defends
             }
         }
@@ -376,7 +385,7 @@ impl FollowOwner {
 impl Goal for FollowOwner {
     fn can_use(&mut self, t: &mut Turn) -> bool {
         let far = match owner_of(t) {
-            Owner::Here(owner, _) => t.distance_sq(owner.position) >= self.start * self.start,
+            Owner::Here(owner) => t.distance_sq(owner.position) >= self.start * self.start,
             Owner::Abroad(_) => true,
             _ => false,
         };
@@ -387,7 +396,7 @@ impl Goal for FollowOwner {
         if navigation::done(t) || unable_to_move(t) {
             return false;
         }
-        here(t).is_some_and(|(o, _)| t.distance_sq(o.position) > self.stop * self.stop)
+        here(t).is_some_and(|o| t.distance_sq(o.position) > self.stop * self.stop)
     }
 
     fn start(&mut self, t: &mut Turn) {
@@ -401,7 +410,7 @@ impl Goal for FollowOwner {
     }
 
     fn tick(&mut self, t: &mut Turn) {
-        let near = here(t).map(|(owner, _)| owner).filter(|_| !far(t));
+        let near = here(t).filter(|_| !far(t));
         if let Some(owner) = &near {
             let pitch = t.max_pitch();
             t.look_at([owner.x(), owner.eye_y(), owner.z()], 10.0, pitch);
@@ -467,7 +476,7 @@ impl Goal for AvengeOwner {
         if !tame(t.data()) || ordered(t.data()) {
             return false;
         }
-        let Some((owner, fights)) = here(t) else {
+        let (Some(owner), Some(fights)) = (here(t), fights(t)) else {
             return false;
         };
         let Some((r, at)) = self.of(&fights) else {
@@ -491,7 +500,7 @@ impl Goal for AvengeOwner {
 
     fn start(&mut self, t: &mut Turn) {
         t.set_target(self.found);
-        if let Some((_, at)) = here(t).and_then(|(_, fights)| self.of(&fights)) {
+        if let Some((_, at)) = fights(t).and_then(|fights| self.of(&fights)) {
             self.timestamp = at;
         }
         self.fields.start();

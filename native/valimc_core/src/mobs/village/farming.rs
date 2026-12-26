@@ -110,7 +110,7 @@ fn grow(t: &mut Turn, cell: Cell) -> bool {
 }
 
 /// The cells around the block it stands in, x then y then z.
-fn around(t: &Turn) -> impl Iterator<Item = Cell> {
+fn around(t: &Turn) -> impl Iterator<Item = Cell> + use<> {
     let [x, y, z] = t.block();
     (-1..=1).flat_map(move |dx| {
         (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| [x + dx, y + dy, z + dz]))

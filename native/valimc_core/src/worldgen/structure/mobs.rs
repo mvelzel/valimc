@@ -12,8 +12,8 @@
 
 use super::super::random::Random;
 use super::super::region::Region;
-use super::place::Ctx;
 use super::BiomeSet;
+use super::place::Ctx;
 
 /// `Mob.finalizeSpawn`: the follow range bonus (a triangle of two doubles)
 /// and left-handedness.

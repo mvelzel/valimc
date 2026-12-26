@@ -5,12 +5,12 @@
 //! instead, within its distance and three blocks up or down of its box.
 
 use super::MobTypes;
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::fmath::f;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::turn::{Eyes, Targeting, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::level::Level;
-use crate::mobs::sensing::{inflate, Entity, Ref};
+use crate::mobs::sensing::{Entity, Ref, inflate};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LookAtPlayer {
@@ -91,16 +91,16 @@ impl Goal for LookAtPlayer {
     }
 
     fn tick(&mut self, t: &mut Turn) {
-        if let Some(target) = t.entity(self.look_at.as_ref()) {
-            if target.alive {
-                let y = if self.only_horizontal {
-                    t.eye_y()
-                } else {
-                    target.eye_y()
-                };
-                self.time -= 1;
-                t.look_at_point([target.x(), y, target.z()]);
-            }
+        if let Some(target) = t.entity(self.look_at.as_ref())
+            && target.alive
+        {
+            let y = if self.only_horizontal {
+                t.eye_y()
+            } else {
+                target.eye_y()
+            };
+            self.time -= 1;
+            t.look_at_point([target.x(), y, target.z()]);
         }
     }
 

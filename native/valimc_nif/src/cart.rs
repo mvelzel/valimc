@@ -1,15 +1,15 @@
 //! A section's minecarts for Elixir (VMC-046b2): one call ticks them all over
 //! the published rows around them (`valimc_core::physics::cart`).
 
-use crate::physics::{aabb, facts, t3, v3, view, BoxT, Vec3};
-use crate::player::{fires, FiresT};
+use crate::physics::{BoxT, Vec3, aabb, facts, t3, v3, view};
+use crate::player::{FiresT, fires};
 use crate::rules::BlockRules;
 use rustler::{Atom, Encoder, Env, NifMap, NifResult, ResourceArc, Term};
+use valimc_core::physics::Aabb;
 use valimc_core::physics::border::Border;
 use valimc_core::physics::cart::{self, Cart, Kind, Near};
 use valimc_core::physics::item::ItemFault;
 use valimc_core::physics::player::pose::Dimensions;
-use valimc_core::physics::Aabb;
 
 mod atoms {
     rustler::atoms! { ok, unreadable, limit, rideable, container, furnace, other }

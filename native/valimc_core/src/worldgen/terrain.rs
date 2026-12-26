@@ -37,11 +37,7 @@ struct FluidStatus {
 
 impl FluidStatus {
     fn at(&self, y: i32, air: u16) -> u16 {
-        if y < self.level {
-            self.fluid
-        } else {
-            air
-        }
+        if y < self.level { self.fluid } else { air }
     }
 }
 
@@ -362,7 +358,8 @@ impl<'a> NoiseAquifer<'a> {
         }
         let mut barrier = f64::NAN;
         let status2 = self.status(ctx, self.around.index[centre2]);
-        let barrier12 = similarity12 * self.pressure(ctx, x, y, z, &mut barrier, status1, status2);
+        let barrier12 =
+            similarity12 * self.pressure(ctx, [x, y, z], &mut barrier, status1, status2);
         if density + barrier12 > 0.0 {
             self.should_schedule_fluid_update = false;
             return None;
@@ -373,7 +370,7 @@ impl<'a> NoiseAquifer<'a> {
         if similarity13 > 0.0 {
             let barrier13 = similarity12
                 * similarity13
-                * self.pressure(ctx, x, y, z, &mut barrier, status1, status3);
+                * self.pressure(ctx, [x, y, z], &mut barrier, status1, status3);
             if density + barrier13 > 0.0 {
                 self.should_schedule_fluid_update = false;
                 return None;
@@ -383,7 +380,7 @@ impl<'a> NoiseAquifer<'a> {
         if similarity23 > 0.0 {
             let barrier23 = similarity12
                 * similarity23
-                * self.pressure(ctx, x, y, z, &mut barrier, status2, status3);
+                * self.pressure(ctx, [x, y, z], &mut barrier, status2, status3);
             if density + barrier23 > 0.0 {
                 self.should_schedule_fluid_update = false;
                 return None;
@@ -404,13 +401,10 @@ impl<'a> NoiseAquifer<'a> {
         Some(fluid)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn pressure(
         &mut self,
         ctx: &mut Context,
-        x: i32,
-        y: i32,
-        z: i32,
+        [x, y, z]: [i32; 3],
         barrier: &mut f64,
         first: FluidStatus,
         second: FluidStatus,
@@ -486,20 +480,17 @@ impl<'a> NoiseAquifer<'a> {
             }
             lowest = lowest.min(level);
         }
-        let level = self.fluid_surface_level(ctx, x, y, z, global, lowest, center_under_fluid);
+        let level = self.fluid_surface_level(ctx, [x, y, z], global, lowest, center_under_fluid);
         FluidStatus {
             level,
             fluid: self.fluid_type(ctx, x, y, z, global, level),
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn fluid_surface_level(
         &mut self,
         ctx: &mut Context,
-        x: i32,
-        y: i32,
-        z: i32,
+        [x, y, z]: [i32; 3],
         global: FluidStatus,
         lowest: i32,
         center_under_fluid: bool,
@@ -552,7 +543,6 @@ impl<'a> NoiseAquifer<'a> {
         lowest.min(middle + quantized)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn fluid_type(
         &mut self,
         ctx: &mut Context,

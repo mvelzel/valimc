@@ -3,12 +3,12 @@
 //! blocks) and each family's own steps: igloos, shipwrecks, ocean ruins,
 //! nether fossils, end cities and woodland mansions.
 
-use super::super::blocks::{BlockSet, Heightmap, FLUID_WATER};
+use super::super::blocks::{BlockSet, FLUID_WATER, Heightmap};
 use super::super::random::Random;
-use super::super::region::{entity_kind, Entity};
+use super::super::region::{Entity, entity_kind};
 use super::super::template::{
-    parse_state, snbt_string, transform, BoundingBox as TemplateBox, Mirror, PlaceSettings,
-    Processor, Rotation, Template,
+    BoundingBox as TemplateBox, Mirror, PlaceAt, PlaceSettings, Processor, Rotation, Template,
+    parse_state, snbt_string, transform,
 };
 use super::piece::{BoundingBox, Direction, Piece, PieceKind, TemplateKind, TemplatePiece};
 use super::place::Ctx;
@@ -114,16 +114,12 @@ fn place_template(
         settings.mirror,
     );
     let d = c.placer.decoration;
-    if !templates.place(
-        d,
-        c.region,
-        &template,
+    let at = PlaceAt {
         position,
-        c.reference,
-        &settings,
-        c.random,
-        2,
-    )? {
+        reference: c.reference,
+        update_mode: 2,
+    };
+    if !templates.place(d, c.region, &template, at, &settings, c.random)? {
         return Ok(());
     }
     let table = c.placer.table;
@@ -173,11 +169,11 @@ fn container_loot(c: &mut Ctx, pos: [i32; 3], loot_table: &str) -> Result<(), St
         "minecraft:crafter",
     ];
     let random = &mut *c.random;
-    if let Some(entity) = c.region.block_entity(pos)? {
-        if CONTAINERS.contains(&entity.kind) {
-            entity.loot_table = Some(loot_table.to_string());
-            entity.loot_seed = random.next_long();
-        }
+    if let Some(entity) = c.region.block_entity(pos)?
+        && CONTAINERS.contains(&entity.kind)
+    {
+        entity.loot_table = Some(loot_table.to_string());
+        entity.loot_seed = random.next_long();
     }
     Ok(())
 }
@@ -231,11 +227,11 @@ fn igloo(t: &mut TemplatePiece, bbox: &mut BoundingBox, c: &mut Ctx) -> Result<(
             c.set(pos, c.placer.air, 3);
             let below = [pos[0], pos[1] - 1, pos[2]];
             let random = &mut *c.random;
-            if let Some(entity) = c.region.block_entity(below)? {
-                if entity.kind == "minecraft:chest" {
-                    entity.loot_table = Some(IGLOO_LOOT.into());
-                    entity.loot_seed = random.next_long();
-                }
+            if let Some(entity) = c.region.block_entity(below)?
+                && entity.kind == "minecraft:chest"
+            {
+                entity.loot_table = Some(IGLOO_LOOT.into());
+                entity.loot_seed = random.next_long();
             }
             Ok(())
         },
@@ -379,18 +375,18 @@ fn ocean_ruin(
                             .with(chest, "waterlogged", if water { "true" } else { "false" });
                     c.set(pos, state, 2);
                     let random = &mut *c.random;
-                    if let Some(entity) = c.region.block_entity(pos)? {
-                        if entity.kind == "minecraft:chest" {
-                            entity.loot_table = Some(
-                                if large {
-                                    RUIN_BIG_LOOT
-                                } else {
-                                    RUIN_SMALL_LOOT
-                                }
-                                .into(),
-                            );
-                            entity.loot_seed = random.next_long();
-                        }
+                    if let Some(entity) = c.region.block_entity(pos)?
+                        && entity.kind == "minecraft:chest"
+                    {
+                        entity.loot_table = Some(
+                            if large {
+                                RUIN_BIG_LOOT
+                            } else {
+                                RUIN_SMALL_LOOT
+                            }
+                            .into(),
+                        );
+                        entity.loot_seed = random.next_long();
                     }
                 }
                 "drowned" => {

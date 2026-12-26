@@ -5,18 +5,18 @@
 //! Milking, shearing and feeding flowers are its interactions.
 
 use super::cow::{self, Milk};
-use super::{age, Animal, Species};
+use super::{Animal, Species, age};
 use crate::mobs::ai::turn::Turn;
 use crate::mobs::combat::{Event, SoundRef};
 use crate::mobs::cue::{Cue, Grain, Mode, Particles};
 use crate::mobs::facts::MobFacts;
-use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::kinds::Registered;
+use crate::mobs::kinds::interact::{Done, Drop, Hand, InteractEvent, Interaction, Launch, Outcome};
 use crate::mobs::living::body as living_body;
 use crate::mobs::living::items;
 use crate::mobs::living::mob::Type;
 use crate::mobs::model::{FamilyData, NativeMob};
-use crate::mobs::term::{Atom, Map, Value, NIL};
+use crate::mobs::term::{Atom, Map, NIL, Value};
 use std::collections::HashMap;
 
 pub struct Mooshroom {

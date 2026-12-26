@@ -4,12 +4,12 @@
 //! of three slots, a llama's as many as it is strong.
 
 use super::super::tamable::flag;
-use super::{int, Breed, Equine, Of};
+use super::{Breed, Equine, Of, int};
 use crate::mobs::ai::fmath::f;
 use crate::mobs::animals::Animal;
+use crate::mobs::kinds::Kind;
 use crate::mobs::kinds::gear;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
-use crate::mobs::kinds::Kind;
 use crate::mobs::living::items;
 use crate::mobs::model::{FamilyData, Slot};
 use crate::mobs::term::{Map, Value};

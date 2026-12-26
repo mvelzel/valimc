@@ -3,10 +3,10 @@
 //! these check the evaluators' shape.
 
 use super::*;
-use crate::physics::facts::{shape_table, Boundary, Fluid, Motion};
+use crate::physics::facts::{Boundary, Fluid, Motion, shape_table};
 use crate::physics::shape::VoxelShape;
 use crate::physics::source::States;
-use crate::physics::table::Entry;
+use crate::physics::table::{Entry, Scaffolding};
 use std::collections::HashMap;
 
 const STONE: u16 = 1;
@@ -31,10 +31,12 @@ fn facts() -> (Facts, PathFacts) {
         shapes,
         entries,
         vec![0, 1, 0, 2, 3],
-        vec![],
-        VoxelShape::empty(),
-        VoxelShape::empty(),
-        0.0,
+        Scaffolding {
+            states: vec![],
+            stable: VoxelShape::empty(),
+            bottom: VoxelShape::empty(),
+            below_height: 0.0,
+        },
         VoxelShape::empty(),
     )
     .unwrap();
@@ -63,12 +65,9 @@ fn facts() -> (Facts, PathFacts) {
     let facts = Facts::new(
         table,
         vec![1, 0, 0, 0, 0],
-        vec![0; 5],
-        vec![motion],
-        vec![0, 0, 1, 0, 0],
-        vec![empty, water],
-        vec![0; 5],
-        vec![boundary],
+        (vec![0; 5], vec![motion]),
+        (vec![0, 0, 1, 0, 0], vec![empty, water]),
+        (vec![0; 5], vec![boundary]),
     )
     .unwrap();
     let paths = PathFacts::new(

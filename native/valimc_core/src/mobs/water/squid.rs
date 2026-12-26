@@ -24,7 +24,7 @@ use crate::mobs::combat::{Event, Family, Hit, Rules, SoundRef};
 use crate::mobs::cue::{Cue, Grain};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, Registered, Registration};
-use crate::mobs::level::{FluidKind, AIR};
+use crate::mobs::level::{AIR, FluidKind};
 use crate::mobs::model::{Body, FamilyData, TravelKind};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::term::{Atom, Value};
@@ -253,11 +253,7 @@ fn rotation(x_rot: f64, body_yaw: f64) -> impl Fn([f64; 3]) -> [f64; 3] {
 
 impl Hooks for Squid {
     fn voice(&self, _type_id: u16, data: &FamilyData) -> f32 {
-        if age(data) < 0 {
-            1.5
-        } else {
-            1.0
-        }
+        if age(data) < 0 { 1.5 } else { 1.0 }
     }
 }
 

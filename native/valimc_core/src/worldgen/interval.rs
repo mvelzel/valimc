@@ -31,8 +31,6 @@ fn mul_bound(left: f32, right: f32) -> f32 {
     }
 }
 
-// Named after vanilla's static methods, not the operator traits.
-#[allow(clippy::should_implement_trait)]
 impl Interval {
     /// A range; vanilla rejects reversed or NaN bounds, which only invalid
     /// data produces, and those become `NAI` here.
@@ -86,35 +84,6 @@ impl Interval {
         }
     }
 
-    pub fn add(l: Interval, r: Interval) -> Interval {
-        let (min, max) = (l.min + r.min, l.max + r.max);
-        if min.is_nan() || max.is_nan() {
-            NAI
-        } else {
-            Interval::of(min, max)
-        }
-    }
-
-    pub fn sub(l: Interval, r: Interval) -> Interval {
-        let (min, max) = (l.min - r.max, l.max - r.min);
-        if min.is_nan() || max.is_nan() {
-            NAI
-        } else {
-            Interval::of(min, max)
-        }
-    }
-
-    pub fn mul(l: Interval, r: Interval) -> Interval {
-        if l.nai || r.nai {
-            return NAI;
-        }
-        let a = mul_bound(l.min, r.min);
-        let b = mul_bound(l.min, r.max);
-        let c = mul_bound(l.max, r.min);
-        let d = mul_bound(l.max, r.max);
-        Interval::of(fmin(fmin(a, b), fmin(c, d)), fmax(fmax(a, b), fmax(c, d)))
-    }
-
     pub fn reciprocal(input: Interval) -> Interval {
         if input.nai || (input.min == 0.0 && input.max == 0.0) {
             NAI
@@ -127,10 +96,6 @@ impl Interval {
         } else {
             INFINITE
         }
-    }
-
-    pub fn div(l: Interval, r: Interval) -> Interval {
-        Interval::mul(l, Interval::reciprocal(r))
     }
 
     pub fn min_of(l: Interval, r: Interval) -> Interval {
@@ -254,6 +219,47 @@ impl Interval {
     }
 }
 
+impl std::ops::Add for Interval {
+    type Output = Interval;
+
+    fn add(self, r: Interval) -> Interval {
+        let (min, max) = (self.min + r.min, self.max + r.max);
+        if min.is_nan() || max.is_nan() {
+            NAI
+        } else {
+            Interval::of(min, max)
+        }
+    }
+}
+
+impl std::ops::Sub for Interval {
+    type Output = Interval;
+
+    fn sub(self, r: Interval) -> Interval {
+        let (min, max) = (self.min - r.max, self.max - r.min);
+        if min.is_nan() || max.is_nan() {
+            NAI
+        } else {
+            Interval::of(min, max)
+        }
+    }
+}
+
+impl std::ops::Mul for Interval {
+    type Output = Interval;
+
+    fn mul(self, r: Interval) -> Interval {
+        if self.nai || r.nai {
+            return NAI;
+        }
+        let a = mul_bound(self.min, r.min);
+        let b = mul_bound(self.min, r.max);
+        let c = mul_bound(self.max, r.min);
+        let d = mul_bound(self.max, r.max);
+        Interval::of(fmin(fmin(a, b), fmin(c, d)), fmax(fmax(a, b), fmax(c, d)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,9 +268,9 @@ mod tests {
     fn arithmetic() {
         let a = Interval::of(-1.0, 2.0);
         let b = Interval::of(3.0, 4.0);
-        let s = Interval::add(a, b);
+        let s = a + b;
         assert_eq!((s.min, s.max), (2.0, 6.0));
-        let m = Interval::mul(a, b);
+        let m = a * b;
         assert_eq!((m.min, m.max), (-4.0, 8.0));
         let r = Interval::reciprocal(Interval::of(0.0, 2.0));
         assert_eq!((r.min, r.max), (0.5, f32::INFINITY));

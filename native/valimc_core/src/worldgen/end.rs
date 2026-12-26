@@ -215,11 +215,7 @@ pub fn pillar_plan(d: &Decoration, spike: Spike) -> Result<Vec<([i32; 3], u16)>,
     let fire = d.rules.fire.state_at(
         &d.table,
         &mut |p| {
-            if p == base {
-                bedrock
-            } else {
-                air
-            }
+            if p == base { bedrock } else { air }
         },
         crystal,
     );
@@ -262,12 +258,11 @@ impl EndGateway {
                     let end = (y - origin[1]).abs() == 2;
                     let state = if same_x && same_y && same_z {
                         region.set(pos, known.end_gateway, 3);
-                        if let Some(exit) = self.exit {
-                            if let Some(entity) = region.block_entity(pos)? {
-                                if entity.kind == "minecraft:end_gateway" {
-                                    entity.exit = Some(exit);
-                                }
-                            }
+                        if let Some(exit) = self.exit
+                            && let Some(entity) = region.block_entity(pos)?
+                            && entity.kind == "minecraft:end_gateway"
+                        {
+                            entity.exit = Some(exit);
                         }
                         continue;
                     } else if same_y {
@@ -312,6 +307,9 @@ pub struct Chorus {
     supports_plant: BlockSet,
     supports_flower: BlockSet,
 }
+
+/// How far a generated plant spreads from its stem.
+const SPREAD: i32 = 8;
 
 /// A pipe block's property toward each direction, in `Direction` order.
 const PIPE: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
@@ -376,7 +374,7 @@ impl Chorus {
     }
 
     /// `ChorusPlantFeature`: on a chorus-supporting block,
-    /// `ChorusFlowerBlock.generatePlant` with a spread of 8.
+    /// `ChorusFlowerBlock.generatePlant`.
     pub fn place_plant(
         &self,
         d: &Decoration,
@@ -391,12 +389,11 @@ impl Chorus {
             return false;
         }
         self.set_connected(table, region, origin);
-        self.grow(table, region, random, origin, origin, 8, 0);
+        self.grow(table, region, random, origin, origin, 0);
         true
     }
 
     /// `ChorusFlowerBlock.growTreeRecursive`.
-    #[allow(clippy::too_many_arguments)]
     fn grow(
         &self,
         table: &BlockTable,
@@ -404,7 +401,6 @@ impl Chorus {
         random: &mut Random,
         current: [i32; 3],
         start: [i32; 3],
-        spread: i32,
         depth: i32,
     ) {
         let mut height = random.next_int_bounded(4) + 1;
@@ -429,8 +425,8 @@ impl Chorus {
                 let dir = random.next_int_bounded(4) as usize;
                 let opposite = (dir + 2) % 4;
                 let target = offset(offset(current, [0, height, 0]), HORIZONTAL[dir]);
-                if (target[0] - start[0]).abs() < spread
-                    && (target[2] - start[2]).abs() < spread
+                if (target[0] - start[0]).abs() < SPREAD
+                    && (target[2] - start[2]).abs() < SPREAD
                     && region.is_air_at(target)
                     && region.is_air_at(offset(target, [0, -1, 0]))
                     && self.all_neighbours_empty(region, target, Some(opposite))
@@ -438,7 +434,7 @@ impl Chorus {
                     placed_stem = true;
                     self.set_connected(table, region, target);
                     self.set_connected(table, region, offset(target, HORIZONTAL[opposite]));
-                    self.grow(table, region, random, target, start, spread, depth + 1);
+                    self.grow(table, region, random, target, start, depth + 1);
                 }
             }
         }

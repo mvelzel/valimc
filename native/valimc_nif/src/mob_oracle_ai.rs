@@ -20,7 +20,7 @@ use valimc_core::mobs::living::mob::Type;
 use valimc_core::mobs::model::NativeMob;
 use valimc_core::mobs::random::LegacyRandom;
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, Sensing};
-use valimc_core::mobs::term::{Map, Value, NIL};
+use valimc_core::mobs::term::{Map, NIL, Value};
 use valimc_core::physics::source::BlockSource;
 
 fn bad() -> rustler::Error {

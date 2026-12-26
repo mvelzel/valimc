@@ -40,6 +40,7 @@ mod wire;
 
 use std::sync::Arc;
 
+use crate::BlockAt;
 use crate::facts::StateFacts;
 use crate::worldgen::blocks::{
     BlockSet, BlockTable, FALLING, FLUID_FLOWING_WATER, FLUID_WATER, MOSSY_CARPET,
@@ -349,7 +350,7 @@ impl Rules {
         item: u16,
         values: &[u8; 13],
         target: [i32; 3],
-    ) -> Result<Option<Vec<([i32; 3], u16)>>, String> {
+    ) -> Result<Option<Vec<BlockAt>>, String> {
         let placement = self.placement.as_ref().ok_or("no placement facts")?;
         let fluid = |s: u16| self.table.fluid(s);
         let mut draws = Vec::new();
@@ -433,7 +434,7 @@ impl Rules {
         &self,
         access: &mut dyn BlockAccess,
         target: [i32; 3],
-    ) -> Result<Option<Vec<([i32; 3], u16)>>, String> {
+    ) -> Result<Option<Vec<BlockAt>>, String> {
         // `canSurvive`: a base carpet stands on anything but air.
         if self.table.is_air(access.get(at(target, 0))) {
             return Ok(None);
@@ -470,16 +471,12 @@ impl Rules {
         access: &mut dyn BlockAccess,
         values: &[u8; 13],
         target: [i32; 3],
-    ) -> Result<Option<Vec<([i32; 3], u16)>>, String> {
+    ) -> Result<Option<Vec<BlockAt>>, String> {
         const HORIZONTAL_3D: [usize; 4] = [3, 4, 2, 5];
         let table = self.table.as_ref();
         let face = values[6] as usize;
         let d = if values[5] == 1 {
-            if values[12] == 1 {
-                face ^ 1
-            } else {
-                face
-            }
+            if values[12] == 1 { face ^ 1 } else { face }
         } else if face == 1 {
             HORIZONTAL_3D[values[2] as usize & 3]
         } else {
@@ -528,11 +525,7 @@ impl Rules {
                     .and_then(|p| p.parse::<i32>().ok())
                     .unwrap_or(0);
                 let connected = d == 1 || RedstoneWire::connected(table, state, d ^ 1);
-                if d == 0 || !connected {
-                    0
-                } else {
-                    power
-                }
+                if d == 0 || !connected { 0 } else { power }
             } else {
                 self.block_signal(access, neighbour, state, d)
             };
@@ -635,17 +628,17 @@ impl Rules {
         }
         // `PistonHeadBlock.updateShape` (VMC-048b): a head whose base went
         // goes, its base read from the level.
-        if let Some(facts) = self.power.as_ref().and_then(|p| p.pistons.as_ref()) {
-            if self.table.block_of(state) == facts.head {
-                let facing = components::facing(&self.table, state);
-                if d == facing ^ 1 {
-                    let base = access.get(at(pos, d));
-                    if !piston::head_survives(&self.table, facts, state, base) {
-                        return self.table.default_state("air");
-                    }
+        if let Some(facts) = self.power.as_ref().and_then(|p| p.pistons.as_ref())
+            && self.table.block_of(state) == facts.head
+        {
+            let facing = components::facing(&self.table, state);
+            if d == facing ^ 1 {
+                let base = access.get(at(pos, d));
+                if !piston::head_survives(&self.table, facts, state, base) {
+                    return self.table.default_state("air");
                 }
-                return Ok(state);
             }
+            return Ok(state);
         }
         if let Some(result) = self.code_update(access, state, pos, d, replaced, true) {
             return result;
@@ -674,7 +667,7 @@ impl Rules {
                 // whose head went becomes a head, VMC-029d).
                 support::Reaction::Keep => match &self.shapes {
                     Some(shapes) if shapes.models(state, d) => {
-                        return self.table_update(access, state, pos, d, replaced)
+                        return self.table_update(access, state, pos, d, replaced);
                     }
                     _ => state,
                 },
@@ -823,15 +816,13 @@ impl Rules {
     ) -> Option<Result<u16, String>> {
         let table = self.table.as_ref();
         let class = table.class_name(state);
-        if class.contains("Coral") {
-            if let Some(new_state) = self.coral_update(access, replaced, class, state, pos, d) {
-                return Some(Ok(new_state));
-            }
+        if class.contains("Coral")
+            && let Some(new_state) = self.coral_update(access, replaced, class, state, pos, d)
+        {
+            return Some(Ok(new_state));
         }
-        if live {
-            if let Some(new_state) = self.component_shape(access, state, pos, d, replaced) {
-                return Some(Ok(new_state));
-            }
+        if live && let Some(new_state) = self.component_shape(access, state, pos, d, replaced) {
+            return Some(Ok(new_state));
         }
         let mut read = |p: [i32; 3]| match replaced {
             Some((at, s)) if at == p => s,

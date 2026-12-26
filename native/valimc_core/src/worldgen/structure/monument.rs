@@ -8,7 +8,7 @@ use super::super::blocks::Heightmap;
 use super::super::plants::shuffle;
 use super::super::random::Random;
 use super::super::region::Entity;
-use super::piece::{make_bounding_box, BoundingBox, Direction, Piece, PieceKind};
+use super::piece::{BoundingBox, Direction, Piece, PieceKind, make_bounding_box};
 use super::place::{Ctx, Frame};
 use super::scattered::on_top_of_chunk_center;
 use super::{BiomeSet, GenContext};
@@ -106,10 +106,12 @@ fn find_source(defs: &mut [RoomDef], room: usize, scan: i32) -> bool {
     }
     defs[room].scan = scan;
     for i in 0..6 {
-        if let Some(next) = defs[room].conn[i] {
-            if defs[room].open[i] && defs[next].scan != scan && find_source(defs, next, scan) {
-                return true;
-            }
+        if let Some(next) = defs[room].conn[i]
+            && defs[room].open[i]
+            && defs[next].scan != scan
+            && find_source(defs, next, scan)
+        {
+            return true;
         }
     }
     false

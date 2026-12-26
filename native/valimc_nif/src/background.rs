@@ -11,7 +11,7 @@
 
 use rustler::{Atom, Encoder, Env, LocalPid, OwnedEnv, Term};
 use std::collections::VecDeque;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Condvar, Mutex, OnceLock};
 
 mod atoms {
@@ -137,10 +137,11 @@ where
 /// changes nothing); the threads running.
 #[rustler::nif]
 fn background_threads(threads: usize, nice: i32) -> usize {
-    if POOL.get().is_none() && threads > 0 {
-        if let Ok(mut config) = CONFIG.lock() {
-            *config = Some((threads, nice));
-        }
+    if POOL.get().is_none()
+        && threads > 0
+        && let Ok(mut config) = CONFIG.lock()
+    {
+        *config = Some((threads, nice));
     }
     pool().threads
 }

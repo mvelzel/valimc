@@ -3,12 +3,12 @@
 //! within the stop distance; a mob that can be scared stops when the player
 //! moves or turns close by. After it stops it calms down for 100 ticks.
 
-use super::{held, ItemTest};
+use super::{ItemTest, held};
+use crate::mobs::ai::Extra;
 use crate::mobs::ai::fmath::reduced;
 use crate::mobs::ai::goal::Goal;
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::turn::{Eyes, Targeting, Turn};
-use crate::mobs::ai::Extra;
 use crate::mobs::facts::Slot;
 use crate::mobs::level::Level;
 use crate::mobs::sensing::{Entity, Ref};

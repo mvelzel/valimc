@@ -14,7 +14,7 @@
 use super::at;
 use super::components::facing;
 use super::power::Kind;
-use super::updater::{Engine, World, ALL, UPDATE_LIMIT};
+use super::updater::{ALL, Engine, UPDATE_LIMIT, World};
 use crate::piston::Moving;
 use crate::worldgen::blocks::BlockTable;
 use crate::worldgen::json::Json;
@@ -431,13 +431,13 @@ impl<W: World> Engine<'_, W> {
                 let mut piece = false;
                 if self.world.owns(two) {
                     let at_two = self.world.get(two);
-                    if table.block_of(at_two) == facts.moving {
-                        if let Some(m) = self.world.moving(two) {
-                            if m.direction as usize == direction && m.extending {
-                                self.final_tick(two);
-                                piece = true;
-                            }
-                        }
+                    if table.block_of(at_two) == facts.moving
+                        && let Some(m) = self.world.moving(two)
+                        && m.direction as usize == direction
+                        && m.extending
+                    {
+                        self.final_tick(two);
+                        piece = true;
                     }
                 }
                 if !piece {

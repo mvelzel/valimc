@@ -12,7 +12,7 @@ use super::navigation::NavKind;
 use super::shapes;
 use super::turn::Turn;
 use crate::mobs::level::{FluidKind, Level};
-use crate::path::{types, SWIMMABLE};
+use crate::path::{SWIMMABLE, types};
 
 const STRIDER: &str = "minecraft:strider";
 const SQRT2: f64 = std::f64::consts::SQRT_2 as f32 as f64;
@@ -524,17 +524,9 @@ pub fn family_value(t: &Turn, pos: [i32; 3]) -> f64 {
     let on = |name: &str| below.is_some_and(|s| level.facts.blocks.is(s, name));
     let light = || f(level.light(pos) as f64 - 0.5);
     if level.facts.entities.id("minecraft:mooshroom") == Some(t.type_id) {
-        if on("mycelium") {
-            10.0
-        } else {
-            light()
-        }
+        if on("mycelium") { 10.0 } else { light() }
     } else if level.facts.animal.animal(t.type_id) {
-        if on("grass_block") {
-            10.0
-        } else {
-            light()
-        }
+        if on("grass_block") { 10.0 } else { light() }
     } else if level.facts.ai.mob(t.type_id).is_some_and(|m| m.monster) {
         -light()
     } else {

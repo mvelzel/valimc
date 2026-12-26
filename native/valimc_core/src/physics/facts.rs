@@ -4,7 +4,7 @@
 //! bits the table already installs.
 
 use super::shape::VoxelShape;
-use super::table::{Entry, ShapeTable, LARGE, MOVING_PISTON};
+use super::table::{Entry, LARGE, MOVING_PISTON, Scaffolding, ShapeTable};
 
 /// `large_collision` (flag bit 50): the shape reaches outside its block.
 pub const LARGE_COLLISION: u64 = 1 << 50;
@@ -231,19 +231,18 @@ const NO_BOUNDARY: Boundary = Boundary {
     context: 0,
 };
 
+/// A palette: which entry each state has, and the entries.
+pub type Palette<T> = (Vec<u8>, Vec<T>);
+
 impl Facts {
     /// Assemble the facts; `None` when the columns disagree in length or name
     /// entries that do not exist.
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         mut shapes: ShapeTable,
         flags: Vec<u64>,
-        motion_states: Vec<u8>,
-        motion: Vec<Motion>,
-        fluid_states: Vec<u8>,
-        fluids: Vec<Fluid>,
-        boundary_states: Vec<u8>,
-        boundaries: Vec<Boundary>,
+        (motion_states, motion): Palette<Motion>,
+        (fluid_states, fluids): Palette<Fluid>,
+        (boundary_states, boundaries): Palette<Boundary>,
     ) -> Option<Facts> {
         let n = flags.len();
         let fits = |states: &[u8], palette: usize| {
@@ -341,15 +340,11 @@ impl Facts {
 }
 
 /// A shape table from its parts, the dynamic entries' shapes included.
-#[allow(clippy::too_many_arguments)]
 pub fn shape_table(
     shapes: Vec<VoxelShape>,
     entries: Vec<Entry>,
     states: Vec<u16>,
-    scaffolding: Vec<(u8, bool)>,
-    scaffolding_stable: VoxelShape,
-    scaffolding_bottom: VoxelShape,
-    scaffolding_below_height: f64,
+    scaffolding: Scaffolding,
     powder_snow_falling: VoxelShape,
 ) -> Option<ShapeTable> {
     if entries.iter().any(|e| match e {
@@ -364,9 +359,6 @@ pub fn shape_table(
         states,
         special: Vec::new(),
         scaffolding,
-        scaffolding_stable,
-        scaffolding_bottom,
-        scaffolding_below_height,
         powder_snow_falling,
         empty: VoxelShape::empty(),
         block: VoxelShape::block(),

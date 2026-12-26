@@ -20,8 +20,8 @@
 //! past it the update is undone and reports `TooLarge`, so the caller can run it
 //! again where long work is allowed.
 
-use crate::light::{LightFacts, HEIGHT};
-use crate::section::{index, Storage};
+use crate::light::{HEIGHT, LightFacts};
+use crate::section::{Storage, index};
 use std::sync::Arc;
 
 pub const SECTIONS: usize = HEIGHT / 16;
@@ -479,10 +479,10 @@ impl LightGrid {
             for kind in 0..2 {
                 for s in 0..SECTIONS {
                     let (mine, theirs) = (&slot.layers[kind][s], &other.layers[kind][s]);
-                    if let (Layer::Uniform(a), Layer::Uniform(b)) = (mine, theirs) {
-                        if a.abs_diff(*b) <= 1 {
-                            continue;
-                        }
+                    if let (Layer::Uniform(a), Layer::Uniform(b)) = (mine, theirs)
+                        && a.abs_diff(*b) <= 1
+                    {
+                        continue;
                     }
                     for y in 0..16 {
                         for t in 0..16 {
@@ -780,7 +780,7 @@ fn lowest_source(sections: &[Arc<Storage>], facts: &LightFacts, x: usize, z: usi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::light::reference::{block_light, sky_light, Area};
+    use crate::light::reference::{Area, block_light, sky_light};
 
     /// 0 air, 1 stone (opaque, full faces), 2 torch (emission 14), 3 glass-like
     /// (dampening 0, full faces), 4 leaves-like (dampening 1, open faces),

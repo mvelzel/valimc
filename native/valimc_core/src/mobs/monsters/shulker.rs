@@ -25,18 +25,18 @@ use crate::mobs::ai::goals::target::{self, TargetOptions};
 use crate::mobs::ai::goals::{
     HurtByTarget, LookAtPlayer, MobTypes, NearestAttackableTarget, RandomLookAround, TargetKind,
 };
-use crate::mobs::ai::hooks::{attribute, Hooks};
+use crate::mobs::ai::hooks::{Hooks, attribute};
 use crate::mobs::ai::mind::LookAt;
 use crate::mobs::ai::shapes;
 use crate::mobs::ai::turn::{Kinds, Seen, Targeting, Turn};
 use crate::mobs::combat::{Event, Family, Hit, Rules, SoundKind, SoundRef};
-use crate::mobs::facts::registry::Attribute;
 use crate::mobs::facts::MobFacts;
+use crate::mobs::facts::registry::Attribute;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, Registered, Registration};
-use crate::mobs::level::{Level, AIR};
+use crate::mobs::level::{AIR, Level};
 use crate::mobs::living::attributes;
 use crate::mobs::model::{Body, FamilyData, Modifier, Number};
-use crate::mobs::sensing::{inflate, intersects, Entity};
+use crate::mobs::sensing::{Entity, inflate, intersects};
 use crate::mobs::term::{Atom, Map, Value};
 use crate::physics::Aabb;
 use std::sync::Arc;
@@ -635,12 +635,11 @@ impl Family for Shulker {
             "minecraft:max_health",
         );
         let mut reaction = None;
-        if body.mob.living.health.value < max * 0.5 {
-            if let Some(mind) = body.mob.ai.as_mut() {
-                if mind.random.int(4) == 0 {
-                    reaction = Some(Reaction::Teleport);
-                }
-            }
+        if body.mob.living.health.value < max * 0.5
+            && let Some(mind) = body.mob.ai.as_mut()
+            && mind.random.int(4) == 0
+        {
+            reaction = Some(Reaction::Teleport);
         }
         if reaction.is_none()
             && self.shared.projectiles.contains(&(hit.source as i32))

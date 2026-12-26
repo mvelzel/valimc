@@ -13,15 +13,15 @@
 //! Path searches run at once in process, so the Elixir's deferred answers
 //! never wait here.
 
-use super::behavior::{one_shot, Behavior, Trigger};
+use super::behavior::{Behavior, Trigger, one_shot};
 use super::behaviors::{near_center, walk};
 use super::{Cond, Conds, Global, Mem, MemValue, Tracker};
+use crate::mobs::ai::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::navigation;
 use crate::mobs::ai::pois::{self, Occupancy};
 use crate::mobs::ai::random_pos;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::Effect;
 
 use Cond::{Absent, Present, Registered};
 
@@ -426,11 +426,11 @@ impl WalkToMemory {
         let towards = [x as f64 + 0.5, y as f64, z as f64 + 0.5];
         let radians = f(std::f64::consts::PI / 2.0);
         for _ in 0..1000 {
-            if let Some(point) = random_pos::default_towards(t, 15, 7, towards, radians) {
-                if manhattan(fmath::block(point), t.block()) <= self.too_far {
-                    t.remember(Mem::WalkTarget, walk_point(point, self.speed, self.close));
-                    return;
-                }
+            if let Some(point) = random_pos::default_towards(t, 15, 7, towards, radians)
+                && manhattan(fmath::block(point), t.block()) <= self.too_far
+            {
+                t.remember(Mem::WalkTarget, walk_point(point, self.speed, self.close));
+                return;
             }
         }
         release(t, self.memory);

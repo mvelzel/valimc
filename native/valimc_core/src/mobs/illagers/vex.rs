@@ -32,8 +32,8 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, KindMotion, Registered, Registration};
 use crate::mobs::model::{Body, FamilyData, Impulse, Slot};
 use crate::mobs::monsters::{entity, fields, flag, item, put_drop_chance, stack, value};
-use crate::mobs::sensing::{intersects, Kind as RefKind, Ref, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::sensing::{Kind as RefKind, Ref, Uuid, intersects};
+use crate::mobs::term::{Atom, NIL, Value};
 
 pub const VEX: &str = "minecraft:vex";
 
@@ -273,11 +273,7 @@ impl Kind for Vex {
 
 /// `aiStep`'s dead zone, which its motion passed before the move control.
 fn dead(v: f64) -> f64 {
-    if v.abs() < 0.003 {
-        0.0
-    } else {
-        v
-    }
+    if v.abs() < 0.003 { 0.0 } else { v }
 }
 
 /// `MoveControl.setWantedPosition`.

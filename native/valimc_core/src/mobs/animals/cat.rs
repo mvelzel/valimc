@@ -15,8 +15,8 @@
 //! down beside its sleeping owner and may leave a gift as that player wakes
 //! after a night (`RelaxOnOwner`).
 
-use super::tamable::{self, flag, FollowOwner, Hunt, SitWhenOrdered};
-use super::{variants, Animal, Eating, Species};
+use super::tamable::{self, FollowOwner, Hunt, SitWhenOrdered, flag};
+use super::{Animal, Eating, Species, variants};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE, TARGET};
@@ -30,7 +30,7 @@ use crate::mobs::ai::goals::{
 };
 use crate::mobs::ai::hooks::Tag;
 use crate::mobs::ai::turn::{Eyes, Kinds, Seen, Turn};
-use crate::mobs::ai::{leash, navigation, shapes, spawn, teleport, Extra};
+use crate::mobs::ai::{Extra, leash, navigation, shapes, spawn, teleport};
 use crate::mobs::combat::{SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Hand, InteractEvent, Interaction, Outcome};
@@ -38,7 +38,7 @@ use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::level::Level;
 use crate::mobs::model::{Body, Control, FamilyData, LeashHolder, Modifier, Number};
 use crate::mobs::sensing::{Entity, Kind, Ref, SensedPlayer, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::term::{Atom, NIL, Value};
 use crate::physics::Aabb;
 use std::sync::Arc;
 
@@ -465,10 +465,12 @@ impl Species for Cat {
     /// `Cat.tick` after its super: a stray being tempted begs for food
     /// every 100 ticks; one lying down purrs every 5.
     fn after_tick(&self, _a: &Animal<Self>, t: &mut Turn) {
-        if t.mind.tick % 100 == 0 && !flag(t.data(), "tame") && t.mind.goals.runs::<CatTempt>() {
-            if let Some(id) = self.variants.sound(t.data(), "beg_for_food") {
-                t.sound_id(id, 1.0, 1.0);
-            }
+        if t.mind.tick % 100 == 0
+            && !flag(t.data(), "tame")
+            && t.mind.goals.runs::<CatTempt>()
+            && let Some(id) = self.variants.sound(t.data(), "beg_for_food")
+        {
+            t.sound_id(id, 1.0, 1.0);
         }
         let resting = flag(t.data(), "lying") || flag(t.data(), "relax");
         if resting && t.mind.tick % 5 == 0 {

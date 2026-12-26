@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::mobs::facts::tests::fixture;
-use crate::physics::facts::{shape_table, Boundary, Fluid, Motion};
+use crate::physics::facts::{Boundary, Fluid, Motion, shape_table};
 use crate::physics::shape::VoxelShape;
 use crate::physics::source::States;
-use crate::physics::table::Entry;
+use crate::physics::table::{Entry, Scaffolding};
 
 pub(crate) const STONE: u16 = 1;
 pub(crate) const WATER_STATE: u16 = 2;
@@ -30,10 +30,12 @@ pub(crate) fn physics() -> (PhysicsFacts, StateFacts) {
         shapes,
         entries,
         vec![0, 1, 0, 2, 3],
-        vec![],
-        VoxelShape::empty(),
-        VoxelShape::empty(),
-        0.0,
+        Scaffolding {
+            states: vec![],
+            stable: VoxelShape::empty(),
+            bottom: VoxelShape::empty(),
+            below_height: 0.0,
+        },
         VoxelShape::empty(),
     )
     .unwrap();
@@ -64,12 +66,9 @@ pub(crate) fn physics() -> (PhysicsFacts, StateFacts) {
     let facts = PhysicsFacts::new(
         table,
         flags.clone(),
-        vec![0; 5],
-        vec![motion],
-        vec![0, 0, 1, 0, 0],
-        vec![empty, water],
-        vec![0; 5],
-        vec![boundary],
+        (vec![0; 5], vec![motion]),
+        (vec![0, 0, 1, 0, 0], vec![empty, water]),
+        (vec![0; 5], vec![boundary]),
     )
     .unwrap();
     let all = 0b11_1111;

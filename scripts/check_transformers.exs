@@ -21,10 +21,7 @@ wrong =
           [{0, 3, x, y, z, tool * 6 + scene["face"]}],
           1,
           scene["seed"],
-          15,
-          0,
-          false,
-          false
+          {15, 0, false, false}
         ),
       {_, changes, _, [result]} = List.keyfind(ticks, 0, 0),
       ours =

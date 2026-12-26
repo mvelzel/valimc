@@ -53,17 +53,17 @@ pub fn mobs_at<'w>(
     let facts = world.facts;
     let category_index = category.index();
     // `isInNetherFortressBounds`: on nether bricks, inside a fortress's box.
-    if category == Category::Monster {
-        if let Some(fortress) = facts.fortress {
-            let below = world.state([pos[0], pos[1] - 1, pos[2]]);
-            if facts.has(below, facts.named.nether_bricks)
-                && areas
-                    .iter()
-                    .any(|a| a.structure == fortress && inside(&a.bbox, pos))
-            {
-                let o = facts.structures[fortress as usize][category_index].as_ref()?;
-                return Some((&o.spawns, o.total));
-            }
+    if category == Category::Monster
+        && let Some(fortress) = facts.fortress
+    {
+        let below = world.state([pos[0], pos[1] - 1, pos[2]]);
+        if facts.has(below, facts.named.nether_bricks)
+            && areas
+                .iter()
+                .any(|a| a.structure == fortress && inside(&a.bbox, pos))
+        {
+            let o = facts.structures[fortress as usize][category_index].as_ref()?;
+            return Some((&o.spawns, o.total));
         }
     }
     // `ChunkGenerator.getMobsAt`.

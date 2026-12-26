@@ -9,7 +9,7 @@
 //! VMC-046d1). A zombified piglin with one, or a baby strider, may ride one
 //! that spawns.
 
-use super::{steering, Animal, Species};
+use super::{Animal, Species, steering};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{f, floor};
 use crate::mobs::ai::goal::{Goal, JUMP, LOOK, MOVE};

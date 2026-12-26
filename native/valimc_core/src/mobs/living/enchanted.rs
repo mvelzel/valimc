@@ -3,14 +3,14 @@
 //! changes what it wears (`runLocationChangedEffects`), such as the ice of Frost Walker and the
 //! speed of Soul Speed. What it cannot do itself waits in `Mob::spawns` for its owner.
 
-use super::enchant::{Action, Context, EntityHook, EntityView, Own, ON_FIRE};
+use super::enchant::{Action, Context, EntityHook, EntityView, ON_FIRE, Own};
 use super::enchantments::levels;
 use super::items;
-use super::mob::{alive, Type};
+use super::mob::{Type, alive};
 use crate::mobs::combat::{self, Event, Rules};
 use crate::mobs::level::Level;
 use crate::mobs::model::{Looked, Mob, NativeMob, Slot};
-use crate::mobs::term::{Value, NIL};
+use crate::mobs::term::{NIL, Value};
 
 /// How far below its feet the block lies whose material slows or speeds it.
 const FOOTING: f64 = 0.500001;

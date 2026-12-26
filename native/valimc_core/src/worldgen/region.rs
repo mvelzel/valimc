@@ -7,10 +7,10 @@
 
 use super::template::{Mirror, Rotation};
 use std::collections::{BTreeMap, BTreeSet};
-use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::{Arc, Mutex};
 
-use super::blocks::{BlockTable, Heightmap, BLOCK_ENTITY, POST_PROCESS, POST_PROCESS_ABOVE};
+use super::blocks::{BLOCK_ENTITY, BlockTable, Heightmap, POST_PROCESS, POST_PROCESS_ABOVE};
 use super::random::Random;
 use super::surface::ChunkZoom;
 
@@ -642,10 +642,10 @@ impl<'a> Region<'a> {
     /// A section write without heightmaps, marks or block entities.
     pub fn set_raw(&mut self, pos: [i32; 3], state: u16) {
         let table = self.table;
-        if let Some(chunk) = self.area.chunk_mut(pos[0] >> 4, pos[2] >> 4) {
-            if chunk.contains_y(pos[1]) {
-                chunk.set_raw(table, pos[0], pos[1], pos[2], state);
-            }
+        if let Some(chunk) = self.area.chunk_mut(pos[0] >> 4, pos[2] >> 4)
+            && chunk.contains_y(pos[1])
+        {
+            chunk.set_raw(table, pos[0], pos[1], pos[2], state);
         }
     }
 

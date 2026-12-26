@@ -630,7 +630,7 @@ impl Sounds {
             for (name, id) in ids(table)? {
                 match sounds.insert(name.clone(), id) {
                     Some(old) if old != id => {
-                        return Err(format!("{source} sound {name}: {id} differs from {old}"))
+                        return Err(format!("{source} sound {name}: {id} differs from {old}"));
                     }
                     _ => {}
                 }

@@ -55,7 +55,7 @@ defmodule Valimc.WorldgenSchedulerTest do
     {xs, zs} = {Enum.map(area, &elem(&1, 0)), Enum.map(area, &elem(&1, 1))}
     {x0, z0} = {Enum.min(xs), Enum.min(zs)}
     size = max(Enum.max(xs) - x0, Enum.max(zs) - z0) + 1
-    {:ok, cells} = Native.gen_reference(worldgen, @source, {x0, z0}, size, order, true)
+    {:ok, cells} = Native.gen_reference(worldgen, @source, {{x0, z0}, size, order}, true)
     cell = fn {x, z} -> Enum.at(cells, (z - z0) * size + (x - x0)) end
 
     Enum.map(chunks, fn chunk ->
@@ -135,7 +135,7 @@ defmodule Valimc.WorldgenSchedulerTest do
     :ok = Scheduler.handed_over(ctx.base, :overworld, [chunk])
     [again] = full(ctx.base, [chunk])
     {x, z} = chunk
-    {:ok, cells} = Native.gen_reference(ctx.worldgen, @source, {x - 1, z - 1}, 3, [chunk], true)
+    {:ok, cells} = Native.gen_reference(ctx.worldgen, @source, {{x - 1, z - 1}, 3, [chunk]}, true)
     {:ok, want} = Native.gen_full(ctx.worldgen, Enum.at(cells, 4), Generator.protocol_biomes())
     assert again.image == Map.fetch!(Blocks.lit_images(%{chunk => want.image}, true), chunk)
   end

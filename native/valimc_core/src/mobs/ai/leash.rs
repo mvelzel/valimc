@@ -19,18 +19,18 @@
 //! each corner of the two (`Kind::quad_lead`, `Kind::quad_holder`), and a
 //! happy ghast shows that it holds such a one (`Held`).
 
+use super::Extra;
 use super::brain::Mem;
 use super::effect::Effect;
 use super::fmath::{self, emax, f};
 use super::goal::MOVE;
 use super::navigation;
 use super::turn::Turn;
-use super::Extra;
 use crate::mobs::kinds::Kind;
 use crate::mobs::model::{Home, Leash, LeashHolder};
 use crate::mobs::sensing::{Entity, Kind as RefKind, Ref, SensedMob, Uuid};
-use crate::physics::lead::{self, normalize, End};
-pub use crate::physics::lead::{between, REACH};
+use crate::physics::lead::{self, End, normalize};
+pub use crate::physics::lead::{REACH, between};
 
 const KNOT_WIDTH: f64 = 0.375;
 const KNOT_HEIGHT: f64 = 0.5;
@@ -163,10 +163,10 @@ pub fn tick(kind: &dyn Kind, t: &mut Turn) {
     let Some(leash) = t.mob.body.mob.leash.clone() else {
         return;
     };
-    if let LeashHolder::Mob(uuid) = &leash.holder {
-        if away(t, uuid) {
-            return;
-        }
+    if let LeashHolder::Mob(uuid) = &leash.holder
+        && away(t, uuid)
+    {
+        return;
     }
     let found = restore(t, &leash);
     match t.mob.body.mob.leash.clone() {

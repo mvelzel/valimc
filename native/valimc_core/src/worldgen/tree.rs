@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use super::blocks::{
-    BlockSet, BlockTable, Heightmap, FLUID_FLOWING_WATER, FLUID_WATER, SOLID_RENDER, STURDY,
+    BlockSet, BlockTable, FLUID_FLOWING_WATER, FLUID_WATER, Heightmap, SOLID_RENDER, STURDY,
 };
 use super::feature::Decoration;
 use super::javahash::JavaHashSet;
@@ -431,6 +431,24 @@ impl Tree {
     }
 }
 
+/// A cherry's trunk, as its branches need it: `logs` of `height` stand.
+struct CherryTrunk<'a> {
+    origin: [i32; 3],
+    height: i32,
+    logs: i32,
+    branch_length: &'a IntProvider,
+    branch_end: &'a IntProvider,
+}
+
+/// A poplar's foliage.
+struct PoplarCrown {
+    origin: [i32; 3],
+    double_trunk: bool,
+    height: i32,
+    flip: bool,
+    side_hole: f32,
+}
+
 /// A foliage attachment: position, radius offset and whether it sits on a
 /// 2 × 2 trunk.
 #[derive(Clone, Copy, Debug)]
@@ -643,8 +661,8 @@ impl<'a> Placing<'a, '_> {
                     let angle = self.random.next_float() * (std::f64::consts::PI * 2.0) as f32;
                     let (mut bx, mut bz) = (0, 0);
                     for b in 0..5 {
-                        bx = (1.5f32 + super::carver::cos(angle as f64) * b as f32) as i32;
-                        bz = (1.5f32 + super::carver::sin(angle as f64) * b as f32) as i32;
+                        bx = (1.5f32 + super::java::mth_cos(angle as f64) * b as f32) as i32;
+                        bz = (1.5f32 + super::java::mth_sin(angle as f64) * b as f32) as i32;
                         let pos = offset(origin, [bx, branch_height - 3 + b / 2, bz]);
                         self.place_log(pos, None);
                     }
@@ -771,25 +789,16 @@ impl<'a> Placing<'a, '_> {
                     out.push(at(offset(origin, [0, trunk_height, 0]), 0, false));
                 }
                 let direction = self.horizontal_random();
-                out.push(self.cherry_branch(
-                    height,
+                let trunk = CherryTrunk {
                     origin,
-                    direction,
-                    first,
-                    first < trunk_height - 1,
-                    branch_horizontal_length,
+                    height,
+                    logs: trunk_height,
+                    branch_length: branch_horizontal_length,
                     branch_end,
-                ));
+                };
+                out.push(self.cherry_branch(&trunk, direction, first));
                 if both {
-                    out.push(self.cherry_branch(
-                        height,
-                        origin,
-                        opposite(direction),
-                        second,
-                        second < trunk_height - 1,
-                        branch_horizontal_length,
-                        branch_end,
-                    ));
+                    out.push(self.cherry_branch(&trunk, opposite(direction), second));
                 }
                 out
             }
@@ -839,7 +848,7 @@ impl<'a> Placing<'a, '_> {
                         let branch_pos =
                             0.max(length - extra_branch_length.sample(self.random) - 1);
                         let steps = extra_branch_steps.sample(self.random);
-                        self.upwards_branch(height, &mut out, log, current, dir, branch_pos, steps);
+                        self.upwards_branch(height, &mut out, log, dir, branch_pos, steps);
                     }
                     if height_pos == height - 1 {
                         out.push(at([origin[0], current + 1, origin[2]], 0, false));
@@ -865,22 +874,12 @@ impl<'a> Placing<'a, '_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn cherry_branch(
-        &mut self,
-        height: i32,
-        origin: [i32; 3],
-        dir: usize,
-        offset_from_origin: i32,
-        middle_continues: bool,
-        horizontal_length: &IntProvider,
-        branch_end: &IntProvider,
-    ) -> Attachment {
-        let mut log = offset(origin, [0, offset_from_origin, 0]);
-        let end_offset = height - 1 + branch_end.sample(self.random);
-        let extend = middle_continues || end_offset < offset_from_origin;
-        let distance = horizontal_length.sample(self.random) + if extend { 1 } else { 0 };
-        let end = offset(moved(origin, dir, distance), [0, end_offset, 0]);
+    fn cherry_branch(&mut self, trunk: &CherryTrunk, dir: usize, up: i32) -> Attachment {
+        let mut log = offset(trunk.origin, [0, up, 0]);
+        let end_offset = trunk.height - 1 + trunk.branch_end.sample(self.random);
+        let extend = up < trunk.logs - 1 || end_offset < up;
+        let distance = trunk.branch_length.sample(self.random) + if extend { 1 } else { 0 };
+        let end = offset(moved(trunk.origin, dir, distance), [0, end_offset, 0]);
         let steps = if extend { 2 } else { 1 };
         let sideways = axis_name(dir);
         for _ in 0..steps {
@@ -911,19 +910,16 @@ impl<'a> Placing<'a, '_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn upwards_branch(
         &mut self,
         height: i32,
         out: &mut Vec<Attachment>,
-        log: [i32; 3],
-        current: i32,
+        [mut lx, current, mut lz]: [i32; 3],
         dir: usize,
         branch_pos: i32,
         mut steps: i32,
     ) {
         let mut height_along = current + branch_pos;
-        let (mut lx, mut lz) = (log[0], log[2]);
         let mut index = branch_pos;
         while index < height && steps > 0 {
             if index >= 1 {
@@ -1042,11 +1038,7 @@ impl<'a> Placing<'a, '_> {
                 let zd = (pos[2] - start[2]).abs();
                 let max = xd.max(zd);
                 let axis = if max > 0 {
-                    if xd == max {
-                        "x"
-                    } else {
-                        "z"
-                    }
+                    if xd == max { "x" } else { "z" }
                 } else {
                     "y"
                 };
@@ -1311,7 +1303,6 @@ impl<'a> Placing<'a, '_> {
         self.try_place_leaf(pos)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn leaves_row_hanging(
         &mut self,
         origin: [i32; 3],
@@ -1495,24 +1486,28 @@ impl<'a> Placing<'a, '_> {
         offset_y: i32,
         side_hole: f32,
     ) {
-        let dt = a.double_trunk;
-        let pos = offset(a.pos, [0, offset_y, 0]);
         let r = leaf_radius + a.radius_offset - 1;
-        let flip = self.random.next_bool();
         let h = foliage_height;
-        self.poplar_row(pos, r - 2, h - 1, dt, h, flip, side_hole);
-        self.poplar_row(pos, r - 1, h - 2, dt, h, flip, side_hole);
-        self.poplar_row(pos, r - 1, h - 3, dt, h, flip, side_hole);
+        let crown = PoplarCrown {
+            origin: offset(a.pos, [0, offset_y, 0]),
+            double_trunk: a.double_trunk,
+            height: h,
+            flip: self.random.next_bool(),
+            side_hole,
+        };
+        self.poplar_row(&crown, r - 2, h - 1);
+        self.poplar_row(&crown, r - 1, h - 2);
+        self.poplar_row(&crown, r - 1, h - 3);
         for y in (1..=h - 4).rev() {
-            self.poplar_row(pos, r, y, dt, h, flip, side_hole);
+            self.poplar_row(&crown, r, y);
         }
-        self.poplar_logs(pos, r, h - 4, dt, h, flip);
-        self.poplar_row(pos, r - 1, 0, dt, h, flip, side_hole);
-        self.poplar_row(pos, (r - 2).clamp(1, 2), -1, dt, h, flip, side_hole);
+        self.poplar_logs(&crown, r, h - 4);
+        self.poplar_row(&crown, r - 1, 0);
+        self.poplar_row(&crown, (r - 2).clamp(1, 2), -1);
     }
 
-    fn poplar_corner(dx: i32, dz: i32, r: i32, partial: bool, flip: bool) -> i32 {
-        let small = if flip {
+    fn poplar_corner(crown: &PoplarCrown, dx: i32, dz: i32, r: i32, partial: bool) -> i32 {
+        let small = if crown.flip {
             dx > 0 && dz > 0 || dz < 0 && dx < 0
         } else {
             dx > 0 && dz < 0 || dz > 0 && dx < 0
@@ -1526,28 +1521,18 @@ impl<'a> Placing<'a, '_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn poplar_row(
-        &mut self,
-        origin: [i32; 3],
-        r: i32,
-        y: i32,
-        dt: bool,
-        h: i32,
-        flip: bool,
-        side_hole: f32,
-    ) {
-        let extra = if dt { 1 } else { 0 };
+    fn poplar_row(&mut self, crown: &PoplarCrown, r: i32, y: i32) {
+        let extra = if crown.double_trunk { 1 } else { 0 };
+        let partial = crown.height - 1 == y || crown.height - 2 == y;
         for dx in -r..=r + extra {
             for dz in -r..=r + extra {
-                let partial = h - 1 == y || h - 2 == y;
-                let corner = Self::poplar_corner(dx, dz, r, partial, flip);
+                let corner = Self::poplar_corner(crown, dx, dz, r, partial);
                 let (adx, adz) = (dx.abs(), dz.abs());
                 let edge = adx == r || adz == r;
                 let skip = if partial && edge {
                     true
                 } else {
-                    let side = if self.random.next_float() <= side_hole {
+                    let side = if self.random.next_float() <= crown.side_hole {
                         1
                     } else {
                         0
@@ -1555,22 +1540,22 @@ impl<'a> Placing<'a, '_> {
                     adx + adz > r * 2 - (corner + side)
                 };
                 if !skip {
-                    self.try_place_leaf(offset(origin, [dx, y, dz]));
+                    self.try_place_leaf(offset(crown.origin, [dx, y, dz]));
                 }
             }
         }
     }
 
-    fn poplar_logs(&mut self, origin: [i32; 3], r: i32, y: i32, dt: bool, h: i32, flip: bool) {
-        let extra = if dt { 1 } else { 0 };
+    fn poplar_logs(&mut self, crown: &PoplarCrown, r: i32, y: i32) {
+        let extra = if crown.double_trunk { 1 } else { 0 };
+        let partial = crown.height - 1 == y || crown.height - 2 == y;
         for dx in -r..=r + extra {
             for dz in -r..=r + extra {
                 let (adx, adz) = (dx.abs(), dz.abs());
-                let partial = h - 1 == y || h - 2 == y;
                 let within =
-                    adx + adz <= r * 2 - (Self::poplar_corner(dx, dz, r, partial, flip) + 2);
+                    adx + adz <= r * 2 - (Self::poplar_corner(crown, dx, dz, r, partial) + 2);
                 if within && (adz == 0 && r - adx >= 4 || adx == 0 && r - adz >= 4) {
-                    let pos = offset(origin, [dx, y, dz]);
+                    let pos = offset(crown.origin, [dx, y, dz]);
                     let axis = if adz == 0 { "x" } else { "z" };
                     let foliage_provider = self.tree().foliage_provider.clone();
                     let leaf = self.state(&foliage_provider, pos);

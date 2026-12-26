@@ -34,8 +34,8 @@ use crate::mobs::level::Level;
 use crate::mobs::model::{Body, FamilyData, Slot};
 use crate::mobs::monsters::{fields, flag, put_drop_chance, value};
 use crate::mobs::raids;
-use crate::mobs::sensing::{inflate, Entity, Kind as RefKind, Ref, Uuid};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::sensing::{Entity, Kind as RefKind, Ref, Uuid, inflate};
+use crate::mobs::term::{Atom, NIL, Value};
 
 /// What the raider families know of the others.
 #[derive(Clone, Debug)]
@@ -295,10 +295,10 @@ pub fn ai_step(t: &mut Turn) {
 /// (`Raider.die`'s `addHeroOfTheVillage`); its raid reads it at its next
 /// tick.
 pub fn died(data: &mut FamilyData, killer: Option<&[u8; 16]>) {
-    if raid_of(data).is_some() {
-        if let Some(k) = killer {
-            data.set("raid_hero", Value::Binary(k.to_vec()));
-        }
+    if raid_of(data).is_some()
+        && let Some(k) = killer
+    {
+        data.set("raid_hero", Value::Binary(k.to_vec()));
     }
 }
 

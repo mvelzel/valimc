@@ -15,9 +15,9 @@
 //! section its owner does not carry out. Each slot keeps that state
 //! (`Slot::before`) until the tick's end decides.
 
+use super::ai::Effect as AiEffect;
 use super::ai::think::{self, Moves, SectionAi};
 use super::ai::turn::Outside;
-use super::ai::Effect as AiEffect;
 use super::combat::{self, Event, Rules, SoundRef};
 use super::cue::{self, Cue, Grain, Mode, Particles};
 use super::facts::MobFacts;
@@ -38,13 +38,13 @@ use super::section::{MobSection, Slot};
 use super::sensing::{Kind as RefKind, Ref, Uuid as RefUuid};
 use super::term::Value;
 use super::vitals::{self, Moved, Sky};
+use crate::physics::Aabb;
 use crate::physics::facts::FluidSet;
 use crate::physics::fluid;
 use crate::physics::mob::{self as kernel, Attributes, CubeJump, Pusher, Ticked, Ticker, Travel};
+use crate::physics::player::World;
 use crate::physics::player::contacts::Contact;
 use crate::physics::player::pose::Dimensions;
-use crate::physics::player::World;
-use crate::physics::Aabb;
 
 /// What a mob's tick sends beyond its own events: farmland it landed on,
 /// turtle eggs it cracked and redstone ore it lit, for its owner to apply.
@@ -262,10 +262,11 @@ impl TurnWorld<'_, '_> {
         if overrides.0.is_empty() {
             return self.travel(ty, mob);
         }
-        if let Some((id, held, attributes)) = cache {
-            if *id == ty.id && held.same(overrides) {
-                return *attributes;
-            }
+        if let Some((id, held, attributes)) = cache
+            && *id == ty.id
+            && held.same(overrides)
+        {
+            return *attributes;
         }
         let attributes = travel_attributes(self.rules, ty, mob);
         *cache = Some((ty.id, overrides.clone(), attributes));
@@ -836,10 +837,10 @@ pub fn apply_ticked(mob: &mut NativeMob, t: &Ticked) {
         ..Default::default()
     };
     // The float control drew on the mind's random.
-    if let (Some(fl), Some(mind)) = (&m.float, body.mob.ai.as_mut()) {
-        if let Some(random) = LegacyRandom::from_state(fl.random) {
-            mind.random = random;
-        }
+    if let (Some(fl), Some(mind)) = (&m.float, body.mob.ai.as_mut())
+        && let Some(random) = LegacyRandom::from_state(fl.random)
+    {
+        mind.random = random;
     }
     body.yaw = m.yaw as f64;
     body.head_yaw = m.head_yaw as f64;
@@ -989,10 +990,10 @@ fn eggs(
     if ty == "minecraft:turtle" || ty == "minecraft:bat" || !griefing {
         return;
     }
-    if let (Some((state, _)), Some(cell)) = (t.landing, t.landing_pos) {
-        if !ZOMBIES.contains(&ty) {
-            crack(rules, cell, state, 3, sky, out);
-        }
+    if let (Some((state, _)), Some(cell)) = (t.landing, t.landing_pos)
+        && !ZOMBIES.contains(&ty)
+    {
+        crack(rules, cell, state, 3, sky, out);
     }
     if let Some((cell, state)) = t.on_block {
         crack(rules, cell, state, 100, sky, out);
@@ -1159,34 +1160,37 @@ pub struct Tick {
     pub turns: std::collections::BTreeMap<i32, TurnState>,
 }
 
+/// The mob whose turn it is: its ticker index, its network id, and itself
+/// with what it keeps of its travel facts, out of its section meanwhile.
+struct Taker<'m> {
+    i: usize,
+    id: i32,
+    mob: &'m mut NativeMob,
+    travel: &'m mut Option<TravelCache>,
+}
+
 impl Tick {
-    /// `LivingEntity.pushEntities`' cramming (VMC-097i): one that shares its
-    /// place with `max_entity_cramming` others is hurt a quarter of its ticks,
-    /// if as many of them ride nothing.
+    /// `LivingEntity.pushEntities`' cramming (VMC-097i): whether it hurts a
+    /// mob now. One that shares its place with `max` others is hurt a quarter
+    /// of its ticks, if as many of them ride nothing.
     fn crammed(
         &self,
         tw: &TurnWorld,
-        level: &super::level::Level,
+        max: i32,
         section: &MobSection,
         ticker: &Ticker,
         i: usize,
         mob: &mut NativeMob,
-        out: &mut Turned,
-    ) {
-        let max = level.rules.max_cramming;
+    ) -> bool {
         if max <= 0 || !living_mob::alive(&mob.body.mob) {
-            return;
+            return false;
         }
         let Some(met) = ticker.crowd(i, tw.players, &tw.crowd, max as usize) else {
-            return;
+            return false;
         };
         let uuid = mob.uuid;
-        if combat::random(&mut mob.body.mob, &uuid).int(4) == 0
+        combat::random(&mut mob.body.mob, &uuid).int(4) == 0
             && self.afoot(section, tw.players, &met) >= max as usize
-        {
-            let cramming = tw.rules.living.damage.cramming;
-            vitals::hurt(tw.rules, mob, &mut out.events, cramming, 6.0);
-        }
     }
 
     /// The players of `here` who share their place with as many as that, by
@@ -1286,43 +1290,43 @@ impl Tick {
     ) -> Tick {
         let mut turns = std::collections::BTreeMap::new();
         for (index, e) in order.iter().enumerate() {
-            if let Entrant::Guest(id) = *e {
-                if let Some(slot) = section.get(id) {
-                    let waits = slot.aged == tick && slot.ticked != tick;
-                    let state = TurnState {
+            if let Entrant::Guest(id) = *e
+                && let Some(slot) = section.get(id)
+            {
+                let waits = slot.aged == tick && slot.ticked != tick;
+                let state = TurnState {
+                    index,
+                    guest: true,
+                    stepped: !waits,
+                    refused: false,
+                    quiet: false,
+                    out: Turned::default(),
+                    start: Physical::of(&slot.mob),
+                };
+                turns.insert(id, state);
+            }
+            if let Entrant::Native(id) = *e
+                && let Some(slot) = section.peek_kept(id)
+            {
+                slot.stepped = false;
+                // The mob alone: its family data, equipment and
+                // attribute overrides are shared, not copied, and what
+                // observers were shown, which no turn changes, is kept
+                // only for a move out that waits (`finish`).
+                slot.before = keep(id).then(|| Box::new((slot.mob.clone(), None)));
+                slot.ticked = tick;
+                turns.insert(
+                    id,
+                    TurnState {
                         index,
-                        guest: true,
-                        stepped: !waits,
+                        guest: false,
+                        stepped: false,
                         refused: false,
                         quiet: false,
                         out: Turned::default(),
                         start: Physical::of(&slot.mob),
-                    };
-                    turns.insert(id, state);
-                }
-            }
-            if let Entrant::Native(id) = *e {
-                if let Some(slot) = section.peek_kept(id) {
-                    slot.stepped = false;
-                    // The mob alone: its family data, equipment and
-                    // attribute overrides are shared, not copied, and what
-                    // observers were shown, which no turn changes, is kept
-                    // only for a move out that waits (`finish`).
-                    slot.before = keep(id).then(|| Box::new((slot.mob.clone(), None)));
-                    slot.ticked = tick;
-                    turns.insert(
-                        id,
-                        TurnState {
-                            index,
-                            guest: false,
-                            stepped: false,
-                            refused: false,
-                            quiet: false,
-                            out: Turned::default(),
-                            start: Physical::of(&slot.mob),
-                        },
-                    );
-                }
+                    },
+                );
             }
         }
         Tick {
@@ -1367,20 +1371,17 @@ impl Tick {
                         }
                         if let Some(mut slot) = section.take(id) {
                             let stood = rests(&slot.mob).then(|| slot.mob.clone());
-                            let ok = if dragon(&slot.mob) {
-                                self.dragon_turn(tw, ai, section, ticker, i, id, &mut slot.mob)
+                            let dragon = dragon(&slot.mob);
+                            let taker = Taker {
+                                i,
+                                id,
+                                mob: &mut slot.mob,
+                                travel: &mut slot.travel,
+                            };
+                            let ok = if dragon {
+                                self.dragon_turn(tw, ai, section, ticker, taker)
                             } else {
-                                self.turn(
-                                    tw,
-                                    ai,
-                                    section,
-                                    ticker,
-                                    i,
-                                    id,
-                                    &mut slot.mob,
-                                    &mut slot.travel,
-                                    None,
-                                )
+                                self.turn(tw, ai, section, ticker, taker, None)
                             };
                             slot.stepped = ok;
                             let state = self.turns.get_mut(&id).expect("turn");
@@ -1538,17 +1539,14 @@ impl Tick {
             });
             let root = controls.then(|| super::riding::steered(section, vehicle));
             let mut steered = root.and_then(|v| Some((v, section.take(v)?)));
-            let ok = self.turn(
-                tw,
-                ai,
-                section,
-                ticker,
+            let taker = Taker {
                 i,
-                p,
-                &mut slot.mob,
-                &mut slot.travel,
-                steered.as_mut().map(|(id, v)| (*id, &mut v.mob)),
-            );
+                id: p,
+                mob: &mut slot.mob,
+                travel: &mut slot.travel,
+            };
+            let steer = steered.as_mut().map(|(id, v)| (*id, &mut v.mob));
+            let ok = self.turn(tw, ai, section, ticker, taker, steer);
             if let Some((id, v)) = steered {
                 section.put(id, v);
             }
@@ -1713,22 +1711,19 @@ fn rests(mob: &NativeMob) -> bool {
 }
 
 impl Tick {
-    /// One native mob's turn at ticker index `i` (`MobTicks.ordered_step/6`),
-    /// the mob out of its section meanwhile; false when the kernel refused
-    /// its step (it keeps its state from before the tick).
-    #[allow(clippy::too_many_arguments)]
+    /// One native mob's turn (`MobTicks.ordered_step/6`); false when the
+    /// kernel refused its step (it keeps its state from before the tick).
     fn turn(
         &mut self,
         tw: &TurnWorld,
         ai: &mut SectionAi,
         section: &mut MobSection,
         ticker: &mut Ticker,
-        i: usize,
-        id: i32,
-        mob: &mut NativeMob,
-        travel: &mut Option<TravelCache>,
+        mut taker: Taker,
         steer: Option<(i32, &mut NativeMob)>,
     ) -> bool {
+        let Taker { i, id, .. } = taker;
+        let mob = &mut *taker.mob;
         let rules = tw.rules;
         let Some(ty) = rules.of(&mob.body.entity_type) else {
             return false;
@@ -1781,14 +1776,15 @@ impl Tick {
             if let Some(uuid) = think::other(e) {
                 if uuid == mob.uuid {
                     ai.change_other(e, mob, id);
-                } else if let Some(tid) = section.id_of(&uuid) {
-                    if let Some(target) = section.get_mut(tid) {
-                        ai.change_other(e, &mut target.mob, tid);
-                    }
+                } else if let Some(tid) = section.id_of(&uuid)
+                    && let Some(target) = section.get_mut(tid)
+                {
+                    ai.change_other(e, &mut target.mob, tid);
                 }
             }
         }
-        let made = self.melee(tw, ai, section, ticker, id, mob, made);
+        let made = self.melee(tw, ai, section, ticker, &mut taker, made);
+        let mut mob = &mut *taker.mob;
         // One that turned into another as it thought leaves it where it
         // stood, as it moved: this one's last move is nobody's.
         let turned = made.iter().any(|e| matches!(e, AiEffect::Convert(_)));
@@ -1797,7 +1793,7 @@ impl Tick {
             (mob.position, body.velocity, body.on_ground, body.yaw)
         });
         let made_events = split(made, &mut out);
-        let attributes = tw.travel_cached(ty, mob, travel);
+        let attributes = tw.travel_cached(ty, mob, taker.travel);
         let mut input = kernel_input(rules, tw.motion, ty, mob, attributes, began);
         if let Some(driven) = mob.body.mob.riding.driven.as_mut() {
             driven.first = mob.position;
@@ -1848,7 +1844,11 @@ impl Tick {
             mob.body.yaw = yaw;
             t.landing = None;
         }
-        self.crammed(tw, ai.level, section, ticker, i, mob, &mut out);
+        let cramming = ai.level.rules.max_cramming;
+        if self.crammed(tw, cramming, section, ticker, i, mob) {
+            let source = rules.living.damage.cramming;
+            vitals::hurt(rules, mob, &mut out.events, source, 6.0);
+        }
         ticker.current[i].alive = !turned && living_mob::alive(&mob.body.mob);
         // The move's splash into water comes before the rest of its tick.
         let splashed: Vec<Event> = if tw.kinds.kind(ty.id).is_some() {
@@ -1878,10 +1878,12 @@ impl Tick {
         if let Some(kind) = tw.kinds.kind(ty.id) {
             let contacts = kind.contacts(mob);
             if !contacts.is_empty() {
-                self.contact(tw, ai, section, ticker, i, contacts, id, mob);
+                self.contact(tw, ai, section, ticker, &mut taker, contacts);
+                mob = &mut *taker.mob;
             }
         }
         let moves = Moves {
+            from: [from[0], from[2]],
             swims: [t.pre_swim.map(|v| v as f64), t.swim.map(|v| v as f64)],
             step: t.step,
             flown: (t.flown.0 as f64, t.flown.1),
@@ -1894,7 +1896,7 @@ impl Tick {
                 section: &mut *section,
                 i,
             };
-            ai.settle(mob, id, [from[0], from[2]], moves, Some(&mut outside))
+            ai.settle(mob, id, moves, Some(&mut outside))
         };
         for e in &settled {
             if let AiEffect::Hop(uuid) = e {
@@ -1992,18 +1994,15 @@ impl Tick {
     /// section's mobs of this tick; on players and other mobs they go to its
     /// owner, with the rest of its effects and events as the Elixir actor's
     /// terms. The ticker takes its velocity; its kernel row is fixed.
-    #[allow(clippy::too_many_arguments)]
     fn dragon_turn(
         &mut self,
         tw: &TurnWorld,
         ai: &mut SectionAi,
         section: &mut MobSection,
         ticker: &mut Ticker,
-        i: usize,
-        id: i32,
-        mob: &mut NativeMob,
+        Taker { i, id, mob, .. }: Taker,
     ) -> bool {
-        use super::boss::dragon::{self as dragon_mod, actor, Arena, DragonEffect, MobTarget};
+        use super::boss::dragon::{self as dragon_mod, Arena, DragonEffect, MobTarget, actor};
         let rules = tw.rules;
         let Some(facts) = rules.facts.dragon.as_ref() else {
             return false;
@@ -2201,18 +2200,17 @@ impl Tick {
     /// `SulfurCube.applyContactDamage` of the section's mobs it pushed: each
     /// takes what its touch does, by no one unless the block says it is
     /// the cube's.
-    #[allow(clippy::too_many_arguments)]
     fn contact(
         &mut self,
         tw: &TurnWorld,
         ai: &mut SectionAi,
         section: &mut MobSection,
         ticker: &mut Ticker,
-        i: usize,
+        taker: &mut Taker,
         contacts: &[super::facts::ai::CubeContact],
-        id: i32,
-        mob: &mut NativeMob,
     ) {
+        let Taker { i, id, .. } = *taker;
+        let mob = &mut *taker.mob;
         let touched = ticker.touching(i);
         if touched.is_empty() {
             return;
@@ -2304,17 +2302,17 @@ impl Tick {
     /// now, as `doHurtTarget` lands them mid-tick (the target's hurt timers
     /// run when it is still to tick; its knockback goes to the ticker); a
     /// hit on any other mob stays an effect for its owner.
-    #[allow(clippy::too_many_arguments)]
     fn melee(
         &mut self,
         tw: &TurnWorld,
         ai: &mut SectionAi,
         section: &mut MobSection,
         ticker: &mut Ticker,
-        id: i32,
-        mob: &mut NativeMob,
+        taker: &mut Taker,
         made: Vec<AiEffect>,
     ) -> Vec<AiEffect> {
+        let id = taker.id;
+        let mob = &mut *taker.mob;
         let rules = tw.rules;
         let all = made.clone();
         let mut kept = Vec::with_capacity(made.len());
@@ -2380,7 +2378,7 @@ impl Tick {
                 let back = combat::post_attack(rules, &mut slot.mob, &hit, &mut events);
                 if !back.is_empty() {
                     let mut own = Vec::new();
-                    let by = combat::Attacker::of(&slot.mob, tid as i32);
+                    let by = combat::Attacker::of(&slot.mob, tid);
                     for action in back {
                         let held = Some(super::model::Slot::Mainhand);
                         combat::act(rules, mob, held, Some(&by), action, &mut own);
@@ -2553,15 +2551,15 @@ pub fn finish(
         };
         slot.stepped = false;
         let before = slot.before.take();
-        if !state.stepped {
-            if let Some(before) = before {
-                // What observers were shown is as the tick began.
-                slot.mob = before.0;
-                let resting = resting(&slot.mob, void);
-                section.relocate(id);
-                set_timed(section, id, resting);
-                continue;
-            }
+        if !state.stepped
+            && let Some(before) = before
+        {
+            // What observers were shown is as the tick began.
+            slot.mob = before.0;
+            let resting = resting(&slot.mob, void);
+            section.relocate(id);
+            set_timed(section, id, resting);
+            continue;
         }
         turns.push((id, state, before));
     }
@@ -2571,10 +2569,10 @@ pub fn finish(
         };
         // The dragon's actor owns its velocity; its fixed row only kept it
         // out of pushing.
-        if !dragon(&slot.mob) {
-            if let Some(v) = velocities.get(state.index) {
-                slot.mob.body.velocity = *v;
-            }
+        if !dragon(&slot.mob)
+            && let Some(v) = velocities.get(state.index)
+        {
+            slot.mob.body.velocity = *v;
         }
         // A thinking mob's idle time is its mind's (`noActionTime`).
         if let Some(s) = slot.mob.body.mob.ai.as_ref().and_then(|m| m.state.as_ref()) {

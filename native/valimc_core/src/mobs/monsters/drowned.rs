@@ -18,7 +18,7 @@
 //!   the zombie nautilus a natural trident thrower may ride (its draws).
 //! - Its sounds are its own, in water their watery kinds.
 
-use super::zombie::{self, Parts, DROWNED};
+use super::zombie::{self, DROWNED, Parts};
 use super::{fields, flag, item, item_tag};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f, rotlerp};
@@ -30,11 +30,11 @@ use crate::mobs::ai::goals::{
     HurtByTarget, MeleeAttack, MobTypes, NearestAttackableTarget, RandomStroll, RangedAttack,
     TargetKind, TargetTest,
 };
-use crate::mobs::ai::hooks::{item_id, Hooks, Tag};
+use crate::mobs::ai::hooks::{Hooks, Tag, item_id};
 use crate::mobs::ai::navigation::{self, NavKind};
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::{Eyes, Seen, Turn};
-use crate::mobs::ai::{random_pos, Extra};
+use crate::mobs::ai::{Extra, random_pos};
 use crate::mobs::combat::{Event, Family, Hit, SoundKind, SoundRef};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, NavSpec, Registered, Registration};

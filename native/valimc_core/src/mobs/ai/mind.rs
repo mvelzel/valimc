@@ -2,9 +2,9 @@
 //! saved memories): what vanilla's `Mob` keeps between ticks. A record never
 //! holds it; a restored mob starts with fresh selectors drawing on.
 
+use super::Opaque;
 use super::navigation::Navigation;
 use super::selector::Selector;
-use super::Opaque;
 use crate::mobs::sensing::{Ref, SightCache};
 
 /// `LookControl.setLookAt`'s wanted look: the point, the turn limits and

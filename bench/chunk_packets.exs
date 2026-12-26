@@ -44,7 +44,7 @@ end
 
 bits = 15
 biome_bits = 7
-encode = fn {x, z} -> Native.encode_chunk(region, x, z, 0, bits, biome_bits, window) end
+encode = fn chunk -> Native.encode_chunk(region, chunk, 0, bits, biome_bits, window) end
 packets = Enum.map(chunks, encode)
 true = Enum.all?(packets, &match?({:ok, _}, &1))
 digest = :crypto.hash(:sha256, :erlang.term_to_binary(packets, [:deterministic]))

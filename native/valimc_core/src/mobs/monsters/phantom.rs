@@ -29,8 +29,8 @@ use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, KindMotion, Registered, Registration};
 use crate::mobs::model::{Body, FamilyData, Impulse, TravelKind};
-use crate::mobs::sensing::{inflate, intersects, GameMode};
-use crate::mobs::term::{Atom, Value, NIL};
+use crate::mobs::sensing::{GameMode, inflate, intersects};
+use crate::mobs::term::{Atom, NIL, Value};
 
 pub const PHANTOM: &str = "minecraft:phantom";
 
@@ -142,11 +142,7 @@ fn approach_degrees(current: f64, target: f64, increment: f64) -> f64 {
 }
 
 fn dead(v: f64) -> f64 {
-    if v.abs() < 0.003 {
-        0.0
-    } else {
-        v
-    }
+    if v.abs() < 0.003 { 0.0 } else { v }
 }
 
 impl Hooks for Phantom {

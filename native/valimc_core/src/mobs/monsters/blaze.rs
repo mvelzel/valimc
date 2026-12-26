@@ -207,10 +207,11 @@ impl Kind for Blaze {
             o.next_change = next;
         }
         put(t, o);
-        if let Some(target) = t.target() {
-            if target.eye_y() > t.eye_y() + o.offset && t.can_attack(&target.reference) {
-                t.mind.rise = true;
-            }
+        if let Some(target) = t.target()
+            && target.eye_y() > t.eye_y() + o.offset
+            && t.can_attack(&target.reference)
+        {
+            t.mind.rise = true;
         }
     }
 }

@@ -32,7 +32,7 @@
 
 use super::random::LegacyRandom;
 use super::sensing::Ref;
-use super::term::{same_text, Atom, Value};
+use super::term::{Atom, Value, same_text};
 use std::sync::Arc;
 
 /// A mob in a native section: the store entry (`%{entity: %{uuid, x, y,
@@ -877,7 +877,7 @@ impl FamilyData {
     /// Data of `fields`; `None` if a key repeats or there are more than 255.
     pub fn new(mut fields: Vec<(Atom, Value)>) -> Option<FamilyData> {
         fields.sort_by(|a, b| a.0.as_str().as_bytes().cmp(b.0.as_str().as_bytes()));
-        if fields.len() > 255 || fields.windows(2).any(|w| w[0].0 == w[1].0) {
+        if fields.len() > 255 || fields.array_windows().any(|[a, b]| a.0 == b.0) {
             return None;
         }
         let slot = |name: &str| {
@@ -1044,11 +1044,13 @@ mod tests {
         assert_eq!(data.baby(), None);
         assert!(!data.set_baby(true));
         assert!(!data.set("missing", Value::Int(1)));
-        assert!(FamilyData::new(vec![
-            (Atom::new("a"), Value::Int(1)),
-            (Atom::new("a"), Value::Int(2))
-        ])
-        .is_none());
+        assert!(
+            FamilyData::new(vec![
+                (Atom::new("a"), Value::Int(1)),
+                (Atom::new("a"), Value::Int(2))
+            ])
+            .is_none()
+        );
     }
 
     #[test]

@@ -47,11 +47,7 @@ fn cos_from_sin(sin: f32, angle: f32) -> f32 {
     if b < 0.0 {
         b += PI2;
     }
-    if b >= std::f32::consts::PI {
-        -cos
-    } else {
-        cos
-    }
+    if b >= std::f32::consts::PI { -cos } else { cos }
 }
 
 /// `Quaternionf.normalize`.

@@ -21,7 +21,7 @@ use valimc_core::mobs::living::body as living_body;
 use valimc_core::mobs::living::mob as living_mob;
 use valimc_core::mobs::model::Rung;
 use valimc_core::mobs::sensing::Uuid;
-use valimc_core::mobs::village::bell::{Bell, BellWorld, Near, GLOW_TICKS};
+use valimc_core::mobs::village::bell::{Bell, BellWorld, GLOW_TICKS, Near};
 use valimc_core::physics::Aabb;
 
 const VILLAGER: &str = "minecraft:villager";

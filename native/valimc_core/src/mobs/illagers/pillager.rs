@@ -17,6 +17,7 @@
 //!   is not kept.
 
 use super::raider::{self, HoldGround, LongDistancePatrol, Raiders};
+use crate::mobs::ai::Opaque;
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
 use crate::mobs::ai::goals::target::TargetOptions;
@@ -28,7 +29,6 @@ use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::mind::MindState;
 use crate::mobs::ai::spawn;
 use crate::mobs::ai::turn::Turn;
-use crate::mobs::ai::Opaque;
 use crate::mobs::combat::Family;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, Registered, Registration};
@@ -245,11 +245,11 @@ impl Kind for Pillager {
         spawn::enchant_equipment_with(t, |t| {
             if spawn::level_int(t, 300) == 0 {
                 let held = t.mob.body.mob.equipment.get(Slot::Mainhand).cloned();
-                if let Some(mut stack) = held {
-                    if crate::mobs::living::items::item_id(&stack) == Some(crossbow) {
-                        spawn::upgrade_enchantment(&mut stack, "minecraft:piercing", 1);
-                        spawn::equip(t, Slot::Mainhand, Some(stack));
-                    }
+                if let Some(mut stack) = held
+                    && crate::mobs::living::items::item_id(&stack) == Some(crossbow)
+                {
+                    spawn::upgrade_enchantment(&mut stack, "minecraft:piercing", 1);
+                    spawn::equip(t, Slot::Mainhand, Some(stack));
                 }
             }
         });
@@ -257,13 +257,14 @@ impl Kind for Pillager {
         spawn::mob(t, reason);
         // `applyRaidBuffs` (VMC-044e1): by its raid's odds a new crossbow
         // with Quick Charge I after wave 3, II after wave 5.
-        if let Some((odds, wave)) = raider::raid_odds(t, reason) {
-            if t.float() as f32 <= odds && wave > 3 {
-                let mut stack = crate::mobs::monsters::stack(self.crossbow);
-                let level = if wave > 5 { 2 } else { 1 };
-                spawn::upgrade_enchantment(&mut stack, "minecraft:quick_charge", level);
-                spawn::equip(t, Slot::Mainhand, Some(stack));
-            }
+        if let Some((odds, wave)) = raider::raid_odds(t, reason)
+            && t.float() as f32 <= odds
+            && wave > 3
+        {
+            let mut stack = crate::mobs::monsters::stack(self.crossbow);
+            let level = if wave > 5 { 2 } else { 1 };
+            spawn::upgrade_enchantment(&mut stack, "minecraft:quick_charge", level);
+            spawn::equip(t, Slot::Mainhand, Some(stack));
         }
     }
 

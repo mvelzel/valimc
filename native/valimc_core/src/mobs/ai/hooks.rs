@@ -10,10 +10,10 @@
 //! enum variants the goals answer themselves, and a family's own is a
 //! `Tag` its `Hooks` answers.
 
+use super::Extra;
 use super::goals::move_to_block::MoveToBlock;
 use super::mind::LookAt;
 use super::turn::{Eyes, Seen, Turn};
-use super::Extra;
 use crate::mobs::facts::MobFacts;
 use crate::mobs::level::Level;
 use crate::mobs::model::{Mob, Rung, Slot};
@@ -244,10 +244,10 @@ pub trait Hooks: Send + Sync {
         for x in min[0]..=max[0] {
             for y in min[1]..=max[1] {
                 for z in min[2]..=max[2] {
-                    if let Some(s) = level.block([x, y, z]) {
-                        if states.contains(&s) {
-                            out.push(([x, y, z], s));
-                        }
+                    if let Some(s) = level.block([x, y, z])
+                        && states.contains(&s)
+                    {
+                        out.push(([x, y, z], s));
                     }
                 }
             }
@@ -344,21 +344,13 @@ pub fn attribute(facts: &MobFacts, type_id: u16, mob: &Mob, name: &str) -> f64 {
     let result = modifiers.iter().fold(
         added,
         |acc, &(a, op)| {
-            if op == 1 {
-                acc + added * a
-            } else {
-                acc
-            }
+            if op == 1 { acc + added * a } else { acc }
         },
     );
     let result = modifiers.iter().fold(
         result,
         |acc, &(a, op)| {
-            if op == 2 {
-                acc * (1.0 + a)
-            } else {
-                acc
-            }
+            if op == 2 { acc * (1.0 + a) } else { acc }
         },
     );
     super::fmath::emin(fact.max, super::fmath::emax(fact.min, result))

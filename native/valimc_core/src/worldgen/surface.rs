@@ -9,12 +9,12 @@
 //! ore-vein volumes vanilla samples when it compiles the rule.
 
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use super::java::floor_f32;
 use super::json::Json;
 use super::noise::{Simplex, Stack};
-use super::random::{sha256, Positional, Random};
+use super::random::{Positional, Random, sha256};
 use super::sampler::{Context, Sampler};
 use super::volume::Volume;
 
@@ -77,34 +77,31 @@ struct TemperatureNoises {
     info: Simplex,
 }
 
-fn temperature_noises() -> &'static TemperatureNoises {
-    static NOISES: OnceLock<TemperatureNoises> = OnceLock::new();
-    NOISES.get_or_init(|| {
-        let mut frozen_random = Random::legacy(3456);
-        let a = Simplex::new(&mut frozen_random, true);
-        let b = Simplex::new(&mut frozen_random, true);
-        let c = Simplex::new(&mut frozen_random, true);
-        TemperatureNoises {
-            temperature: Simplex::new(&mut Random::legacy(1234), true),
-            frozen: [
-                (a, 1.0, 0.14285715),
-                (b, 0.5, 0.2857143),
-                (c, 0.25, 0.5714286),
-            ],
-            info: Simplex::new(&mut Random::legacy(2345), true),
-        }
-    })
-}
+static TEMPERATURE_NOISES: LazyLock<TemperatureNoises> = LazyLock::new(|| {
+    let mut frozen_random = Random::legacy(3456);
+    let a = Simplex::new(&mut frozen_random, true);
+    let b = Simplex::new(&mut frozen_random, true);
+    let c = Simplex::new(&mut frozen_random, true);
+    TemperatureNoises {
+        temperature: Simplex::new(&mut Random::legacy(1234), true),
+        frozen: [
+            (a, 1.0, 0.14285715),
+            (b, 0.5, 0.2857143),
+            (c, 0.25, 0.5714286),
+        ],
+        info: Simplex::new(&mut Random::legacy(2345), true),
+    }
+});
 
 /// `Biome.BIOME_INFO_NOISE.get(x, z)`.
 pub fn biome_info_noise(x: f64, z: f64) -> f32 {
-    temperature_noises().info.get_2d(x, z)
+    TEMPERATURE_NOISES.info.get_2d(x, z)
 }
 
 /// `Biome.getTemperature`: the frozen modifier, then cooling above the snow
 /// line.
 pub fn temperature(climate: &BiomeClimate, x: i32, y: i32, z: i32, sea_level: i32) -> f32 {
-    let noises = temperature_noises();
+    let noises = &*TEMPERATURE_NOISES;
     let mut adjusted = climate.temperature;
     if climate.frozen {
         let mut large = 0.0f32;
@@ -1459,10 +1456,11 @@ pub fn build_surface(
                     stone_above += 1;
                     let stone_below = y - next_ceiling + 1;
                     rc.update_y(stone_above, stone_below, water_height, y);
-                    if y >= chunk.min_y && y <= max_y {
-                        if let Some(state) = rc.apply(ctx, rule) {
-                            chunk.set(x, y, z, state);
-                        }
+                    if y >= chunk.min_y
+                        && y <= max_y
+                        && let Some(state) = rc.apply(ctx, rule)
+                    {
+                        chunk.set(x, y, z, state);
                     }
                 }
                 y -= 1;
@@ -1554,7 +1552,6 @@ fn eroded_badlands_extension(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn frozen_ocean_extension(
     system: &MaterialSystem,
     input: &SurfaceInput,
