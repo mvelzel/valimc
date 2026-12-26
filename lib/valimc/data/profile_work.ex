@@ -33,6 +33,7 @@ defmodule Valimc.Data.ProfileWork do
     :blocks,
     :events,
     :entities,
+    :mobs,
     :pistons,
     :hoppers,
     :cooking,

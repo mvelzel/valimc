@@ -144,9 +144,12 @@ does not model is kept for export.
 
 ## The tick
 
-A group runs `World.TickPipeline`'s phases over its sections in key order, at the world's
+A group runs `World.TickPipeline`'s phases over its sections, at the world's
 game time: scheduled block and fluid ticks, random ticks, block events, entities, moving
-pistons and bells, hoppers and jukeboxes, cooking. Natural spawning (`World.Spawning`) runs once per group before the
+pistons and bells, hoppers and jukeboxes, cooking. It takes them in classes of sections at
+least three apart (`World.MobTurns`), which touch none of the same mobs: the mob turns
+of a class run side by side, each in a process that lives for the call, and all else in
+the group, one section after another. Natural spawning (`World.Spawning`) runs once per group before the
 entities. Only chunks a simulation ticket covers tick, and a phase that would change
 nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
 
@@ -165,8 +168,8 @@ nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
   hear or see (`mobs::cue`) into one binary for the sessions. The mobs of the
   sections around, within three chunks of one that turns, are guests of the call
   (`section::guests`): sensed, pushed and hit as its own, without a turn there, and then
-  home again; those it changed come back to Elixir as `visited`. The sections tick in
-  one process one after the other, so nobody else has them meanwhile. An entity a plan
+  home again; those it changed come back to Elixir as `visited`. Only sections of its
+  class tick meanwhile, and none of those has the same guests. An entity a plan
   holds still is only seen, as a copy.
 - **Riding.** A vehicle's body lists its riders, and its section answers them
   (`Section.Riding`). Mobs ride in the native call, on mobs or on the section's other

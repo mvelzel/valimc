@@ -44,6 +44,7 @@ defmodule Valimc.World.Region do
     Hearts,
     GameTick,
     Listening,
+    MobTurns,
     Outbox,
     Raids,
     RegionData,
@@ -2363,26 +2364,65 @@ defmodule Valimc.World.Region do
 
     state.sections
     |> Map.keys()
-    |> Enum.sort()
-    |> Enum.reduce(state, fn key, acc ->
-      Enum.reduce(TickPipeline.phases(), acc, fn phase, acc ->
-        # A phase that would change nothing in the section is not entered
-        # (VMC-081j: most of a large view simulates nothing).
-        if TickPipeline.idle?(acc.sections[key].resource, phase) do
-          acc
-        else
-          ProfileWork.phase(phase, fn ->
-            acc
-            |> put_resource(key, TickPipeline.run(enter(acc, key), phase, tick, now))
-            |> deliver_rules(key)
-          end)
-        end
-      end)
-      |> forget_gone(key)
-    end)
+    |> MobTurns.apart()
+    |> Enum.reduce(state, &tick_sections(&2, &1, tick, now))
     |> listen(tick)
     |> Host.pass_events()
     |> tap(fn _ -> Scoreboard.Feed.flush() end)
+  end
+
+  # One tick of `keys`, sections of one class (`MobTurns.apart/1`): each up
+  # to its mobs' turns, the turns of all, then each from there. What a
+  # section does to those beside it touches no other of the class.
+  defp tick_sections(state, keys, tick, now) do
+    {state, steps} =
+      Enum.reduce(keys, {state, []}, fn key, {acc, steps} ->
+        acc = phases(acc, key, TickPipeline.before_mobs(), tick, now)
+
+        if TickPipeline.idle?(acc.sections[key].resource, :entities) do
+          {acc, steps}
+        else
+          ProfileWork.phase(:entities, fn ->
+            {resource, step} = RegionData.before_mobs(enter(acc, key), now)
+            {acc |> put_resource(key, resource) |> deliver_rules(key), [{key, step} | steps]}
+          end)
+        end
+      end)
+
+    steps = Enum.reverse(steps)
+
+    did =
+      ProfileWork.phase(:mobs, fn ->
+        MobTurns.run(for {key, {_, %{} = call}} <- steps, do: {key, call})
+      end)
+
+    state =
+      Enum.reduce(steps, state, fn {key, step}, acc ->
+        ProfileWork.phase(:entities, fn ->
+          resource = RegionData.after_mobs(enter(acc, key), step, did[key], now)
+          acc |> put_resource(key, resource) |> deliver_rules(key)
+        end)
+      end)
+
+    Enum.reduce(keys, state, fn key, acc ->
+      acc |> phases(key, TickPipeline.after_mobs(), tick, now) |> forget_gone(key)
+    end)
+  end
+
+  defp phases(state, key, phases, tick, now) do
+    Enum.reduce(phases, state, fn phase, acc ->
+      # A phase that would change nothing in the section is not entered
+      # (VMC-081j: most of a large view simulates nothing).
+      if TickPipeline.idle?(acc.sections[key].resource, phase) do
+        acc
+      else
+        ProfileWork.phase(phase, fn ->
+          acc
+          |> put_resource(key, TickPipeline.run(enter(acc, key), phase, tick, now))
+          |> deliver_rules(key)
+        end)
+      end
+    end)
   end
 
   # What was heard in the tick (VMC-051e), and the sculk that acts on it.

@@ -53,7 +53,7 @@ pub const TYPES: [&str; 26] = [
 ];
 
 /// What a pack's members share (`SpawnGroupData`).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Group {
     /// Members finished so far.
     count: i32,

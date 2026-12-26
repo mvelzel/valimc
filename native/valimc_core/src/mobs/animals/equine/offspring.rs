@@ -67,7 +67,7 @@ pub fn inherited(a: f64, b: f64, min: f64, max: f64, random: &mut LegacyRandom) 
 
 /// What a herd that spawns together shares (`AgeableMobGroupData`): its size
 /// so far and its coat.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Herd {
     size: i32,
     coat: Option<i64>,

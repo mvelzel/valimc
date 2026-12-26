@@ -5,3 +5,8 @@
 +sbwt none
 +sbwtdcpu none
 +sbwtdio none
+
+## A process that is started wakes a sleeping scheduler at once. By default the
+## VM waits for more work first, longer than a group's mob turns side by side
+## take (VMC-057b).
++swt very_low

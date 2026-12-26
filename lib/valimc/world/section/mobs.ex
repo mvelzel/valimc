@@ -65,7 +65,12 @@ defmodule Valimc.World.Section.Mobs do
   # (`Store.native_tick/3`): the steps of those with effects or leaving the
   # section, which land here, in a sibling section in the same commit, or in
   # another group by the handoff.
-  def move_mobs(state) do
+  @doc """
+  The section up to its mobs' turns: `{state, call}`, the call what
+  `Valimc.World.MobTurns` runs, or nil where none take one. What they did
+  goes to `turned/3`.
+  """
+  def turns(state) do
     state = Couriers.expire(state)
     store = state.entities.store
     native = store.native
@@ -86,530 +91,536 @@ defmodule Valimc.World.Section.Mobs do
 
     if idle or native == nil or state.mob_world == nil or write_busy(state) != nil or
          dragon_waits do
-      state
+      {state, nil}
     else
       {sensed, state} = sensed_items(state)
       {chests, state} = Couriers.views(state)
       # What reached the mobs that listen (a warden, VMC-045c).
       {state, heard} = Hearing.tick(state)
-      store = state.entities.store
-      # A lazy view: what effects read (eaten and placed blocks).
-      view = Valimc.World.View.new(state.dimension)
-      random = state.ai_random || Valimc.Data.JavaRandom.create()
 
-      {random, %{moved: moved, changes: changes, cues: cues, visited: visited, crammed: crammed}} =
-        Valimc.Entity.MobTicks.native_tick(
-          native,
-          {:world, state.mob_world},
-          state.game_tick,
-          mask(state, :simulated),
-          random,
-          state |> native_extra(count, sensed, chests) |> heard_extra(heard)
-        )
-
-      if cues != <<>>, do: Valimc.World.publish(route_key(state), {:cues, cues})
-      for {player, afoot} <- crammed, do: send(self(), {:player, player, {:crammed, afoot}})
-      {ticked, steps} = Store.native_tick(store, moved, changes)
-      state = Enum.reduce(visited, put_in(state.entities.store, ticked), &visited/2)
-      steps = Enum.sort_by(steps, & &1.id)
-
-      dragon_effects =
-        for step <- steps,
-            step.body.type == "minecraft:ender_dragon",
-            effect <- step.effects,
-            do: {store.entries[step.id].entity, step.position, effect}
-
-      state =
-        start_mob_locate(
-          %{state | ai_random: random, mob_events: [], mob_located: nil},
-          steps
-        )
-
-      # A hit's extras (VMC-043b: a burning zombie's fire, a husk's hunger).
-      attacks =
-        for step <- steps, {:attack, {:player, target}} <- step.effects do
-          extras =
-            Enum.find_value(step.effects, %{}, fn
-              {:attack_extra, {:player, ^target}, extras} -> extras
-              _ -> nil
-            end)
-
-          {step.id, target, extras}
-        end
-
-      # Melee hits on mobs (a guardian's beam on a squid, VMC-043e).
-      mob_attacks =
-        for step <- steps, {:attack, {:mob, target}} <- step.effects do
-          extras =
-            Enum.find_value(step.effects, %{}, fn
-              {:attack_extra, {:mob, ^target}, extras} -> extras
-              _ -> nil
-            end)
-
-          {step.id, target, extras}
-        end
-
-      # What frogs bit with their tongues (VMC-043k3).
-      swallowed =
-        for step <- steps, {:swallow, {:mob, target}} <- step.effects, do: target
-
-      # Players an elder guardian curses (VMC-043e).
-      curses =
-        for step <- steps,
-            {:elder_curse, at} <- step.effects,
-            %{entity: e, body: body} <- [store.entries[step.id]],
-            do: {e, body.type, at, @fatigue, 50.0}
-
-      # Players a warden darkens (VMC-045c, `applyDarknessAround`).
-      curses =
-        curses ++
-          for step <- steps,
-              {:darkness, at} <- step.effects,
-              %{entity: e, body: body} <- [store.entries[step.id]],
-              do: {e, body.type, at, @darkness, 20.0}
-
-      # Its sonic booms.
-      booms =
-        for step <- steps,
-            {:sonic_boom, target, from, toward, blocks} <- step.effects,
-            %{entity: e, body: body} <- [store.entries[step.id]],
-            do: {e, body.type, target, from, toward, blocks}
-
-      # Items a mob picked up (a piglin's gold, VMC-041a2) and drops it let go.
-      pickups =
-        for step <- steps, {:pickup, {:item, uuid}, n} <- step.effects, do: {step.id, uuid, n}
-
-      drops = for step <- steps, {:drop, stack} <- step.effects, do: {step.position, stack}
-
-      # A hen's egg (VMC-043c): its laying table's item, launched as its AI
-      # drew; a lead a mob dropped (VMC-043c3).
-      drops =
-        drops ++
-          for step <- steps,
-              effect <- step.effects,
-              drop <-
-                (case effect do
-                   {:lay, velocity} ->
-                     for stack <- laid(native.ref, step.id),
-                         do: {step.position, stack, velocity}
-
-                   # A gift loot table's items (a grown turtle's scute, VMC-043e).
-                   {:gift, table, velocity} ->
-                     for stack <- gift(native.ref, step.id, table),
-                         do: {step.position, stack, velocity}
-
-                   {:lead, at} ->
-                     [{at, Valimc.Protocol.ItemStack.new("minecraft:lead")}]
-
-                   # A farmer's bread, or its composter's bone meal
-                   # (VMC-043n2).
-                   {:spill, stack, at} ->
-                     [{at, stack}]
-
-                   _ ->
-                     []
-                 end),
-              do: drop
-
-      # Knots mobs let go of, and those a restored lead looks for.
-      freed = for step <- steps, {:knot_free, pos} <- step.effects, do: pos
-      wanted = for step <- steps, {:make_knot, pos} <- step.effects, do: pos
-
-      # Items mobs threw (a piglin's barter, VMC-043d), and a villager's
-      # gift table's items thrown to its hero (VMC-044e6).
-      throws =
-        for step <- steps,
-            effect <- step.effects,
-            thrown <- barter(effect),
-            is_tuple(thrown) and elem(thrown, 0) == :throw,
-            do: {step.id, thrown}
-
-      throws =
-        throws ++
-          for step <- steps,
-              {:throw_gift, table, from, velocity} <- step.effects,
-              stack <- gift(native.ref, step.id, table),
-              do: {step.id, {:throw, stack, from, velocity}}
-
-      # What a cat leaves its waking owner (VMC-043h), to be taken at once.
-      throws =
-        throws ++
-          for step <- steps,
-              {:leave_gift, table, at} <- step.effects,
-              stack <- gift(native.ref, step.id, table),
-              do: {:throw, stack, at, scattered(), 0}
-
-      # The players whose animals bred (VMC-052a).
-      for step <- steps,
-          {:bred_by, player} <- step.effects,
-          do: bred(player, step)
-
-      # Tame animals whose owners other groups host (VMC-097c).
-      seeking = for step <- steps, {:seek, owner} <- step.effects, do: {step.id, owner}
-
-      # Players a charging mob's spear met (VMC-046f3).
-      for step <- steps,
-          {:stab, {:player, target}, hit, dismounts} <- step.effects,
-          do: Shots.mob_stab(target, hit, dismounts)
-
-      # And boats and minecarts.
-      stabs =
-        for step <- steps, {:stab, {:mob, target}, hit, _} <- step.effects, do: {target, hit}
-
-      # The players who rode a horse until it was tame (VMC-046c2).
-      for step <- steps,
-          {:tamed_by, player} <- step.effects,
-          %{} = entry <- [store.entries[step.id]],
-          do: Events.tamed(player, Events.mob(%{entry | body: step.body}, state.dimension))
-
-      # Bells villagers rang before a raid (VMC-044e6).
-      bells = for step <- steps, {:ring_bell, pos} <- step.effects, do: pos
-
-      # Projectiles mobs fired (a blaze's fireballs, VMC-043d) and their level events.
-      # Fireballs (VMC-043d) and a witch's splash potions (VMC-043b6).
-      shots =
-        for step <- steps,
-            shot <- step.effects,
-            match?({:projectile, _, _, _, _}, shot) or match?({:projectile, _, _, _, _, _}, shot) or
-              match?({:launch, _, _}, shot) or
-              match?({:firework, _, _, _}, shot),
-            do: {step.id, shot}
-
-      level_events =
-        for step <- steps,
-            {:level_event, cell, type, data} <- step.effects,
-            type != @wither_spawns,
-            do: {cell, type, data}
-
-      # A wither's first shout, which every player hears (`globalLevelEvent`).
-      for step <- steps,
-          {:level_event, cell, @wither_spawns, data} <- step.effects,
-          do: Valimc.World.global_level_event(route_key(state), @wither_spawns, cell, data)
-
-      # The hives a wither breaks let their bees out first
-      # (`BeehiveBlock.getDrops`).
-      hives =
-        for step <- steps,
-            {:destroy_block, cell, block} <- step.effects,
-            Valimc.Blocks.Beehive.hive?(block),
-            do: cell
-
-      cracks = mob_cracks(steps, store)
-
-      # Mobs another summoned as fresh ones (a villagers' iron golem).
-      companions =
-        for step <- steps,
-            {:spawn, type, opts} <- step.effects,
-            do: {Map.get(opts, :position, step.position), type, opts}
-
-      # Mobs a spawn made and finished at once (a spider jockey's skeleton),
-      # and those a mob summoned where they stand (an evoker's vexes).
-      made =
-        for step <- steps,
-            effect <- step.effects,
-            made = made_mob(step, effect, store),
-            made != nil,
-            do: made
-
-      # Fangs an evoker conjured (VMC-044d3).
-      fangs =
-        for step <- steps,
-            {:fang, at, yaw, warmup} <- step.effects,
-            do: {step.id, at, yaw, warmup}
-
-      # Creepers that exploded (VMC-043b4) and mobs simply gone.
-      blasts =
-        for step <- steps,
-            {:explode, blast} <- step.effects,
-            %{entity: e, body: %{type: type}} <- [store.entries[step.id]],
-            do: {%{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type}, blast}
-
-      gone = for step <- steps, :discard <- step.effects, do: step.id
-
-      jockeys = for step <- steps, {:jockey, uuid} <- step.effects, do: uuid
-
-      # Parrots sit down on their owners' shoulders (VMC-043h): the owner's
-      # session takes each after this tick (`Valimc.Player.Shoulders`).
-      for step <- steps,
-          {:perch, player} <- step.effects,
-          %{entity: e} <- [store.entries[step.id]],
-          do: send(self(), {:player, player, {:perch, route_key(state), e.uuid}})
-
-      # Merchants whose restock checks want their offers (VMC-044b3).
-      offers_wanted =
-        for step <- steps,
-            {:merchant, :offers_wanted, uuid, owed} <- step.effects,
-            do: {uuid, owed}
-
-      # Villagers zombies turned and zombie villagers cured (VMC-044c3).
-      zombified =
-        for step <- steps, {:merchant, :zombify, uuid} <- step.effects, do: uuid
-
-      cured =
-        for step <- steps, {:merchant, :cure, player} <- step.effects, do: {step.id, player}
-
-      # What a breeding villager changes of its partner (VMC-044c2).
-      partners =
-        for step <- steps,
-            {:merchant, :partner, uuid, change} <- step.effects,
-            do: {uuid, change}
-
-      # Arrows skeletons loosed (VMC-043b).
-      arrows =
-        for step <- steps, {:shoot, shot} <- step.effects, do: {step.id, shot}
-
-      # Bolts mobs' crossbows loosed (VMC-044d2).
-      bolts =
-        for step <- steps, {:shoot_crossbow, shot} <- step.effects, do: {step.id, shot}
-
-      # Mobs that turned into another (a zombie drowning, VMC-043b).
-      conversions = for step <- steps, {:convert, to} <- step.effects, do: {step.id, to}
-
-      # Mobs travel through portals (VMC-026d), standing in one too.
-      {steps, state} = Items.portal_contacts(state, steps)
-
-      # Copper golems that oxidized for good (VMC-043m2), and the poppies iron
-      # golems gave others.
-      statues =
-        for step <- steps,
-            {:statue, cell, statue} <- step.effects,
-            %{body: body} <- [store.entries[step.id]],
-            do: {cell, statue, body.custom_name}
-
-      flowers = for step <- steps, {:flower, {:mob, uuid}} <- step.effects, do: uuid
-
-      # Farmland mobs trampled (VMC-039a), while mob griefing is on.
-      tramples =
-        if Valimc.World.GameRules.get(:mob_griefing),
-          do: for(step <- steps, {:trample, cell} <- step.effects, do: {:trample, cell}),
-          else: []
-
-      # Cauldrons and powder snow that put a burning mob out (VMC-005f).
-      doused =
-        case for(step <- steps, {:douse, cell} <- step.effects, do: cell) do
-          [] ->
-            []
-
-          cells ->
-            melts = Valimc.World.GameRules.get(:mob_griefing)
-            Enum.map(cells, &{:douse, &1, melts})
-        end
-
-      # What mobs bring into the level (VMC-043e: a shulker's bullets and
-      # offspring).
-      fired =
-        for step <- steps,
-            effect <- step.effects,
-            is_tuple(effect) and elem(effect, 0) in [:shoot_bullet, :spawn_mob],
-            %{entity: e} <- [store.entries[step.id]],
-            do: {e, effect}
-
-      # Hurts mobs deal beyond their melee (VMC-043e): a pufferfish's
-      # stings, a guardian's beam and thorns.
-      # Players a cube's touch hurts (VMC-043d), as a mob attack that
-      # plays its attack sound when it takes.
-      touches =
-        for step <- steps,
-            {:touch, {:player, _} = target, amount, sound} <- step.effects,
-            %{entity: e, body: body} <- [store.entries[step.id]],
-            do: {e, body.type, target, amount, sound}
-
-      hurts =
-        for step <- steps,
-            {:hurt, target, type, amount, actions} <- step.effects,
-            %{entity: e, body: body} <- [store.entries[step.id]],
-            do: {e, body.type, target, type, amount, actions}
-
-      # Mobs a ravager's roar throws back (VMC-044d5), after its hurts.
-      pushes = for step <- steps, {:push, {:mob, uuid}, v} <- step.effects, do: {uuid, v}
-
-      # Goats' rams (VMC-043k2).
-      rams =
-        for step <- steps,
-            {:ram, _, _, _, _, _} = ram <- step.effects,
-            %{entity: e} <- [store.entries[step.id]],
-            do: {e, ram}
-
-      # Effects mobs give others without a hurt (a dolphin's grace, VMC-043e).
-      gifts =
-        for step <- steps,
-            {:effect, target, actions} <- step.effects,
-            %{entity: e, body: body} <- [store.entries[step.id]],
-            do: {e, body.type, target, actions}
-
-      # What its enchantments do around a mob (VMC-008c4).
-      enchanted =
-        for step <- steps,
-            {:enchanted, action, at, by} <- step.effects,
-            %{} = entry <- [store.entries[step.id]],
-            do: {Enchanted.body(entry), action, at, by}
-
-      # Mobs whose kind ends them (an endermite's lifetime, VMC-043e) leave.
-      {discards, steps} = Enum.split_with(steps, &(:discard in &1.effects))
-      # Bees going into their hive leave the same way (VMC-043j2).
-      {entering, steps} = Hives.entering(state, steps)
-      # A bred pair's child and orb, and the blocks animals ate (VMC-043c).
-      born =
-        for step <- steps, effect <- step.effects, record <- birth(effect), do: record
-
-      # (A silverfish slipping into stone leaves as it changes the block.)
-      eaten =
-        for step <- discards ++ steps,
-            effect <- step.effects,
-            edit <- [mob_edit(view, effect)],
-            edit != nil,
-            do: edit
-
-      for step <- steps,
-          {:take_block, cell, taken} <- step.effects,
-          do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
-
-      for step <- steps,
-          {:place_block, cell, placed} <- step.effects,
-          do: GameEvents.emit_at(:block_place, cell, by(state, step.id), placed)
-
-      # A sniffer digging (VMC-043l1).
-      for step <- steps,
-          {:game_event, event, cell} <- step.effects,
-          do: GameEvents.emit_at(event, cell, by(state, step.id))
-
-      # An allay's delivery to its player (VMC-043l2), above what block.
-      for step <- steps,
-          {:delivered, player, cell, stack} <- step.effects,
-          do: Events.delivered(player, stack, cell, Blocks.get(state.blocks, cell))
-
-      # Infested blocks silverfish woke break into silverfish (VMC-043b6,
-      # `InfestedBlock.spawnInfestation`).
-      infestations =
-        for step <- steps,
-            {:wake_infested, {x, y, z}, _, true} <- step.effects,
-            do: Valimc.Entity.Body.infestation({x, y, z})
-
-      # The blocks endermen put down (VMC-043b5): set only where they
-      # survive; one that does not goes back to its enderman.
-      placed =
-        for step <- steps,
-            {:place_carried, cell, carried} <- step.effects,
-            from = Valimc.World.View.block(view, cell),
-            from != nil,
-            do: {step.id, carried, {:edit, cell, from, carried, nil, [:updates, :survives]}}
-
-      lid_pushes =
-        for step <- steps,
-            {:shulker_push, area, delta, local} <- step.effects,
-            do: {area, delta, local}
-
-      # What moves on: the mobs leaving the section (the others' moves are
-      # in the store already).
-      routed = Enum.filter(steps, & &1.outside)
-
-      # What a leaving mob did this tick still happens here: its entry and its
-      # melee hits are read before it goes.
-      leaving = Shots.leaving_mobs(state, routed, attacks, mob_attacks)
-
-      state = Mounts.effects(state, steps, store.entries)
-      state = Plans.route_bodies(state, routed)
-      state = settle_native(state, routed)
-      state = Enum.reduce(lid_pushes, state, &push_lid(&2, &1))
-      state = Couriers.visited(state, steps)
-      state = state |> Leashes.free_knots(freed) |> Leashes.make_knots(wanted)
-      state = if discards == [], do: state, else: discard_mobs(state, discards)
-      state = Enum.reduce(entering, state, &Hives.enter(&2, &1))
-      state = Enum.reduce(dragon_effects, state, &Arena.dragon_effect/2)
-      state = Enum.reduce(fired, state, &mob_spawns/2)
-      state = Enum.reduce(hurts, state, &mob_hurt/2)
-      state = Enum.reduce(stabs, state, &Shots.vehicle_stab/2)
-      state = Enum.reduce(pushes, state, &mob_push/2)
-      state = Enum.reduce(rams, state, &mob_ram/2)
-      state = Enum.reduce(booms, state, &mob_boom/2)
-      Enum.each(touches, &mob_touch/1)
-      state = Enum.reduce(gifts, state, &mob_gift/2)
-      state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
-      state = Enum.reduce(swallowed, state, &land(&2, &1, :swallowed))
-      Enum.each(curses, &mob_curse(&1, state.player_sensed))
-      state = Enum.reduce(pickups, state, &mob_pickup(&1, store.entries[elem(&1, 0)], &2))
-      state = if drops == [], do: state, else: mob_drops(state, drops)
-      state = if throws == [], do: state, else: mob_throws(state, throws)
-      state = Enum.reduce(shots, state, &Shots.mob_projectile(Shots.acting(&1, leaving, &2), &2))
-      state = Enum.reduce(bells, state, &villager_rings/2)
-      if level_events != [], do: publish_level_events(state, level_events)
-      Enum.each(cracks, &publish_crack(state, &1))
-      state = if companions == [], do: state, else: mob_companions(state, companions)
-
-      state =
-        if made == [],
-          do: state,
-          else:
-            adopt_drops(
-              state,
-              for({{x, y, z}, record, uuid} <- made, do: %{record | uuid: uuid, x: x, y: y, z: z})
-            )
-
-      state = Enum.reduce(fangs, state, &Shots.mob_fang(Shots.acting(&1, leaving, &2), &2))
-      state = Enum.reduce(blasts, state, &Shots.mob_blast/2)
-      state = if gone == [], do: state, else: mob_discards(state, gone)
-      state = Enum.reduce(jockeys, state, &land(&2, &1, :jockey))
-      state = Enum.reduce(offers_wanted, state, &Merchants.offers_wanted/2)
-
-      state =
-        Enum.reduce(partners, state, fn {uuid, c}, state -> land(state, uuid, {:partner, c}) end)
-
-      state = Enum.reduce(zombified, state, &land(&2, &1, :zombified))
-      state = if cured == [], do: state, else: Merchants.cure(state, cured)
-      state = if conversions == [], do: state, else: mob_conversions(state, conversions)
-
-      state = Enum.reduce(hives, state, &Hives.empty(&2, &1))
-
-      state =
-        if doused ++ tramples ++ eaten == [],
-          do: state,
-          else: elem(Rules.rule_run(state, %{actions: doused ++ tramples ++ eaten}), 0)
-
-      state = Enum.reduce(seeking, state, &seek/2)
-
-      # Berries foxes picked (VMC-043i).
-      state =
-        for step <- steps, {:pick_berries, cell, _} <- step.effects, reduce: state do
-          state ->
-            block = Valimc.World.View.block(view, cell)
-            GameEvents.acting(by(state, step.id), fn -> pick_berries(state, block, cell) end)
-        end
-
-      state = Enum.reduce(statues, state, &name_statue/2)
-      state = Enum.reduce(flowers, state, &land(&2, &1, :flower))
-      state = if placed == [], do: state, else: carried_placed(state, placed)
-      state = if infestations == [], do: state, else: adopt_drops(state, infestations)
-
-      state =
-        cond do
-          born == [] -> state
-          planning?(state) -> put_in(state.entities.dropped, state.entities.dropped ++ born)
-          true -> adopt_drops(state, born)
-        end
-
-      state = Enum.reduce(arrows, state, &Shots.mob_shot(Shots.acting(&1, leaving, &2), &2))
-      state = Enum.reduce(bolts, state, &Shots.mob_bolt(Shots.acting(&1, leaving, &2), &2))
-
-      # Beds villagers lie in or leave and doors they open and close (VMC-044a1).
-      state = mob_blocks(state, steps)
-
-      # The tickets its villagers hold, as this tick left them (the same
-      # term while unchanged, so its siblings' peers stay as they are).
-      claims = Map.new(Native.mob_section_claims(native.ref))
-      state = if claims == state.poi_claims, do: state, else: %{state | poi_claims: claims}
-
-      state =
-        Enum.reduce(enchanted, state, fn {who, action, at, by}, state ->
-          Enchanted.act(state, who, at, action, by || who)
-        end)
-
-      # A mob's melee hit (VMC-041a) goes to the player's session here.
-      for {id, target, extras} <- attacks,
-          {:ok, hit} <- [Shots.mob_melee(state, leaving, id, target, "minecraft:player")],
-          do: send(self(), {:player, target, {:hurt, Map.merge(hit, extras)}})
-
-      state
+      call = %{
+        native: native,
+        source: {:world, state.mob_world},
+        tick: state.game_tick,
+        mask: mask(state, :simulated),
+        random: state.ai_random || Valimc.Data.JavaRandom.create(),
+        extra: state |> native_extra(count, sensed, chests) |> heard_extra(heard),
+        alone: Store.has_type?(state.entities.store, "minecraft:ender_dragon")
+      }
+
+      {state, call}
     end
+  end
+
+  @doc "What the turns of `turns/1`'s `call` did, applied."
+  def turned(state, %{native: native}, {random, did}) do
+    %{moved: moved, changes: changes, cues: cues, visited: visited, crammed: crammed} = did
+    store = state.entities.store
+    # A lazy view: what effects read (eaten and placed blocks).
+    view = Valimc.World.View.new(state.dimension)
+
+    if cues != <<>>, do: Valimc.World.publish(route_key(state), {:cues, cues})
+    for {player, afoot} <- crammed, do: send(self(), {:player, player, {:crammed, afoot}})
+    {ticked, steps} = Store.native_tick(store, moved, changes)
+    state = Enum.reduce(visited, put_in(state.entities.store, ticked), &visited/2)
+    steps = Enum.sort_by(steps, & &1.id)
+
+    dragon_effects =
+      for step <- steps,
+          step.body.type == "minecraft:ender_dragon",
+          effect <- step.effects,
+          do: {store.entries[step.id].entity, step.position, effect}
+
+    state =
+      start_mob_locate(
+        %{state | ai_random: random, mob_events: [], mob_located: nil},
+        steps
+      )
+
+    # A hit's extras (VMC-043b: a burning zombie's fire, a husk's hunger).
+    attacks =
+      for step <- steps, {:attack, {:player, target}} <- step.effects do
+        extras =
+          Enum.find_value(step.effects, %{}, fn
+            {:attack_extra, {:player, ^target}, extras} -> extras
+            _ -> nil
+          end)
+
+        {step.id, target, extras}
+      end
+
+    # Melee hits on mobs (a guardian's beam on a squid, VMC-043e).
+    mob_attacks =
+      for step <- steps, {:attack, {:mob, target}} <- step.effects do
+        extras =
+          Enum.find_value(step.effects, %{}, fn
+            {:attack_extra, {:mob, ^target}, extras} -> extras
+            _ -> nil
+          end)
+
+        {step.id, target, extras}
+      end
+
+    # What frogs bit with their tongues (VMC-043k3).
+    swallowed =
+      for step <- steps, {:swallow, {:mob, target}} <- step.effects, do: target
+
+    # Players an elder guardian curses (VMC-043e).
+    curses =
+      for step <- steps,
+          {:elder_curse, at} <- step.effects,
+          %{entity: e, body: body} <- [store.entries[step.id]],
+          do: {e, body.type, at, @fatigue, 50.0}
+
+    # Players a warden darkens (VMC-045c, `applyDarknessAround`).
+    curses =
+      curses ++
+        for step <- steps,
+            {:darkness, at} <- step.effects,
+            %{entity: e, body: body} <- [store.entries[step.id]],
+            do: {e, body.type, at, @darkness, 20.0}
+
+    # Its sonic booms.
+    booms =
+      for step <- steps,
+          {:sonic_boom, target, from, toward, blocks} <- step.effects,
+          %{entity: e, body: body} <- [store.entries[step.id]],
+          do: {e, body.type, target, from, toward, blocks}
+
+    # Items a mob picked up (a piglin's gold, VMC-041a2) and drops it let go.
+    pickups =
+      for step <- steps, {:pickup, {:item, uuid}, n} <- step.effects, do: {step.id, uuid, n}
+
+    drops = for step <- steps, {:drop, stack} <- step.effects, do: {step.position, stack}
+
+    # A hen's egg (VMC-043c): its laying table's item, launched as its AI
+    # drew; a lead a mob dropped (VMC-043c3).
+    drops =
+      drops ++
+        for step <- steps,
+            effect <- step.effects,
+            drop <-
+              (case effect do
+                 {:lay, velocity} ->
+                   for stack <- laid(native.ref, step.id),
+                       do: {step.position, stack, velocity}
+
+                 # A gift loot table's items (a grown turtle's scute, VMC-043e).
+                 {:gift, table, velocity} ->
+                   for stack <- gift(native.ref, step.id, table),
+                       do: {step.position, stack, velocity}
+
+                 {:lead, at} ->
+                   [{at, Valimc.Protocol.ItemStack.new("minecraft:lead")}]
+
+                 # A farmer's bread, or its composter's bone meal
+                 # (VMC-043n2).
+                 {:spill, stack, at} ->
+                   [{at, stack}]
+
+                 _ ->
+                   []
+               end),
+            do: drop
+
+    # Knots mobs let go of, and those a restored lead looks for.
+    freed = for step <- steps, {:knot_free, pos} <- step.effects, do: pos
+    wanted = for step <- steps, {:make_knot, pos} <- step.effects, do: pos
+
+    # Items mobs threw (a piglin's barter, VMC-043d), and a villager's
+    # gift table's items thrown to its hero (VMC-044e6).
+    throws =
+      for step <- steps,
+          effect <- step.effects,
+          thrown <- barter(effect),
+          is_tuple(thrown) and elem(thrown, 0) == :throw,
+          do: {step.id, thrown}
+
+    throws =
+      throws ++
+        for step <- steps,
+            {:throw_gift, table, from, velocity} <- step.effects,
+            stack <- gift(native.ref, step.id, table),
+            do: {step.id, {:throw, stack, from, velocity}}
+
+    # What a cat leaves its waking owner (VMC-043h), to be taken at once.
+    throws =
+      throws ++
+        for step <- steps,
+            {:leave_gift, table, at} <- step.effects,
+            stack <- gift(native.ref, step.id, table),
+            do: {:throw, stack, at, scattered(), 0}
+
+    # The players whose animals bred (VMC-052a).
+    for step <- steps,
+        {:bred_by, player} <- step.effects,
+        do: bred(player, step)
+
+    # Tame animals whose owners other groups host (VMC-097c).
+    seeking = for step <- steps, {:seek, owner} <- step.effects, do: {step.id, owner}
+
+    # Players a charging mob's spear met (VMC-046f3).
+    for step <- steps,
+        {:stab, {:player, target}, hit, dismounts} <- step.effects,
+        do: Shots.mob_stab(target, hit, dismounts)
+
+    # And boats and minecarts.
+    stabs =
+      for step <- steps, {:stab, {:mob, target}, hit, _} <- step.effects, do: {target, hit}
+
+    # The players who rode a horse until it was tame (VMC-046c2).
+    for step <- steps,
+        {:tamed_by, player} <- step.effects,
+        %{} = entry <- [store.entries[step.id]],
+        do: Events.tamed(player, Events.mob(%{entry | body: step.body}, state.dimension))
+
+    # Bells villagers rang before a raid (VMC-044e6).
+    bells = for step <- steps, {:ring_bell, pos} <- step.effects, do: pos
+
+    # Projectiles mobs fired (a blaze's fireballs, VMC-043d) and their level events.
+    # Fireballs (VMC-043d) and a witch's splash potions (VMC-043b6).
+    shots =
+      for step <- steps,
+          shot <- step.effects,
+          match?({:projectile, _, _, _, _}, shot) or match?({:projectile, _, _, _, _, _}, shot) or
+            match?({:launch, _, _}, shot) or
+            match?({:firework, _, _, _}, shot),
+          do: {step.id, shot}
+
+    level_events =
+      for step <- steps,
+          {:level_event, cell, type, data} <- step.effects,
+          type != @wither_spawns,
+          do: {cell, type, data}
+
+    # A wither's first shout, which every player hears (`globalLevelEvent`).
+    for step <- steps,
+        {:level_event, cell, @wither_spawns, data} <- step.effects,
+        do: Valimc.World.global_level_event(route_key(state), @wither_spawns, cell, data)
+
+    # The hives a wither breaks let their bees out first
+    # (`BeehiveBlock.getDrops`).
+    hives =
+      for step <- steps,
+          {:destroy_block, cell, block} <- step.effects,
+          Valimc.Blocks.Beehive.hive?(block),
+          do: cell
+
+    cracks = mob_cracks(steps, store)
+
+    # Mobs another summoned as fresh ones (a villagers' iron golem).
+    companions =
+      for step <- steps,
+          {:spawn, type, opts} <- step.effects,
+          do: {Map.get(opts, :position, step.position), type, opts}
+
+    # Mobs a spawn made and finished at once (a spider jockey's skeleton),
+    # and those a mob summoned where they stand (an evoker's vexes).
+    made =
+      for step <- steps,
+          effect <- step.effects,
+          made = made_mob(step, effect, store),
+          made != nil,
+          do: made
+
+    # Fangs an evoker conjured (VMC-044d3).
+    fangs =
+      for step <- steps,
+          {:fang, at, yaw, warmup} <- step.effects,
+          do: {step.id, at, yaw, warmup}
+
+    # Creepers that exploded (VMC-043b4) and mobs simply gone.
+    blasts =
+      for step <- steps,
+          {:explode, blast} <- step.effects,
+          %{entity: e, body: %{type: type}} <- [store.entries[step.id]],
+          do: {%{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type}, blast}
+
+    gone = for step <- steps, :discard <- step.effects, do: step.id
+
+    jockeys = for step <- steps, {:jockey, uuid} <- step.effects, do: uuid
+
+    # Parrots sit down on their owners' shoulders (VMC-043h): the owner's
+    # session takes each after this tick (`Valimc.Player.Shoulders`).
+    for step <- steps,
+        {:perch, player} <- step.effects,
+        %{entity: e} <- [store.entries[step.id]],
+        do: send(self(), {:player, player, {:perch, route_key(state), e.uuid}})
+
+    # Merchants whose restock checks want their offers (VMC-044b3).
+    offers_wanted =
+      for step <- steps,
+          {:merchant, :offers_wanted, uuid, owed} <- step.effects,
+          do: {uuid, owed}
+
+    # Villagers zombies turned and zombie villagers cured (VMC-044c3).
+    zombified =
+      for step <- steps, {:merchant, :zombify, uuid} <- step.effects, do: uuid
+
+    cured =
+      for step <- steps, {:merchant, :cure, player} <- step.effects, do: {step.id, player}
+
+    # What a breeding villager changes of its partner (VMC-044c2).
+    partners =
+      for step <- steps,
+          {:merchant, :partner, uuid, change} <- step.effects,
+          do: {uuid, change}
+
+    # Arrows skeletons loosed (VMC-043b).
+    arrows =
+      for step <- steps, {:shoot, shot} <- step.effects, do: {step.id, shot}
+
+    # Bolts mobs' crossbows loosed (VMC-044d2).
+    bolts =
+      for step <- steps, {:shoot_crossbow, shot} <- step.effects, do: {step.id, shot}
+
+    # Mobs that turned into another (a zombie drowning, VMC-043b).
+    conversions = for step <- steps, {:convert, to} <- step.effects, do: {step.id, to}
+
+    # Mobs travel through portals (VMC-026d), standing in one too.
+    {steps, state} = Items.portal_contacts(state, steps)
+
+    # Copper golems that oxidized for good (VMC-043m2), and the poppies iron
+    # golems gave others.
+    statues =
+      for step <- steps,
+          {:statue, cell, statue} <- step.effects,
+          %{body: body} <- [store.entries[step.id]],
+          do: {cell, statue, body.custom_name}
+
+    flowers = for step <- steps, {:flower, {:mob, uuid}} <- step.effects, do: uuid
+
+    # Farmland mobs trampled (VMC-039a), while mob griefing is on.
+    tramples =
+      if Valimc.World.GameRules.get(:mob_griefing),
+        do: for(step <- steps, {:trample, cell} <- step.effects, do: {:trample, cell}),
+        else: []
+
+    # Cauldrons and powder snow that put a burning mob out (VMC-005f).
+    doused =
+      case for(step <- steps, {:douse, cell} <- step.effects, do: cell) do
+        [] ->
+          []
+
+        cells ->
+          melts = Valimc.World.GameRules.get(:mob_griefing)
+          Enum.map(cells, &{:douse, &1, melts})
+      end
+
+    # What mobs bring into the level (VMC-043e: a shulker's bullets and
+    # offspring).
+    fired =
+      for step <- steps,
+          effect <- step.effects,
+          is_tuple(effect) and elem(effect, 0) in [:shoot_bullet, :spawn_mob],
+          %{entity: e} <- [store.entries[step.id]],
+          do: {e, effect}
+
+    # Hurts mobs deal beyond their melee (VMC-043e): a pufferfish's
+    # stings, a guardian's beam and thorns.
+    # Players a cube's touch hurts (VMC-043d), as a mob attack that
+    # plays its attack sound when it takes.
+    touches =
+      for step <- steps,
+          {:touch, {:player, _} = target, amount, sound} <- step.effects,
+          %{entity: e, body: body} <- [store.entries[step.id]],
+          do: {e, body.type, target, amount, sound}
+
+    hurts =
+      for step <- steps,
+          {:hurt, target, type, amount, actions} <- step.effects,
+          %{entity: e, body: body} <- [store.entries[step.id]],
+          do: {e, body.type, target, type, amount, actions}
+
+    # Mobs a ravager's roar throws back (VMC-044d5), after its hurts.
+    pushes = for step <- steps, {:push, {:mob, uuid}, v} <- step.effects, do: {uuid, v}
+
+    # Goats' rams (VMC-043k2).
+    rams =
+      for step <- steps,
+          {:ram, _, _, _, _, _} = ram <- step.effects,
+          %{entity: e} <- [store.entries[step.id]],
+          do: {e, ram}
+
+    # Effects mobs give others without a hurt (a dolphin's grace, VMC-043e).
+    gifts =
+      for step <- steps,
+          {:effect, target, actions} <- step.effects,
+          %{entity: e, body: body} <- [store.entries[step.id]],
+          do: {e, body.type, target, actions}
+
+    # What its enchantments do around a mob (VMC-008c4).
+    enchanted =
+      for step <- steps,
+          {:enchanted, action, at, by} <- step.effects,
+          %{} = entry <- [store.entries[step.id]],
+          do: {Enchanted.body(entry), action, at, by}
+
+    # Mobs whose kind ends them (an endermite's lifetime, VMC-043e) leave.
+    {discards, steps} = Enum.split_with(steps, &(:discard in &1.effects))
+    # Bees going into their hive leave the same way (VMC-043j2).
+    {entering, steps} = Hives.entering(state, steps)
+    # A bred pair's child and orb, and the blocks animals ate (VMC-043c).
+    born =
+      for step <- steps, effect <- step.effects, record <- birth(effect), do: record
+
+    # (A silverfish slipping into stone leaves as it changes the block.)
+    eaten =
+      for step <- discards ++ steps,
+          effect <- step.effects,
+          edit <- [mob_edit(view, effect)],
+          edit != nil,
+          do: edit
+
+    for step <- steps,
+        {:take_block, cell, taken} <- step.effects,
+        do: GameEvents.emit_at(:block_destroy, cell, by(state, step.id), taken)
+
+    for step <- steps,
+        {:place_block, cell, placed} <- step.effects,
+        do: GameEvents.emit_at(:block_place, cell, by(state, step.id), placed)
+
+    # A sniffer digging (VMC-043l1).
+    for step <- steps,
+        {:game_event, event, cell} <- step.effects,
+        do: GameEvents.emit_at(event, cell, by(state, step.id))
+
+    # An allay's delivery to its player (VMC-043l2), above what block.
+    for step <- steps,
+        {:delivered, player, cell, stack} <- step.effects,
+        do: Events.delivered(player, stack, cell, Blocks.get(state.blocks, cell))
+
+    # Infested blocks silverfish woke break into silverfish (VMC-043b6,
+    # `InfestedBlock.spawnInfestation`).
+    infestations =
+      for step <- steps,
+          {:wake_infested, {x, y, z}, _, true} <- step.effects,
+          do: Valimc.Entity.Body.infestation({x, y, z})
+
+    # The blocks endermen put down (VMC-043b5): set only where they
+    # survive; one that does not goes back to its enderman.
+    placed =
+      for step <- steps,
+          {:place_carried, cell, carried} <- step.effects,
+          from = Valimc.World.View.block(view, cell),
+          from != nil,
+          do: {step.id, carried, {:edit, cell, from, carried, nil, [:updates, :survives]}}
+
+    lid_pushes =
+      for step <- steps,
+          {:shulker_push, area, delta, local} <- step.effects,
+          do: {area, delta, local}
+
+    # What moves on: the mobs leaving the section (the others' moves are
+    # in the store already).
+    routed = Enum.filter(steps, & &1.outside)
+
+    # What a leaving mob did this tick still happens here: its entry and its
+    # melee hits are read before it goes.
+    leaving = Shots.leaving_mobs(state, routed, attacks, mob_attacks)
+
+    state = Mounts.effects(state, steps, store.entries)
+    state = Plans.route_bodies(state, routed)
+    state = settle_native(state, routed)
+    state = Enum.reduce(lid_pushes, state, &push_lid(&2, &1))
+    state = Couriers.visited(state, steps)
+    state = state |> Leashes.free_knots(freed) |> Leashes.make_knots(wanted)
+    state = if discards == [], do: state, else: discard_mobs(state, discards)
+    state = Enum.reduce(entering, state, &Hives.enter(&2, &1))
+    state = Enum.reduce(dragon_effects, state, &Arena.dragon_effect/2)
+    state = Enum.reduce(fired, state, &mob_spawns/2)
+    state = Enum.reduce(hurts, state, &mob_hurt/2)
+    state = Enum.reduce(stabs, state, &Shots.vehicle_stab/2)
+    state = Enum.reduce(pushes, state, &mob_push/2)
+    state = Enum.reduce(rams, state, &mob_ram/2)
+    state = Enum.reduce(booms, state, &mob_boom/2)
+    Enum.each(touches, &mob_touch/1)
+    state = Enum.reduce(gifts, state, &mob_gift/2)
+    state = Enum.reduce(mob_attacks, state, &Shots.mob_attack_mob(&1, leaving, &2))
+    state = Enum.reduce(swallowed, state, &land(&2, &1, :swallowed))
+    Enum.each(curses, &mob_curse(&1, state.player_sensed))
+    state = Enum.reduce(pickups, state, &mob_pickup(&1, store.entries[elem(&1, 0)], &2))
+    state = if drops == [], do: state, else: mob_drops(state, drops)
+    state = if throws == [], do: state, else: mob_throws(state, throws)
+    state = Enum.reduce(shots, state, &Shots.mob_projectile(Shots.acting(&1, leaving, &2), &2))
+    state = Enum.reduce(bells, state, &villager_rings/2)
+    if level_events != [], do: publish_level_events(state, level_events)
+    Enum.each(cracks, &publish_crack(state, &1))
+    state = if companions == [], do: state, else: mob_companions(state, companions)
+
+    state =
+      if made == [],
+        do: state,
+        else:
+          adopt_drops(
+            state,
+            for({{x, y, z}, record, uuid} <- made, do: %{record | uuid: uuid, x: x, y: y, z: z})
+          )
+
+    state = Enum.reduce(fangs, state, &Shots.mob_fang(Shots.acting(&1, leaving, &2), &2))
+    state = Enum.reduce(blasts, state, &Shots.mob_blast/2)
+    state = if gone == [], do: state, else: mob_discards(state, gone)
+    state = Enum.reduce(jockeys, state, &land(&2, &1, :jockey))
+    state = Enum.reduce(offers_wanted, state, &Merchants.offers_wanted/2)
+
+    state =
+      Enum.reduce(partners, state, fn {uuid, c}, state -> land(state, uuid, {:partner, c}) end)
+
+    state = Enum.reduce(zombified, state, &land(&2, &1, :zombified))
+    state = if cured == [], do: state, else: Merchants.cure(state, cured)
+    state = if conversions == [], do: state, else: mob_conversions(state, conversions)
+
+    state = Enum.reduce(hives, state, &Hives.empty(&2, &1))
+
+    state =
+      if doused ++ tramples ++ eaten == [],
+        do: state,
+        else: elem(Rules.rule_run(state, %{actions: doused ++ tramples ++ eaten}), 0)
+
+    state = Enum.reduce(seeking, state, &seek/2)
+
+    # Berries foxes picked (VMC-043i).
+    state =
+      for step <- steps, {:pick_berries, cell, _} <- step.effects, reduce: state do
+        state ->
+          block = Valimc.World.View.block(view, cell)
+          GameEvents.acting(by(state, step.id), fn -> pick_berries(state, block, cell) end)
+      end
+
+    state = Enum.reduce(statues, state, &name_statue/2)
+    state = Enum.reduce(flowers, state, &land(&2, &1, :flower))
+    state = if placed == [], do: state, else: carried_placed(state, placed)
+    state = if infestations == [], do: state, else: adopt_drops(state, infestations)
+
+    state =
+      cond do
+        born == [] -> state
+        planning?(state) -> put_in(state.entities.dropped, state.entities.dropped ++ born)
+        true -> adopt_drops(state, born)
+      end
+
+    state = Enum.reduce(arrows, state, &Shots.mob_shot(Shots.acting(&1, leaving, &2), &2))
+    state = Enum.reduce(bolts, state, &Shots.mob_bolt(Shots.acting(&1, leaving, &2), &2))
+
+    # Beds villagers lie in or leave and doors they open and close (VMC-044a1).
+    state = mob_blocks(state, steps)
+
+    # The tickets its villagers hold, as this tick left them (the same
+    # term while unchanged, so its siblings' peers stay as they are).
+    claims = Map.new(Native.mob_section_claims(native.ref))
+    state = if claims == state.poi_claims, do: state, else: %{state | poi_claims: claims}
+
+    state =
+      Enum.reduce(enchanted, state, fn {who, action, at, by}, state ->
+        Enchanted.act(state, who, at, action, by || who)
+      end)
+
+    # A mob's melee hit (VMC-041a) goes to the player's session here.
+    for {id, target, extras} <- attacks,
+        {:ok, hit} <- [Shots.mob_melee(state, leaving, id, target, "minecraft:player")],
+        do: send(self(), {:player, target, {:hurt, Map.merge(hit, extras)}})
+
+    state
   end
 
   # `tryToTeleportToOwner` to a player another group hosts: the places around

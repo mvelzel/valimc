@@ -316,6 +316,7 @@ fn mob_section_oracle_new(env: Env) -> ResourceArc<MobSectionRes> {
     ResourceArc::new(MobSectionRes {
         owner: Mutex::new(env.pid()),
         inner: Mutex::new(Inner::new(section)),
+        notes: Mutex::default(),
     })
 }
 

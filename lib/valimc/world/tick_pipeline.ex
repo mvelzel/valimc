@@ -13,7 +13,11 @@ defmodule Valimc.World.TickPipeline do
 
   # The group delivers a phase's sibling effects before entering the next,
   # so hoppers observe what this tick's dispensers changed across a section line.
-  def phases, do: [:blocks, :events, :entities, :pistons, :hoppers, :cooking]
+  # The mobs' turns are apart from the entities before and after them: they
+  # run beside those of the group's other sections (`Valimc.World.MobTurns`).
+  def before_mobs, do: [:blocks, :events]
+  def after_mobs, do: [:pistons, :hoppers, :cooking]
+  def phases, do: before_mobs() ++ [:entities] ++ after_mobs()
   def run(resource, :blocks, tick, _now), do: RegionData.block_ticks(resource, tick)
   def run(resource, :events, _tick, _now), do: RegionData.block_events(resource)
   def run(resource, :entities, _tick, now), do: RegionData.item_tick(resource, now)

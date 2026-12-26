@@ -43,7 +43,7 @@ defmodule Valimc.World.RegionData do
   alias Valimc.Player.Advancements
   alias Valimc.Protocol.Packets
   alias Valimc.Txn.Permits
-  alias Valimc.World.{BlockRules, GameEvents}
+  alias Valimc.World.{BlockRules, GameEvents, MobTurns}
   alias Valimc.Blocks.{Beehive, Breaking, Redstone}
   import Bitwise, only: [<<<: 2]
   import Valimc.World.Section
@@ -476,6 +476,17 @@ defmodule Valimc.World.RegionData do
   end
 
   def item_tick(state, now) do
+    {state, step} = before_mobs(state, now)
+    did = with {_, %{} = call} <- step, do: MobTurns.take(call)
+    after_mobs(state, step, did, now)
+  end
+
+  @doc """
+  The entity phase (`item_tick/2`) up to the mobs' turns: `{state, step}`,
+  with `step` `{left, call | nil}` where the entities move, `call` for
+  `Valimc.World.MobTurns`; `after_mobs/4` goes on from there.
+  """
+  def before_mobs(state, now) do
     state = travel_item(state)
 
     state =
@@ -487,12 +498,26 @@ defmodule Valimc.World.RegionData do
           ),
         else: state
 
-    state =
-      if Tickets.simulating?(state.tickets),
-        do: state |> simulate_items(now) |> drop_deaths() |> redstone_contacts(),
-        else: state
+    if Tickets.simulating?(state.tickets), do: simulate_items(state, now), else: {state, :idle}
+  end
 
-    track_entities(state)
+  @doc "The entity phase from the mobs' turns on, `did` what `step`'s call did."
+  def after_mobs(state, :idle, _did, _now), do: track_entities(state)
+
+  def after_mobs(state, step, did, now) do
+    state
+    |> finish_moves(step, did, now)
+    |> drop_deaths()
+    |> redstone_contacts()
+    |> track_entities()
+  end
+
+  # The entities waited (`simulate_items/2`).
+  defp finish_moves(state, :waited, _did, _now), do: state
+
+  defp finish_moves(state, {left, call}, did, now) do
+    state = if call, do: Mobs.turned(state, call, did), else: state
+    state |> Mounts.tick() |> leave_behind(left) |> move_items(now)
   end
 
   @doc """
@@ -554,22 +579,25 @@ defmodule Valimc.World.RegionData do
       # leaves behind starts with the next.
       {state, left} = expire(state, items, expired)
 
-      state
-      |> tick_block_bodies()
-      |> tick_crystals()
-      |> Shots.tick_projectiles()
-      |> Leashes.tick_knots()
-      |> Hangings.tick()
-      |> start_item_cross_merging(now)
-      |> Vehicles.tick()
-      |> Mobs.move_mobs()
-      |> Mounts.tick()
-      |> leave_behind(left)
-      |> move_items(now)
+      {state, call} =
+        state
+        |> tick_block_bodies()
+        |> tick_crystals()
+        |> Shots.tick_projectiles()
+        |> Leashes.tick_knots()
+        |> Hangings.tick()
+        |> start_item_cross_merging(now)
+        |> Vehicles.tick()
+        |> Mobs.turns()
+
+      {state, {left, call}}
     else
-      if state.entities.simulate,
-        do: %{state | entities: %{state.entities | age_debt: owed}},
-        else: state
+      state =
+        if state.entities.simulate,
+          do: %{state | entities: %{state.entities | age_debt: owed}},
+          else: state
+
+      {state, :waited}
     end
   end
 

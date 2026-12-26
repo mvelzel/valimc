@@ -10,6 +10,13 @@
 //! know: the game tick, the simulated chunks (a 64-bit mask), the level
 //! random, the items its mobs sense and a few rare extras.
 //!
+//! Sections of a group at least three apart touch none of the same mobs, so
+//! the group may tick them at once, each in a process of its own
+//! (`Valimc.World.MobTurns`): a call over the group's world asks that the
+//! section and the world have one owner, not that the caller is it. What such
+//! ticks share is locked for a moment only (`WorldState`, `ms::Notes`); a
+//! section with a dragon, which reads every other, ticks alone.
+//!
 //! One call (`mob_section_tick`) runs every turn in id order: the mobs'
 //! ageing is its own call (`mob_section_age_tick`), earlier in the entity
 //! phase.
@@ -896,13 +903,15 @@ fn tick_section<'a>(
     let teams;
     let mut packs = Default::default();
     let mut group = None;
+    let mut owner = env.pid();
     let (env_level, players, pushers, sections, loot, scene_view, scene_region) =
         match source(source_term)? {
             Source::World(world) => {
                 group = Some(world.clone());
-                let mut w = world.inner.lock().map_err(|_| bad())?;
+                owner = *world.owner.lock().map_err(|_| bad())?;
+                let w = world.inner.lock().map_err(|_| bad())?;
                 let level = w.level.clone().ok_or_else(bad)?;
-                packs = std::mem::take(&mut w.packs);
+                packs = w.packs.clone();
                 raids.clone_from(&w.raids);
                 teams = w.teams.clone();
                 (
@@ -953,7 +962,7 @@ fn tick_section<'a>(
             }
         };
 
-    let mut guard = ms::owned(env, &res)?;
+    let mut guard = ms::owned_by(owner, &res)?;
     let inner = &mut *guard;
     let key = inner.section.section;
     let in_mask = |chunk: (i32, i32)| {
@@ -1014,20 +1023,25 @@ fn tick_section<'a>(
     for s in &sections {
         if s.key != key {
             if let Some(native) = &s.native {
-                if let Some(other) = ms::sibling(native) {
-                    merge(&mut pois, &other.claims);
-                    // Not those of a section that has stopped ticking.
-                    let (noted, by) = &other.held;
-                    if !by.is_empty() && noted.zip(tick).is_none_or(|(n, now)| now - n <= 1) {
-                        held.extend(by.iter().filter_map(|u| inner.section.id_of(u)));
-                    }
+                let notes = native.notes.lock().map_err(|_| bad())?;
+                merge(&mut pois, &notes.claims);
+                // Not those of a section that has stopped ticking.
+                let (noted, by) = &notes.held;
+                if !by.is_empty() && noted.zip(tick).is_none_or(|(n, now)| now - n <= 1) {
+                    held.extend(by.iter().filter_map(|u| inner.section.id_of(u)));
                 }
             }
         }
     }
     // The mobs of the sections around are here for the tick
     // (`section::guests`); after it they go back (`finish_out`).
-    let guests = take_in(env, &mut inner.section, &natives, &sections, &extras.still);
+    let guests = take_in(
+        owner,
+        &mut inner.section,
+        &natives,
+        &sections,
+        &extras.still,
+    );
     let mut present: Vec<i32> = natives.clone();
     present.extend(guests.iter().map(|g| g.id));
     present.sort_unstable();
@@ -1136,12 +1150,13 @@ fn tick_section<'a>(
         if inner.section.solids() > 0 {
             add(&inner.section);
         }
+        // (Its reach ends inside the sections beside it.)
         for s in &sections {
-            if s.key == key {
+            if s.key == key || !near(s.key, key) {
                 continue;
             }
             if let Some(native) = &s.native {
-                if let Some(other) = ms::sibling(native).filter(|o| o.section.solids() > 0) {
+                if let Some(other) = ms::beside(owner, native).filter(|o| o.section.solids() > 0) {
                     add(&other.section);
                 }
             }
@@ -1253,7 +1268,7 @@ fn tick_section<'a>(
     let mut level = parts.env.level(blocks, &section_env, rules.facts, random)?;
     parts.moving.give(&mut level);
     level.boats = std::mem::take(&mut extras.boats);
-    level.packs = packs;
+    level.packs = packs.clone();
     level.raids = raids;
     level.teams = teams;
     level.loot = parts.loot.as_deref();
@@ -1287,9 +1302,12 @@ fn tick_section<'a>(
     });
     let random = level.random.seed as i64;
     if let (Some(world), false) = (group, level.packs.is_empty()) {
-        spawn_group::forget(&mut level.packs);
-        let packs = std::mem::take(&mut level.packs);
-        world.inner.lock().map_err(|_| bad())?.packs = packs;
+        // Its own packs: those of sections ticking beside it are theirs.
+        let after = std::mem::take(&mut level.packs);
+        let own = after.into_iter().filter(|(n, g)| packs.get(n) != Some(g));
+        let mut w = world.inner.lock().map_err(|_| bad())?;
+        w.packs.extend(own);
+        spawn_group::forget(&mut w.packs);
     }
     inner.section.raid_notes.append(&mut level.raid_notes);
     if let Some(tick) = tick {
@@ -1298,7 +1316,7 @@ fn tick_section<'a>(
         let missed = level.missed.take();
         inner.missed.extend(missed.into_iter().map(|u| (u, tick)));
     }
-    inner.held = (tick, std::mem::take(&mut level.held_notes));
+    let held = (tick, std::mem::take(&mut level.held_notes));
     parts.moving.keep(&mut level);
     drop(level);
     keep_located(inner, &mut parts.moving);
@@ -1313,15 +1331,22 @@ fn tick_section<'a>(
         state,
         &velocities,
         region.as_deref(),
-        &parts.env.dimension,
         parts.env.min_y as f64 - 64.0,
         ears,
         Visit {
+            owner,
             guests,
             told,
             sections: &sections,
         },
     )?;
+    // The claims its villagers hold, which its siblings' ticks read.
+    let claims = valimc_core::mobs::ai::pois::store_claims(
+        rules.facts,
+        inner.section.slots().map(|(_, s)| &s.mob),
+        &parts.env.dimension,
+    );
+    *res.notes.lock().map_err(|_| bad())? = ms::Notes { claims, held };
     let crammed: Vec<(Term, usize)> = crammed
         .into_iter()
         .map(|(p, n)| (crate::binary(env, &uuids[p]).to_term(env), n))
@@ -1332,16 +1357,22 @@ fn tick_section<'a>(
 /// The guests of a tick after its turns, in id order: what was seen of each
 /// (`Tick::part`), and where they live.
 struct Visit<'s> {
+    owner: LocalPid,
     guests: Vec<Guest>,
     told: Vec<(i32, Vec<Event>)>,
     sections: &'s [WorldSection],
+}
+
+/// Whether section `a` is `b` or beside it.
+fn near(a: (i32, i32), b: (i32, i32)) -> bool {
+    (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1
 }
 
 /// Takes in the mobs of the sections beside `section` that are around its
 /// turning mobs `natives`, in id order; those of a section of `still` as
 /// copies.
 fn take_in(
-    env: Env,
+    owner: LocalPid,
     section: &mut MobSection,
     natives: &[i32],
     sections: &[WorldSection],
@@ -1354,11 +1385,10 @@ fn take_in(
     let (x, z) = section.section;
     let reach = Reach::of(section, natives);
     for (number, s) in sections.iter().enumerate() {
-        let (dx, dz) = (s.key.0 - x, s.key.1 - z);
-        if (dx, dz) == (0, 0) || dx.abs() > 1 || dz.abs() > 1 {
+        if s.key == (x, z) || !near(s.key, (x, z)) {
             continue;
         }
-        let Some(mut home) = s.native.as_ref().and_then(|n| ms::beside(env, n)) else {
+        let Some(mut home) = s.native.as_ref().and_then(|n| ms::beside(owner, n)) else {
             continue;
         };
         let copy = still.contains(&s.key);
@@ -1393,7 +1423,7 @@ fn send_home<'a>(
         }
         let home = homes.entry(guest.home).or_insert_with(|| {
             let native = visit.sections[guest.home].native.as_ref()?;
-            ms::beside(env, native)
+            ms::beside(visit.owner, native)
         });
         let home = home.as_mut().map(|h| &mut h.section);
         section.send_home(home, guest, &visit.guests);
@@ -1514,7 +1544,6 @@ fn finish_out<'a>(
     state: Tick,
     velocities: &[[f64; 3]],
     region: Option<&Region>,
-    dimension: &valimc_core::mobs::term::Atom,
     void: f64,
     ears: Option<&[[f64; 3]]>,
     visit: Visit,
@@ -1646,12 +1675,6 @@ fn finish_out<'a>(
         }
     }
     drop(store);
-    // The claims its villagers hold, which its siblings' ticks read.
-    inner.claims = valimc_core::mobs::ai::pois::store_claims(
-        rules.facts,
-        inner.section.slots().map(|(_, s)| &s.mob),
-        dimension,
-    );
     let bytes = |b| crate::bytes(env, b).encode(env);
     Ok((bytes(moved), changes, bytes(cues), visited))
 }
@@ -1919,8 +1942,8 @@ type Claim = ((i32, i32, i32), i32);
 /// (`Pois.store_claims/2` of its native mobs): `[{{x, y, z}, n}]`.
 #[rustler::nif]
 fn mob_section_claims(res: ResourceArc<MobSectionRes>) -> NifResult<Vec<Claim>> {
-    let inner = ms::read(&res)?;
-    Ok(inner
+    let notes = res.notes.lock().map_err(|_| bad())?;
+    Ok(notes
         .claims
         .iter()
         .map(|(p, n)| ((p[0], p[1], p[2]), *n))

@@ -1,0 +1,126 @@
+defmodule Valimc.MobTurnsTest do
+  @moduledoc """
+  VMC-057b: the mob turns of sections that touch none of the same mobs, side
+  by side as one after another.
+  """
+  use ExUnit.Case, async: true
+  alias Valimc.Entity.{Body, NativeMobs, Store}
+  alias Valimc.Native
+  alias Valimc.World.{Blocks, MobTurns}
+  alias Valimc.World.Section.Shots
+
+  test "sections of a class are at least three apart, and every section is in one" do
+    keys = for x <- -5..5, z <- -4..6, do: {x, z}
+    classes = MobTurns.apart(Enum.shuffle(keys))
+    assert Enum.sort(Enum.concat(classes)) == Enum.sort(keys)
+    assert classes == MobTurns.apart(keys)
+
+    for class <- classes, {x, z} = a <- class, {u, v} = b <- class, a != b do
+      assert max(abs(x - u), abs(z - v)) >= 3
+    end
+  end
+
+  # Beside the ticked ones stands a section whose mobs are guests in two turns
+  # of different classes.
+  @keys [{0, 0}, {1, 0}, {3, 0}, {4, 0}, {6, 0}]
+
+  test "a class's turns side by side do what they do one after another" do
+    Valimc.Entity.MobFacts.install!()
+    alone = play(fn calls -> Map.new(calls, fn {key, call} -> {key, MobTurns.take(call)} end) end)
+    assert play(&MobTurns.run/1) == alone
+    # They moved.
+    assert Enum.count(alone, fn {_, _, {from, to}} -> from != to end) > 20
+  end
+
+  test "a turn that fails fails its group" do
+    Valimc.Entity.MobFacts.install!()
+    {world, natives} = group()
+    call = call(world, natives[{0, 0}], 1, 1)
+    broken = %{call | native: natives[{3, 0}], extra: %{units: 8, items: :none}}
+    calls = [{{0, 0}, call}, {{3, 0}, broken}, {{6, 0}, broken}]
+
+    ExUnit.CaptureLog.capture_log(fn ->
+      assert match?({:badarg, _}, catch_exit(MobTurns.run(calls)))
+    end)
+  end
+
+  test "a section is ticked only over the world of its owner" do
+    Valimc.Entity.MobFacts.install!()
+    {world, _} = group()
+    other = Task.async(fn -> elem(group(), 1)[{0, 0}] end) |> Task.await()
+    assert_raise MatchError, ~r/not_owner/, fn -> MobTurns.take(call(world, other, 1, 1)) end
+  end
+
+  defp play(run) do
+    {world, natives} = group()
+    from = bodies(natives)
+
+    for tick <- 1..60, class <- MobTurns.apart(@keys), reduce: Map.new(@keys, &{&1, 77}) do
+      randoms ->
+        level(world, tick)
+        did = run.(for key <- class, do: {key, call(world, natives[key], tick, randoms[key])})
+        Map.merge(randoms, Map.new(did, fn {key, {random, _}} -> {key, random} end))
+    end
+
+    for {{key, id, at}, {key, id, to}} <- Enum.zip(from, bodies(natives)), do: {key, id, {at, to}}
+  end
+
+  defp bodies(natives) do
+    for key <- @keys, id <- ids(key) do
+      {at, row, _, _} = Native.mob_section_body(natives[key].ref, id)
+      {key, id, {at, row.velocity, row.yaw}}
+    end
+  end
+
+  defp ids(key), do: for(n <- 1..8, do: Enum.find_index(@keys, &(&1 == key)) * 8 + n)
+
+  defp group do
+    world = Native.mob_world_new()
+
+    sections =
+      for {sx, sz} = key <- @keys do
+        native = NativeMobs.new(key)
+        {:ok, blocks} = Blocks.new(key)
+        chunks = for x <- 0..7, z <- 0..7, do: {{sx * 8 + x, sz * 8 + z}, nil}
+        Blocks.snapshots(blocks, chunks, 1)
+
+        mobs =
+          for id <- ids(key) do
+            {:ok, body} = Body.new("minecraft:cow")
+            # Close to the next section's edge, where they push its mobs.
+            at = {sx * 128 + 127.2 - rem(id, 4) * 0.9, 64.0, sz * 128 + 60.5 + rem(id, 3) * 0.8}
+            {id, Store.body_record(body, <<id::128>>, at)}
+          end
+
+        {:ok, _} = NativeMobs.insert(native, mobs, true)
+        {key, blocks, native}
+      end
+
+    Native.mob_world_set(world, %{
+      sections: for({{x, z}, blocks, native} <- sections, do: {x, z, blocks.ref, native.ref}),
+      players: [],
+      loot: Valimc.Blocks.Loot.registry()
+    })
+
+    level(world, 0)
+    {world, Map.new(sections, fn {key, _, native} -> {key, native} end)}
+  end
+
+  defp level(world, tick) do
+    level = Shots.native_level(:overworld, tick)
+    rest = %{away: [], asked: [], abroad: [], ears: [{0.0, 64.0, 0.0}], open: []}
+    Native.mob_world_set(world, %{level: Map.merge(level, rest)})
+  end
+
+  defp call(world, native, tick, random) do
+    %{
+      native: native,
+      source: {:world, world},
+      tick: tick,
+      mask: 0xFFFF_FFFF_FFFF_FFFF,
+      random: random,
+      extra: %{units: 8, items: []},
+      alone: false
+    }
+  end
+end

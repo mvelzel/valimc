@@ -92,23 +92,31 @@ fn fail(reason: Atom) -> rustler::Error {
 pub struct MobSectionRes {
     owner: Mutex<LocalPid>,
     inner: Mutex<Inner>,
+    /// What the other sections' ticks read of its last one, apart from
+    /// `inner`, so one can read it while this one ticks.
+    pub(crate) notes: Mutex<Notes>,
+}
+
+/// What a section's tick leaves for the other sections of its group.
+#[derive(Default)]
+pub(crate) struct Notes {
+    /// The POI claims its villagers hold.
+    pub(crate) claims: valimc_core::mobs::ai::pois::Claims,
+    /// The mobs of other sections that held one of this one's on four leads,
+    /// and that tick (`Level::held_notes`).
+    pub(crate) held: (Option<i64>, Vec<[u8; 16]>),
 }
 
 pub(crate) struct Inner {
     pub(crate) section: MobSection,
     /// The block view its ticks read (`mob_tick`).
     pub(crate) resident: Resident,
-    /// The POI claims its villagers hold, as of its last tick.
-    pub(crate) claims: valimc_core::mobs::ai::pois::Claims,
     /// Structure queries answered that the mob that asked has not taken
     /// yet (one whose goals did not run: NoAI), kept for its next ticks.
     pub(crate) located: HashMap<([u8; 16], u64), Option<[i32; 3]>>,
     /// The loading sounds its charging crossbows have played
     /// (`Level::crossbow_sounds`).
     pub(crate) crossbow_sounds: u8,
-    /// The mobs of other sections that held one of this one's on four leads
-    /// in its last tick, and that tick (`Level::held_notes`).
-    pub(crate) held: (Option<i64>, Vec<[u8; 16]>),
     /// The owners its animals missed lately (`Level::missed`), with the tick
     /// each was last looked for in.
     pub(crate) missed: HashMap<[u8; 16], i64>,
@@ -119,10 +127,8 @@ impl Inner {
         Inner {
             section,
             resident: Resident::default(),
-            claims: Default::default(),
             located: Default::default(),
             crossbow_sounds: 0,
-            held: (None, Vec::new()),
             missed: Default::default(),
         }
     }
@@ -142,21 +148,21 @@ pub(crate) fn read(res: &MobSectionRes) -> NifResult<std::sync::MutexGuard<'_, I
 }
 
 /// A sibling section read while the caller holds its own: never waits. The
-/// group's own sections are free while one of them ticks (one process runs
-/// them in turn); a section another group took since the world's list was
-/// set may be in its new owner's hands, and is then left out rather than
-/// risk two owners waiting on each other.
+/// group's own sections are free while one of them ticks alone; one that
+/// ticks beside it (`mob_tick`'s module doc), or that another group took
+/// since the world's list was set, is left out rather than risk two that
+/// wait on each other.
 pub(crate) fn sibling(res: &MobSectionRes) -> Option<std::sync::MutexGuard<'_, Inner>> {
     res.inner.try_lock().ok()
 }
 
-/// A section beside the caller's, both the caller's own: its mobs may go in
+/// A section beside one that ticks, both `owner`'s: its mobs may go in
 /// and out of it (`section::guests`). None where another group took it.
-pub(crate) fn beside<'a>(
-    env: Env,
-    res: &'a MobSectionRes,
-) -> Option<std::sync::MutexGuard<'a, Inner>> {
-    (env.pid() == *res.owner.lock().ok()?).then_some(())?;
+pub(crate) fn beside(
+    owner: LocalPid,
+    res: &MobSectionRes,
+) -> Option<std::sync::MutexGuard<'_, Inner>> {
+    (owner == *res.owner.lock().ok()?).then_some(())?;
     res.inner.lock().ok()
 }
 
@@ -164,7 +170,15 @@ pub(crate) fn owned<'a>(
     env: Env,
     res: &'a MobSectionRes,
 ) -> NifResult<std::sync::MutexGuard<'a, Inner>> {
-    if env.pid() != *res.owner.lock().map_err(|_| fail(atoms::poisoned()))? {
+    owned_by(env.pid(), res)
+}
+
+/// The section, where `owner` owns it.
+pub(crate) fn owned_by(
+    owner: LocalPid,
+    res: &MobSectionRes,
+) -> NifResult<std::sync::MutexGuard<'_, Inner>> {
+    if owner != *res.owner.lock().map_err(|_| fail(atoms::poisoned()))? {
         return Err(fail(atoms::not_owner()));
     }
     read(res)
@@ -176,6 +190,7 @@ fn mob_section_new(env: Env, sx: i32, sz: i32) -> ResourceArc<MobSectionRes> {
     ResourceArc::new(MobSectionRes {
         owner: Mutex::new(env.pid()),
         inner: Mutex::new(Inner::new(MobSection::new((sx, sz)))),
+        notes: Mutex::default(),
     })
 }
 

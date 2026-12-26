@@ -297,10 +297,15 @@ fn tick(
     // vanilla's saved `PoiManager` tickets do).
     let dimension = inner.level.as_ref().map(|l| l.dimension.clone());
     let mut claims = pois::Claims::default();
-    for g in &guards {
+    for (g, native) in guards.iter().zip(&natives) {
         let held = match &dimension {
             Some(d) => pois::store_claims(rules.facts, g.section.slots().map(|(_, s)| &s.mob), d),
-            None => g.claims.clone(),
+            None => native
+                .notes
+                .lock()
+                .map_err(|_| "poisoned mobs")?
+                .claims
+                .clone(),
         };
         for (p, n) in held {
             *claims.entry(p).or_insert(0) += n;

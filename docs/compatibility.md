@@ -11,12 +11,9 @@ the slices behind these rows.
 
 | Area | Missing |
 |---|---|
-| Protocol | Dialogs of data packs |
-| Entities | Small differences: what still differs is named with its reason in [VMC-060a](tickets/VMC-060a.md) |
-| Progress | Advancement criteria and statistics of the items above |
-| Commands | The slices of VMC-053 in [VMC-098](tickets/VMC-098.md) |
-| Data packs | Worldgen, functions, predicates, loot tables, item modifiers, slot sources, number providers, advancements, recipes, tags of every registry, the registries of [VMC-008c1](tickets/VMC-008c1.md), enchantments ([VMC-008c2](tickets/VMC-008c2.md), [VMC-008c4](tickets/VMC-008c4.md), [VMC-008c7](tickets/VMC-008c7.md)), clocks, timelines and dimension types ([VMC-008c3](tickets/VMC-008c3.md)), biomes ([VMC-008c5](tickets/VMC-008c5.md)), dialogs, block transformers and state providers ([VMC-008c6](tickets/VMC-008c6.md)), environment attributes ([VMC-053r8](tickets/done/VMC-053r8.md)), structures placed by hand, and tests ([VMC-053r7](tickets/VMC-053r7.md)) work, with the differences named there, in [VMC-008b3](tickets/VMC-008b3.md), [VMC-008b4](tickets/done/VMC-008b4.md) and [VMC-060a](tickets/VMC-060a.md) |
-| Extensions | An extension API; Java plugins and Bedrock are out of scope |
+| Small differences | What still differs in play, commands and data packs is named with its reason in [VMC-060a](tickets/VMC-060a.md), [VMC-008b3](tickets/VMC-008b3.md) and [VMC-008b4](tickets/done/VMC-008b4.md) |
+| Not planned | Reconfiguration in play, deleted chat messages and cookies, which vanilla itself never sends; the management protocol, text filtering and JMX ([VMC-098](tickets/VMC-098.md)) |
+| Extensions | An extension API (M8); Java plugins and Bedrock are out of scope |
 
 New worlds are flat unless `generator` selects vanilla terrain; a world keeps the
 generator it was created with. World and player storage is ValiMC's own log and

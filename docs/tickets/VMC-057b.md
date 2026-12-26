@@ -71,3 +71,18 @@ seconds after everyone has their view.
     rest: of 300 builders 68 never had their whole view. The chunk now goes out before its change.
 15. **A command did nothing to a player whose group was a second behind**, and said that it failed.
     `/tp` was lost on half of 400 players who joined at once. It now waits ten seconds.
+16. **All mobs of a group took their turns one after another.** Players 400 blocks apart are one group
+    for ValiMC, and one process ticks a group: twenty of them, with 2,240 mobs around, took 52 ms a
+    tick, 19 of them mob turns. Sections at least three apart touch none of the same mobs, so their
+    turns now run side by side (`World.MobTurns`): 10 ms, a tick of 46, an answer in 53 ms where it was
+    70, for a third of a core more. A test holds that they do the same either way. It needed Erlang
+    told to wake a sleeping core at once (`+swt very_low`); by default two pieces of work of 0.3 ms ran
+    one after another on an idle machine. The other shapes are as fast as before with it.
+
+Two findings about measuring:
+
+- **Another program can take the fast cores.** One run of 200 builders answered after 2 s and looked like
+  a regression; the same release answered in 9 ms an hour later. The bench now counts what others use
+  of the machine during a run and repeats one that was disturbed.
+- **A stall is made up for.** With the server frozen for two seconds under 200 builders (`--pause`), the
+  median answer over the run stays at 16 ms and nobody is lost.
