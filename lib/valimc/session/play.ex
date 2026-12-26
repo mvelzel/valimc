@@ -153,7 +153,7 @@ defmodule Valimc.Session.Play do
         end
 
       "accept_teleportation" ->
-        {id, <<x::float-64, y::float-64, z::float-64, _yaw::float-32, _pitch::float-32>>} =
+        {id, <<x::float-64, y::float-64, z::float-64, yaw::float-32, pitch::float-32>>} =
           Wire.take_varint(payload)
 
         # Vanilla's `handleAcceptTeleportPacket` ignores any but the awaited
@@ -162,11 +162,6 @@ defmodule Valimc.Session.Play do
         if id != state.teleport do
           state
         else
-          # A rider's seat has gone on since (VMC-046a2).
-          if Map.get(state.player, :vehicle) == nil and
-               abs(x - state.player.x) + abs(y - state.player.y) + abs(z - state.player.z) > 0.01,
-             do: reject(state, "Invalid teleport position")
-
           confirmed = state.teleport_pending
           resume = confirmed and state.login_velocity_pending
 
@@ -178,7 +173,19 @@ defmodule Valimc.Session.Play do
           }
 
           if confirmed and state.socket != nil, do: send(self(), :send_chunks)
-          if resume, do: Movement.send_velocity(state, state.player.motion.velocity), else: state
+
+          state =
+            if resume,
+              do: Movement.send_velocity(state, state.player.motion.velocity),
+              else: state
+
+          # A client that moved on while a relative teleport (`/tp @s ~ ~ ~`) was
+          # under way adds it to where it is by then: the difference is a move
+          # like any other. A rider's seat is its place (VMC-046a2).
+          if confirmed and Map.get(state.player, :vehicle) == nil and
+               {x, y, z} != {state.player.x, state.player.y, state.player.z},
+             do: Movement.move(state, %{x: x, y: y, z: z, yaw: yaw, pitch: pitch}, 0),
+             else: state
         end
 
       "keep_alive" ->
