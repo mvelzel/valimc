@@ -80,8 +80,8 @@ defmodule Valimc.World.ItemStep do
     Enum.zip_with(items, results, &result(&1, &2, true, rain))
   end
 
-  # Lava flows further in the Nether.
-  defp world, do: {Valimc.World.Dimension.current() == :the_nether, draw()}
+  # Whether lava pushes as it does in the Nether, and the seed.
+  defp world, do: {Valimc.World.Attributes.fast_lava?(Valimc.World.Dimension.current()), draw()}
   defp draw, do: :rand.uniform(16_777_216) - 1
 
   # A column that cannot be read is dry: the item keeps burning.

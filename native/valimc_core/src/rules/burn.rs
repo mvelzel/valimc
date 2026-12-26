@@ -63,12 +63,12 @@ impl Flames {
             .as_array()?
             .iter()
             .map(|row| {
-                let [_, tag] = row.as_array()? else {
-                    return Err("infiniburn row".to_string());
-                };
-                Ok(table.tag(tag.as_str()?)?.clone())
+                let blocks = row.as_array()?.iter().map(|b| Ok(b.as_i32()? as u16));
+                Ok(BlockSet::from_blocks(
+                    blocks.collect::<Result<Vec<_>, String>>()?,
+                ))
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<_, String>>()?;
         let mut lights = HashMap::new();
         for tag in ["campfires", "candles", "candle_cakes"] {
             let blocks = table.tag_blocks(&format!("minecraft:{tag}"))?;
@@ -204,7 +204,7 @@ impl<W: World> Engine<'_, W> {
                 }
             }
         }
-        let damp = self.increased_burnout(pos);
+        let damp = self.here(|a| &a.fire_burnout, pos);
         let sooner = if damp { 50 } else { 0 };
         for (d, chance) in BURNS {
             self.burn_out(at(pos, d), chance - sooner, age);

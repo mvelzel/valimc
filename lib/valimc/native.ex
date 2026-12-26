@@ -151,6 +151,8 @@ defmodule Valimc.Native do
   def snapshot_revisions(_snapshot), do: :erlang.nif_error(:nif_not_loaded)
   def map_draw(_colours, _snapshots, _holder, _markers), do: :erlang.nif_error(:nif_not_loaded)
 
+  def ease(_name, _points, _alpha), do: :erlang.nif_error(:nif_not_loaded)
+
   def biome_temperature(_temperature, _frozen, _x, _y, _z, _sea_level),
     do: :erlang.nif_error(:nif_not_loaded)
 
@@ -244,8 +246,6 @@ defmodule Valimc.Native do
     do: :erlang.nif_error(:nif_not_loaded)
 
   def growth_trees(_rules, _worldgen, _cases), do: :erlang.nif_error(:nif_not_loaded)
-
-  def redstone_day(_rules, _samples), do: :erlang.nif_error(:nif_not_loaded)
 
   def light_sky(_region, _sky), do: :erlang.nif_error(:nif_not_loaded)
   def light_init(_region, _absent), do: :erlang.nif_error(:nif_not_loaded)
@@ -616,7 +616,16 @@ defmodule Valimc.Native do
   def enchant_equipment_drops(_enchanted, _enchantments, _ctx, _random, _chance),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def enchant_immune(_enchantments, _ctx), do: :erlang.nif_error(:nif_not_loaded)
+  def enchant_protection(_equipment, _ctx, _random), do: :erlang.nif_error(:nif_not_loaded)
+  def enchant_immune(_equipment, _ctx, _random), do: :erlang.nif_error(:nif_not_loaded)
+
+  def enchant_wear(_enchantments, _item, _cost, _random),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def enchant_wear_drawn(_enchantments, _item, _cost, _floats),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def enchant_slots(_name), do: :erlang.nif_error(:nif_not_loaded)
   def enchant_modifiers(_enchantments, _slot), do: :erlang.nif_error(:nif_not_loaded)
 
   def enchant_post_attack(_enchanted, _enchantments, _slot, _ctx, _random),
@@ -644,6 +653,7 @@ defmodule Valimc.Native do
   def lz4_decode_stream(_bytes, _max), do: :erlang.nif_error(:nif_not_loaded)
   def lz4_decode_stream_dirty(_bytes, _max), do: :erlang.nif_error(:nif_not_loaded)
   def column_image_of(_sections), do: :erlang.nif_error(:nif_not_loaded)
+  def set_saved_biomes(_saved, _live), do: :erlang.nif_error(:nif_not_loaded)
   def column_layers_image(_layers, _biome), do: :erlang.nif_error(:nif_not_loaded)
   def pack_paletted(_values, _min_bits), do: :erlang.nif_error(:nif_not_loaded)
 

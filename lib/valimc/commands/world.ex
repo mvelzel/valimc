@@ -11,8 +11,8 @@ defmodule Valimc.Commands.World do
   require Logger
   alias Valimc.Commands.Parser.BlockInput
   alias Valimc.Text.Error
-  alias Valimc.Commands.{Facts, Feedback, Names, Source}
-  alias Valimc.Data.Grid
+  alias Valimc.Commands.{Feedback, Names, Source}
+  alias Valimc.Data.{Environment, Grid}
   alias Valimc.Text
   alias Valimc.World.{BoxEdit, Clock, GameRules, Region}
 
@@ -68,11 +68,10 @@ defmodule Valimc.Commands.World do
 
     case List.last(path) do
       "timemarker" ->
-        {:resources,
-         for({id, %{"clock" => ^clock, "suggested" => true}} <- Facts.time_markers(), do: id)}
+        {:resources, Environment.shown_markers(clock)}
 
       "timeline" ->
-        {:resources, for({id, %{"clock" => ^clock}} <- Facts.timelines(), do: id)}
+        {:resources, for({id, %{"clock" => ^clock}} <- Environment.timelines(), do: id)}
 
       _ ->
         {:resources, []}
@@ -95,30 +94,20 @@ defmodule Valimc.Commands.World do
   defp time_set_marker(%{"timemarker" => marker} = arguments, source) do
     id = clock_id(arguments, source)
 
-    case Facts.time_markers()[marker] do
-      %{"clock" => ^id, "ticks" => ticks} = facts ->
+    case Environment.marker(id, marker) do
+      nil ->
+        Error.fail!("commands.time.no_time_marker_found", [marker, id])
+
+      facts ->
         total = clock(id).total_ticks
-        period = facts["period"]
 
-        at =
-          if period, do: rem(total, period) == ticks, else: total == ticks
+        if Environment.at?(facts, total),
+          do: Error.fail!("commands.time.set.already_at_time_marker", [id, marker])
 
-        if at, do: Error.fail!("commands.time.set.already_at_time_marker", [id, marker])
-
-        next =
-          if period do
-            delta = ticks - rem(total, period)
-            total + if(delta > 0, do: delta, else: period + delta)
-          else
-            ticks
-          end
-
+        next = Environment.next(facts, total)
         configure!({id, :ticks, next})
         Feedback.success(source, Text.translatable("commands.time.set.time_marker", [id, marker]))
         wrap_long(next)
-
-      _ ->
-        Error.fail!("commands.time.no_time_marker_found", [marker, id])
     end
   end
 
@@ -188,13 +177,13 @@ defmodule Valimc.Commands.World do
   # `/time query <timeline> [repetition]`.
   defp time_query_timeline(%{"timeline" => timeline} = arguments, source, repetition) do
     id = clock_id(arguments, source)
-    facts = Facts.timelines()[timeline]
+    facts = Environment.timeline(timeline)
 
     if facts["clock"] != id,
       do: Error.fail!("commands.time.wrong_timeline_for_clock", [timeline, id])
 
     total = clock(id).total_ticks
-    period = facts["period"]
+    period = facts["period_ticks"]
 
     {key, value} =
       if repetition,

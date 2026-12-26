@@ -151,9 +151,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
 
   defp state(_), do: nil
 
-  @plains Data.registry_id(@biomes, "minecraft:plains")
-
-  defp biomes(nil), do: {:ok, {[@plains], <<>>, 0}}
+  defp biomes(nil), do: {:ok, {[Data.registry_id(@biomes, "minecraft:plains")], <<>>, 0}}
 
   defp biomes({:compound, %{"palette" => {:list, {:string, names}}} = container})
        when names != [] do

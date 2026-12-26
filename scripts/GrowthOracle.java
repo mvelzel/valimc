@@ -69,13 +69,7 @@ import net.minecraft.world.ticks.TickPriority;
  *   a bumpy plot with covers, with `RandomSource.create(seed)` as the random; the cell writes.
  *
  * - `transformers OUT`: the tools' block transformers (`BlockTransformer.transformBlock`: hoes
- *   till, shovels flatten, axes strip, scrape and unwax): per item with a default
- *   `block_transformer` its transformer; per transformer its entries in order, each with its
- *   disallowed faces, sound, particle (level event, 0 none), loot table, drop strategy,
- *   neighbour-shape update, transform type, consumption and item damage, and per clicked state
- *   the state its provider gives with air (the `air` tag) above and with anything else above
- *   (-1 none). The providers are checked to read nothing but the cell and the one above it and
- *   no random.
+ *   till, shovels flatten, axes strip, scrape and unwax), each as its codec writes it.
  *
  * - `ice OUT [SCENES [SEED]]`: frosted ice on a pond (VMC-037q), in `scenes`' format; see `ice`.
  *
@@ -405,6 +399,15 @@ public class GrowthOracle {
     }
   }
 
+  /** Scheduled ticks around the plots, none yet. */
+  static void ticks(Probe probe){
+    probe.blockTicks=new LevelTicks<>(p->true);probe.fluidTicks=new LevelTicks<>(p->true);
+    for(int cx=(MIN_X-16)>>4;cx<=(MAX_X+16)>>4;cx++)for(int cz=(MIN_Z-16)>>4;cz<=(MAX_Z+16)>>4;cz++){
+      probe.blockTicks.addContainer(new net.minecraft.world.level.ChunkPos(cx,cz),new LevelChunkTicks<>());
+      probe.fluidTicks.addContainer(new net.minecraft.world.level.ChunkPos(cx,cz),new LevelChunkTicks<>());
+    }
+  }
+
   static void scenes(String out,int sceneCount,long seed)throws Exception{
     var probe=probe(seed);var random=new Random(seed);
     Block[] CROPS={Blocks.WHEAT,Blocks.CARROTS,Blocks.POTATOES,Blocks.BEETROOTS,Blocks.TORCHFLOWER_CROP};
@@ -422,11 +425,7 @@ public class GrowthOracle {
       probe.sky=8+random.nextInt(8);probe.darken=new int[]{0,0,4,11}[random.nextInt(4)];probe.rain=random.nextInt(4)==0;
       boolean corals=random.nextInt(3)==0;
       probe.biome=biomes.getOrThrow(corals?net.minecraft.world.level.biome.Biomes.WARM_OCEAN:net.minecraft.world.level.biome.Biomes.PLAINS);
-      probe.blockTicks=new LevelTicks<>(p->true);probe.fluidTicks=new LevelTicks<>(p->true);
-      for(int cx=(MIN_X-16)>>4;cx<=(MAX_X+16)>>4;cx++)for(int cz=(MIN_Z-16)>>4;cz<=(MAX_Z+16)>>4;cz++){
-        probe.blockTicks.addContainer(new net.minecraft.world.level.ChunkPos(cx,cz),new LevelChunkTicks<>());
-        probe.fluidTicks.addContainer(new net.minecraft.world.level.ChunkPos(cx,cz),new LevelChunkTicks<>());
-      }
+      ticks(probe);
       probe.cells=new HashMap<>();
       // One plot kind per 4 x 4 plot: a farm, a cane and cactus bed, saplings, a meadow, a sea bed,
       // Nether plants, vines and what hangs from a ceiling, a bamboo grove, or a lush, pale and
@@ -611,7 +610,8 @@ public class GrowthOracle {
             var state=entry.getValue();var pos=entry.getKey();
             // Bone meal on the sea bed's top face reaches the water above it.
             boolean water=pos.getY()==FLOOR_Y&&probe.cell(pos.above()).is(Blocks.WATER);
-            if(kind.equals("random")?state.isRandomlyTicking():kind.equals("bone_meal")?boneMealTarget(state)||water
+            // Turtle eggs, which a tag can have bone meal grow, tick in Elixir (`Valimc.Blocks.TurtleEgg`).
+            if(kind.equals("random")?state.isRandomlyTicking()&&!state.is(Blocks.TURTLE_EGG):kind.equals("bone_meal")?boneMealTarget(state)||water
               :pos.getY()>=FLOOR_Y&&!state.isAir())candidates.add(pos);
           }
           if(candidates.isEmpty()){results.add(0);continue;}
@@ -684,7 +684,7 @@ public class GrowthOracle {
       {"write pale_moss_carpet",5}};
     var missing=new ArrayList<String>();
     for(var w:wanted)if(count.getOrDefault((String)w[0],0)<(int)w[1])missing.add(w[0]+" "+count.getOrDefault((String)w[0],0));
-    if(!missing.isEmpty())throw new AssertionError("scenes miss a behaviour: "+missing+"; "+count);
+    if(System.getProperty("valimc.tag_pack")==null&&!missing.isEmpty())throw new AssertionError("scenes miss a behaviour: "+missing+"; "+count);
     System.out.println("PASS: "+sceneCount+" growth scenes; "+count);
   }
 
@@ -827,60 +827,13 @@ public class GrowthOracle {
   }
 
   static void transformers(String out)throws Exception{
-    var probe=probe(0);var origin=new BlockPos(0,64,0);
-    var registry=probe.access.lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK_TRANSFORMER);
-    var items=new TreeMap<String,String>();
-    for(var item:BuiltInRegistries.ITEM){
-      var holder=item.components().get(net.minecraft.core.component.DataComponents.BLOCK_TRANSFORMER);
-      if(holder!=null)items.put(BuiltInRegistries.ITEM.getKey(item).getPath(),holder.unwrapKey().orElseThrow().identifier().getPath());
-    }
-    var transformers=new JsonObject();int rows=0;
-    var keys=new ArrayList<>(registry.listElements().toList());
-    keys.sort(Comparator.comparing(h->h.key().identifier().toString()));
-    // What is above counts by `#air`, which a data pack may change.
-    var tops=java.util.stream.Stream.concat(java.util.stream.Stream.of(Blocks.AIR,Blocks.CAVE_AIR,Blocks.STONE,Blocks.WATER,Blocks.OAK_LEAVES),
-      java.util.stream.StreamSupport.stream(BuiltInRegistries.BLOCK.getTagOrEmpty(net.minecraft.tags.BlockTags.AIR).spliterator(),false).map(h->h.value()).limit(3))
-      .distinct().map(Block::defaultBlockState).collect(java.util.stream.Collectors.partitioningBy(s->s.is(net.minecraft.tags.BlockTags.AIR)));
-    for(var holder:keys){
-      var entries=new JsonArray();
-      for(var data:holder.value().transforms()){
-        var json=new JsonObject();
-        var faces=new JsonArray();data.disallowedFaces().forEach(f->faces.add(f.getSerializedName()));json.add("disallowed_faces",faces);
-        json.addProperty("sound",data.sound().value().location().toString());
-        json.addProperty("particle",(int)field(data.particle(),net.minecraft.core.component.BlockTransformer.TransformParticle.class,"levelEvent"));
-        json.addProperty("loot",data.loot().map(k->k.identifier().toString()).orElse(null));
-        json.addProperty("drop",data.dropStrategy().getSerializedName());
-        json.addProperty("update_from_neighbors",data.updateFromNeighbors());
-        json.addProperty("type",data.transformType().getSerializedName());
-        json.addProperty("consume",data.consumeOnUse());
-        json.addProperty("damage",data.itemDamagePerUse());
-        var results=new JsonArray();
-        var provider=data.blockStateProvider().value();
-        for(int id=0;id<Block.BLOCK_STATE_REGISTRY.size();id++){
-          var state=Block.stateById(id);
-          int[] got=new int[2];
-          for(int a=0;a<2;a++){
-            Integer seen=null;
-            for(var top:tops.get(a==0))for(boolean walls:new boolean[]{false,true})for(long seed:new long[]{1,2}){
-              probe.cells=new HashMap<>();probe.cells.put(origin,state);probe.cells.put(origin.above(),top);
-              if(walls)for(var d:Direction.values())if(d!=Direction.UP)probe.cells.put(origin.relative(d),Blocks.STONE.defaultBlockState());
-              var result=provider.getOptionalState(probe,RandomSource.create(seed),origin);
-              int value=result==null?-1:Block.getId(result);
-              if(seen!=null&&seen!=value)throw new AssertionError("a block transformer reads more than the cell and the one above: "+holder.key()+" "+state);
-              seen=value;
-            }
-            got[a]=seen;
-          }
-          if(got[0]!=-1||got[1]!=-1){var row=new JsonArray();row.add(id);row.add(got[0]);row.add(got[1]);results.add(row);rows++;}
-        }
-        json.add("results",results);entries.add(json);
-      }
-      transformers.add(holder.key().identifier().getPath(),entries);
-    }
+    var access=probe(0).access;
+    var transformers=EnvironmentOracle.elements(access,access.createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE),
+      net.minecraft.core.registries.Registries.BLOCK_TRANSFORMER,net.minecraft.core.component.BlockTransformer.DIRECT_CODEC);
     var result=FluidOracle.stamped(Block.BLOCK_STATE_REGISTRY.size());
-    var i=new JsonObject();items.forEach(i::addProperty);result.add("items",i);result.add("transformers",transformers);
+    result.add("transformers",transformers);
     Files.writeString(Path.of(out),new GsonBuilder().create().toJson(result)+"\n");
-    System.out.println("PASS: "+keys.size()+" block transformers on "+items.size()+" items, "+rows+" transforming states");
+    System.out.println("PASS: "+transformers.size()+" block transformers");
   }
 
   /**

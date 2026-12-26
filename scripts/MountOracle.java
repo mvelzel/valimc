@@ -293,6 +293,8 @@ public final class MountOracle {
           List.of(new MobAiOracle.Stand(new Vec3(8.5, 64, -3.5), "survival", "minecraft:" + food)), List.of(), 400));
       var hands = new ArrayList<AnimalOracle.Act>();
       for (int i = 0; i < 4; i++) for (int m = 0; m < 2; m++) hands.add(new AnimalOracle.Act(5 + i * 45, m, "hand", 0));
+      // Nor is it mounted where a pack's tags leave its food out.
+      if (type.equals("camel_husk") && !new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.RABBIT_FOOT).is(net.minecraft.tags.ItemTags.CAMEL_HUSK_FOOD)) hands.clear();
       cases.add(AnimalOracle.run(level, type + "_fed", meadow, List.of(beast(type, .5, 64, .5, seed++, 0, Map.of("health", 20.0F)),
           beast(type, 5.5, 64, .5, seed++, type.equals("camel") ? -6000 : 0, plain)),
           // It would mount one that is sated: its hand is too far for that.

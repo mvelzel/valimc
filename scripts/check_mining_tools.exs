@@ -1,8 +1,9 @@
 alias Valimc.Blocks.MiningTools
+alias Valimc.Data.{TagFacts, Tags}
 alias Valimc.Protocol.ItemStack
 [facts_path, cases_path] = System.argv()
 facts = facts_path |> File.read!() |> JSON.decode!()
-committed = "priv/physics/mining_tools.json" |> File.read!() |> JSON.decode!()
+committed = TagFacts.read!("physics/mining_tools.json", Tags.current())
 unless facts == committed, do: raise("Native mining tool catalog differs")
 cases = cases_path |> File.read!() |> JSON.decode!()
 

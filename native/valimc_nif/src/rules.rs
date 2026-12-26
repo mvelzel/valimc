@@ -31,11 +31,9 @@
 //! value is the
 //! fluid, flags bit 0 a retry cell,
 //! bit 1 sneaking); `options` the level's settings' bits (`Options::from_bits`);
-//! `redstone` the redstone context: `<<time::64, day::64, rain::float-32,
-//! thunder::float-32, n::32, toggles (x, y, z, when::64)..., n::32,
+//! `redstone` the redstone context: `<<time::64, n::32, toggles (x, y, z, when::64)..., n::32,
 //! entities (min x, y, z, max x, y, z as float-64, kind::8)..., n::32,
-//! pending ticks (x, y, z, block::16)...>>` (`day` the overworld clock's
-//! ticks and the weather's levels, which daylight detectors read).
+//! pending ticks (x, y, z, block::16)...>>`.
 //! The reply is `{:ok, {{changes, destroyed, ticks, fluid_ticks, events,
 //! results}, {stopped, skipped, updates}, {sounds, block_events, primed,
 //! toggles, outputs, dispensed, signals}, {..., golems}, ...}}`: `changes` packs `<<x, y, z,
@@ -66,6 +64,7 @@ use crate::{atoms, binary, reply};
 use rustler::{Atom, Binary, Env, NifResult, ResourceArc, Term};
 use std::sync::Arc;
 use std::sync::MutexGuard;
+use valimc_core::attribute::{Attribute, BlockAttributes};
 use valimc_core::column::ColumnStore;
 use valimc_core::hash::CellSet;
 use valimc_core::random_tick::RandomTicks;
@@ -192,7 +191,7 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                 },
                 12 => Action::Transform {
                     pos,
-                    tool: r[13] as usize,
+                    tool: position(&r[15..27])[0] as usize,
                     face: r[14] as usize,
                 },
                 13 => Action::Trample { pos },
@@ -257,6 +256,10 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     })
                 }
                 31 => Action::Opened { pos },
+                35 => Action::Enchant {
+                    pos,
+                    placer: usize::from(u16::from_be_bytes([r[13], r[14]])),
+                },
                 32 => Action::Heart {
                     pos,
                     held: r[13] == 1,
@@ -348,8 +351,10 @@ fn random_phase(packed: &[u8]) -> Result<Option<RandomPhase>, Atom> {
 /// rains, 2 fire opens portals, 4 it thunders, 8 vines spread), difficulty::8, dimension::8,
 /// the `max_snow_accumulation_height` game rule::8, sea level::32,
 /// zoom seed::64, default biome::16, fire radius::32, `max-chained-neighbor-updates`::32
-/// (none below 0), n::32, players (x, y, z
-/// as float-64)...>>`.
+/// (none below 0), n::32, players (x, y, z as float-64)..., sky darkening::8, then the
+/// attributes `sun_angle` (float-32), `eyeblossom_open` (0 no, 1 yes, 2 as it is) and
+/// `creaking_active`, `water_evaporates` and `increased_fire_burnout` (bytes), each its value,
+/// how many biomes have another::16 and those (biome::16, value)>>`.
 pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
     let mut r = Reader(packed);
     let [flags, difficulty, dimension, snow_height] = r.take()?;
@@ -367,10 +372,21 @@ pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
         fire_radius: r.i32()?,
         max_chained: u64::try_from(r.i32()?).ok(),
         players: Vec::new(),
+        attributes: BlockAttributes::default(),
     };
     for _ in 0..r.count(24)? {
         level.players.push([r.f64()?, r.f64()?, r.f64()?]);
     }
+    let on = |byte: [u8; 1]| byte[0] == 1;
+    level.attributes = BlockAttributes {
+        sky_darken: r.take::<1>()?[0] as i32,
+        sun_angle: r.attribute(f32::from_be_bytes)?,
+        eyeblossoms: r
+            .attribute(|byte: [u8; 1]| [Some(false), Some(true), None][byte[0].min(2) as usize])?,
+        creakings: r.attribute(on)?,
+        water_evaporates: r.attribute(on)?,
+        fire_burnout: r.attribute(on)?,
+    };
     if !r.0.is_empty() {
         return Err(atoms::invalid_positions());
     }
@@ -381,9 +397,6 @@ pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
 #[derive(Default)]
 struct Context {
     time: i64,
-    day: i64,
-    rain: f32,
-    thunder: f32,
     toggles: Vec<([i32; 3], i64)>,
     entities: Vec<EntityBox>,
     pending: Vec<([i32; 3], u16)>,
@@ -425,6 +438,18 @@ impl Reader<'_> {
     fn pos(&mut self) -> Result<[i32; 3], Atom> {
         Ok([self.i32()?, self.i32()?, self.i32()?])
     }
+    /// An environment attribute's value, and the biomes where it is another.
+    fn attribute<T, const N: usize>(
+        &mut self,
+        read: impl Fn([u8; N]) -> T,
+    ) -> Result<Attribute<T>, Atom> {
+        let value = read(self.take()?);
+        let mut elsewhere = Vec::new();
+        for _ in 0..u16::from_be_bytes(self.take()?) {
+            elsewhere.push((u16::from_be_bytes(self.take()?), read(self.take()?)));
+        }
+        Ok(Attribute::new(value, elsewhere))
+    }
     /// A record count, bounded by what is left.
     fn count(&mut self, size: usize) -> Result<usize, Atom> {
         let n = self.i32()?;
@@ -442,9 +467,6 @@ fn context(packed: &[u8]) -> Result<Context, Atom> {
     let mut r = Reader(packed);
     let mut context = Context {
         time: r.i64()?,
-        day: r.i64()?,
-        rain: f32::from_be_bytes(r.take()?),
-        thunder: f32::from_be_bytes(r.take()?),
         ..Context::default()
     };
     for _ in 0..r.count(20)? {
@@ -695,21 +717,6 @@ fn run_locked(
     let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
     let context = context(packed.redstone.as_slice())?;
     let level = level(packed.level.as_slice())?;
-    let (sky_darken, sun_angle, blossoms_open, creakings) = match &rules.power {
-        Some(power) => (
-            power
-                .day
-                .sky_darken(context.day, context.rain, context.thunder),
-            power.day.sun_angle(context.day),
-            // Only the overworld's day opens and closes eyeblossoms.
-            power
-                .day
-                .blossoms_open(context.day)
-                .filter(|_| level.dimension == 0),
-            level.dimension == 0 && power.day.creakings(context.day),
-        ),
-        None => (0, 0.0, None, false),
-    };
     let input = Input {
         changes: &changes,
         actions: &actions,
@@ -721,10 +728,6 @@ fn run_locked(
         entities: &context.entities,
         time: context.time,
         toggles: &context.toggles,
-        sky_darken,
-        sun_angle,
-        blossoms_open,
-        creakings,
         sky: None,
         outputs: &context.outputs,
         containers: &context.containers,

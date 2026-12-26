@@ -956,12 +956,9 @@ defmodule Valimc.Protocol.ComponentSchema do
     do: if(id < Valimc.Data.EffectTypes.count(), do: Valimc.Data.EffectTypes.name(id))
 
   def registry_name(registry, id) when is_integer(id) and id >= 0 do
-    if BuiltinRegistries.registry?(registry) do
-      BuiltinRegistries.name(registry, id)
-    else
-      entries = Map.get(Valimc.Protocol.Data.registries(), registry, [])
-      if id < length(entries), do: Valimc.Protocol.Data.registry_name(registry, id)
-    end
+    if BuiltinRegistries.registry?(registry),
+      do: BuiltinRegistries.name(registry, id),
+      else: Valimc.Protocol.Data.registry_name(registry, id)
   end
 
   def registry_name(_, _), do: nil

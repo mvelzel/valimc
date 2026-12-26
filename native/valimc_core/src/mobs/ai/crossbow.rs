@@ -446,11 +446,12 @@ fn shoot(t: &mut Turn, slot: Slot, weapon: &Value, target: &Seen, power: f32) {
         // random.
         let cost = if rocket { 3 } else { 1 };
         let Some(ctx) = t.ctx else { continue };
-        let random = &mut t.level.random;
-        let wear =
-            durability::hurt_and_break(ctx.rules.living, ctx.rules.facts, &weapon, cost, || {
-                random.float() as f64
-            });
+        let mut draws = Legacy {
+            random: &mut t.level.random,
+            held: None,
+        };
+        let (living, facts) = (ctx.rules.living, ctx.rules.facts);
+        let wear = durability::hurt_and_break(living, facts, &weapon, cost, &mut draws);
         match wear {
             Wear::Worn(next) => {
                 weapon = next;

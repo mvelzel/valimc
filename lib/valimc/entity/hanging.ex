@@ -9,10 +9,9 @@ defmodule Valimc.Entity.Hanging do
   east). Its position is the centre of its box, which both give: `settle/2`
   derives it wherever a record of one is made or moved.
   """
-  use Valimc.Data.Facts, "registry/hanging_facts.json"
   use Valimc.Data.Tags
 
-  alias Valimc.Data.{Box, EntityTypes, Float32}
+  alias Valimc.Data.{Box, EntityTypes, Facts, Float32, Registries, TagFacts}
   alias Valimc.Entity.Body
   alias Valimc.Living.DamageSource
   alias Valimc.Protocol.{Data, ItemStack}
@@ -23,17 +22,26 @@ defmodule Valimc.Entity.Hanging do
   @frames [@frame, @glow_frame]
   @types [@painting | @frames]
 
-  @variants Map.new(@facts["paintings"], &{&1["id"], {&1["width"], &1["height"]}})
+  @file_name "registry/hanging_facts.json"
+  @external_resource Facts.path(@file_name)
+  tagged(variants(tags),
+    do:
+      Map.new(
+        TagFacts.read!(@file_name, tags)["paintings"],
+        &{&1["id"], {&1["width"], &1["height"]}}
+      )
+  )
+
   tagged(placeable_variants(tags),
     do:
       for(
         id <- ids(tags, "painting_variant", "placeable"),
-        do: Data.registry_name("minecraft:painting_variant", id)
+        do: Registries.name(tags, "minecraft:painting_variant", id)
       )
   )
 
   # What a painting shows before its variant is known: the registry's first.
-  @first Data.registry_name("minecraft:painting_variant", 0)
+  tagged(first(tags), do: Registries.name(tags, "minecraft:painting_variant", 0))
 
   @steps {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}
   # `getCounterClockWise` and `get2DDataValue` of the horizontal ones.
@@ -57,7 +65,7 @@ defmodule Valimc.Entity.Hanging do
   def of_item(%ItemStack{item_id: id}), do: @items[id]
 
   @doc "A fresh one's data; a frame loaded without its facing faces down."
-  def data(@painting), do: %{cell: nil, facing: 3, invulnerable: false, variant: @first}
+  def data(@painting), do: %{cell: nil, facing: 3, invulnerable: false, variant: first()}
 
   def data(type) when type in @frames,
     do: %{
@@ -80,7 +88,7 @@ defmodule Valimc.Entity.Hanging do
 
   @doc "The placeable variants, and a variant's `{width, height}` in blocks."
   def placeable, do: placeable_variants()
-  def size(variant), do: Map.fetch!(@variants, variant)
+  def size(variant), do: Map.fetch!(variants(), variant)
 
   @doc """
   `body` as it hangs near `position`: in its cell when it has one nearby

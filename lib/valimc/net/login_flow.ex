@@ -269,7 +269,6 @@ defmodule Valimc.Net.LoginFlow do
       state
       | phase: :play,
         step: nil,
-        player: %{state.player | ready: true},
         login_velocity_pending: state.player.motion.velocity != {0.0, 0.0, 0.0}
     }
 
@@ -333,8 +332,10 @@ defmodule Valimc.Net.LoginFlow do
       |> Valimc.Player.Vitals.publish_effect_attributes()
 
     # With what its client said of itself in configuration.
-    PlayerList.update(state.connection, %{state.player | ready: false})
+    PlayerList.update(state.connection, state.player)
     existing = PlayerList.ready(state.connection)
+    # Only now: what wrote its row before would have listed it too early.
+    state = put_in(state.player.ready, true)
     Valimc.Net.Status.changed()
     state = scoreboard(state)
     Valimc.World.BossBars.join(state.player.uuid, state.connection)

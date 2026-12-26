@@ -1,11 +1,11 @@
 //! `Valimc.Living.Durability`: item wear (`ItemStack.hurtAndBreak`). The
-//! stack's damage grows by the cost less the points Unbreaking removes
-//! (`RemoveBinomial`, one float draw per point from the level's random, as
-//! `EnchantmentHelper.processDurabilityChange` draws), clamped to its
-//! maximum; at the maximum it breaks.
+//! stack's damage grows by what its enchantments leave of the cost, on the
+//! level's random (`EnchantmentHelper.processDurabilityChange`), clamped to
+//! its maximum; at the maximum it breaks.
 
 use super::super::facts::MobFacts;
 use super::super::term::Value;
+use super::enchant::Draws;
 use super::facts::LivingFacts;
 use super::{enchantments, items};
 
@@ -18,14 +18,13 @@ pub enum Wear {
     Broken(Value),
 }
 
-/// `Durability.hurt_and_break(stack, cost, false, random)`: `draw` gives a
-/// float in [0, 1) per point while Unbreaking can remove it.
+/// `Durability.hurt_and_break(stack, cost, false)`.
 pub fn hurt_and_break(
     facts: &LivingFacts,
     mob: &MobFacts,
     stack: &Value,
     cost: i64,
-    mut draw: impl FnMut() -> f64,
+    draws: &mut dyn Draws,
 ) -> Wear {
     let Some(id) = items::item_id(stack) else {
         return Wear::Unchanged;
@@ -45,13 +44,9 @@ pub fn hurt_and_break(
     if cost == 0 || unbreakable {
         return Wear::Unchanged;
     }
-    let levels = items::enchantments(stack);
-    let chance = enchantments::item_damage_chance(facts, mob, &levels, id);
-    let wear = if chance == 0.0 && chance.is_sign_positive() {
-        cost
-    } else {
-        (1..=cost).filter(|_| draw() >= chance).count() as i64
-    };
+    let levels = enchantments::levels(stack);
+    let cost = cost.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+    let wear = enchantments::wear(facts, mob, &levels, id, cost, draws) as i64;
     if wear == 0 {
         return Wear::Unchanged;
     }

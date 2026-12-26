@@ -5,9 +5,6 @@
 use super::super::level::Difficulty;
 use super::{emax, emin, f};
 
-/// `DimensionType.MOON_BRIGHTNESS_PER_PHASE`, from the full moon.
-const MOON: [f64; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
-
 /// A local difficulty: the world's and its effective value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LocalDifficulty {
@@ -56,18 +53,6 @@ impl LocalDifficulty {
         }
     }
 
-    /// `ServerLevel.getCurrentDifficultyAt` at overworld clock `ticks` in a
-    /// chunk players spent `inhabited` ticks near; without a `moon` (the
-    /// Nether, the End) as under a full one.
-    pub fn at(difficulty: Difficulty, ticks: i64, inhabited: i64, moon: bool) -> LocalDifficulty {
-        let moon = if moon {
-            moon_brightness(ticks)
-        } else {
-            MOON[0]
-        };
-        LocalDifficulty::new(difficulty, ticks, inhabited, moon)
-    }
-
     /// `getSpecialMultiplier`: 0 below an effective 2, 1 above 4.
     pub fn special(&self) -> f64 {
         let e = self.effective;
@@ -79,9 +64,4 @@ impl LocalDifficulty {
             f(f(e - 2.0) / 2.0)
         }
     }
-}
-
-/// The moon's brightness on the day of `ticks` of the overworld clock.
-pub fn moon_brightness(ticks: i64) -> f64 {
-    MOON[((ticks.max(0) / 24_000) % 8) as usize]
 }

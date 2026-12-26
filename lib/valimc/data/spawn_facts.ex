@@ -3,9 +3,8 @@ defmodule Valimc.Data.SpawnFacts do
   What natural spawning reads beyond the block and entity facts (VMC-042a),
   from one generated table (`priv/registry/spawn_facts.json`,
   `NaturalSpawnOracle facts`): every biome's natural spawns (type, weight,
-  count provider), spawn costs and creature probability at generation, each
-  dimension's monster light test, block light limit, ambient light, whether
-  a raid may start there and timeline tracks (the sky light level, the
+  count provider), spawn costs and creature probability at generation, whether
+  a raid may start in each dimension and its timeline tracks (the sky light level, the
   surface slime chance), each spawning type's spawn box, the block tag it is
   immune to, its pack limits, whether it is a pathfinder and breathes under
   water, and per block state its `isValidSpawn` kind and the spawn rules'
@@ -16,18 +15,7 @@ defmodule Valimc.Data.SpawnFacts do
   registry ids and tags.
   """
   use Valimc.Data.Facts, "registry/spawn_facts.json"
-  alias Valimc.Data.EntityTypes
-
-  @dimensions @facts["dimensions"]
-
-  @doc "A dimension's spawn facts (string keys), or nil."
-  def dimension(name), do: @dimensions[name]
-
-  @doc """
-  Whether a raid may start in dimension type `name` (its `can_start_raid`
-  attribute, VMC-044e1; no vanilla biome changes it).
-  """
-  def can_start_raid?(name), do: get_in(@dimensions, [name, "can_start_raid"]) != false
+  alias Valimc.Data.{AttributeValues, EntityTypes}
 
   @valid_spawn Base.decode16!(@facts["states"]["valid_spawn"], case: :lower)
 
@@ -44,9 +32,10 @@ defmodule Valimc.Data.SpawnFacts do
   end
 
   @doc """
-  The kernel's facts under `tags`: `biome_ids` maps biome names to registry ids.
+  The kernel's facts under `tags`: `biome_ids` maps biome names to registry ids,
+  `dimension_types` the dimensions to their types (`Valimc.Data.Environment`).
   """
-  def native(biome_ids, tags) do
+  def native(biome_ids, dimension_types, tags) do
     facts = Valimc.Data.TagFacts.read!("registry/spawn_facts.json", tags)
 
     categories =
@@ -72,17 +61,47 @@ defmodule Valimc.Data.SpawnFacts do
          })}
       end
 
+    attributes = Valimc.Data.TagFacts.read!("registry/biome_attributes.json", tags)
+
     biomes =
-      for {name, biome} <- @facts["biomes"],
-          into: %{},
-          do: {name, Map.put(biome, "id", Map.fetch!(biome_ids, name))}
+      for {name, id} <- biome_ids, into: %{} do
+        said = attributes[name] || %{}
+        spawns = AttributeValues.alone("minecraft:gameplay/natural_mob_spawns", said)
+
+        {name,
+         %{
+           "id" => id,
+           "creature_probability" =>
+             AttributeValues.alone(
+               "minecraft:gameplay/creature_world_gen_spawn_probability",
+               said
+             ),
+           "spawns" =>
+             Map.new(spawns["spawns_by_category"], fn {category, list} ->
+               {category, Enum.map(list, &[&1["type"], &1["weight"], &1["count"]])}
+             end),
+           "costs" =>
+             Map.new(spawns["spawn_costs"], fn {type, cost} ->
+               {type, [cost["energy_budget"], cost["charge"]]}
+             end)
+         }}
+      end
 
     %{
       "categories" => categories,
       "types" => types,
       "biomes" => biomes,
       "biome_tags" => tags["minecraft:worldgen/biome"],
-      "dimensions" => @dimensions,
+      "dimensions" =>
+        Map.new(dimension_types, fn {dimension, type} ->
+          {dimension,
+           %{
+             "monster_light" => type["monster_spawn_light_level"],
+             "block_light_limit" => type["monster_spawn_block_light_limit"],
+             "ambient_light" => type["ambient_light"],
+             "ceiling" => type["has_ceiling"]
+           }}
+        end),
       "states" => facts["states"]
     }
   end

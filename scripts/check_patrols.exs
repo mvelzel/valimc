@@ -6,8 +6,9 @@
 # leader wears the banner and targets a spot near the origin), which the
 # raider's finalize does here (`raider::finalize`).
 alias Valimc.Data.EntityTypes
+alias Valimc.Living.LocalDifficulty
 alias Valimc.Protocol.Data
-alias Valimc.World.{PatrolSpawner, Pois}
+alias Valimc.World.{Attributes, PatrolSpawner, Pois}
 
 [path] = System.argv()
 Valimc.World.Spawning.install!()
@@ -26,14 +27,18 @@ levels = {:peaceful, :easy, :normal, :hard}
         pois: Map.new(bells, &{&1, 1})
       }
 
+      clock = %{clocks: %{"minecraft:overworld" => c["clock"]}, rain: 0.0, thunder: 0.0}
+      here = &Attributes.value_in("minecraft:overworld", &1, biome, clock)
+      moon = LocalDifficulty.moon_brightness(here.("minecraft:visual/moon_phase"))
+
       context = %{
         enemies: c["difficulty"] != 0,
         rule: true,
         players: for([x, y, z, s] <- c["players"], do: {x, y, z, s != 0, false}),
         darken: c["darken"],
-        ticks: c["clock"],
+        allowed?: fn _spot -> here.("minecraft:gameplay/can_pillager_patrol_spawn") end,
         difficulty: fn _spot ->
-          Valimc.Living.LocalDifficulty.at(elem(levels, c["difficulty"]), c["clock"], 0)
+          LocalDifficulty.new(elem(levels, c["difficulty"]), c["clock"], 0, moon)
         end,
         village?: &(Pois.sections_to_village(world, Pois.section(&1)) <= 2),
         place: fn spot, size, random ->

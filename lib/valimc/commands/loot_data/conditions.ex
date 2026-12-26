@@ -1,7 +1,6 @@
 defmodule Valimc.Commands.LootData.Conditions do
   @moduledoc """
-  Loot conditions (`LootItemConditions`), all of vanilla's but the one that asks for an
-  environment attribute: `read/1` turns one into a test, `test?/2` asks it of a
+  Loot conditions (`LootItemConditions`), all of vanilla's: `read/1` turns one into a test, `test?/2` asks it of a
   context (`Valimc.Commands.LootData.Context`).
 
   What the context does not know makes a condition false, as in vanilla.
@@ -10,10 +9,10 @@ defmodule Valimc.Commands.LootData.Conditions do
   alias Valimc.Commands.LootData
 
   alias Valimc.Commands.LootData.{
+    Attributes,
     Context,
     Draws,
     Entities,
-    Environment,
     Items,
     Numbers,
     Places,
@@ -112,8 +111,8 @@ defmodule Valimc.Commands.LootData.Conditions do
     do: {:enchantment_active, required!(fields, "active", &flag!/1)}
 
   defp condition("environment_attribute_check", fields) do
-    name = required!(fields, "attribute", &Environment.attribute!/1)
-    {:environment, name, required!(fields, "value", &Environment.value!(name, &1))}
+    name = required!(fields, "attribute", &Attributes.name!/1)
+    {:attribute, name, required!(fields, "value", &Attributes.value!(name, &1))}
   end
 
   defp condition(kind, _fields), do: refuse!("there is no condition #{kind}")
@@ -210,6 +209,8 @@ defmodule Valimc.Commands.LootData.Conditions do
     raining in [nil, rains] and thundering in [nil, thunders]
   end
 
+  def test?({:attribute, name, value}, context), do: Attributes.ask(name, context) == value
+
   def test?({:time, clock, period, range}, context) do
     time = Clock.snapshot().clocks[clock].total_ticks
     <<time::signed-32>> = <<if(period, do: rem(time, period), else: time)::32>>
@@ -221,9 +222,6 @@ defmodule Valimc.Commands.LootData.Conditions do
 
   def test?({:float, value, range}, context),
     do: Numbers.within_float?(range, context, fn -> Numbers.float(value, context) end)
-
-  def test?({:environment, name, value}, context),
-    do: Environment.value(name, context) == value
 
   def test?({:enchantment_active, active}, context), do: context[:enchantment_active] == active
 end

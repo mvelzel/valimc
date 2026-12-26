@@ -157,19 +157,18 @@ defmodule Valimc.World.View do
       Valimc.World.Spec.client_info(Valimc.World.Spec.current(), view.dimension)
 
     {:ok, quart} = Native.biome_zoom(zoom_seed, x, y, z)
-    biome_at(view, quart)
+    quart_biome(view, quart)
   end
 
   def biome(_view, _position), do: :error
 
-  @doc """
-  `biome/2` without the zoom (`BiomeManager.getNoiseBiomeAtPosition`): the
-  biome stored for the quart a position lies in.
-  """
-  def stored_biome(%__MODULE__{supplied: nil} = view, {x, y, z}),
-    do: biome_at(view, {bsr(floor(x), 2), bsr(floor(y), 2), bsr(floor(z), 2)})
+  @doc "`biome/2` without the zoom (`BiomeManager.getNoiseBiomeAtPosition`)."
+  def plain_biome(%__MODULE__{supplied: nil} = view, {x, y, z}),
+    do: quart_biome(view, {bsr(floor(x), 2), bsr(floor(y), 2), bsr(floor(z), 2)})
 
-  defp biome_at(view, {qx, qy, qz}) do
+  def plain_biome(_view, _position), do: :error
+
+  defp quart_biome(view, {qx, qy, qz}) do
     case entry(view, {bsr(qx, 2), bsr(qz, 2)}) do
       :unavailable ->
         :error
@@ -177,8 +176,7 @@ defmodule Valimc.World.View do
       snapshot ->
         case Native.snapshot_biome(snapshot, qx, qy, qz) do
           nil ->
-            {:ok,
-             Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")}
+            {:ok, Valimc.World.Climate.plains()}
 
           id ->
             {:ok, id}

@@ -1,5 +1,56 @@
-# VMC-060b2: what loot asks of the environment attributes: by dimension, biome, time and
-# weather. Stage `environment_attributes` compares the values themselves.
+# Environment attributes (VMC-053r8), in predicates and numbers.
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn",value:false}
+execute if predicate {type:"environment_attribute_check",attribute:"minecraft:gameplay/bees_stay_in_hive",value:false}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"work"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"minecraft:rest"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:false}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/eyeblossom_open",value:"default"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/eyeblossom_open",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/sky_light_level",value:15}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/sky_light_level",value:4.0}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bed_rule",value:{can_set_spawn:"always",can_sleep:"when_dark",error_message:{translate:"block.minecraft.bed.no_sleep"}}}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bed_rule",value:{can_set_spawn:"never",can_sleep:"never"}}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:"#78a7ff"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:7907327}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/fog_end_distance",value:1024}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/water_fog_color",value:"#050533"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/default_dripstone_particle",value:{type:"dripping_dripstone_water"}}
+# Elsewhere.
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/fast_lava",value:true}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/sky_light_level",value:4}
+execute in the_end if predicate {type:"environment_attribute_check",attribute:"gameplay/bed_rule",value:{can_set_spawn:"never",can_sleep:"never",destroy_on_use:true}}
+# At night.
+time set midnight
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/creaking_active",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"rest"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/eyeblossom_open",value:true}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:{min:3.99,max:4.01}}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"visual/star_brightness"},test:0.5}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"visual/moon_angle"},test:{min:0,max:5}}
+time set noon
+# Numbers.
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:15}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/turtle_egg_hatch_chance"},test:{min:0.0019,max:0.0021}}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"visual/cloud_height"},test:{min:192.3,max:192.4}}
+execute in the_nether if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"visual/fog_end_distance"},test:96}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/monsters_burn"},test:1}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"visual/sky_color"},test:1}
+execute if predicate {type:"int_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:15}
+# What is refused.
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/nope",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn"}
+execute if predicate {type:"environment_attribute_check",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn",value:"yes"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"nope"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/sky_light_level",value:16}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:"blue"}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bed_rule",value:{can_sleep:"never"}}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/nope"},test:1}
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute"},test:1}
+# By the clock, the weather and the biome.
 weather clear
 time set 6000
 execute if predicate {type:"environment_attribute_check",attribute:"gameplay/bees_stay_in_hive",value:false}

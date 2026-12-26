@@ -28,12 +28,17 @@ defmodule Valimc.Application do
   def start(_type, _args) do
     Valimc.Admin.Properties.load!()
     raise_open_files_limit()
+    open_world!()
+    # Tables, facts and packets are made of the registries and tags of its packs.
+    tags = Valimc.Commands.Datapacks.tags_at_start!(Valimc.config(:world_path))
+    Valimc.Data.Tags.publish(Valimc.Data.Tags.prepare(tags))
+    Valimc.Storage.SavedBiomes.open!(Valimc.config(:world_path))
     Valimc.Protocol.Data.load!()
+    Valimc.World.Dimension.load!()
     Valimc.World.Chunk.load!()
     Valimc.Data.BlockFacts.install!()
     Valimc.World.Spawning.install!()
     Valimc.Entity.MobFacts.install!()
-    open_world!()
     # Generation threads first: a new world's spawn search generates.
     Valimc.Worldgen.Pool.init!()
     Valimc.Worldgen.Generator.init!()

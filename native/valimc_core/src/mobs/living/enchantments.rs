@@ -1,140 +1,155 @@
-//! `Valimc.Protocol.EnchantmentEffects` as mobs use it: damage protection
-//! and immunity from worn enchantments (each conditioned on damage type
-//! tags), an attack's damage and knockback after the weapon's, and the
-//! share of item wear Unbreaking removes.
+//! What mobs ask of the enchantment engine (`super::enchant`) about a hit:
+//! the protection and immunity their equipment gives, an attack's damage and
+//! knockback after the weapon's enchantments, what a weapon leaves of armour,
+//! and what an item's enchantments leave of its wear.
 
+use super::super::combat::{Attacker, Hit};
 use super::super::facts::MobFacts;
 use super::super::model::{Equipment, Slot};
-use super::facts::{EntityRequirement, LivingFacts, Requirement};
-use super::{f, items};
+use super::super::term::Value;
+use super::enchant::{Context, Draws, EntityView, Own, ValueHook};
+use super::facts::LivingFacts;
+use super::items;
 
-/// `Armor.enchantments/1`'s slots, in vanilla's order.
-const SLOTS: [Slot; 6] = [
-    Slot::Mainhand,
-    Slot::Offhand,
-    Slot::Feet,
-    Slot::Legs,
-    Slot::Chest,
-    Slot::Head,
-];
-
-fn matches(mob: &MobFacts, requirement: &Requirement, source: u16) -> bool {
-    requirement
-        .iter()
-        .all(|(tag, expected)| mob.damage_tag(source, tag) == *expected)
+/// Everyone in a hit, as requirements read them (`Enchantment.damageContext`).
+#[derive(Default)]
+pub struct Parties {
+    pub this: Option<EntityView>,
+    pub attacker: Option<EntityView>,
+    pub direct: Option<EntityView>,
+    /// The damage type and whether its source deals it itself.
+    pub damage: Option<(u16, bool)>,
+    pub thundering: bool,
 }
 
-/// `EnchantmentHelper.getDamageProtection`: the protection points of the
-/// equipment against damage type `source` (`Damage.protection/2`).
-pub fn protection(facts: &LivingFacts, mob: &MobFacts, equipment: &Equipment, source: u16) -> f64 {
-    let mut total = 0.0;
-    for slot in SLOTS {
-        let Some(stack) = equipment.get(slot) else {
-            continue;
+impl Parties {
+    /// `hit` on `victim`.
+    pub fn new(mob: &MobFacts, victim: EntityView, hit: &Hit) -> Self {
+        let own = |a: &Attacker| hit.attacker.as_ref().is_some_and(|b| a.uuid == b.uuid);
+        let view = |a: &Attacker| match &hit.seen {
+            Some(seen) if own(a) => (**seen).clone(),
+            _ => EntityView {
+                type_id: mob.entities.ids.get(&a.entity_type).copied().unwrap_or(0),
+                player: a.player.then(|| ("survival".to_owned(), 20)),
+                ..Default::default()
+            },
         };
-        for (name, level) in items::enchantments(stack) {
-            let Some(def) = facts.enchantments.get(name) else {
-                continue;
-            };
-            if def.slots & (1 << slot as usize) == 0 {
-                continue;
-            }
-            for ((base, per), requirement) in &def.protection {
-                if matches(mob, requirement, source) {
-                    total = total + base + per * (level - 1) as f64;
-                }
-            }
+        let direct = match (&hit.attacker, &hit.direct) {
+            (Some(a), Some(d)) => a.uuid == d.uuid,
+            _ => false,
+        };
+        Parties {
+            this: Some(victim),
+            attacker: hit.attacker.as_ref().map(view),
+            direct: hit.direct.as_ref().map(view),
+            damage: Some((hit.source, direct)),
+            thundering: hit.weather.0,
         }
     }
-    total
+
+    /// Damage type `source` from nothing.
+    pub fn alone(source: u16) -> Self {
+        Parties {
+            damage: Some((source, false)),
+            ..Default::default()
+        }
+    }
+
+    pub fn source(&self) -> u16 {
+        self.damage.map_or(0, |(source, _)| source)
+    }
+
+    pub fn context(&self) -> Context<'_> {
+        Context {
+            this: self.this.as_ref(),
+            attacker: self.attacker.as_ref(),
+            direct: self.direct.as_ref(),
+            damage: self.damage,
+            thundering: self.thundering,
+            ..Default::default()
+        }
+    }
 }
 
-/// `EnchantmentHelper.isImmuneToDamage` (Frost Walker on hot floors).
-pub fn immune(facts: &LivingFacts, mob: &MobFacts, equipment: &Equipment, source: u16) -> bool {
-    SLOTS.into_iter().any(|slot| {
-        equipment.get(slot).is_some_and(|stack| {
-            items::enchantments(stack).into_iter().any(|(name, _)| {
-                facts.enchantments.get(name).is_some_and(|def| {
-                    def.slots & (1 << slot as usize) != 0
-                        && def.immunity.iter().any(|r| matches(mob, r, source))
-                })
-            })
-        })
+/// A stack's enchantments, as the engine takes them.
+pub fn levels(stack: &Value) -> Vec<(&str, i32)> {
+    items::enchantments(stack)
+        .into_iter()
+        .map(|(name, level)| (name, level as i32))
+        .collect()
+}
+
+/// Each piece's enchantments that work where it is worn or held.
+fn worn<'a>(
+    facts: &'a LivingFacts,
+    equipment: &'a Equipment,
+) -> impl Iterator<Item = Vec<(&'a str, i32)>> {
+    Slot::ALL.into_iter().filter_map(move |slot| {
+        let mut levels = levels(equipment.get(slot)?);
+        levels.retain(|(name, _)| facts.enchant.in_slot(name, slot));
+        (!levels.is_empty()).then_some(levels)
     })
 }
 
-/// Which attack effect `attack` adds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AttackKind {
-    Damage,
-    Knockback,
-}
-
-fn entity_matches(
-    mob: &MobFacts,
-    requirement: &Option<EntityRequirement>,
-    target: u16,
-    direct: u16,
-) -> bool {
-    match requirement {
-        None => true,
-        Some(r) => mob.entity_tag(if r.this { target } else { direct }, &r.tag),
-    }
-}
-
-/// `EnchantmentHelper.modifyDamage` / `modifyKnockback`: `amount` after the
-/// weapon's `enchantments` (levels by name, in map order) against entity
-/// type `target`, dealt by entity type `direct`. Float.
-pub fn attack(
+/// `EnchantmentHelper.getDamageProtection`: the protection points of the
+/// equipment in the hit.
+pub fn protection(
     facts: &LivingFacts,
     mob: &MobFacts,
-    kind: AttackKind,
-    enchantments: &[(&str, i64)],
-    target: u16,
-    direct: u16,
-    amount: f64,
+    equipment: &Equipment,
+    hit: &Parties,
 ) -> f64 {
-    let mut total = f(amount);
-    for (name, level) in enchantments {
-        let Some(def) = facts.enchantments.get(*name) else {
-            continue;
-        };
-        let effects = match kind {
-            AttackKind::Damage => &def.damage,
-            AttackKind::Knockback => &def.knockback,
-        };
-        for ((base, per), requirement) in effects {
-            if entity_matches(mob, requirement, target, direct) {
-                total = f(total + f(base + f(per * (level - 1) as f64)));
-            }
-        }
-    }
-    total
+    let (context, mut draws) = (hit.context(), Own::default());
+    let points = worn(facts, equipment).fold(0.0, |points, levels| {
+        let hook = ValueHook::DamageProtection;
+        facts
+            .enchant
+            .value(mob, hook, &levels, &context, &mut draws, points)
+    });
+    points as f64
 }
 
-/// `EnchantmentEffects.item_damage_chance/2`: the chance that each point of
-/// wear on item `item` is removed, as a float; 0.0 without Unbreaking.
-pub fn item_damage_chance(
+/// `EnchantmentHelper.isImmuneToDamage` (Frost Walker on hot floors).
+pub fn immune(facts: &LivingFacts, mob: &MobFacts, equipment: &Equipment, hit: &Parties) -> bool {
+    let (context, mut draws) = (hit.context(), Own::default());
+    worn(facts, equipment).any(|levels| facts.enchant.immune(mob, &levels, &context, &mut draws))
+}
+
+/// `value` after what a weapon's enchantments `levels` do in the hit
+/// (`modifyDamage`, `modifyKnockback`, `modifyArmorEffectiveness`). Float.
+pub fn weapon(
     facts: &LivingFacts,
     mob: &MobFacts,
-    enchantments: &[(&str, i64)],
+    hook: ValueHook,
+    levels: &[(&str, i32)],
+    hit: &Parties,
+    value: f64,
+) -> f64 {
+    let mut draws = Own::default();
+    facts
+        .enchant
+        .value(mob, hook, levels, &hit.context(), &mut draws, value as f32) as f64
+}
+
+/// `EnchantmentHelper.processDurabilityChange`: what is left of `cost`
+/// points of wear on item `item`; a repair is as it is.
+pub fn wear(
+    facts: &LivingFacts,
+    mob: &MobFacts,
+    levels: &[(&str, i32)],
     item: i32,
-) -> f64 {
-    let mut chance = 0.0;
-    for (name, level) in enchantments {
-        let Some(def) = facts.enchantments.get(*name) else {
-            continue;
-        };
-        if def.item_damage.is_empty() {
-            continue;
-        }
-        for (((nb, np), (db, dp)), (tag, expected)) in &def.item_damage {
-            if mob.item_tag(item, tag) == *expected && *level > 0 {
-                let l = (level - 1) as f64;
-                chance = f(f(nb + f(np * l)) / f(db + f(dp * l)));
-                break;
-            }
-        }
+    cost: i32,
+    draws: &mut dyn Draws,
+) -> i32 {
+    if cost <= 0 {
+        return cost;
     }
-    chance
+    let context = Context {
+        tool: Some(item),
+        ..Default::default()
+    };
+    let hook = ValueHook::ItemDamage;
+    facts
+        .enchant
+        .value(mob, hook, levels, &context, draws, cost as f32) as i32
 }

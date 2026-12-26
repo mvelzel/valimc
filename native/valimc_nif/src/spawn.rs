@@ -8,9 +8,10 @@
 
 use crate::installed::Cell;
 use crate::region::Region;
-use rustler::{NifMap, NifResult, ResourceArc};
+use rustler::{NifMap, NifResult, NifUntaggedEnum, ResourceArc};
 use std::collections::HashSet;
 use std::sync::MutexGuard;
+use valimc_core::attribute::Attribute;
 use valimc_core::column::ColumnStore;
 use valimc_core::physics::Aabb;
 use valimc_core::spawning::facts::Facts;
@@ -36,6 +37,26 @@ fn spawn_facts_install(facts: rustler::Term) -> NifResult<(rustler::Atom, bool)>
 /// A chunk's generated creatures.
 type Generated = Vec<((i32, i32), Vec<Out>)>;
 
+/// A number that is an environment attribute's: everywhere the same, or as
+/// `Attributes.everywhere/2` has it.
+#[derive(Clone, NifUntaggedEnum)]
+pub(crate) enum Given {
+    Everywhere(f64),
+    ByBiome((f64, Vec<(u16, f64)>)),
+}
+
+impl Given {
+    fn attribute(&self) -> Attribute<f32> {
+        match self {
+            Given::Everywhere(value) => (*value as f32).into(),
+            Given::ByBiome((value, elsewhere)) => Attribute::new(
+                *value as f32,
+                elsewhere.iter().map(|&(b, v)| (b, v as f32)).collect(),
+            ),
+        }
+    }
+}
+
 /// The tick's environment as the group sends it.
 #[derive(NifMap)]
 pub(crate) struct Environment {
@@ -47,7 +68,7 @@ pub(crate) struct Environment {
     pub(crate) darken: i32,
     pub(crate) thundering: bool,
     pub(crate) difficulty: i32,
-    pub(crate) slime_chance: f64,
+    pub(crate) slime_chance: Given,
     pub(crate) border: (f64, f64, f64, f64),
 }
 
@@ -106,7 +127,7 @@ pub(crate) fn world<'a>(
     let physics = crate::facts::PHYSICS
         .get()
         .ok_or("physics facts not installed")?;
-    let dimension = *facts
+    let dimension = facts
         .dimensions
         .get(&env.dimension)
         .ok_or_else(|| format!("no spawn facts for {}", env.dimension))?;
@@ -122,7 +143,7 @@ pub(crate) fn world<'a>(
         thundering: env.thundering,
         difficulty: env.difficulty,
         seed: env.seed,
-        slime_chance: env.slime_chance as f32,
+        slime_chance: env.slime_chance.attribute(),
         border: [env.border.0, env.border.1, env.border.2, env.border.3],
         stands: valimc_core::spawning::spawner::stands(&players),
         players,
@@ -216,7 +237,7 @@ fn spawn_patrol(
         let loaded = ((x - 10) >> 4..=(x + 10) >> 4)
             .all(|cx| ((z - 10) >> 4..=(z + 10) >> 4).all(|cz| live.holds((cx, cz))));
         let world = world(&live, &environment, Vec::new(), Vec::new(), None)?;
-        if !loaded || !patrol::biome_allows(&world, [x, y, z]) {
+        if !loaded {
             return Ok((Vec::new(), random));
         }
         let kind = facts.kind(kind).ok_or("no spawn facts for the type")?;
@@ -305,7 +326,7 @@ pub(crate) mod parity {
                 darken: 0,
                 thundering: false,
                 difficulty,
-                slime_chance: 0.0,
+                slime_chance: Given::Everywhere(0.0),
                 border: (-3e7, -3e7, 3e7, 3e7),
             };
             let player = Player {
@@ -499,7 +520,7 @@ pub(crate) mod parity {
             darken: case.field("darken")?.as_i32()?,
             thundering: case.field("thundering")?.as_bool()?,
             difficulty: case.field("difficulty")?.as_i32()?,
-            slime_chance: case.field("slime_chance")?.as_f64()?,
+            slime_chance: Given::Everywhere(case.field("slime_chance")?.as_f64()?),
             border: (-29_999_984.0, -29_999_984.0, 29_999_984.0, 29_999_984.0),
         };
         Ok((scene, players, env))
@@ -553,9 +574,6 @@ pub(crate) mod parity {
             let facts = SPAWN.get().ok_or("spawn facts not installed")?;
             let world = world(&scene, &env, Vec::new(), Vec::new(), None)?;
             let (x, y, z) = pos;
-            if !patrol::biome_allows(&world, [x, y, z]) {
-                return Ok((Vec::new(), random));
-            }
             let kind = facts.kind(kind).ok_or("no spawn facts for the type")?;
             let mut random = Random::legacy_at(random);
             let members = patrol::members(&world, kind, [x, y, z], size, &mut random);

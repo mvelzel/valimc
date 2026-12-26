@@ -76,8 +76,8 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `CREAKING_ACTIVE`, as the heart's state.
-    fn rooted_state(&self) -> (&'static str, i32) {
-        if self.redstone.creakings {
+    fn rooted_state(&self, pos: [i32; 3]) -> (&'static str, i32) {
+        if self.here(|a| &a.creakings, pos) {
             ("awake", AWAKE)
         } else {
             ("dormant", DORMANT)
@@ -94,7 +94,7 @@ impl<W: World> Engine<'_, W> {
         if (placed || self.rules.hearts.uprooted(&self.rules.table, state))
             && self.rooted(pos, state) == Some(true)
         {
-            self.turn_heart(pos, state, self.rooted_state().0);
+            self.turn_heart(pos, state, self.rooted_state(pos).0);
         }
         true
     }
@@ -121,7 +121,7 @@ impl<W: World> Engine<'_, W> {
             Some(rooted) => rooted || held,
         };
         let (name, found) = if rooted {
-            self.rooted_state()
+            self.rooted_state(pos)
         } else {
             ("uprooted", UPROOTED)
         };

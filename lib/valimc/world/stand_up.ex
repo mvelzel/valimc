@@ -16,7 +16,7 @@ defmodule Valimc.World.StandUp do
   alias Valimc.Blocks.RespawnAnchor
   alias Valimc.Data.{BlockFacts, Blocks, Float32, Mth, SleepFacts}
   alias Valimc.Physics.{CollisionContext, Kernel}
-  alias Valimc.World.Border
+  alias Valimc.World.{Attributes, Border}
 
   # A standing player's box: 0.6F wide and 1.8F high, widened to doubles.
   @half_width 0.30000001192092896
@@ -100,7 +100,7 @@ defmodule Valimc.World.StandUp do
     cond do
       name == "respawn_anchor" ->
         charges = RespawnAnchor.charges(state)
-        works = SleepFacts.dimension(dimension).respawn_anchor_works
+        works = Attributes.anchor_works?(dimension, position)
 
         with {:works, true} <- {:works, works and (forced or charges > 0)},
              {_, _, _} = at <- anchor(view, position, border) do
@@ -111,7 +111,8 @@ defmodule Valimc.World.StandUp do
           _ -> nil
         end
 
-      SleepFacts.bed(name) != nil and sets_spawn?(SleepFacts.bed_rule(name, dimension), dark) ->
+      SleepFacts.bed(name) != nil and
+          sets_spawn?(Attributes.bed_rule(name, dimension, position), dark) ->
         facing = String.to_existing_atom(properties["facing"])
 
         case bed(view, position, facing, yaw, border) do

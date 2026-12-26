@@ -60,7 +60,7 @@ use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outco
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered};
 use crate::mobs::level::Level;
 use crate::mobs::living::{body, items, mob as living_mob};
-use crate::mobs::model::{Body, FamilyData, MobMotion, NativeMob, Slot};
+use crate::mobs::model::{Body, FamilyData, Mob, MobMotion, NativeMob, Slot};
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{inflate, intersects, Entity, Ref, SensedItem, Uuid};
 use crate::mobs::term::{Atom, Map, Value, NIL};
@@ -479,6 +479,16 @@ pub trait Species: Send + Sync + Sized + 'static {
         _body: &mut Body,
         _uuid: &Uuid,
         _at: [f64; 3],
+        _damage: f64,
+        _events: &mut Vec<Event>,
+    ) {
+    }
+
+    fn armor_hurt(
+        &self,
+        _rules: &Rules,
+        _mob: &mut Mob,
+        _uuid: &Uuid,
         _damage: f64,
         _events: &mut Vec<Event>,
     ) {
@@ -1398,6 +1408,17 @@ impl<S: Species> Family for Animal<S> {
         events: &mut Vec<Event>,
     ) {
         self.species.absorbed(rules, body, uuid, at, damage, events);
+    }
+
+    fn armor_hurt(
+        &self,
+        rules: &Rules,
+        mob: &mut Mob,
+        uuid: &Uuid,
+        damage: f64,
+        events: &mut Vec<Event>,
+    ) {
+        self.species.armor_hurt(rules, mob, uuid, damage, events);
     }
 
     fn armor_sound(&self) -> Option<SoundRef> {

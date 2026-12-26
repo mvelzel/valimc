@@ -189,8 +189,25 @@ day =
     [day_file] ->
       samples = JSON.decode!(File.read!(day_file))["samples"]
 
-      {:ok, ours} =
-        Valimc.Native.redstone_day(rules, for([t, r, th | _] <- samples, do: {t, r, th}))
+      float = fn bits ->
+        <<value::float-32>> = <<bits::32>>
+        value
+      end
+
+      ours =
+        for [ticks, rain, thunder | _] <- samples do
+          moment = %{
+            clocks: %{"minecraft:overworld" => ticks},
+            rain: float.(rain),
+            thunder: float.(thunder)
+          }
+
+          %{sky_darken: darken, sun_angle: {sun, []}} =
+            Valimc.World.Attributes.for_blocks(:overworld, moment)
+
+          <<bits::32>> = <<sun::float-32>>
+          {darken, bits}
+        end
 
       bad =
         Enum.zip(samples, ours)

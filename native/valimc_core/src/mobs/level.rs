@@ -123,6 +123,11 @@ pub trait Environment {
     fn light(&self, p: [i32; 3]) -> Option<(u8, u8)>;
     /// The biome registry id (`Level.getBiome`), None where unknown.
     fn biome(&self, p: [i32; 3]) -> Option<u16>;
+    /// The biome of the block's quart (`getNoiseBiomeAtPosition`), which environment
+    /// attributes go by.
+    fn quart_biome(&self, p: [i32; 3]) -> Option<u16> {
+        self.biome(p)
+    }
     /// Rain at a body's feet and at height `top` (`isInRain`); None: the
     /// world has no rain reader (nothing is rained on).
     fn rain(&self, _position: [f64; 3], _top: f64) -> Option<bool> {
@@ -203,6 +208,11 @@ impl Environment for Store<'_> {
         self.store.noise_biome(quart, self.plains)
     }
 
+    fn quart_biome(&self, p: [i32; 3]) -> Option<u16> {
+        self.store
+            .noise_biome((p[0] >> 2, p[1] >> 2, p[2] >> 2), self.plains)
+    }
+
     fn find(
         &self,
         chunk: (i32, i32),
@@ -259,7 +269,8 @@ pub struct Level<'a> {
     pub fixed_time: bool,
     /// `isThundering`.
     pub thundering: bool,
-    pub monsters_burn: bool,
+    /// What environment attributes say here now (`Level::here`).
+    pub attributes: crate::attribute::MobAttributes,
     pub halloween: bool,
     pub rules: Rules,
     /// False: no mob's goals run.
@@ -344,12 +355,8 @@ pub struct Level<'a> {
     pub missed: std::cell::RefCell<std::collections::BTreeSet<[u8; 16]>>,
     /// The containers players have open (a cat sits on no open chest).
     pub open: Vec<[i32; 3]>,
-    /// The day timeline's `gameplay/cat_waking_up_gift_chance`.
-    pub cat_gift: f64,
     /// `Level.isRaining`.
     pub raining: bool,
-    /// `gameplay/bees_stay_in_hive`: at night and in any rain.
-    pub bees_stay: bool,
     /// What the packs whose members finish their spawn in their own first
     /// ticks share (VMC-097d), the group's.
     pub packs: super::ai::spawn_group::Packs,
@@ -382,7 +389,7 @@ impl<'a> Level<'a> {
             bright: false,
             fixed_time: false,
             thundering: false,
-            monsters_burn: false,
+            attributes: Default::default(),
             halloween: false,
             rules: Rules::default(),
             goals: true,
@@ -418,9 +425,7 @@ impl<'a> Level<'a> {
             abroad: Vec::new(),
             missed: Default::default(),
             open: Vec::new(),
-            cat_gift: 0.0,
             raining: false,
-            bees_stay: false,
             hives: HashMap::new(),
         }
     }
@@ -689,6 +694,18 @@ impl<'a> Level<'a> {
     /// `World.biome/2`'s registry id: plains where unknown.
     pub fn biome(&self, p: [i32; 3]) -> u16 {
         self.environment.biome(p).unwrap_or_else(|| self.plains())
+    }
+
+    /// The value of an environment attribute at a position.
+    pub fn here<T: Clone>(
+        &self,
+        which: impl Fn(&crate::attribute::MobAttributes) -> &crate::attribute::Attribute<T>,
+        position: [f64; 3],
+    ) -> T {
+        let block = position.map(|v| v.floor() as i32);
+        which(&self.attributes)
+            .at(|| self.environment.quart_biome(block))
+            .clone()
     }
 
     /// `World.biome/2`'s name.

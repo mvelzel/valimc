@@ -1,11 +1,16 @@
+alias Valimc.Data.{Blocks, Tags}
 alias Valimc.World.Chunk
 [trace_path, output] = System.argv()
 Chunk.load!()
 columns = :json.decode(File.read!(trace_path))
+# A column nothing changed: grass on top, and below it what stops motion.
+solid = MapSet.new(Tags.ids(Tags.current(), "block", "blocks_motion_in_heightmap"))
+top = Enum.find(63..-64//-1, &(Blocks.block_id(Chunk.base(&1)) in solid))
 
 {_, _, rows} =
-  Enum.reduce(0..104, {%{}, Map.new(0..255, &{&1, [128, 128]}), []}, fn step,
-                                                                        {edits, expected, rows} ->
+  Enum.reduce(0..104, {%{}, Map.new(0..255, &{&1, [128, top + 65]}), []}, fn step,
+                                                                             {edits, expected,
+                                                                              rows} ->
     {edits, expected} =
       Enum.reduce(columns, {edits, expected}, fn row, {edits, expected} ->
         [y, block, heights] = Enum.at(row["steps"], step)

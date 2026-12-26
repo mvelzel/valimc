@@ -123,7 +123,7 @@ for row <- hurts do
   motion = %Valimc.Entity.ItemMotionState{health: row["health"]}
 
   {health, removed} =
-    if row["kind"] == "nether_star" and Armor.resists_explosion?(ItemStack.new("nether_star")),
+    if row["kind"] == "nether_star" and Armor.resists?(ItemStack.new("nether_star"), :explosion),
       do: {row["health"], false},
       else: (fn {m, gone} -> {m.health, gone} end).(ItemBurning.hurt(motion, row["damage"]))
 

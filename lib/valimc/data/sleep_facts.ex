@@ -1,9 +1,8 @@
 defmodule Valimc.Data.SleepFacts do
   @moduledoc """
   What beds, sleep and respawn points read beyond the block facts
-  (`priv/physics/sleep.json`, `SleepOracle facts`, VMC-040a): each
-  dimension's bed rules and whether respawn anchors work there, each bed's
-  rule and sleep heights, the entity types that keep a player from resting,
+  (`priv/physics/sleep.json`, `SleepOracle facts`, VMC-040a): the environment
+  attribute with each bed's rule (`Valimc.World.Attributes.bed_rule/3`) and its sleep heights, the entity types that keep a player from resting,
   and per block state the inputs of vanilla's stand-up search
   (`DismountHelper`): whether it suffocates, is dangerous to a player or is
   `invalid_spawn_inside`, and the top of its non-climbable collision shape.
@@ -11,26 +10,6 @@ defmodule Valimc.Data.SleepFacts do
   use Valimc.Data.Facts, "physics/sleep.json"
   use Valimc.Data.Tags
   import Bitwise
-
-  @rule fn r ->
-    %{
-      can_sleep: String.to_atom(r["can_sleep"]),
-      can_set_spawn: String.to_atom(r["can_set_spawn"]),
-      destroy_on_use: r["destroy_on_use"],
-      destroy_on_leave: r["destroy_on_leave"],
-      error: r["error"]
-    }
-  end
-
-  @dimensions Map.new(@facts["dimensions"], fn {"minecraft:" <> name, d} ->
-                {name,
-                 %{
-                   bed_rule: @rule.(d["bed_rule"]),
-                   straw_bed_rule: @rule.(d["straw_bed_rule"]),
-                   respawn_anchor_works: d["respawn_anchor_works"],
-                   fixed_time: d["fixed_time"]
-                 }}
-              end)
 
   @beds Map.new(@facts["beds"], fn {"minecraft:" <> name, b} ->
           {name,
@@ -59,14 +38,8 @@ defmodule Valimc.Data.SleepFacts do
     {flags, floors, List.to_tuple(facts["floors"])}
   end
 
-  @doc "The rules of `dimension` (an atom such as `:overworld`)."
-  def dimension(dimension), do: Map.fetch!(@dimensions, Atom.to_string(dimension))
-
   @doc "The bed facts of block `name` (without namespace), or nil when it is no bed."
   def bed(name), do: Map.get(@beds, name)
-
-  @doc "The rule a bed of block `name` follows in `dimension`."
-  def bed_rule(name, dimension), do: Map.fetch!(dimension(dimension), bed(name).rule)
 
   @doc "Whether entities of `type` (`\"minecraft:...\"`) keep a player from resting."
   def rest_preventing?(type), do: MapSet.member?(@rest, type)

@@ -13,14 +13,14 @@ defmodule Valimc.Blocks.TurtleEgg do
 
   tagged(sand(tags), do: MapSet.new(ids(tags, "block", "sand")))
 
-  @doc "A random tick with the region's `context` (its `hatch_chance`)."
+  @doc "A random tick with the region's `context` (its `hatch_chance` at a position)."
   @impl true
   def random_tick(position, state, read, _random, %{hatch_chance: chance}),
-    do: hatch(position, state, read, chance)
+    do: hatch(position, state, read, chance.(position))
 
   @impl true
   def random_tick(position, state, read, random),
-    do: random_tick(position, state, read, random, %{hatch_chance: 0.002})
+    do: random_tick(position, state, read, random, %{hatch_chance: fn _ -> 0.002 end})
 
   @doc """
   `randomTick` at hatch chance `chance`: the effects (crack or hatch) when

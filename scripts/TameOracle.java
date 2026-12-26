@@ -72,6 +72,8 @@ public class TameOracle {
     var at = new Vec3(.5, 64, .5);
     if (m instanceof SulfurCube c) cube(c, data);
     else AnimalOracle.setup(m, new AnimalOracle.Beast(type, at, 0, seed, age, data), players);
+    // What it wears counts.
+    var changed = LivingEntity.class.getDeclaredMethod("detectEquipmentUpdates"); changed.setAccessible(true); changed.invoke(m);
     m.snapTo(at.x, at.y, at.z, 0, 0);
     m.setSilent(false);
     // Ticked before: what it puts on is heard.

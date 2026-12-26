@@ -203,6 +203,8 @@ public class CombatOracle {
           row.addProperty("message_id", h.value().msgId());
           row.addProperty("scaling", h.value().scaling().getSerializedName());
           row.addProperty("sound", h.value().effects().sound().location().toString());
+          row.addProperty("exhaustion", (double) h.value().exhaustion());
+          row.addProperty("death_message_type", h.value().deathMessageType().getSerializedName());
           damageTypes.add(h.key().identifier().toString(), row);
         });
     out.add("damage_types", damageTypes);

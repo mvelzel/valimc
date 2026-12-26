@@ -23,7 +23,7 @@ defmodule Valimc.Player.SpawnBlocks do
   alias Valimc.Menus.Inventory
   alias Valimc.Player.{Input, RespawnPoint, Sleep, Swing}
   alias Valimc.World
-  alias Valimc.World.{Explosion, Sounds, View}
+  alias Valimc.World.{Attributes, Explosion, Sounds, View}
 
   @doc "The use of the block at `position`: `{:used, state}` or `:pass`."
   def use(state, position, request) do
@@ -67,7 +67,7 @@ defmodule Valimc.Player.SpawnBlocks do
     if other_state != nil and Sleep.name(other_state) == Sleep.name(block) and
          Sleep.part(other_state) != part do
       {head, head_state} = if part == "head", do: {position, block}, else: {other, other_state}
-      rule = SleepFacts.bed_rule(Sleep.name(block), dimension)
+      rule = Attributes.bed_rule(Sleep.name(block), dimension, head)
 
       cond do
         rule.destroy_on_use ->
@@ -110,7 +110,7 @@ defmodule Valimc.Player.SpawnBlocks do
 
   defp anchor(state, position, block, request, off) do
     held = Inventory.held(state.inventory, request.hand)
-    works = SleepFacts.dimension(state.player.dimension).respawn_anchor_works
+    works = Attributes.anchor_works?(state.player.dimension, position)
 
     case RespawnAnchor.use(block, request.hand, held, off, works) do
       {:charge, charged} -> {:used, charge(state, position, {block, charged}, held, request.hand)}

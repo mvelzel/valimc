@@ -39,7 +39,7 @@ defmodule Valimc.Player.Explosions do
           count,
           knockback,
           Explosion.small?(explosion),
-          explosion.wind
+          explosion.shown || explosion.wind
         )
 
       send_packets(state, [packet])
@@ -72,7 +72,7 @@ defmodule Valimc.Player.Explosions do
 
       # A wind burst's calculator pushes no flying creative player.
       impulse =
-        if explosion.wind != false and player.abilities.flying,
+        if (explosion.wind != false or explosion.shown != nil) and player.abilities.flying,
           do: {0.0, 0.0, 0.0},
           else:
             center

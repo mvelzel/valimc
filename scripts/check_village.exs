@@ -227,6 +227,17 @@ native_insert = fn ref, id, entry ->
   {id, entry |> Map.put(:body, row) |> Map.merge(%{native: ref, made: entry.body})}
 end
 
+# The sky and the villagers' schedule at an overworld time without rain.
+moment = &%{clocks: %{"minecraft:overworld" => &1}, rain: 0.0, thunder: 0.0}
+attributes = &Valimc.World.Attributes.for_mobs(:overworld, moment.(&1))
+
+scheduled = fn m, time ->
+  {activity, []} =
+    Map.fetch!(attributes.(time), if((m["age"] || 0) < 0, do: :baby_villager, else: :villager))
+
+  activity
+end
+
 checked =
   for c <- cases, reduce: 0 do
     count ->
@@ -238,7 +249,7 @@ checked =
       # the overworld's sky darkens by less than 4.
       bright = fn time ->
         c["real_sky"] == true and
-          Valimc.World.Spawning.darken("minecraft:overworld", time, 0.0, 0.0) < 4
+          Valimc.World.Attributes.sky_darken(:overworld, moment.(time)) < 4
       end
 
       # The players standing in the scene (VMC-044c1), as MobAiOracle's.
@@ -402,7 +413,9 @@ checked =
                  row <- c["ticks"],
                  %{"reseeded" => seeds} <- [Enum.at(row["mobs"], i)],
                  do: keyed.(seeds)
-               ), {start, start, JavaRandom.new(m["seed"]), if(m["slept"] >= 0, do: m["slept"])}}
+               ),
+               {scheduled.(m, start), start, JavaRandom.new(m["seed"]),
+                if(m["slept"] >= 0, do: m["slept"])}}
             end
 
           mob = %{body.mob | ai: %{random: JavaRandom.new(m["seed"])}, no_ai: m["no_ai"]}
@@ -552,7 +565,8 @@ checked =
               difficulty: :normal,
               darken: 0,
               bright: bright.(time),
-              monsters_burn: false,
+              # No sun burns a zombie of these scenes.
+              attributes: %{attributes.(time) | monsters_burn: false},
               halloween: false,
               mob_griefing: true,
               mob_drops: true,

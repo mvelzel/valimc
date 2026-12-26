@@ -269,7 +269,6 @@ fn fluid_scene(
     let absent = Default::default();
     let mut positions = chunk_ticks.map(|(seed, _)| RandomTicks::new(64, seed));
     let mut out = Vec::new();
-    let mut blossoms = None;
     let mut catalysts: Vec<([i32; 3], Vec<Cursor>)> = Vec::new();
     let run = |scene: &mut Scene, input: &Input, random: &mut Random| -> Result<Outcome, Atom> {
         let stores: Vec<&ColumnStore> = scene.stores.iter().collect();
@@ -308,8 +307,6 @@ fn fluid_scene(
                     let actions = [Action::RandomTick { pos, rain: false }];
                     let input = Input {
                         actions: &actions,
-                        blossoms_open: blossoms,
-                        creakings: blossoms == Some(true),
                         options,
                         level: Some(&level),
                         ..Input::default()
@@ -327,7 +324,6 @@ fn fluid_scene(
                     }];
                     let input = Input {
                         actions: &actions,
-                        creakings: blossoms == Some(true),
                         options,
                         level: Some(&level),
                         ..Input::default()
@@ -341,10 +337,10 @@ fn fluid_scene(
                     add_cursors(cursors, pos, value as i32 & 0xfff);
                 }
                 7 => {
-                    blossoms = [Some(false), Some(true)]
-                        .get(value as usize)
-                        .copied()
-                        .flatten()
+                    let open = [Some(false), Some(true)].get(value as usize).copied();
+                    let open = open.flatten();
+                    level.attributes.eyeblossoms = open.into();
+                    level.attributes.creakings = (open == Some(true)).into();
                 }
                 8 | 9 => {
                     let [x, y, z] = pos.map(f64::from);
@@ -422,8 +418,6 @@ fn fluid_scene(
             let input = Input {
                 ticks: &block_ticks,
                 fluid_ticks: &fluid_ticks,
-                blossoms_open: blossoms,
-                creakings: blossoms == Some(true),
                 options,
                 level: Some(&level),
                 ..Input::default()

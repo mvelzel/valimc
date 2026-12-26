@@ -4,7 +4,7 @@ defmodule Mix.Tasks.Valimc.WorldgenPacks do
       mix valimc.worldgen_packs WORLD
 
   Runs the fact oracles that give `priv/worldgen` with the world's data packs
-  (`WORLD/datapacks`, folders and zips, after vanilla's in name order) into
+  (`WORLD/datapacks`, folders and zips, those chosen) into
   `WORLD/worldgen/DIGEST/` (`Valimc.Worldgen.Datapacks`, VMC-028c), and checks that
   ValiMC can generate them. Needs the research toolchain (Java 25 and the pinned
   jar, `scripts/java_tool.py`); run it whenever the packs change, with the
@@ -22,6 +22,7 @@ defmodule Mix.Tasks.Valimc.WorldgenPacks do
     Mix.Task.run("app.config")
     Valimc.Protocol.Data.load!()
     world = Path.expand(world)
+    Valimc.Storage.PackRegistries.in_force!(world)
 
     case Datapacks.digest(world) do
       nil ->

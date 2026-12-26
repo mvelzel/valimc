@@ -31,14 +31,11 @@ defmodule Valimc.Player.Spear do
   alias Valimc.Living.Spear, as: Rules
   alias Valimc.Menus.Inventory
   alias Valimc.Physics.Clip
-  alias Valimc.Player.{Attack, Input, Kinetics, Movement, Use, Vitals}
-  alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets}
+  alias Valimc.Player.{Attack, Enchantments, Input, Movement, Use, Vitals}
+  alias Valimc.Protocol.{CombatPackets, EntityPackets}
   alias Valimc.World
   alias Valimc.World.Region
-  import Valimc.Protocol.Codec, only: [send_packets: 2]
-  import Bitwise, only: [&&&: 2]
 
-  @player EntityTypes.id("minecraft:player")
   # `EntityEvent` of a charge that met a body: the client plays its hit sound.
   @kinetic_hit 2
 
@@ -180,62 +177,15 @@ defmodule Valimc.Player.Spear do
 
           levels ->
             :post_piercing_attack
-            |> Enchant.entity_hook(Enum.sort(levels), %{this: view(state)}, :mainhand)
-            |> Enum.reduce(state, &lunge_action(&2, &1))
+            |> Enchant.entity_hook(
+              Enum.sort(levels),
+              %{this: Enchantments.here(state)},
+              :mainhand
+            )
+            |> Enum.reduce(state, &Enchantments.act(&2, &1, nil))
         end
     end
   end
-
-  # Lunge's requirements read the player: no vehicle, not gliding, not in
-  # water, and in creative or fed above 6.
-  defp view(state) do
-    player = state.player
-
-    Enchant.entity(
-      type_id: @player,
-      on_ground: player.motion.on_ground,
-      fall_distance: player.motion.fall_distance * 1.0,
-      fall_flying: (player.input.shared_flags &&& 0x80) != 0,
-      in_water: in_water?(player),
-      player: {Atom.to_string(player.game_mode.current), player.food.level}
-    )
-  end
-
-  defp in_water?(player) do
-    case Valimc.Player.PoseQuery.run(player) do
-      {:ok, %{kinetics: kinetics}} -> Map.get(kinetics, :water, false)
-      _ -> false
-    end
-  end
-
-  # `ApplyEntityImpulse`: along the look, sent to the player alone.
-  defp lunge_action(%{player: player} = state, {:impulse, direction, scale, magnitude}) do
-    {dx, dy, dz} = Rules.impulse(direction, scale, magnitude, player.pitch, player.yaw)
-    {x, y, z} = Kinetics.velocity(player)
-    velocity = {x + dx, y + dy, z + dz}
-
-    if Map.has_key?(player, :motion) and Kinetics.admissible?(player, velocity) do
-      player = %{player | motion: %{player.motion | velocity: velocity}}
-      state = %{state | player: Valimc.Player.Impulse.extend(player, 10)}
-      send_packets(state, [EntityPackets.motion(player.entity_id, velocity)])
-      state
-    else
-      state
-    end
-  end
-
-  defp lunge_action(state, {:exhaustion, amount}),
-    do: Vitals.apply_effect_action(state, {:exhaust, amount})
-
-  defp lunge_action(state, {:item_damage, n}), do: Attack.wear(state, :main, n)
-
-  defp lunge_action(state, {:sound, name, volume, pitch}) do
-    %{x: x, y: y, z: z} = state.player
-    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-    Attack.broadcast(state, CombatPackets.sound(name, "player", {x, y, z}, volume, pitch, seed))
-  end
-
-  defp lunge_action(state, _action), do: state
 
   # `Player.stabAttack` on one body with the item in `hand`: `{state,
   # affected}`. `base` is the damage before the enchantments; `using`
@@ -245,28 +195,28 @@ defmodule Valimc.Player.Spear do
     %{damage: dealt, knockback: knocks} = holds
     weapon = Inventory.held(state.inventory, hand)
     player = state.player
-    levels = Attack.enchantments(weapon)
-    target = EntityTypes.id(view.type)
-    enchanted = EnchantmentEffects.damage(levels, target, @player, Float32.round(base))
+    levels = Enchant.levels(weapon)
+    source = DamageSource.new(Weapons.damage_type(weapon, :player_attack))
+    met = Enchantments.blow(state, view.type, source)
+    enchanted = Enchant.value(:damage, levels, met, Float32.round(base))
     {amount, magic} = Rules.stab(Float32.round(base), enchanted, strength, using, dealt)
 
     knockback =
       Float32.round(
-        EnchantmentEffects.knockback(
+        Enchant.value(
+          :knockback,
           levels,
-          target,
-          @player,
+          met,
           Float32.round(Attack.attribute(weapon, "minecraft:attack_knockback", player.living))
         ) / 2.0
       )
 
     me = Attack.attacker(state, weapon)
-    motion = player.motion
 
     blow = %{stab: hand, using: using, view: view, weapon: weapon, magic: magic, knocks: knocks}
 
     request = %{
-      source: DamageSource.new(Weapons.damage_type(weapon, :player_attack)),
+      source: source,
       amount: amount,
       attacker: me,
       direct: me,
@@ -274,7 +224,7 @@ defmodule Valimc.Player.Spear do
       extra_knockback: {knockback, Melee.facing(player.yaw)},
       post_attack: true,
       stab: {dealt, knocks},
-      attacker_motion: {motion.fall_distance * 1.0, motion.on_ground, player.abilities.flying}
+      seen: Enchantments.view(state)
     }
 
     if view.kind == :player do
@@ -315,7 +265,7 @@ defmodule Valimc.Player.Spear do
   defp stabbed(state, %{view: view} = blow, %{hurt: hurt} = outcome) do
     actual = if hurt, do: Float32.round(outcome.previous - outcome.health), else: 0.0
     Attack.dealt(state, blow.weapon, view, actual)
-    state = if hurt, do: Valimc.Player.Enchantments.attacked(state, outcome, view), else: state
+    state = if hurt, do: Enchantments.attacked(state, outcome, view), else: state
     state = Valimc.Player.Fights.dealt(state, view)
 
     state =

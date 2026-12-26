@@ -994,7 +994,7 @@ impl<W: World> Engine<'_, W> {
                     return Plan::default();
                 }
                 // A propagule on the ground needs no light.
-                if !propagule && self.raw_brightness(above, self.redstone.sky_darken) < 9 {
+                if !propagule && self.raw_brightness(above, self.level.attributes.sky_darken) < 9 {
                     return Plan::default();
                 }
                 if self.world.next_int(7) == 0 {

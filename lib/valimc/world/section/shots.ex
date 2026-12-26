@@ -23,16 +23,27 @@ defmodule Valimc.World.Section.Shots do
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Statistics
-  alias Valimc.World.{BlockBatch, Clock, EntityPortals, Explosion, GameEvents, Hearts, Jobs}
+
+  alias Valimc.World.{
+    Attributes,
+    BlockBatch,
+    Clock,
+    EntityPortals,
+    Explosion,
+    GameEvents,
+    Hearts,
+    Jobs
+  }
+
   alias Valimc.World.Projectiles
   require Hearts
   alias Valimc.World.Scoreboard.Allies
 
   alias Valimc.World.Section.{
     Arena,
+    Enchanted,
     Fishing,
     Hangings,
-    Hives,
     ItemSpawners,
     Pearls,
     Plans,
@@ -112,6 +123,7 @@ defmodule Valimc.World.Section.Shots do
   defp tick_shots(state, [], []), do: state
 
   defp tick_shots(state, projectiles, clouds) do
+    {projectiles, state} = Enum.map_reduce(projectiles, state, &enchanted/2)
     {projectiles, state} = Pearls.leave(state, projectiles)
     {projectiles, state} = travel(state, projectiles)
     targets = projectile_targets(state)
@@ -125,7 +137,7 @@ defmodule Valimc.World.Section.Shots do
         Enum.sort(projectiles),
         part_targets,
         Clock.border_snapshot(),
-        state.dimension == :the_nether
+        Attributes.fast_lava?(state.dimension)
       )
 
     {difficulty, _} = Clock.difficulty()
@@ -383,6 +395,30 @@ defmodule Valimc.World.Section.Shots do
   defp shooter(%{body: %{data: %{owner: %{player: true, uuid: uuid}}}}), do: uuid
   defp shooter(_entry), do: nil
 
+  # A projectile's owner as a hit's attacker.
+  defp owner(%{body: %{data: %{owner: %{} = owner}}}), do: Projectile.attacker(owner)
+  defp owner(_entry), do: nil
+
+  # What its weapon's enchantments do with a projectile that has just been shot
+  # (`Projectile.applyOnProjectileSpawned`).
+  defp enchanted({id, %{entity: e, body: %{data: %{enchanted: actions}} = body} = entry}, state) do
+    body = %{body | data: Map.delete(body.data, :enchanted)}
+    {pushes, actions} = Enum.split_with(actions, &match?({:impulse, _, _, _}, &1))
+
+    velocity =
+      Enum.reduce(pushes, body.velocity, fn {:impulse, direction, scale, magnitude}, {x, y, z} ->
+        {dx, dy, dz} =
+          Valimc.Living.Spear.impulse(direction, scale, magnitude, body.pitch, body.yaw)
+
+        {x + dx, y + dy, z + dz}
+      end)
+
+    entry = %{entry | body: %{body | velocity: velocity}}
+    {{id, entry}, projectile_effect(state, entry, {:enchanted, actions, {e.x, e.y, e.z}})}
+  end
+
+  defp enchanted(projectile, state), do: {projectile, state}
+
   defp vex_owner(%{data: %{owner: <<_::binary-size(16)>> = owner}}), do: owner
   defp vex_owner(_body), do: nil
 
@@ -484,7 +520,10 @@ defmodule Valimc.World.Section.Shots do
     {hurt, state}
   end
 
-  defp projectile_outcome(state, %{ref: {:mob, sid}} = target, hit) do
+  defp projectile_outcome(state, target, hit),
+    do: hit_outcome(state, target, Enchanted.weathered(state, target, hit))
+
+  defp hit_outcome(state, %{ref: {:mob, sid}} = target, hit) do
     case group_entry(state, sid) do
       {key, store, %{entity: %{uuid: uuid}} = entry} ->
         if Map.get(target, :uuid, uuid) == uuid do
@@ -527,7 +566,7 @@ defmodule Valimc.World.Section.Shots do
                 state
             end
 
-          {outcome, state}
+          {outcome, Enchanted.after_hit(state, entry, hit, outcome)}
         else
           {%{hurt: false}, state}
         end
@@ -539,7 +578,7 @@ defmodule Valimc.World.Section.Shots do
 
   # The same way an explosion reaches it, so a fireball's or a skull's own
   # hit comes before its blast (VMC-045b2a).
-  defp projectile_outcome(state, %{ref: {:player, uuid}}, hit) do
+  defp hit_outcome(state, %{ref: {:player, uuid}}, hit) do
     effect = {:players, {:hit, uuid, hit}}
     {%{hurt: true}, %{state | sibling_effects: state.sibling_effects ++ [effect]}}
   end
@@ -600,8 +639,11 @@ defmodule Valimc.World.Section.Shots do
   def projectile_effect(state, _entry, {kind, record}) when kind in [:spawn, :cloud],
     do: commit_landings(state, %{}, [record])
 
-  def projectile_effect(state, entry, {:bolt, position}),
-    do: create_group_body(state, World.Lightning.record(position, false, shooter(entry)))
+  # What the enchantments of its weapon do where it hit (VMC-008c4).
+  def projectile_effect(state, entry, {:enchanted, actions, at}) do
+    by = owner(entry)
+    Enum.reduce(actions, state, &Enchanted.act(&2, Enchanted.body(entry), at, &1, by))
+  end
 
   # What the hit before it killed is dead, and has dropped what it left.
   def projectile_effect(state, _entry, {:explode, explosion}),
@@ -1585,33 +1627,24 @@ defmodule Valimc.World.Section.Shots do
   def native_level(dimension, tick) do
     {min_y, height} = Valimc.World.Dimension.bounds(dimension)
     {difficulty, _} = Valimc.World.Clock.difficulty()
-    day = Clock.day_ticks()
-    name = Valimc.World.Dimension.name(dimension)
-    overworld = dimension == :overworld
-
-    %{rain_level: rain, thunder_level: thunder} =
-      if overworld, do: Clock.weather(), else: %{rain_level: 0.0, thunder_level: 0.0}
-
+    moment = Attributes.moment(dimension)
     {zoom_seed, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)
 
-    thunder = Valimc.Data.Float32.round(thunder * rain)
-    darken = Valimc.World.Spawning.darken(name, day, rain, thunder)
+    darken = Attributes.sky_darken(dimension, moment)
 
     border = Valimc.World.Clock.border_snapshot()
-    fixed_time = Valimc.Data.SleepFacts.dimension(dimension).fixed_time
+    fixed_time = Valimc.World.Dimension.facts(dimension).fixed_time
 
     %{
       time: tick || 0,
-      day: day,
+      day: Clock.day_ticks(),
       difficulty: elem({:peaceful, :easy, :normal, :hard}, difficulty.level),
       darken: darken,
       bright: not fixed_time and darken < 4,
-      thundering: thunder > 0.9,
+      thundering: moment.thunder > 0.9,
       fixed_time: fixed_time,
-      monsters_burn: overworld and Valimc.Data.HostileFacts.monsters_burn?(day),
-      cat_gift: if(overworld, do: Valimc.Data.AnimalFacts.cat_gift(day), else: 0.0),
-      raining: overworld and Clock.weather().wet,
-      bees_stay: Hives.stay?(dimension),
+      attributes: Attributes.for_mobs(dimension, moment),
+      raining: Attributes.weather?(dimension) and Clock.overworld_weather().wet,
       halloween: halloween?(),
       mob_griefing: Valimc.World.GameRules.get(:mob_griefing),
       mob_drops: Valimc.World.GameRules.get(:mob_drops),

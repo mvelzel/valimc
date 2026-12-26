@@ -218,7 +218,10 @@ defmodule Valimc.Commands.Targets do
   def alive?(_player), do: true
 
   # The slim row of the player of connection `pid`, if it is ready.
-  defp row(pid), do: :ets.select(Valimc.Player.PlayerList, specs(pid))
+  defp row(pid) do
+    Valimc.Player.PlayerList.settle()
+    :ets.select(Valimc.Player.PlayerList, specs(pid))
+  end
 
   defp specs(pid) do
     variables = Enum.with_index(@fields, &{&1, :"$#{&2 + 2}"})
@@ -231,6 +234,7 @@ defmodule Valimc.Commands.Targets do
 
   # Slim rows of ready players, in `pids` (`:all`: every one).
   defp projections(pids) do
+    Valimc.Player.PlayerList.settle()
     rows = :ets.select(Valimc.Player.PlayerList, specs(:"$1"))
     if pids == :all, do: rows, else: Enum.filter(rows, &MapSet.member?(pids, &1.pid))
   end

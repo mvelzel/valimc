@@ -245,7 +245,7 @@ defmodule Valimc.WildRegionTest do
       &Map.get(%{{0, 63, 0} => floor, {0, 64, 0} => portal, {0, 65, 0} => portal}, &1, 0)
     end
 
-    context = %{piglin_chance: 2, spawns_near?: fn _ -> true end}
+    context = %{piglin_chance: fn _ -> 2 end, spawns_near?: fn _ -> true end}
     tick = &NetherPortal.random_tick({0, 65, 0}, portal, world.(&1), fn 2000 -> &2 end, &3)
 
     assert [{:mob, "minecraft:zombified_piglin", {0.5, 64.0, 0.5}, opts}] =

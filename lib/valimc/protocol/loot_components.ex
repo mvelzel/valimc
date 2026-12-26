@@ -10,16 +10,13 @@ defmodule Valimc.Protocol.LootComponents do
   identifier, map decorations are `[{key, type, x, z, rotation}]` sorted by key.
   """
   alias Valimc.Data.NBT
-  alias Valimc.Data.EffectTypes
+  alias Valimc.Data.{EffectTypes, Registries}
   alias Valimc.Protocol.Wire
 
-  @instruments Valimc.Protocol.Data.registries()["minecraft:instrument"]
-  @instrument_ids @instruments |> Enum.with_index() |> Map.new()
+  @instrument "minecraft:instrument"
   @max_entries 256
   # `SuspiciousStewEffects.Entry`'s default duration, left out when written.
   @default_duration 160
-
-  def instruments, do: @instruments
 
   ## Stew effects
 
@@ -82,7 +79,7 @@ defmodule Valimc.Protocol.LootComponents do
       duration =
         case entry["duration"] do
           nil -> @default_duration
-          {:int, duration} -> duration
+          duration -> NBT.to_integer(duration, 32)
         end
 
       {qualified(effect), duration}
@@ -91,13 +88,13 @@ defmodule Valimc.Protocol.LootComponents do
 
   ## Instruments
 
-  def valid_instrument?(name), do: Map.has_key?(@instrument_ids, name)
-  def encode_instrument(name), do: Wire.varint(Map.fetch!(@instrument_ids, name) + 1)
+  def valid_instrument?(name), do: Registries.id(@instrument, name) != nil
+  def encode_instrument(name), do: Wire.varint(Registries.id(@instrument, name) + 1)
 
   def take_instrument(bytes) do
     {holder, rest} = Wire.take_varint(bytes)
     # A direct instrument (holder 0) is not held.
-    name = holder > 0 && Enum.at(@instruments, holder - 1)
+    name = Registries.name(@instrument, holder - 1)
     unless name, do: throw({:item_error, :invalid_component_value})
     {name, rest}
   end

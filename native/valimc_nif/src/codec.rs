@@ -4,6 +4,7 @@ use crate::facts::FLAGS;
 use crate::{atoms, binary, bytes};
 use rustler::{Atom, Binary, Encoder, Env, NewBinary, Term};
 use valimc_core::column::HEIGHT;
+use valimc_core::saved_biomes::{self, SavedBiomes};
 use valimc_core::{nbt, Storage};
 
 // ---- Disk NBT (VMC-020) ----
@@ -211,6 +212,15 @@ fn column_image_of<'a>(env: Env<'a>, sections: Vec<SectionSpec>) -> Result<Binar
         return Err(atoms::invalid_state());
     }
     Ok(bytes(env, column.to_image()))
+}
+
+/// The biome ids column images hold (VMC-008c5): the saved id of each network
+/// id and the network id of each saved one; both empty where they are the same.
+#[rustler::nif]
+fn set_saved_biomes(saved: Vec<u16>, live: Vec<u16>) -> Atom {
+    let same = saved.is_empty() && live.is_empty();
+    saved_biomes::install((!same).then_some(SavedBiomes { saved, live }));
+    atoms::ok()
 }
 
 /// The column image of a flat world's chunk (VMC-028b): every column holds

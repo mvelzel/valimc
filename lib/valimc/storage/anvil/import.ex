@@ -56,7 +56,7 @@ defmodule Valimc.Storage.Anvil.Import do
   alias Valimc.World.Maps.MapFiles
   alias Valimc.World.Scoreboard.{Board, Saved}
   alias Valimc.World.StoredContainers
-  alias Valimc.Storage.{DataFix, DataPack, WorldFolder}
+  alias Valimc.Storage.{DataFix, DataPack, PackRegistries, WorldFolder}
   alias Valimc.Worldgen.GenSettings
   alias Valimc.World.Dimension
 
@@ -71,6 +71,8 @@ defmodule Valimc.Storage.Anvil.Import do
     with :ok <- empty(destination),
          {:ok, spawn, level} <- read_level(source) do
       File.mkdir_p!(destination)
+      :ok = DataPack.import(source, destination, level)
+      :ok = PackRegistries.open!(destination)
       settings = read_settings(source)
       generator = imported_generator(settings)
       # What does not read stays with what is kept, and the rest is imported.
@@ -106,7 +108,6 @@ defmodule Valimc.Storage.Anvil.Import do
         case totals.failures do
           [] ->
             :ok = Spec.write(destination, generator)
-            :ok = DataPack.import(source, destination, level)
 
             data = WorldData.import(source, destination, level, spawn)
             aside = aside ++ import_files(source, destination)

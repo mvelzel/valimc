@@ -66,8 +66,8 @@ const BUFFER: i32 = 16;
 /// The ticks between two heals, in the wet and else.
 const FAST: i64 = 20;
 const SLOW: i64 = 600;
-/// The overworld's clouds (`visual/cloud_height`), four blocks thick.
-const CLOUDS: f32 = 192.33;
+/// How thick clouds are.
+const CLOUDS: f32 = 4.0;
 /// How near a block it likes to float, and how near a tempting player it
 /// stops.
 const GROUND: i32 = 16;
@@ -289,12 +289,13 @@ impl HappyGhast {
     }
 }
 
-/// `isInClouds`: only the overworld has them.
+/// `isInClouds`
 fn clouds(t: &Turn) -> bool {
-    let bottom = f64::from(CLOUDS);
-    t.level.dimension.as_str() == "overworld"
-        && f(t.y()) + t.height >= bottom
-        && t.y() <= f(bottom + 4.0)
+    if !t.level.here(|a| &a.cloudy, t.pos()) {
+        return false;
+    }
+    let bottom = t.level.here(|a| &a.clouds, t.pos());
+    t.y() + t.height >= f64::from(bottom) && t.y() <= f64::from(bottom + CLOUDS)
 }
 
 /// A ghastling's `BabyFlyingPathNavigation`.

@@ -7,6 +7,7 @@ use crate::light::LightFacts;
 use crate::light_grid::{light_alone, Blocks, ChunkLight, Kind, Layer, LightGrid, TooLarge};
 use crate::piston::Moving;
 use crate::random_tick::RandomTicks;
+use crate::saved_biomes::{self, SavedBiomes};
 use crate::section::{index, Biomes, Storage, VOLUME};
 use crate::snapshot::ChunkSnapshot;
 use crate::wire;
@@ -231,13 +232,11 @@ impl Column {
                 Storage::Dense(cells) => image_palette(&mut out, &cells[..]),
             }
         }
+        let saved = saved_biomes::current();
         for biomes in self.biomes.iter().flat_map(|b| b.iter()) {
             match biomes {
-                Biomes::Single(biome) => {
-                    out.push(0);
-                    out.extend(biome.to_be_bytes());
-                }
-                Biomes::Cells(cells) => image_palette(&mut out, &cells[..]),
+                Biomes::Single(biome) => image_biomes(&mut out, &[*biome], saved.as_deref()),
+                Biomes::Cells(cells) => image_biomes(&mut out, &cells[..], saved.as_deref()),
             }
         }
         out
@@ -277,9 +276,15 @@ impl Column {
             sections.push(Storage::from_palette(&palette, data, bits)?);
         }
         let biomes = if has_biomes {
+            let saved = saved_biomes::current();
             let mut all = Vec::with_capacity(count);
             for _ in 0..count {
-                let (palette, data, bits) = read_palette(&mut input, 64)?;
+                let (mut palette, data, bits) = read_palette(&mut input, 64)?;
+                if let Some(saved) = &saved {
+                    for biome in &mut palette {
+                        *biome = saved.live(*biome)?;
+                    }
+                }
                 all.push(Biomes::from_palette(&palette, data, bits)?);
             }
             Some(all)
@@ -443,11 +448,23 @@ pub fn image_of_cells<'a>(
         image_cells(&mut out, cells);
     }
     if let Some(biomes) = biomes {
+        let saved = saved_biomes::current();
         for cells in biomes {
-            image_cells(&mut out, cells);
+            image_biomes(&mut out, cells, saved.as_deref());
         }
     }
     out
+}
+
+/// A section's biomes as an image holds them: by their saved ids.
+fn image_biomes(out: &mut Vec<u8>, cells: &[u16], saved: Option<&SavedBiomes>) {
+    match saved {
+        Some(saved) => {
+            let cells: Vec<u16> = cells.iter().map(|&id| saved.saved(id)).collect();
+            image_cells(out, &cells);
+        }
+        None => image_cells(out, cells),
+    }
 }
 
 /// One section (or a section's biomes): a single value, or a palette.

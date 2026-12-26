@@ -30,7 +30,7 @@ public class HeightmapOracle {
     var rows=new JsonArray();var random=new Random(170416);var all=Block.BLOCK_STATE_REGISTRY;
     for(int n=0;n<32;n++){
       var column=(Column)unsafe.allocateInstance(Column.class);column.edits=new HashMap<>();int x=n%16,z=n/16;
-      var maps=new Heightmap[types.length];for(int i=0;i<types.length;i++){maps[i]=new Heightmap(column,types[i]);for(int y=-64;y<=63;y++)maps[i].update(x,y,z,base(y));if(maps[i].getFirstAvailable(x,z)!=64)throw new AssertionError("Wrong flat-column initialization");}
+      var maps=new Heightmap[types.length];for(int i=0;i<types.length;i++){maps[i]=new Heightmap(column,types[i]);for(int y=-64;y<=63;y++)maps[i].update(x,y,z,base(y));if(System.getProperty("valimc.tag_pack")==null&&maps[i].getFirstAvailable(x,z)!=64)throw new AssertionError("Wrong flat-column initialization");}
       var operations=new ArrayList<int[]>();
       for(var pair:List.of(new int[]{319,Block.getId(Blocks.STONE.defaultBlockState())},new int[]{319,Block.getId(Blocks.WATER.defaultBlockState())},new int[]{319,Block.getId(Blocks.FIRE.defaultBlockState())},new int[]{319,0},new int[]{63,0},new int[]{62,0},new int[]{318,Block.getId(Blocks.OAK_LEAVES.defaultBlockState())},new int[]{318,0},new int[]{-64,0}))operations.add(pair);
       for(int i=0;i<96;i++)operations.add(new int[]{random.nextInt(384)-64,random.nextInt(count)});

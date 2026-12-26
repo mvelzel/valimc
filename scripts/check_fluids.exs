@@ -19,6 +19,7 @@ sound = &Map.fetch!(sound_ids, Valimc.Blocks.Redstone.sound(&1))
 
 alias Valimc.Blocks.Fluids
 alias Valimc.Entity.LightningBolt
+alias Valimc.World.Attributes
 
 # The block actions of a scene's bolt from the tick it falls, and when it hits what is around it.
 bolt = fn t, [x, y, z, seed, visual], scene ->
@@ -79,17 +80,24 @@ compare = fn scene ->
   catalysts = for [x, y, z] <- Map.get(scene, "catalysts", []), do: {0, 10, x, y, z, 0}
   actions = Enum.sort_by(catalysts ++ actions ++ struck, &elem(&1, 0))
 
+  {:ok, dimension} = Valimc.World.Dimension.parse(scene["dimension"])
+
   options =
-    Fluids.options(scene["dimension"], scene["water_conversion"], scene["lava_conversion"]) +
-      if(scene["tnt_explodes"], do: 16, else: 0)
+    Fluids.options(
+      Attributes.fast_lava?(dimension),
+      scene["water_conversion"],
+      scene["lava_conversion"]
+    ) + if(scene["tnt_explodes"], do: 8, else: 0)
+
+  attributes =
+    Attributes.for_blocks(dimension, %{clocks: %{}, rain: 0.0, thunder: 0.0})
+    |> Map.take([:water_evaporates, :fire_burnout])
 
   biome = &Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", &1)
 
   {level, biomes} =
     case scene do
       %{"biomes" => [west, east]} ->
-        {:ok, dimension} = Valimc.World.Dimension.parse(scene["dimension"])
-
         {%{
            raining: scene["raining"],
            thundering: scene["thundering"] == true,
@@ -99,11 +107,12 @@ compare = fn scene ->
            zoom_seed: scene["zoom_seed"],
            fire_radius: scene["radius"],
            spread_vines: Map.get(scene, "spread_vines", true),
-           players: [List.to_tuple(scene["player"])]
+           players: [List.to_tuple(scene["player"])],
+           attributes: attributes
          }, {biome.(west), biome.(east)}}
 
       _ ->
-        {%{fire_radius: if(scene["fire_spread"], do: -1, else: 0)}, nil}
+        {%{fire_radius: if(scene["fire_spread"], do: -1, else: 0), attributes: attributes}, nil}
     end
 
   {:ok, ours} =

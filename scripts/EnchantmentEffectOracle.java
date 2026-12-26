@@ -22,7 +22,8 @@ import net.minecraft.world.item.enchantment.*;
  * hooks, attribute modifiers and immunity, run on real stacks against real entities in a probe
  * level, each case with the seed its draws start from. `check_enchantment_effects.exs` replays
  * every case through ValiMC's engine.
- * Usage: EnchantmentEffectOracle CASES.json
+ * Usage: EnchantmentEffectOracle CASES.json [PACK]
+ * With the directory of a data pack: its enchantments and vanilla's, drawn at random (VMC-008c2).
  */
 public class EnchantmentEffectOracle {
   static class ProbeServer extends net.minecraft.server.dedicated.DedicatedServer {
@@ -163,6 +164,13 @@ public class EnchantmentEffectOracle {
     unsafe.putObject(level, unsafe.objectFieldOffset(field), RandomSource.create(seed));
   }
 
+  /** One random for the level and `entity`: an effect draws from the entity's, what it asks from the level's. */
+  static void share(long seed, Entity entity) throws Exception {
+    seed(seed);
+    var field = Entity.class.getDeclaredField("random");
+    unsafe.putObject(entity, unsafe.objectFieldOffset(field), level.getRandom());
+  }
+
   static ItemStack stack(String item, Map<String, Integer> enchantments) {
     var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(item)));
     var registry = lookup.lookupOrThrow(Registries.ENCHANTMENT);
@@ -260,9 +268,75 @@ public class EnchantmentEffectOracle {
     out.forEach(cases::add);
   }
 
+  static void arena() throws Exception {
+    var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+    unsafeField.setAccessible(true);
+    unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+    level = (Arena) unsafe.allocateInstance(Arena.class);
+    level.server = (ProbeServer) unsafe.allocateInstance(ProbeServer.class);
+    level.server.debug = new net.minecraft.util.debug.ServerDebugSubscribers(level.server);
+    level.server.registries = new net.minecraft.server.ReloadableServerRegistries.Holder(lookup);
+  }
+
+  /** Every value hook and modifier of stacks with one to three of all enchantments. */
+  static void own() throws Exception {
+    seed(0L);
+    modifiers();
+    var random = new Random(82L); var names = names(); var packs = names.stream().filter(n -> !n.startsWith("minecraft:")).toList();
+    var items = List.of("minecraft:mace", "minecraft:iron_boots", "minecraft:bow", "minecraft:diamond_pickaxe");
+    var bodies = new ArrayList<Entity>();
+    for (var type : List.of("minecraft:zombie", "minecraft:spider", "minecraft:drowned", "minecraft:player")) bodies.add(entity(type));
+    var ground = Entity.class.getDeclaredField("onGround"); ground.setAccessible(true); ground.setBoolean(bodies.get(0), true); bodies.get(1).fallDistance = 3.0; bodies.get(2).tickCount = 40;
+    var player = entity("minecraft:player"); var arrow = entity("minecraft:arrow"); var zombie = entity("minecraft:zombie");
+    var sources = List.of(source("minecraft:player_attack", player, player), source("minecraft:mob_attack", zombie, zombie), source("minecraft:arrow", arrow, player),
+        source("minecraft:mace_smash", player, player), source("minecraft:in_fire", null, null), source("minecraft:fall", null, null), source("minecraft:explosion", null, zombie));
+    for (int i = 0; i < 6000; i++) {
+      var levels = new HashMap<String, Integer>();
+      for (int n = 1 + random.nextInt(3); n > 0; n--) { var from = random.nextInt(4) > 0 ? packs : names; levels.put(from.get(random.nextInt(from.size())), 1 + random.nextInt(6)); }
+      var item = items.get(random.nextInt(items.size())); var stack = stack(item, levels);
+      var body = (LivingEntity) bodies.get(random.nextInt(bodies.size())); var damage = sources.get(random.nextInt(sources.size()));
+      long s = random.nextLong(); float in = random.nextInt(40) / 4F; int whole = random.nextInt(9);
+      share(s, body);
+      switch (i % 18) {
+        case 0 -> add("item_damage", stack, item, null, null, s, whole, EnchantmentHelper.processDurabilityChange(level, stack, whole));
+        case 1 -> add("block_experience", stack, item, null, null, s, whole, EnchantmentHelper.processBlockExperience(level, stack, whole));
+        case 2 -> add("repair_with_xp", stack, item, null, null, s, whole, EnchantmentHelper.modifyDurabilityToRepairFromXp(level, stack, whole));
+        case 3 -> add("ammo_use", stack, "minecraft:arrow", null, null, s, whole, EnchantmentHelper.processAmmoUse(level, stack, new ItemStack(Items.ARROW), whole));
+        case 4 -> add("projectile_piercing", stack, "minecraft:arrow", null, null, s, 0, EnchantmentHelper.getPiercingCount(level, stack, new ItemStack(Items.ARROW)));
+        case 5 -> add("projectile_count", stack, null, body, null, s, 1, EnchantmentHelper.processProjectileCount(level, stack, body, 1));
+        case 6 -> add("projectile_spread", stack, null, body, null, s, in, EnchantmentHelper.processProjectileSpread(level, stack, body, in));
+        case 7 -> add("trident_return_acceleration", stack, null, body, null, s, 0, EnchantmentHelper.getTridentReturnToOwnerAcceleration(level, stack, body));
+        case 8 -> add("fishing_luck_bonus", stack, null, body, null, s, 0, EnchantmentHelper.getFishingLuckBonus(level, stack, body));
+        case 9 -> add("fishing_time_reduction", stack, null, body, null, s, 0, EnchantmentHelper.getFishingTimeReduction(level, stack, body));
+        case 10 -> add("crossbow_charge_time", stack, null, null, null, s, in, EnchantmentHelper.modifyCrossbowChargingTime(stack, body, in));
+        case 11 -> add("trident_spin_attack_strength", stack, null, null, null, s, 0, EnchantmentHelper.getTridentSpinAttackStrength(stack, body));
+        case 12 -> add("damage", stack, null, body, damage, s, in, EnchantmentHelper.modifyDamage(level, stack, body, damage, in));
+        case 13 -> add("knockback", stack, null, body, damage, s, in, EnchantmentHelper.modifyKnockback(level, stack, body, damage, in));
+        case 14 -> add("armor_effectiveness", stack, null, body, damage, s, 1, EnchantmentHelper.modifyArmorEffectiveness(level, stack, body, damage, 1));
+        case 15 -> add("smash_damage_per_fallen_block", stack, null, body, damage, s, 0, EnchantmentHelper.modifyFallBasedDamage(level, stack, body, damage, 0));
+        case 16, 17 -> {
+          // A fresh body, whose worn piece is the only one.
+          var wearer = (LivingEntity) entity("minecraft:zombie"); wearer.setItemSlot(EquipmentSlot.FEET, stack); share(s, wearer);
+          if (i % 18 == 16) add("damage_protection", stack, null, wearer, damage, s, 0, EnchantmentHelper.getDamageProtection(level, wearer, damage));
+          else add("immune", stack, null, wearer, damage, s, 0, EnchantmentHelper.isImmuneToDamage(level, wearer, damage) ? 1 : 0);
+        }
+      }
+    }
+  }
+
   public static void main(String[] args) throws Exception {
     SharedConstants.tryDetectVersion();
     Bootstrap.bootStrap();
+    if (args.length > 1) {
+      var loaded = WorldgenFactsOracle.loadRegistries(List.of(Path.of(args[1])));
+      lookup = loaded;
+      arena();
+      level.access = loaded;
+      own();
+      Files.writeString(Path.of(args[0]), new Gson().toJson(cases) + "\n");
+      System.out.println("PASS: " + cases.size() + " cases of a pack's enchantments");
+      System.exit(0);
+    }
     lookup = VanillaRegistries.createWorldLookup();
     BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).forEach(p -> p.apply());
     // The data pack's tags: of the static registries (the entity types Smite
@@ -275,13 +349,7 @@ public class EnchantmentEffectOracle {
       net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, new RegistryAccess.ImmutableRegistryAccess(List.of(damageTypes)).freeze())
           .forEach(Registry.PendingTags::apply);
     }
-    var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-    unsafeField.setAccessible(true);
-    unsafe = (sun.misc.Unsafe) unsafeField.get(null);
-    level = (Arena) unsafe.allocateInstance(Arena.class);
-    level.server = (ProbeServer) unsafe.allocateInstance(ProbeServer.class);
-    level.server.debug = new net.minecraft.util.debug.ServerDebugSubscribers(level.server);
-    level.server.registries = new net.minecraft.server.ReloadableServerRegistries.Holder(lookup);
+    arena();
     var registries = new ArrayList<Registry<?>>();
     registries.add(damageTypes);
     registries.add(registry(Registries.ENCHANTMENT));

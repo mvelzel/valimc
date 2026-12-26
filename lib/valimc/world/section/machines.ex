@@ -452,7 +452,7 @@ defmodule Valimc.World.Section.Machines do
         GameEvents.emit_at(:entity_place, target)
         sound = Valimc.Entity.Bucketable.empty_sound(stack.item_id)
         # Water that boils away makes none.
-        boils = fluid != nil and state.dimension == :the_nether
+        boils = fluid != nil and Valimc.World.Attributes.evaporates?(state.dimension, target)
         unless boils, do: Valimc.World.Sounds.play(target, sound, :neutral)
         entry = state.containers.entries[position]
         bucket = ItemStack.new("bucket")

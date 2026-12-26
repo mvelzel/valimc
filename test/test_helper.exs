@@ -15,6 +15,7 @@ end
 
 Code.require_file("support/client.ex", __DIR__)
 Code.require_file("support/test_bodies.ex", __DIR__)
+Code.require_file("support/clock_files.ex", __DIR__)
 :ok = Valimc.TestScope.start()
 # Groups spawn no mobs unless a test turns natural spawning on for its scope (VMC-042a).
 Application.put_env(:valimc, :natural_spawning, false)

@@ -6,6 +6,7 @@
 //! from `priv/registry/entity_facts.json` and `priv/registry/spawn_facts.json`.
 
 use crate::worldgen::json::Json;
+use crate::worldgen::providers::IntProvider;
 use std::collections::HashMap;
 
 /// `MobCategory` in vanilla's order.
@@ -187,18 +188,12 @@ pub struct TypeFacts {
     pub removal: Removal,
 }
 
-/// A count provider (`ConstantInt` draws nothing, `UniformInt` always draws).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Count {
-    Constant(i32),
-    Uniform(i32, i32),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A weighted entry of a spawn list; its count draws as its provider does (a constant nothing).
+#[derive(Clone, Debug)]
 pub struct Spawner {
     pub kind: u16,
     pub weight: i32,
-    pub count: Count,
+    pub count: IntProvider,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -215,14 +210,11 @@ pub struct BiomeFacts {
     pub tropical_any_height: bool,
     pub frequent_drowned: bool,
     pub surface_slimes: bool,
-    /// `gameplay/can_pillager_patrol_spawn` is false here (VMC-044d6:
-    /// mushroom fields).
-    pub no_patrols: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct DimensionFacts {
-    pub monster_light: Count,
+    pub monster_light: IntProvider,
     pub block_light_limit: i32,
     pub ambient_light: f32,
     pub ceiling: bool,
@@ -509,7 +501,6 @@ impl Facts {
                 ),
                 frequent_drowned: tagged("minecraft:more_frequent_drowned_spawns", id),
                 surface_slimes: tagged("minecraft:allows_surface_slime_spawns", id),
-                no_patrols: b.get("patrols").map(|v| v.as_bool()).transpose()? == Some(false),
                 ..BiomeFacts::default()
             };
             for (category, list) in object(b.field("spawns")?)? {
@@ -533,15 +524,10 @@ impl Facts {
 
         let mut dimensions = HashMap::new();
         for (name, d) in object(json.field("dimensions")?)? {
-            let light = d.field("monster_light")?.as_array()?;
-            let (min, max) = (light[1].as_i32()?, light[2].as_i32()?);
             dimensions.insert(
                 name.clone(),
                 DimensionFacts {
-                    monster_light: match light[0].as_str()? {
-                        "constant" => Count::Constant(min),
-                        _ => Count::Uniform(min, max),
-                    },
+                    monster_light: IntProvider::parse(d.field("monster_light")?)?,
                     block_light_limit: d.field("block_light_limit")?.as_i32()?,
                     ambient_light: d.field("ambient_light")?.as_f64()? as f32,
                     ceiling: d.field("ceiling")?.as_bool()?,
@@ -594,10 +580,10 @@ fn spawners(list: &Json, by_name: &HashMap<String, u16>) -> Result<(Vec<Spawner>
         let kind = *by_name
             .get(s[0].as_str()?)
             .ok_or_else(|| format!("a spawn list names unknown {:?}", s[0]))?;
-        let (min, max) = (s[3].as_i32()?, s[4].as_i32()?);
-        let count = match s[2].as_str()? {
-            "constant" => Count::Constant(min),
-            _ => Count::Uniform(min, max),
+        let count = match &s[2] {
+            Json::String(form) if form == "constant" => IntProvider::Constant(s[3].as_i32()?),
+            Json::String(_) => IntProvider::Uniform(s[3].as_i32()?, s[4].as_i32()?),
+            provider => IntProvider::parse(provider)?,
         };
         let weight = s[1].as_i32()?;
         out.push(Spawner {

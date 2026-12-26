@@ -96,7 +96,7 @@ impl<W: World> Engine<'_, W> {
                 if growth.smothers_grass[self.world.get(above) as usize] {
                     return Plan::set(pos, growth.dirt, ALL);
                 }
-                if self.raw_brightness(above, self.redstone.sky_darken) < 9 {
+                if self.raw_brightness(above, self.level.attributes.sky_darken) < 9 {
                     return Plan::default();
                 }
                 let grass = table.default_state_of(table.block_of(state));
@@ -916,86 +916,97 @@ impl<W: World> Engine<'_, W> {
         if table.block_of(source) != water || table.fluid(source) != FLUID_WATER {
             return PASS;
         }
-        let Some(plan) = self.decide_growth(|e| e.plan_water(target, face, corals)) else {
-            return PASS;
-        };
-        self.apply_growth(plan);
+        // Each plant is in the world, and has updated what is beside it, before
+        // the next looks for a place.
+        for attempt in 0..128 {
+            let Some(plan) = self.decide_growth(|e| e.plan_water(target, face, corals, attempt))
+            else {
+                break;
+            };
+            self.apply_growth(plan);
+        }
         self.report.events.push((target, BONE_MEAL_USED, 15));
         USED
     }
 
-    /// `BoneMealItem.growWaterPlant` at the water source `pos`.
-    fn plan_water(&mut self, pos: [i32; 3], face: usize, corals: bool) -> Plan {
+    /// One of the 128 attempts of `BoneMealItem.growWaterPlant` at the water
+    /// source `pos`.
+    fn plan_water(&mut self, pos: [i32; 3], face: usize, corals: bool, attempt: usize) -> Plan {
         let rules = self.rules;
         let table = rules.table.as_ref();
         let growth = rules.growth.as_ref().expect("growth facts");
         let seagrass = table.default_state("seagrass").unwrap_or(0);
         let mut plan = Plan::default();
-        'attempts: for j in 0..128 {
-            let mut cell = pos;
-            for _ in 0..j / 16 {
-                let dx = self.world.next_int(3) - 1;
-                let dy = (self.world.next_int(3) - 1) * self.world.next_int(3) / 2;
-                let dz = self.world.next_int(3) - 1;
-                cell = offset(cell, dx, dy, dz);
-                if table.flag(plan.get(&mut self.world, cell), FULL_COLLISION) {
-                    continue 'attempts;
-                }
-            }
-            let mut grow = seagrass;
-            if corals {
-                if j == 0 && face >= 2 {
-                    let i = self.world.next_int(growth.wall_corals.len() as i32) as usize;
-                    grow = growth.wall_corals[i];
-                    let names = ["down", "up", "north", "south", "west", "east"];
-                    grow = with(table, grow, "facing", names[face]);
-                } else if self.world.next_int(4) == 0 {
-                    let i = self.world.next_int(growth.underwater.len() as i32) as usize;
-                    grow = growth.underwater[i];
-                }
-            }
-            let wall = growth
-                .wall_corals
-                .contains(&table.default_state_of(table.block_of(grow)))
-                && table.has_property(grow, "facing");
-            if wall {
-                let mut tries = 0;
-                while !self.water_plant_survives(&plan, grow, cell) && tries < 4 {
-                    let d = self.world.next_int(4) as usize;
-                    grow = with(table, grow, "facing", HORIZONTAL_NAMES[d]);
-                    tries += 1;
-                }
-            }
-            if !self.water_plant_survives(&plan, grow, cell) {
-                continue;
-            }
-            let here = plan.get(&mut self.world, cell);
-            if table.block_of(here) == growth.water && table.fluid(here) == FLUID_WATER {
-                plan.writes.push((cell, grow, ALL));
-            } else if here == seagrass
-                && table.block_of(plan.get(&mut self.world, offset(cell, 0, 1, 0))) == growth.water
-                && self.world.next_int(10) == 0
-            {
-                let upper = offset(cell, 0, 1, 0);
-                plan.writes.push((cell, growth.tall_seagrass, CLIENTS));
-                plan.writes.push((
-                    upper,
-                    with(table, growth.tall_seagrass, "half", "upper"),
-                    CLIENTS,
-                ));
+        let mut cell = pos;
+        for _ in 0..attempt / 16 {
+            let dx = self.world.next_int(3) - 1;
+            let dy = (self.world.next_int(3) - 1) * self.world.next_int(3) / 2;
+            let dz = self.world.next_int(3) - 1;
+            cell = offset(cell, dx, dy, dz);
+            if table.flag(self.world.get(cell), FULL_COLLISION) {
+                return plan;
             }
         }
+        let mut grow = seagrass;
+        if corals {
+            if attempt == 0 && face >= 2 {
+                grow = self.one_of(&growth.wall_corals).unwrap_or(seagrass);
+                let names = ["down", "up", "north", "south", "west", "east"];
+                grow = with(table, grow, "facing", names[face]);
+            } else if self.world.next_int(4) == 0 {
+                grow = self.one_of(&growth.underwater).unwrap_or(seagrass);
+            }
+        }
+        let wall = growth
+            .wall_corals
+            .contains(&table.default_state_of(table.block_of(grow)))
+            && table.has_property(grow, "facing");
+        if wall {
+            let mut tries = 0;
+            while !self.water_plant_survives(grow, cell) && tries < 4 {
+                let d = self.world.next_int(4) as usize;
+                grow = with(table, grow, "facing", HORIZONTAL_NAMES[d]);
+                tries += 1;
+            }
+        }
+        if !self.water_plant_survives(grow, cell) {
+            return plan;
+        }
+        let here = self.world.get(cell);
+        if table.block_of(here) == growth.water && table.fluid(here) == FLUID_WATER {
+            plan.writes.push((cell, grow, ALL));
+        } else if here == seagrass
+            && table.block_of(self.world.get(offset(cell, 0, 1, 0))) == growth.water
+            && self.world.next_int(10) == 0
+        {
+            let upper = offset(cell, 0, 1, 0);
+            plan.writes.push((cell, growth.tall_seagrass, CLIENTS));
+            plan.writes.push((
+                upper,
+                with(table, growth.tall_seagrass, "half", "upper"),
+                CLIENTS,
+            ));
+        }
         plan
+    }
+
+    /// `HolderSet.getRandomElement`: nothing is drawn for a tag with nothing in it.
+    fn one_of(&mut self, states: &[u16]) -> Option<u16> {
+        if states.is_empty() {
+            return None;
+        }
+        let i = self.world.next_int(states.len() as i32) as usize;
+        Some(states[i])
     }
 
     /// `canSurvive` of a plant bone meal grows in water: a coral on a sturdy
     /// top, a wall coral against the sturdy face behind it, seagrass by the
     /// live survival facts.
-    fn water_plant_survives(&mut self, plan: &Plan, state: u16, pos: [i32; 3]) -> bool {
+    fn water_plant_survives(&mut self, state: u16, pos: [i32; 3]) -> bool {
         let rules = self.rules;
         let table = rules.table.as_ref();
         if let Some((support, face)) = super::coral_support(table, state) {
-            let holder = plan.get(&mut self.world, super::at(pos, support));
+            let holder = self.world.get(super::at(pos, support));
             return table.flag(holder, STURDY << face);
         }
         rules.live_survives(&mut self.world, state, pos)

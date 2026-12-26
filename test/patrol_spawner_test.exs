@@ -17,8 +17,8 @@ defmodule Valimc.PatrolSpawnerTest do
         rule: true,
         players: [{8.5, 65.0, 8.5, false, false}],
         darken: 0,
-        ticks: 200_000,
-        difficulty: fn _ -> Valimc.Living.LocalDifficulty.at(:normal, 200_000, 0) end,
+        allowed?: fn _ -> true end,
+        difficulty: fn _ -> Valimc.Living.LocalDifficulty.new(:normal, 200_000, 0, 1.0) end,
         village?: fn _ -> false end,
         place: fn spot, size, random -> {List.duplicate(spot, size), random} end
       },
@@ -57,18 +57,24 @@ defmodule Valimc.PatrolSpawnerTest do
 
   test "no patrol before the early game ends, to a spectator or near a village" do
     random = reaching()
-    assert {_, _, []} = PatrolSpawner.decide(1, random, context(%{ticks: 119_999}))
-    assert {_, _, [_ | _]} = PatrolSpawner.decide(1, random, context(%{ticks: 120_000}))
+    assert {_, _, []} = PatrolSpawner.decide(1, random, context(%{allowed?: fn _ -> false end}))
     spectator = %{players: [{8.5, 65.0, 8.5, true, false}]}
     assert {_, _, []} = PatrolSpawner.decide(1, random, context(spectator))
     assert {_, _, []} = PatrolSpawner.decide(1, random, context(%{village?: fn _ -> true end}))
     assert {_, _, []} = PatrolSpawner.decide(1, random, context(%{darken: 4}))
   end
 
-  test "the early-game timeline turns at the overworld clock's 120000th tick" do
-    refute PatrolSpawner.early_game_over?(0)
-    refute PatrolSpawner.early_game_over?(119_999)
-    assert PatrolSpawner.early_game_over?(120_000)
-    assert PatrolSpawner.early_game_over?(10_000_000)
+  test "patrols come from the overworld clock's 120000th tick on, not in mushroom fields" do
+    fields = Valimc.Data.Registries.id("minecraft:worldgen/biome", "minecraft:mushroom_fields")
+
+    comes = fn ticks, biome ->
+      moment = %{clocks: %{"minecraft:overworld" => ticks}, rain: 0.0, thunder: 0.0}
+      name = "minecraft:gameplay/can_pillager_patrol_spawn"
+      Valimc.World.Attributes.value_in("minecraft:overworld", name, biome, moment)
+    end
+
+    refute comes.(119_999, nil)
+    assert comes.(120_000, nil) and comes.(10_000_000, nil)
+    refute comes.(120_000, fields)
   end
 end

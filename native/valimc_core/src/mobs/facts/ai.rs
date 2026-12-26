@@ -6,6 +6,7 @@
 //! state's path type and flags the path crate's (`path_facts_init`).
 
 use super::{float_bits, hex_bytes, int, map, optional_string, string, Context, Slot};
+use crate::mobs::living::enchant::{float_provider, FloatProvider};
 use crate::physics::cells::CellMap;
 use crate::worldgen::json::Json;
 
@@ -100,7 +101,7 @@ pub struct CubeBlast {
 pub struct CubeContact {
     /// Its damage type.
     pub kind: u16,
-    pub amount: f64,
+    pub amount: FloatProvider,
     /// The cube is its source for other mobs too, not only for players.
     pub attributed: bool,
 }
@@ -194,14 +195,24 @@ impl CubeArchetypes {
                             .damage_types
                             .id(name)
                             .ok_or_else(|| format!("unknown damage type {name}"))?,
-                        amount: c.field("amount")?.as_f64()?,
+                        amount: float_provider(c.field("amount")?)?,
                         attributed: c.field("attributed")?.as_bool()?,
                     })
                 })
                 .transpose()?;
             let buoyant = row.field("buoyant")?.as_bool()?;
-            let tag = row.field("items")?.as_str()?;
-            for &item in ctx.tags.get("minecraft:item", tag).unwrap_or_default() {
+            let held = match row.field("items")? {
+                Json::Array(names) => names
+                    .iter()
+                    .map(|name| ctx.item(name.as_str()?))
+                    .collect::<Result<Vec<_>, _>>()?,
+                tag => ctx
+                    .tags
+                    .get("minecraft:item", tag.as_str()?)
+                    .unwrap_or_default()
+                    .to_vec(),
+            };
+            for item in held {
                 let traits = items.entry(item).or_insert_with(|| fallback.clone());
                 traits.modifiers.extend(modifiers.iter().cloned());
                 traits.buoyant |= buoyant;

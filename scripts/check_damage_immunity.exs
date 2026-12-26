@@ -1,6 +1,8 @@
 alias Valimc.Living.{Armor, Damage}
 alias Valimc.Menus.Inventory
 alias Valimc.Protocol.ItemStack
+# The enchantment engine reads the living facts (VMC-037q).
+Valimc.Entity.MobFacts.install!()
 [path] = System.argv()
 facts = :json.decode(File.read!(path))
 

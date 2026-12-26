@@ -12,10 +12,10 @@ defmodule Valimc.Blocks.NetherPortal do
   # `Entity.setPortalCooldown`: `getDimensionChangingDelay`.
   @cooldown 300
 
-  @doc "A random tick with the region's `context` (its `piglin_chance`, in 2000)."
+  @doc "A random tick with the region's `context` (its `piglin_chance` at a position, in 2000)."
   @impl true
   def random_tick({x, _, z} = position, _state, read, random, context) do
-    with true <- random.(2000) < context.piglin_chance,
+    with true <- random.(2000) < context.piglin_chance.(position),
          true <- context.spawns_near?.(position),
          {floor, block} when block != nil <- floor(position, read),
          true <- SpawnFacts.valid_spawn?(block, @piglin) do

@@ -8,10 +8,10 @@
 # shield's wear, and its sounds.
 alias Valimc.Data.{EntityTypes, Float32}
 alias Valimc.Entity.{Body, Combat, Store}
-alias Valimc.Living.{Armor, Attributes, Health, Melee, Weapons}
+alias Valimc.Living.{Armor, Attributes, Enchant, Health, Melee, Weapons}
 alias Valimc.Menus.Inventory
 alias Valimc.Player.{Attack, Hurt, Vitals}
-alias Valimc.Protocol.{EnchantmentEffects, ItemStack, ItemTypes}
+alias Valimc.Protocol.{ItemStack, ItemTypes}
 [path] = System.argv()
 cases = path |> File.read!() |> JSON.decode!()
 
@@ -73,13 +73,24 @@ defmodule CheckCombat do
   def worn(%ItemStack{components: c}), do: Map.get(c, "minecraft:damage", 0)
 end
 
-zombie = EntityTypes.id("minecraft:zombie")
-player = EntityTypes.id("minecraft:player")
+# A blow of a player with `weapon` at a zombie.
+met = fn weapon ->
+  me = Enchant.entity(type_id: EntityTypes.id("minecraft:player"))
+  source = Valimc.Living.DamageSource.new(Weapons.damage_type(weapon, :player_attack))
+
+  %{
+    this: Enchant.entity(type_id: EntityTypes.id("minecraft:zombie")),
+    attacker: me,
+    direct: me,
+    damage: {Valimc.Living.DamageSource.id(source), true}
+  }
+end
 
 attack_failures =
   for row <- cases["attacks"],
       weapon = CheckCombat.stack(row["weapon"]),
-      enchantments = (weapon && weapon.components["minecraft:enchantments"]) || %{},
+      enchantments = Enchant.levels(weapon),
+      met = met.(weapon),
       state = row["state"],
       ground = state != 1,
       sprint = state == 2,
@@ -117,8 +128,7 @@ attack_failures =
       actual =
         case Melee.attack(%{
                damage: damage,
-               enchanted:
-                 EnchantmentEffects.damage(enchantments, zombie, player, Float32.round(damage)),
+               enchanted: Enchant.value(:damage, enchantments, met, Float32.round(damage)),
                strength: strength,
                sprinting: sprint,
                critical: row["fall"] > 0 and not ground and not sprint,
@@ -153,9 +163,7 @@ attack_failures =
 
             power =
               Float32.round(
-                Float32.round(
-                  EnchantmentEffects.knockback(enchantments, zombie, player, 0.0) / 2.0
-                ) +
+                Float32.round(Enchant.value(:knockback, enchantments, met, 0.0) / 2.0) +
                   if(hit.sprint_knockback, do: 0.5, else: 0.0)
               )
 
@@ -181,7 +189,7 @@ attack_failures =
                     0.0,
                     for(
                       {"minecraft:sweeping_damage_ratio", id, a, op} <-
-                        EnchantmentEffects.attribute_modifiers([{:mainhand, enchantments}]),
+                        Enchant.modifiers(enchantments, :mainhand),
                       do: {id, a, op}
                     )
                   )
@@ -189,9 +197,7 @@ attack_failures =
                 base = Melee.sweep_damage(ratio, hit.base)
 
                 amount =
-                  Float32.round(
-                    EnchantmentEffects.damage(enchantments, zombie, player, base) * strength
-                  )
+                  Float32.round(Enchant.value(:damage, enchantments, met, base) * strength)
 
                 {:ok, store, swept} =
                   Combat.hurt(store, beside, %{
@@ -309,7 +315,9 @@ hit_failures =
               living: %Valimc.Living{},
               abilities: Valimc.Player.Abilities.for_mode(:survival),
               input: %Valimc.Player.Input{load_ticks: 0},
-              food: %Valimc.Player.Food{}
+              food: %Valimc.Player.Food{},
+              motion: %Valimc.Player.Motion{},
+              game_mode: Valimc.Player.GameMode.new(:survival)
             }
 
             {:ok, %{player: hurt, inventory: worn_inventory}} =

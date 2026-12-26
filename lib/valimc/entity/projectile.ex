@@ -508,17 +508,23 @@ defmodule Valimc.Entity.Projectile do
         )
       )
 
+    spawned(%{body | data: %{d | weapon: weapon, pierce: min(pierce, 127)}}, levels)
+  end
+
+  # `Projectile.applyOnProjectileSpawned`: what burns it at once, the rest (`enchanted`) once
+  # it is in the world.
+  defp spawned(%Body{data: d} = body, levels) do
+    this = Valimc.Living.Enchant.entity(type_id: EntityTypes.id(body.type))
+    actions = Valimc.Living.Enchant.entity_hook(:projectile_spawned, levels, %{this: this})
+    {fires, later} = Enum.split_with(actions, &match?({:ignite, _}, &1))
+
     fire =
-      :projectile_spawned
-      |> Valimc.Living.Enchant.entity_hook(levels, %{
-        this: Valimc.Living.Enchant.entity(type_id: EntityTypes.id(body.type))
-      })
-      |> Enum.reduce(d.fire, fn
-        {:ignite, seconds}, fire -> max(fire, floor(Float32.round(seconds) * 20))
-        _, fire -> fire
+      Enum.reduce(fires, d.fire, fn {:ignite, seconds}, fire ->
+        max(fire, floor(Float32.round(seconds) * 20))
       end)
 
-    %{body | data: %{d | weapon: weapon, pierce: min(pierce, 127), fire: fire}}
+    data = %{d | fire: fire}
+    %{body | data: if(later == [], do: data, else: Map.put(data, :enchanted, later))}
   end
 
   @doc """
@@ -542,7 +548,7 @@ defmodule Valimc.Entity.Projectile do
       |> max(0)
       |> min(127)
 
-    %{body | data: %{body.data | item: item, loyalty: loyalty}}
+    spawned(%{body | data: %{body.data | item: item, loyalty: loyalty}}, levels)
   end
 
   @doc "The on-fire flag (shared flag bit 0) of a burning projectile."

@@ -46,13 +46,13 @@ defmodule Valimc.World.Listening do
   """
   def before(state, ops) do
     if GameEvents.waiting?(),
-      do: state |> sync() |> steps(ops) |> hear(ops),
+      do: state |> sync() |> hear(ops),
       else: state
   end
 
   @doc "The listeners' part of tick `now`."
   def tick(state, now, ops) do
-    state = state |> sync() |> charges(ops) |> steps(ops) |> hear(ops)
+    state = state |> sync() |> charges(ops) |> hear(ops)
 
     work =
       for {key, %{resource: %{sculk: %{busy: busy}}}} <- state.sections,
@@ -96,23 +96,20 @@ defmodule Valimc.World.Listening do
     end)
   end
 
-  defp steps(state, ops) do
-    Enum.reduce(GameEvents.take_steps(), state, fn {key, position, source, at, now}, acc ->
-      with %{^key => _} <- acc.sections do
+  @doc "What was heard goes to those who heard it, in the order it happened."
+  def hear(state, ops) do
+    Enum.reduce(GameEvents.take(), state, fn
+      {:step, key, position, source, at, now}, acc when is_map_key(acc.sections, key) ->
         case Sculk.step(ops.enter.(acc, key), position, source, at, now) do
-          :shrieker -> shriek(acc, key, position, source, ops)
+          :shrieker -> acc |> shriek(key, position, source, ops) |> hear(ops)
           entered -> sculk(acc, key, entered.sculk)
         end
-      else
-        _ -> acc
-      end
-    end)
-  end
 
-  @doc "What was heard goes to those who heard it."
-  def hear(state, ops) do
-    Enum.reduce(GameEvents.take(), state, fn heard, acc ->
-      Enum.reduce(heard.by, acc, &offer(&2, &1, heard, ops))
+      {:step, _, _, _, _, _}, acc ->
+        acc
+
+      heard, acc ->
+        Enum.reduce(heard.by, acc, &offer(&2, &1, heard, ops))
     end)
   end
 

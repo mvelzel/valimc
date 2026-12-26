@@ -16,7 +16,7 @@ use super::predicate::{offset, BlockPredicate, RuleTest};
 use super::providers::{GenContext, IntProvider, Weighted};
 use super::random::Random;
 use super::region::Region;
-use super::state_provider::{self, StateProvider};
+use super::state_provider::{Providers, StateProvider};
 use super::surface::{temperature, BiomeClimate};
 use crate::rules::Rules;
 
@@ -193,31 +193,16 @@ struct Parser<'a> {
     templates: Option<&'a super::template::Templates>,
     features_json: &'a Json,
     placed_json: &'a Json,
-    providers_json: &'a Json,
     features: HashMap<String, Arc<Feature>>,
     placed: HashMap<String, Arc<PlacedFeature>>,
     /// Dense keys of registry placed features, for biome checks.
     keys: HashMap<String, u32>,
-    providers: std::cell::RefCell<HashMap<String, Arc<StateProvider>>>,
+    providers: Providers<'a>,
 }
 
 impl<'a> Parser<'a> {
     fn provider(&self, json: &Json) -> Result<Arc<StateProvider>, String> {
-        let registry = |id: &str| -> Result<Arc<StateProvider>, String> {
-            if let Some(p) = self.providers.borrow().get(id) {
-                return Ok(p.clone());
-            }
-            let entry = self
-                .providers_json
-                .get(id)
-                .ok_or_else(|| format!("no state provider {id}"))?;
-            let p = self.provider(entry)?;
-            self.providers
-                .borrow_mut()
-                .insert(id.to_string(), p.clone());
-            Ok(p)
-        };
-        state_provider::parse(json, self.table, &registry)
+        self.providers.parse(json)
     }
 
     fn feature(&mut self, json: &Json) -> Result<Arc<Feature>, String> {
@@ -640,11 +625,10 @@ impl Decoration {
             templates: templates.as_deref(),
             features_json: facts.features,
             placed_json: facts.placed_features,
-            providers_json: facts.block_state_providers,
             features: HashMap::new(),
             placed: HashMap::new(),
             keys: HashMap::new(),
-            providers: std::cell::RefCell::new(HashMap::new()),
+            providers: Providers::new(facts.block_state_providers, &table),
         };
         let mut order = Vec::new();
         let mut index_of: HashMap<String, (usize, usize)> = HashMap::new();

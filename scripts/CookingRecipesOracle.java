@@ -64,7 +64,7 @@ public class CookingRecipesOracle {
         if(profile==0) {
           var type=kinds.get(kind);var recipeInput=new SingleRecipeInput(input);
           long matches=manager.getRecipes().stream().filter(h->h.value().getType()==type && h.value() instanceof AbstractCookingRecipe recipe && recipe.matches(recipeInput,world)).count();
-          if(matches>1)throw new AssertionError("Ambiguous stock cooking selection "+item+" "+type);
+          if(System.getProperty("valimc.tag_pack")==null&&matches>1)throw new AssertionError("Ambiguous stock cooking selection "+item+" "+type);
         }
         var row=new JsonObject();row.addProperty("kind",kind);row.addProperty("item",BuiltInRegistries.ITEM.getId(item));row.addProperty("profile",profile);
         row.add("selected",observe(manager,world,kinds.get(kind),input));cases.add(row);

@@ -896,7 +896,7 @@
 "ominous_item_spawner": {"tested": "trial_spawners"},
 "mannequin": {"tested": "mannequins"}
 }},
-"environment_attribute": {"all": {"tested": "environment_attributes"}, "entries": {
+"environment_attribute": {"all": {"tested": "registry_pack"}, "entries": {
 "gameplay/bees_stay_in_hive": {"tested": "mob_ai"},
 "gameplay/monsters_burn": {"tested": "mob_ai"},
 "gameplay/villager_activity": {"tested": "village"},
@@ -1072,7 +1072,7 @@
 "slot_display": {"all": {"none": "counted by what uses it"}},
 "slot_source_type": {"all": {"tested": "command_scripts"}},
 "sound_event": {"all": {"none": "the client's"}},
-"spawn_condition_type": {"all": {"none": "counted by what uses it"}},
+"spawn_condition_type": {"all": {"tested": "registry_pack"}},
 "stat_type": {"all": {"none": "counted by what uses it"}},
 "test_environment_definition_type": {"all": {"none": "vanilla's tools for testing itself"}},
 "test_function": {"all": {"none": "vanilla's tools for testing itself"}},

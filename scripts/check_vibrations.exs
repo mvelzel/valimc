@@ -64,13 +64,18 @@ defmodule Check.Vibrations do
 
     Valimc.TestWait.until(
       fn ->
-        with pid when is_pid(pid) <- Storage.host(uuid),
-             state = :sys.get_state(pid),
-             true <- Enum.all?(keys, &is_map_key(state.sections, &1)),
-             %{session: %{life_stage: :alive}} <- state.players[uuid] do
-          {pid, state.sections[hd(keys)].resource.epoch}
-        else
-          _ -> nil
+        try do
+          with pid when is_pid(pid) <- Storage.host(uuid),
+               state = :sys.get_state(pid),
+               true <- Enum.all?(keys, &is_map_key(state.sections, &1)),
+               %{session: %{life_stage: :alive}} <- state.players[uuid] do
+            {pid, state.sections[hd(keys)].resource.epoch}
+          else
+            _ -> nil
+          end
+        catch
+          # The group went into another as it was asked.
+          :exit, _ -> nil
         end
       end,
       60_000
@@ -362,6 +367,12 @@ for {key, value} <- [
     ],
     do: Application.put_env(:valimc, key, value)
 
+# The world starts with the tags of `with_tag_pack.exs`, if that runs this.
+if packs = Application.get_env(:valimc, :tag_pack) do
+  File.mkdir_p!(base)
+  File.cp_r!(packs, Path.join(base, "datapacks"))
+end
+
 {:ok, _} = Application.ensure_all_started(:valimc)
 Logger.configure(level: :error)
 
@@ -386,7 +397,6 @@ results =
       do: {index, Check.Vibrations.replay(scene, facts["ticks"], owner, uuid)}
 
 wrong = for {index, {:differs, _, _, _, _} = result} <- results, do: {index, result}
-File.rm_rf(base)
 
 if wrong != [] do
   [{index, {:differs, t, what, vanilla, ours}} | rest] = wrong

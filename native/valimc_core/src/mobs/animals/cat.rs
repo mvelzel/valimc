@@ -820,7 +820,7 @@ impl Goal for RelaxOnOwner {
     fn stop(&mut self, t: &mut Turn) {
         t.mob.body.data.set("lying", Value::bool(false));
         let slept = self.player(t).is_some_and(|p| p.sleep.timer >= 100);
-        if slept && spawn::level_float(t) < t.level.cat_gift {
+        if slept && spawn::level_float(t) < t.level.here(|a| &a.cat_gift, t.pos()) {
             self.gift(t);
         }
         self.on_bed = 0;

@@ -10,9 +10,13 @@ alias Valimc.Blocks.Placement
 alias Valimc.Protocol.UseItemOn
 [facts_path, cases_path] = System.argv()
 
-unless JSON.decode!(File.read!(facts_path)) ==
-         JSON.decode!(File.read!("priv/physics/placement.json")),
-       do: raise("Placement facts differ")
+# The table under a pack's tags sorts its cells otherwise (stage `tag_classes`); its cases tell.
+vanilla = Valimc.Data.Tags.current() == Valimc.Data.Tags.vanilla()
+
+if vanilla and
+     JSON.decode!(File.read!(facts_path)) !=
+       JSON.decode!(File.read!("priv/physics/placement.json")),
+   do: raise("Placement facts differ")
 
 cases = cases_path |> File.read!() |> JSON.decode!()
 rules = Valimc.World.BlockRules.native()

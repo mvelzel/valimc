@@ -9,6 +9,7 @@ use crate::physics as physics_nif;
 use crate::region::Region;
 use rustler::{NifResult, Term};
 use std::collections::HashMap;
+use valimc_core::attribute::{Attribute, MobAttributes};
 use valimc_core::mobs::ai::effect::{Eaten, Effect};
 use valimc_core::mobs::facts::MobFacts;
 use valimc_core::mobs::level::{Difficulty, Environment, Level, Rules as LevelRules};
@@ -32,7 +33,7 @@ pub struct LevelEnv {
     pub difficulty: Difficulty,
     pub darken: i32,
     pub bright: bool,
-    pub monsters_burn: bool,
+    pub attributes: MobAttributes,
     pub thundering: bool,
     pub halloween: bool,
     pub rules: LevelRules,
@@ -68,14 +69,10 @@ pub struct LevelEnv {
     /// Where the group's players are, whoever hears and sees what mobs do
     /// (`Player.Host.ears/1`).
     pub ears: Vec<[f64; 3]>,
-    /// Containers players have open, and a cat's chance to leave its waking
-    /// owner a gift (VMC-043h).
+    /// Containers players have open.
     pub open: Vec<[i32; 3]>,
-    pub cat_gift: f64,
-    /// Rain, bees staying in, and how many bees the hives near hold
-    /// (VMC-043j1).
+    /// Rain, and how many bees the hives near hold (VMC-043j1).
     pub raining: bool,
-    pub bees_stay: bool,
     pub hives: HashMap<[i32; 3], u8>,
 }
 
@@ -128,8 +125,49 @@ fn uuids(m: &Map, key: &str) -> NifResult<Vec<[u8; 16]>> {
     list.unwrap_or_default().iter().map(uuid).collect()
 }
 
+/// `Attributes.for_mobs/2`'s, each a value or `{value, [{biome, value}]}`; what is left out
+/// has the attribute's own.
+fn attributes(m: &Map) -> NifResult<MobAttributes> {
+    fn one<T>(
+        m: &Map,
+        key: &str,
+        own: Attribute<T>,
+        read: impl Fn(&Value) -> Option<T>,
+    ) -> NifResult<Attribute<T>> {
+        let Some(given) = m.get_atom(key) else {
+            return Ok(own);
+        };
+        let Some([value, elsewhere]) = given.as_tuple_n::<2>() else {
+            return Ok(read(given).ok_or_else(bad)?.into());
+        };
+        let elsewhere = elsewhere.as_list().ok_or_else(bad)?.iter().map(|row| {
+            let [biome, value] = row.as_tuple_n::<2>().ok_or_else(bad)?;
+            let biome = biome.as_int().ok_or_else(bad)? as u16;
+            Ok((biome, read(value).ok_or_else(bad)?))
+        });
+        Ok(Attribute::new(
+            read(value).ok_or_else(bad)?,
+            elsewhere.collect::<NifResult<_>>()?,
+        ))
+    }
+    let text = |v: &Value| Some(std::str::from_utf8(v.as_binary()?).ok()?.to_string());
+    let own = MobAttributes::default();
+    Ok(MobAttributes {
+        monsters_burn: one(m, "monsters_burn", own.monsters_burn, Value::as_bool)?,
+        piglins_zombify: one(m, "piglins_zombify", own.piglins_zombify, Value::as_bool)?,
+        snow_golem_melts: one(m, "snow_golem_melts", own.snow_golem_melts, Value::as_bool)?,
+        bees_stay: one(m, "bees_stay", own.bees_stay, Value::as_bool)?,
+        cat_gift: one(m, "cat_gift", own.cat_gift, Value::as_number)?,
+        moon: one(m, "moon", own.moon, Value::as_number)?,
+        villager: one(m, "villager", own.villager, text)?,
+        baby_villager: one(m, "baby_villager", own.baby_villager, text)?,
+        cloudy: one(m, "cloudy", own.cloudy, Value::as_bool)?,
+        clouds: one(m, "clouds", own.clouds, |v| Some(v.as_number()? as f32))?,
+    })
+}
+
 impl LevelEnv {
-    /// From `%{time, day, difficulty, darken, bright, thundering, monsters_burn,
+    /// From `%{time, day, difficulty, darken, bright, thundering, attributes,
     /// halloween, mob_griefing, mob_drops, entity_drops, universal_anger,
     /// forgive_dead_players, block_drops, tnt_explodes,
     /// goals, min_y, max_y, sea_level, border, knots, wet, zoom_seed}`.
@@ -168,7 +206,10 @@ impl LevelEnv {
             difficulty,
             darken: int(m, "darken")? as i32,
             bright: flag(m, "bright"),
-            monsters_burn: flag(m, "monsters_burn"),
+            attributes: match m.get_atom("attributes") {
+                Some(given) => attributes(map_of(given)?)?,
+                None => MobAttributes::default(),
+            },
             thundering: flag(m, "thundering"),
             halloween: flag(m, "halloween"),
             rules: LevelRules {
@@ -260,9 +301,7 @@ impl LevelEnv {
                     Ok([c(x)?, c(y)?, c(z)?])
                 })
                 .collect::<NifResult<_>>()?,
-            cat_gift: num(m, "cat_gift").unwrap_or(0.0),
             raining: flag(m, "raining"),
-            bees_stay: flag(m, "bees_stay"),
             hives: HashMap::new(),
         })
     }
@@ -298,7 +337,7 @@ impl LevelEnv {
         level.difficulty = self.difficulty;
         level.darken = self.darken;
         level.bright = self.bright;
-        level.monsters_burn = self.monsters_burn;
+        level.attributes = self.attributes.clone();
         level.thundering = self.thundering;
         level.halloween = self.halloween;
         level.rules = self.rules;
@@ -313,9 +352,7 @@ impl LevelEnv {
         level.asked = self.asked.clone();
         level.abroad = self.abroad.clone();
         level.open = self.open.clone();
-        level.cat_gift = self.cat_gift;
         level.raining = self.raining;
-        level.bees_stay = self.bees_stay;
         level.hives = self.hives.clone();
         level.dimension = self.dimension.clone();
         level.fixed_time = self.fixed_time;
@@ -456,6 +493,14 @@ impl Environment for SectionEnv<'_> {
             store.noise_biome(quart, self.plains)
         };
         at(self.region?).or_else(|| at(self.beyond((quart.0 >> 2, quart.2 >> 2))?))
+    }
+
+    fn quart_biome(&self, p: [i32; 3]) -> Option<u16> {
+        let at = |region: &Region| {
+            let store = region.store.lock().ok()?;
+            store.noise_biome((p[0] >> 2, p[1] >> 2, p[2] >> 2), self.plains)
+        };
+        at(self.region?).or_else(|| at(self.beyond((p[0] >> 4, p[2] >> 4))?))
     }
 
     fn rain(&self, position: [f64; 3], top: f64) -> Option<bool> {
@@ -797,12 +842,7 @@ pub fn effect(facts: &MobFacts, e: &Effect) -> Option<Value> {
             ivec(cell),
             Value::Int(*state as i64),
         ]),
-        Effect::Freeze { cell, from, to } => Value::tuple([
-            Value::atom("freeze"),
-            ivec(cell),
-            Value::Int(i64::from(*from)),
-            Value::Int(i64::from(*to)),
-        ]),
+        Effect::Enchanted(v) => tagged("enchanted", v.clone()),
         Effect::TakeBlock(v) => tagged("take_block", v.clone()),
         Effect::PlaceCarried { cell, state } => Value::tuple([
             Value::atom("place_carried"),

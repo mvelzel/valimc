@@ -40,9 +40,9 @@ defmodule Valimc.Player.Attack do
   }
 
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{CreativeInventory, Input, Movement, Statistics, Vitals}
+  alias Valimc.Player.{CreativeInventory, Enchantments, Input, Movement, Statistics, Vitals}
   alias Valimc.Player.Advancements.Events
-  alias Valimc.Protocol.{CombatPackets, EnchantmentEffects, EntityPackets, ItemStack, Wire}
+  alias Valimc.Protocol.{CombatPackets, EntityPackets, ItemStack, Wire}
   alias Valimc.World
   alias Valimc.World.Region
   alias Valimc.World.Scoreboard.Allies
@@ -72,7 +72,6 @@ defmodule Valimc.Player.Attack do
 
   def publish_speed(state), do: state
 
-  @player EntityTypes.id("minecraft:player")
   @mace Valimc.Protocol.ItemTypes.id("minecraft:mace")
   @blindness Valimc.Data.EffectTypes.id("blindness")
   @placed ["minecraft:leash_knot", "minecraft:armor_stand"]
@@ -332,19 +331,24 @@ defmodule Valimc.Player.Attack do
   defp do_strike(state, view, owner, mainhand, strength) do
     player = state.player
     effects = player.living.effects
-    enchantments = enchantments(mainhand)
-    target = EntityTypes.id(view.type)
+    enchantments = Enchant.levels(mainhand)
     damage = attack_damage(mainhand, player.living)
     sprinting = Attributes.sprinting?(player.input.shared_flags)
     motion = player.motion
     {:ok, movement} = Attributes.movement_speed(effects, sprinting, player.living.attributes)
     smash = smash?(state, mainhand)
 
+    source =
+      DamageSource.new(
+        if(smash, do: :mace_smash, else: Weapons.damage_type(mainhand, :player_attack))
+      )
+
+    met = Enchantments.blow(state, view.type, source)
+
     case Melee.attack(%{
            bonus: if(smash, do: smash_bonus(state, mainhand, view), else: 0.0),
            damage: damage,
-           enchanted:
-             EnchantmentEffects.damage(enchantments, target, @player, Float32.round(damage)),
+           enchanted: Enchant.value(:damage, enchantments, met, Float32.round(damage)),
            strength: strength,
            sprinting: sprinting,
            critical:
@@ -362,18 +366,13 @@ defmodule Valimc.Player.Attack do
       {:ok, hit} ->
         me = attacker(state, mainhand)
 
-        source =
-          DamageSource.new(
-            if(smash, do: :mace_smash, else: Weapons.damage_type(mainhand, :player_attack))
-          )
-
         knockback =
           Float32.round(
             Float32.round(
-              EnchantmentEffects.knockback(
+              Enchant.value(
+                :knockback,
                 enchantments,
-                target,
-                @player,
+                met,
                 Float32.round(attribute(mainhand, "minecraft:attack_knockback", player.living))
               ) / 2.0
             ) + if(hit.sprint_knockback, do: 0.5, else: 0.0)
@@ -389,7 +388,7 @@ defmodule Valimc.Player.Attack do
           position: {player.x, player.y, player.z},
           extra_knockback: {knockback, facing},
           post_attack: true,
-          attacker_motion: {motion.fall_distance * 1.0, motion.on_ground, player.abilities.flying}
+          seen: Enchantments.view(state)
         }
 
         request =
@@ -486,14 +485,8 @@ defmodule Valimc.Player.Attack do
         true -> 22.0 + fall - 8.0
       end
 
-    ctx = %{
-      this: Enchant.entity(type_id: EntityTypes.id(view.type)),
-      attacker: Valimc.Player.Enchantments.view(state),
-      direct: Valimc.Player.Enchantments.view(state),
-      damage: {Valimc.Protocol.DamageTypes.id(:mace_smash), true}
-    }
-
-    per_block = Enchant.value(:smash_damage_per_fallen_block, Enchant.levels(mainhand), ctx, 0.0)
+    met = Enchantments.blow(state, view.type, :mace_smash)
+    per_block = Enchant.value(:smash_damage_per_fallen_block, Enchant.levels(mainhand), met, 0.0)
     Float32.round(damage + per_block * fall)
   end
 
@@ -558,7 +551,7 @@ defmodule Valimc.Player.Attack do
 
     enchanted =
       for {^name, id, amount, op} <-
-            EnchantmentEffects.attribute_modifiers([{:mainhand, enchantments}]),
+            Enchant.modifiers(enchantments, :mainhand),
           do: {id, amount, op}
 
     own = player.living.attributes
@@ -582,8 +575,12 @@ defmodule Valimc.Player.Attack do
         {:ok, owner} <- [owner_of(dimension, nearby)] do
       amount =
         Float32.round(
-          EnchantmentEffects.damage(enchantments, EntityTypes.id(nearby.type), @player, base) *
-            strength
+          Enchant.value(
+            :damage,
+            enchantments,
+            Enchantments.blow(state, nearby.type, source),
+            base
+          ) * strength
         )
 
       request = %{

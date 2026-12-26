@@ -37,9 +37,7 @@ import net.minecraft.world.phys.*;
  * Vanilla's beds, sleep and respawn points (VMC-040a).
  *
  * `facts OUT`: what sleeping and respawning read beyond the block facts: each
- * dimension type's bed rules (`gameplay/bed_rule`, `gameplay/straw_bed_rule`),
- * whether respawn anchors work there and whether its time is fixed (no biome
- * changes them, which this checks); each bed block's rule and sleep heights;
+ * bed block's rule (`gameplay/bed_rule` or `gameplay/straw_bed_rule`) and sleep heights;
  * the entity types that keep a player from resting (`Monster`s, and those
  * that only do when angry); and per block state, as hex bytes, the
  * `DismountHelper` inputs: whether it suffocates (`Player.freeAt`), is
@@ -182,42 +180,12 @@ public class SleepOracle {
 
   // ---------------------------------------------------------------- facts
 
-  static JsonObject rule(BedRule r) {
-    var o = new JsonObject();
-    o.addProperty("can_sleep", r.canSleep().getSerializedName());
-    o.addProperty("can_set_spawn", r.canSetSpawn().getSerializedName());
-    o.addProperty("destroy_on_use", r.destroyOnUse());
-    o.addProperty("destroy_on_leave", r.destroyOnLeave());
-    r.errorMessage().ifPresent(m -> o.addProperty("error", ((net.minecraft.network.chat.contents.TranslatableContents) m.getContents()).getKey()));
-    return o;
-  }
-
   static String hex(byte[] bytes) { return HexFormat.of().formatHex(bytes); }
 
   static void facts(Path out) throws Exception {
     var facts = new JsonObject();
     facts.addProperty("version", SharedConstants.getCurrentVersion().id());
     facts.addProperty("server_sha1", VersionMetadata.serverSha1());
-
-    var dimensions = new JsonObject();
-    var attributes = List.of(EnvironmentAttributes.BED_RULE, EnvironmentAttributes.STRAW_BED_RULE);
-    for (var holder : registries.lookupOrThrow(Registries.DIMENSION_TYPE).listElements().sorted(Comparator.comparing(h -> h.key().identifier().toString())).toList()) {
-      var env = EnvironmentAttributeSystem.builder().addConstantLayer(holder.value().attributes()).build();
-      var d = new JsonObject();
-      d.add("bed_rule", rule(env.getDimensionValue(EnvironmentAttributes.BED_RULE)));
-      d.add("straw_bed_rule", rule(env.getDimensionValue(EnvironmentAttributes.STRAW_BED_RULE)));
-      d.addProperty("respawn_anchor_works", env.getDimensionValue(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS));
-      d.addProperty("fixed_time", holder.value().hasFixedTime());
-      dimensions.add(holder.key().identifier().toString(), d);
-    }
-    facts.add("dimensions", dimensions);
-    // No biome changes a bed rule or the anchors: the dimension decides.
-    for (var biome : registries.lookupOrThrow(Registries.BIOME).listElements().toList()) {
-      var a = biome.value().getAttributes();
-      for (var attribute : attributes)
-        if (a.contains(attribute)) throw new IllegalStateException("biome sets a bed rule: " + biome.key());
-      if (a.contains(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS)) throw new IllegalStateException("biome sets anchors: " + biome.key());
-    }
 
     var beds = new JsonObject();
     var empty = probe("minecraft:overworld", Map.of());

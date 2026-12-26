@@ -34,7 +34,7 @@ defmodule Valimc.Player.Sleep do
   alias Valimc.Player.Packets, as: PlayerPackets
   alias Valimc.Protocol.Packets
   alias Valimc.World
-  alias Valimc.World.{Clock, Dimension, Region, Spawning, StandUp, View}
+  alias Valimc.World.{Attributes, Clock, Dimension, Region, Spawning, StandUp, View}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
 
@@ -247,7 +247,7 @@ defmodule Valimc.Player.Sleep do
 
       here != nil and SleepFacts.bed(name(here)) != nil and
           not StandUp.sleeps?(
-            SleepFacts.bed_rule(name(here), player.dimension),
+            Attributes.bed_rule(name(here), player.dimension, sleeping.bed),
             Spawning.dark?(player.dimension)
           ) ->
         stop(state, false)
@@ -323,7 +323,7 @@ defmodule Valimc.Player.Sleep do
     facing = facing(state_at)
     foot = behind(bed, facing)
     [foot_state] = View.blocks(View.new(dimension), [foot])
-    rule = SleepFacts.bed_rule(name(state_at), dimension)
+    rule = Attributes.bed_rule(name(state_at), dimension, bed)
 
     edits =
       cond do
@@ -411,7 +411,11 @@ defmodule Valimc.Player.Sleep do
 
   @doc "A bed rule's own problem (`BedRule.asProblem`), when it has a message."
   def problem(state, %{error: nil}), do: state
-  def problem(state, %{error: key}), do: overlay(state, key)
+
+  def problem(state, %{error: text}) do
+    send_packets(state, [Packets.overlay(text)])
+    state
+  end
 
   @doc "A message above the hotbar, translated from `key`."
   def overlay(state, key) do

@@ -349,22 +349,7 @@ public class LootOracle {
     var enchantments = new JsonArray();
     var items = lookup.lookupOrThrow(Registries.ITEM);
     lookup.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(holder -> {
-      var e = holder.value();
-      var d = e.definition();
-      var row = new JsonObject();
-      row.addProperty("id", holder.key().identifier().toString());
-      row.addProperty("weight", d.weight());
-      row.addProperty("max_level", d.maxLevel());
-      // VMC-038b: what each level adds to an anvil's price.
-      row.addProperty("anvil_cost", d.anvilCost());
-      row.add("min_cost", cost(d.minCost()));
-      row.add("max_cost", cost(d.maxCost()));
-      row.add("supported_items", itemNames(d.supportedItems()));
-      d.primaryItems().ifPresent(p -> row.add("primary_items", itemNames(p)));
-      var exclusive = new JsonArray();
-      e.exclusiveSet().forEach(h -> exclusive.add(h.unwrapKey().orElseThrow().identifier().toString()));
-      row.add("exclusive_set", exclusive);
-      enchantments.add(row);
+      enchantments.add(enchantment(holder));
     });
     registries.add("enchantments", enchantments);
     var itemRows = new JsonArray();
@@ -654,6 +639,26 @@ public class LootOracle {
     Files.writeString(out, new Gson().toJson(rows));
     System.out.println("PASS: " + breaks + " vanilla block breaks and " + (rows.size() - breaks)
         + " block interactions (" + drops + " stacks)");
+  }
+
+  /** An enchantment's row: what it goes on, its levels and costs. */
+  static JsonObject enchantment(net.minecraft.core.Holder.Reference<net.minecraft.world.item.enchantment.Enchantment> holder) {
+    var e = holder.value();
+    var d = e.definition();
+    var row = new JsonObject();
+    row.addProperty("id", holder.key().identifier().toString());
+    row.addProperty("weight", d.weight());
+    row.addProperty("max_level", d.maxLevel());
+    // VMC-038b: what each level adds to an anvil's price.
+    row.addProperty("anvil_cost", d.anvilCost());
+    row.add("min_cost", cost(d.minCost()));
+    row.add("max_cost", cost(d.maxCost()));
+    row.add("supported_items", itemNames(d.supportedItems()));
+    d.primaryItems().ifPresent(p -> row.add("primary_items", itemNames(p)));
+    var exclusive = new JsonArray();
+    e.exclusiveSet().forEach(h -> exclusive.add(h.unwrapKey().orElseThrow().identifier().toString()));
+    row.add("exclusive_set", exclusive);
+    return row;
   }
 
   static JsonObject cost(Enchantment.Cost cost) {

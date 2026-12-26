@@ -13,13 +13,16 @@ use crate::facts::FLAGS;
 use crate::rules::BlockRules;
 use rustler::{Atom, ResourceArc};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use valimc_core::attribute::BlockAttributes;
 use valimc_core::column::{ColumnStore, HEIGHT};
 use valimc_core::rules::fluid::BREAK;
 use valimc_core::rules::live::{self, Action, Input, Outcome};
+use valimc_core::rules::weather::Level;
 use valimc_core::worldgen::random::Random;
 
-/// A scene action: tick, kind (0 set, 1 a random tick, 2 bone meal),
-/// position and the state set (bone meal: the clicked face, 255 none).
+/// A scene action: tick, kind (0 set, 1 a random tick, 2 bone meal, 3 a block transformer),
+/// position and the state set (bone meal: the clicked face, 255 none;
+/// a transformer: its id times 6 and the face).
 type SceneAction = (i64, u8, i32, i32, i32, u16);
 
 /// A tick's outcome: the tick, the cells whose state differs from the tick's
@@ -129,6 +132,13 @@ fn growth_scene(
     for &(x, y, z, state) in &cells {
         scene.set([x, y, z], state)?;
     }
+    let level = Level {
+        attributes: BlockAttributes {
+            sky_darken: darken,
+            ..BlockAttributes::default()
+        },
+        ..Level::default()
+    };
     let mut random = Random::legacy(seed);
     let absent = Default::default();
     let mut out = Vec::new();
@@ -143,7 +153,7 @@ fn growth_scene(
             actions,
             ticks,
             sky: Some(sky),
-            sky_darken: darken,
+            level: Some(&level),
             ..Input::default()
         };
         let stores: Vec<&ColumnStore> = scene.stores.iter().collect();
@@ -170,6 +180,12 @@ fn growth_scene(
             }
             let action = if kind == 1 {
                 Action::RandomTick { pos, rain }
+            } else if kind == 3 {
+                Action::Transform {
+                    pos,
+                    tool: value as usize / 6,
+                    face: value as usize % 6,
+                }
             } else {
                 Action::BoneMeal {
                     pos,

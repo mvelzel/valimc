@@ -3,9 +3,7 @@
 //! `Animal`'s brightness, the walk target's light cost) and a fresh mob's own
 //! `checkSpawnRules` and `checkSpawnObstruction`.
 
-use super::facts::{
-    bits, Count, DimensionFacts, Facts, Obstruction, Placement, Rule, TypeFacts, Walk,
-};
+use super::facts::{bits, DimensionFacts, Facts, Obstruction, Placement, Rule, TypeFacts, Walk};
 use super::level::{Level, Source, WORLD_SURFACE};
 use crate::facts::StateFacts;
 use crate::physics::collide::{no_collision, Extra};
@@ -48,7 +46,7 @@ pub struct World<'a> {
     pub facts: &'a Facts,
     pub states: &'a StateFacts,
     pub table: &'a ShapeTable,
-    pub dimension: DimensionFacts,
+    pub dimension: &'a DimensionFacts,
     pub sea_level: i32,
     /// The highest block y (`getMaxY`).
     pub max_y: i32,
@@ -58,7 +56,7 @@ pub struct World<'a> {
     /// 0 peaceful .. 3 hard.
     pub difficulty: i32,
     pub seed: i64,
-    pub slime_chance: f32,
+    pub slime_chance: crate::attribute::Attribute<f32>,
     /// The world border's `[min x, min z, max x, max z]`.
     pub border: [f64; 4],
     pub players: Vec<Player>,
@@ -228,13 +226,6 @@ impl World<'_> {
         }
     }
 
-    fn sample(count: Count, random: &mut Random) -> i32 {
-        match count {
-            Count::Constant(v) => v,
-            Count::Uniform(min, max) => random.next_int_bounded(max - min + 1) + min,
-        }
-    }
-
     /// `Monster.isDarkEnoughToSpawn`.
     fn dark(&self, p: [i32; 3], random: &mut Random) -> bool {
         if self.sky(p) > random.next_int_bounded(32) {
@@ -249,7 +240,7 @@ impl World<'_> {
         } else {
             self.raw(p, self.darken)
         };
-        brightness <= Self::sample(self.dimension.monster_light, random)
+        brightness <= self.dimension.monster_light.sample(random)
     }
 
     /// `Animal.isBrightEnoughToSpawn`.
@@ -454,7 +445,7 @@ impl World<'_> {
         if surface
             && p[1] > 50
             && p[1] < 70
-            && random.next_float() < self.slime_chance
+            && random.next_float() < *self.slime_chance.at(|| Some(self.level.noise_biome(p)))
             && self.raw(p, self.darken) <= random.next_int_bounded(8)
         {
             return self.mob_rule(kind, p, Why::Natural);

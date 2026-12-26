@@ -8,6 +8,7 @@ defmodule Valimc.Data.AiFacts do
   """
   use Valimc.Data.Facts, "registry/ai_facts.json"
   use Valimc.Data.Tags
+  alias Valimc.Data.TagFacts
 
   double = fn hex ->
     <<v::float-64>> = Base.decode16!(hex, case: :lower)
@@ -17,11 +18,6 @@ defmodule Valimc.Data.AiFacts do
   @asin @facts["atan2"]["asin"] |> Enum.map(double) |> List.to_tuple()
   @cos @facts["atan2"]["cos"] |> Enum.map(double) |> List.to_tuple()
   @swing Base.decode16!(@facts["swing_fields"], case: :lower)
-
-  @cube_modifiers for archetype <- @facts["sulfur_cube_archetypes"]["archetypes"],
-                      modifier <- archetype["modifiers"],
-                      uniq: true,
-                      do: modifier["id"]
 
   @falls @facts["step_sounds"]["types"]
          |> Enum.map(fn [volume, pitch, _wood, _step, fall, liquid, _crystal, _place] ->
@@ -67,8 +63,19 @@ defmodule Valimc.Data.AiFacts do
   """
   def place_sound(state), do: elem(@places, elem(@blocks, Valimc.Data.Blocks.block_id(state)))
 
+  tagged(cubes(tags),
+    do:
+      for(
+        archetype <-
+          TagFacts.read!("registry/ai_facts.json", tags)["sulfur_cube_archetypes"]["archetypes"],
+        modifier <- archetype["modifiers"],
+        into: MapSet.new(),
+        do: modifier["id"]
+      )
+  )
+
   @doc "The ids of the attribute modifiers sulfur cubes' archetypes add."
-  def cube_modifiers, do: @cube_modifiers
+  def cube_modifiers, do: cubes()
 
   @doc "`Mth.atan2`'s `ASIN_TAB` or `COS_TAB`."
   def atan2_table(:asin), do: @asin

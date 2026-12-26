@@ -14,8 +14,17 @@ defmodule Valimc.Living.LocalDifficulty do
 
   @levels %{peaceful: 0, easy: 1, normal: 2, hard: 3}
 
-  # `DimensionType.MOON_BRIGHTNESS_PER_PHASE`, from the full moon.
-  @moon {1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75}
+  # `DimensionType.MOON_BRIGHTNESS_PER_PHASE`
+  @moon %{
+    "full_moon" => 1.0,
+    "waning_gibbous" => 0.75,
+    "third_quarter" => 0.5,
+    "waning_crescent" => 0.25,
+    "new_moon" => 0.0,
+    "waxing_crescent" => 0.25,
+    "first_quarter" => 0.5,
+    "waxing_gibbous" => 0.75
+  }
 
   @doc """
   `new DifficultyInstance(base, totalGameTime, localGameTime,
@@ -26,19 +35,8 @@ defmodule Valimc.Living.LocalDifficulty do
     %__MODULE__{difficulty: difficulty, effective: effective(difficulty, total, inhabited, moon)}
   end
 
-  @doc """
-  The moon's brightness on the day of `ticks` of the overworld clock
-  (`MOON_BRIGHTNESS_PER_PHASE` of its phase).
-  """
-  def moon_brightness(ticks), do: elem(@moon, rem(div(max(ticks, 0), 24_000), 8))
-
-  @doc """
-  `ServerLevel.getCurrentDifficultyAt`: at overworld clock `ticks` in a chunk
-  players spent `inhabited` ticks near. The moon goes through its phases over
-  the overworld (`moon?`); elsewhere it counts as full.
-  """
-  def at(difficulty, ticks, inhabited, moon? \\ true),
-    do: new(difficulty, ticks, inhabited, if(moon?, do: moon_brightness(ticks), else: 1.0))
+  @doc "How bright the moon is in a phase of its (`MoonPhase`)."
+  def moon_brightness(phase), do: Map.fetch!(@moon, phase)
 
   defp effective(:peaceful, _total, _inhabited, _moon), do: 0.0
 

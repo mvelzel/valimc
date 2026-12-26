@@ -1,7 +1,9 @@
 defmodule Valimc.World.Dimension do
   @moduledoc """
   The normal world preset's dimensions (VMC-026b): the overworld, the Nether
-  and the End, with their dimension types from `priv/worldgen/dimensions.json`.
+  and the End. `priv/worldgen/dimensions.json` says which dimension type and
+  generator each has, the types are those in force (`Valimc.Data.Environment`,
+  VMC-008c3).
 
   Each dimension is its own world: its own sections, stores, generation
   scheduler and generator. World routing (`Valimc.World`, the directory and
@@ -17,7 +19,7 @@ defmodule Valimc.World.Dimension do
   to 319); the Nether's and the End's blocks (y 0 to 255) fill sections 4 to
   19 and the rest stays air. Packets send only the dimension's own sections.
   """
-  alias Valimc.Data.Grid
+  alias Valimc.Data.{Environment, Grid}
 
   @ids Grid.levels()
   @context {__MODULE__, :current}
@@ -89,13 +91,30 @@ defmodule Valimc.World.Dimension do
   def facts(dimension \\ current()) when dimension in @ids do
     case :persistent_term.get({__MODULE__, :facts}, nil) do
       nil ->
-        facts = load_facts()
-        :persistent_term.put({__MODULE__, :facts}, facts)
-        Map.fetch!(facts, dimension)
+        load!()
+        facts(dimension)
 
       facts ->
         Map.fetch!(facts, dimension)
     end
+  end
+
+  @doc """
+  Works the facts out of the dimension types in force; one higher or deeper than the
+  sections that hold every dimension is refused.
+  """
+  def load! do
+    facts = load_facts()
+
+    for {dimension, %{min_y: low, height: height, type: type}} <- facts,
+        low < -64 or low + height > 320,
+        do:
+          raise(
+            "#{name(dimension)} is of the dimension type #{type}, from #{low} to " <>
+              "#{low + height} high; ValiMC keeps blocks from -64 to 320"
+          )
+
+    :persistent_term.put({__MODULE__, :facts}, facts)
   end
 
   @doc "The lowest block Y and the height of the dimension."
@@ -125,21 +144,25 @@ defmodule Valimc.World.Dimension do
     Map.new(@ids, fn dimension ->
       entry = Map.fetch!(json, name(dimension))
 
+      type =
+        Environment.dimension_type(entry["type"]) ||
+          raise "#{name(dimension)} is of the dimension type #{entry["type"]}, which is not there"
+
       {dimension,
        %{
          type: entry["type"],
          type_id: Valimc.Protocol.Data.registry_id("minecraft:dimension_type", entry["type"]),
-         min_y: entry["min_y"],
-         height: entry["height"],
-         logical_height: entry["logical_height"],
-         sky_light: entry["has_skylight"],
-         ceiling: entry["has_ceiling"],
-         fixed_time: entry["has_fixed_time"],
-         dragon_fight: entry["has_ender_dragon_fight"],
-         coordinate_scale: entry["coordinate_scale"],
+         min_y: type["min_y"],
+         height: type["height"],
+         logical_height: type["logical_height"],
+         sky_light: type["has_skylight"],
+         ceiling: type["has_ceiling"],
+         fixed_time: type["has_fixed_time"] == true,
+         dragon_fight: type["has_ender_dragon_fight"],
+         coordinate_scale: type["coordinate_scale"],
+         default_clock: type["default_clock"],
          noise_settings: entry["noise_settings"],
          biome_source: entry["biome_source"],
-         default_clock: entry["default_clock"],
          sea_level: noise_sea_level(entry["noise_settings"])
        }}
     end)
