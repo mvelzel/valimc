@@ -27,13 +27,14 @@ defmodule Valimc.Entity.ItemBurning do
   its countdown, before the block effects. `doused` are the cells of powder
   snow or a cauldron that put it out (VMC-005f).
   """
-  def tick(motion, immune, lava, fires, rain),
-    do: burn(motion, immune, lava, [fires], rain, &hurt/3)
+  def tick(motion, immune, lava, fires, rain, spared \\ false),
+    do: burn(motion, immune, lava, [fires], rain, if(spared, do: nil, else: &hurt/3))
 
   @doc """
   `tick/5` for whatever `hurt.(state, damage, source)` hurts (`{state, gone}`;
   the source `:cactus`, or a fire or lava), with
-  the contacts of each pass over the blocks it met (a boat makes two).
+  the contacts of each pass over the blocks it met (a boat makes two). A nil
+  `hurt` is one nothing here hurts (`Invulnerable`): it burns all the same.
   """
   def burn(state, immune, lava, passes, rain, hurt) do
     {:ok, burned} = Burning.tick(state.fire_ticks, immune, lava)
@@ -128,6 +129,8 @@ defmodule Valimc.Entity.ItemBurning do
     {%{state | fire_ticks: ignition.ticks}, gone, doused}
   end
 
+  defp apply_contact(:lava_hurt, acc, _immune, nil), do: acc
+
   defp apply_contact(:lava_hurt, acc, false, hurt) do
     {state, gone, met} = take(acc, 4.0, :lava, hurt)
     {state, gone, [if(gone, do: :scorch, else: :sizzle) | met]}
@@ -151,7 +154,7 @@ defmodule Valimc.Entity.ItemBurning do
   defp apply_contact(_operation, acc, _immune, _hurt), do: acc
 
   # `hurtServer`: any hurt that leaves 0 or less discards it.
-  defp take({state, gone, doused}, damage, source, hurt) when damage > 0 do
+  defp take({state, gone, doused}, damage, source, hurt) when damage > 0 and hurt != nil do
     {state, dead} = hurt.(state, damage, source)
     {state, gone or dead, doused}
   end

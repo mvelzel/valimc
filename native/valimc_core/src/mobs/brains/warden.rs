@@ -303,7 +303,10 @@ fn can_target(t: &Turn, r: &Ref) -> bool {
         Entity::Mob(m) => m.type_id != t.type_id,
         Entity::Item(_) => false,
     };
-    fair && e.alive() && !t.teammate(r) && within_box(t, &e)
+    fair && !matches!(e, Entity::Mob(m) if m.extra.invulnerable)
+        && e.alive()
+        && !t.teammate(r)
+        && within_box(t, &e)
 }
 
 // `WorldBorder.isWithinBounds` of a box.

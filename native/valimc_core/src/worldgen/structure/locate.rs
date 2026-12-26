@@ -8,7 +8,8 @@
 //! when it loads the chunk to `STRUCTURE_STARTS`.
 
 use super::placement::Placement;
-use super::{Start, StructureEnv};
+use super::{ClimateBiomes, Start, StructureEnv};
+use crate::worldgen::sampler::Context;
 use std::collections::{HashMap, HashSet};
 
 /// A found structure: its locate position and structure index.
@@ -191,4 +192,66 @@ impl StructureEnv {
         }
         Ok(nearest)
     }
+}
+
+/// `Mth.outFromOrigin`: heights around `origin` within `low..=high`, above
+/// before below at each distance; where one side ends, the other goes on.
+fn heights(origin: i32, low: i32, high: i32, step: i32) -> Vec<i32> {
+    let origin = origin.clamp(low, high);
+    let mut out = vec![origin];
+    let mut distance = step;
+    while origin - distance >= low || origin + distance <= high {
+        out.extend(
+            [origin + distance, origin - distance]
+                .into_iter()
+                .filter(|y| (low..=high).contains(y)),
+        );
+        distance += step;
+    }
+    out
+}
+
+/// `/locate biome` (VMC-060b1): `BiomeSource.findClosestBiome3d` with the
+/// command's own distances. Columns 32 blocks apart are asked in a square
+/// spiral out to 6,400 blocks (east, south, west, north), each at heights 64
+/// apart from `pos` within the level's `bounds` (lowest block and height).
+pub fn closest_biome(
+    biomes: &ClimateBiomes,
+    wanted: &[u16],
+    pos: (i32, i32, i32),
+    bounds: (i32, i32),
+) -> Option<((i32, i32, i32), u16)> {
+    const ACROSS: i32 = 32;
+    const LEGS: i32 = 4 * (6400 / ACROSS);
+    let possible = biomes.possible();
+    if !wanted.iter().any(|biome| possible.contains(biome)) {
+        return None;
+    }
+    let ys = heights(pos.1, bounds.0 + 1, bounds.0 + bounds.1, 64);
+    let mut ctx = Context::cached();
+    let mut column = |x: i32, z: i32| {
+        let (x, z) = (
+            pos.0.wrapping_add(x * ACROSS),
+            pos.2.wrapping_add(z * ACROSS),
+        );
+        ys.iter().find_map(|&y| {
+            let biome = biomes.point(&mut ctx, x >> 2, y >> 2, z >> 2);
+            wanted.contains(&biome).then_some(((x, y, z), biome))
+        })
+    };
+    let (mut x, mut z) = (0, 0);
+    if let Some(found) = column(x, z) {
+        return Some(found);
+    }
+    for leg in 0..=LEGS {
+        let (dx, dz) = [(1, 0), (0, 1), (-1, 0), (0, -1)][(leg % 4) as usize];
+        // The last leg ends where the square is closed.
+        for _ in 0..leg / 2 + i32::from(leg < LEGS) {
+            (x, z) = (x + dx, z + dz);
+            if let Some(found) = column(x, z) {
+                return Some(found);
+            }
+        }
+    }
+    None
 }

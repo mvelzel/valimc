@@ -14,7 +14,7 @@ defmodule Valimc.Entity.Cart do
   """
   use Valimc.Data.Tags
   alias Valimc.Data.{EntityTypes, Float32, NBT}
-  alias Valimc.Entity.{ItemBurning, Vehicle}
+  alias Valimc.Entity.{ItemBurning, Tags, Vehicle}
   alias Valimc.Living.Burning
   alias Valimc.Protocol.ItemTypes
   alias Valimc.Text.{Reader, Snbt}
@@ -183,7 +183,10 @@ defmodule Valimc.Entity.Cart do
     data = data |> Vehicle.wear() |> Map.merge(Map.take(cart, @kept))
     # An activator rail works between its moves and what it ends in.
     {moves, ends} = Enum.split(outcome.touched, -1)
-    hurt = &struck(&1, &2, &3 != :cactus, false, flat(cart.velocity))
+
+    hurt =
+      if not Tags.invulnerable?(body.preserved),
+        do: &struck(&1, &2, &3 != :cactus, false, flat(cart.velocity))
 
     with {:ok, data} <- blown(data, explodes),
          :ok <- fell(data, outcome.fell, explodes),
@@ -228,8 +231,14 @@ defmodule Valimc.Entity.Cart do
 
   defp lava(data, true, hurt, heard) do
     {:ok, ignition} = Burning.lava(data.fire_ticks, false, 1.0)
-    {data, gone} = hurt.(%{data | fire_ticks: ignition.ticks}, 4.0, :lava)
-    {:lava, data, gone, heard ++ [:sizzle]}
+    data = %{data | fire_ticks: ignition.ticks}
+
+    if hurt do
+      {data, gone} = hurt.(data, 4.0, :lava)
+      {:lava, data, gone, heard ++ [:sizzle]}
+    else
+      {:lava, data, false, heard}
+    end
   end
 
   # The rest of the type's own tick, after `super.tick`.

@@ -547,7 +547,16 @@ fn contacts(
                     // Only bees, and none that is poisoned.
                     let has = |id| mob.body.mob.living.effects.0.iter().any(|e| e.0 == id);
                     let poisons = || rules.family(ty).blossoms_poison() && !has(id as i32);
-                    !moved.peaceful && (effect != "poison" || poisons())
+                    let withers = || {
+                        let source = rules.facts.damage_types.id("minecraft:wither");
+                        !source.is_some_and(|source| {
+                            let hit = combat::Hit::new(source, 0.0);
+                            rules.family(ty).untouchable(rules, &mob.body, &hit)
+                        })
+                    };
+                    !moved.peaceful
+                        && (effect != "wither" || withers())
+                        && (effect != "poison" || poisons())
                 });
                 if let Some(id) = id {
                     let rung = Rung {

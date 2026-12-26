@@ -208,7 +208,7 @@ defmodule Valimc.Commands.Place do
             Error.fail!(failed)
 
           {:ok, {blocks, entities, mobs}} ->
-            write!(source, blocks, entities)
+            write!(source, blocks, entities, match?({_, _, _, _, true}, spec))
             add!(source, mobs)
             source
         end
@@ -348,8 +348,9 @@ defmodule Valimc.Commands.Place do
 
   # One box edit over every region the placement touches, its block entity
   # records with their blocks (VMC-077o): all of it or none. Vanilla's
-  # placement writes the level as it is, so nothing is compared.
-  defp write!(source, blocks, entities) do
+  # placement writes the level as it is, so nothing is compared. A `strict`
+  # one starts no updates.
+  defp write!(source, blocks, entities, strict) do
     entries =
       case Valimc.Worldgen.FullChunk.block_entities(entities, %{}) do
         {:ok, entries} -> entries
@@ -360,7 +361,7 @@ defmodule Valimc.Commands.Place do
 
     parts =
       Map.new(BoxEdit.by_region(Map.new(blocks)), fn {key, edits} ->
-        {key, %{edits: edits, entries: Map.get(records, key, %{})}}
+        {key, %{edits: edits, entries: Map.get(records, key, %{}), strict: strict}}
       end)
 
     case BoxEdit.commit(source.dimension, parts) do

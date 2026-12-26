@@ -34,7 +34,7 @@ defmodule Valimc.World.RegionData do
   }
 
   alias Valimc.Entity.{Body, Publication, Store, ExperienceOrbs, Tracking, ItemMerges}
-  alias Valimc.Entity.{Display, EntityData, NativeBody, Projectile}
+  alias Valimc.Entity.{Display, EntityData, NativeBody, Projectile, Tags}
   alias Valimc.Native
   alias Valimc.World.ContainerSpills
 
@@ -1184,7 +1184,8 @@ defmodule Valimc.World.RegionData do
       revision: entry.revision,
       position: {entry.entity.x, entry.entity.y, entry.entity.z},
       motion: entry.motion,
-      physical_revision: entry.physical_revision
+      physical_revision: entry.physical_revision,
+      invulnerable: Tags.invulnerable?(entry[:preserved])
     }
   end
 
@@ -1337,7 +1338,7 @@ defmodule Valimc.World.RegionData do
       removed = Map.get(plan, :removed, []) ++ BlockData.kept(state, cells)
       block = expected[position]
       hive = Hives.standing(state, position, block)
-      state = publish_spilling(state, batch, proposal, plan)
+      state = publish_spilling(state, batch, proposal, plan, true)
       records = ContainerSpills.loot(records, removed, Breaking.keeps_bees?(breaker.tool))
       state = adopt_drops(state, records)
       {:reply, :ok, Hives.mined(state, position, block, hive, breaker)}
@@ -1616,15 +1617,10 @@ defmodule Valimc.World.RegionData do
 
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
          {:ok, {_, id, _}} <- Store.find(store, uuid),
-         %{body: %Body{data: data} = body} <- store.entries[id],
+         %{body: %Body{} = body} <- store.entries[id],
          true <- Projectile.projectile?(body.type),
-         # `WindCharge.deflect`: not in its first five ticks.
-         false <- body.type == "minecraft:wind_charge" and data.age < 5 do
-      data = %{data | owner: owner}
-      data = if data[:acceleration], do: %{data | acceleration: 0.1}, else: data
-      body = %{body | velocity: look, data: data}
-      store = Store.change_body(store, id, Projectile.impulse(body))
-      {:reply, :ok, put_entities(state, store)}
+         %Body{} = body <- Projectile.turned(body, look, owner) do
+      {:reply, :ok, put_entities(state, Store.change_body(store, id, body))}
     else
       {:error, _} = error -> {:reply, error, state}
       {:retry, _} = busy -> {:reply, {:error, busy}, state}
@@ -1974,6 +1970,17 @@ defmodule Valimc.World.RegionData do
     if epoch == state.epoch,
       do: {:reply, {:ok, EntityData.read_all(state.entities.store, uuids)}, state},
       else: {:reply, Error.retry(:stale_owner), state}
+  end
+
+  def handle_call({:lightning, epoch, uuid}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         {:ok, {_, id, _}} <- Store.find(state.entities.store, uuid),
+         %{body: %Body{data: %{fires: fires, struck: struck}}} <- state.entities.store.entries[id] do
+      {:reply, {:ok, {fires, struck}}, state}
+    else
+      {:retry, _} = busy -> {:reply, busy, state}
+      _ -> {:reply, :gone, state}
+    end
   end
 
   def handle_call({:put_entity_data, epoch, uuid, old, fields}, _from, state) do
@@ -2665,9 +2672,11 @@ defmodule Valimc.World.RegionData do
   # `spill`: containers among the edits go with their contents dropped (an
   # explosion's), or with `:discard` without them (a command's); without it a
   # container holding anything refuses its edit. `data` is the compounds the
-  # edit's block entities are loaded from, and those the plan read.
+  # edit's block entities are loaded from, and those the plan read. A `strict`
+  # edit starts no updates.
   def handle_call(
-        {:prepare_box, epoch, token, edits, expected, entries, records, spill, {data, read}},
+        {:prepare_box, epoch, token, edits, expected, entries, records, spill,
+         {data, read, strict}},
         _from,
         state
       ) do
@@ -2712,7 +2721,8 @@ defmodule Valimc.World.RegionData do
               entities: entities,
               cells: MapSet.new(Map.keys(edits)),
               records: records,
-              data: data
+              data: data,
+              strict: strict
             }
 
             Permits.issue(state.permits, :box_edit, token, self(), [], grant, now)
@@ -2744,7 +2754,7 @@ defmodule Valimc.World.RegionData do
             next =
               if grant.batch.edits == %{},
                 do: state,
-                else: publish_spilling(state, grant.batch, proposal, plan)
+                else: publish_spilling(state, grant.batch, proposal, plan, not grant.strict)
 
             next = adopt_box_records(next, grant)
 
@@ -4288,13 +4298,16 @@ defmodule Valimc.World.RegionData do
 
     knot =
       with {:ok, {_, id, _}} <- Store.find(store, uuid),
-           %{body: %Body{type: @knot}, entity: e} <- store.entries[id],
-           do: {id, e}
+           %{body: %Body{type: @knot} = body, entity: e} <- store.entries[id],
+           do: {id, e, Tags.spared?(body.preserved, hit.source, hit[:attacker])}
 
     case knot do
       # A fence knot breaks (VMC-043c3, `BlockAttachedEntity.hurtServer`): its
       # mobs let go on their next tick.
-      {id, e} when is_integer(id) ->
+      {_id, _e, true} ->
+        {{:ok, %{hurt: false}}, state}
+
+      {id, e, false} ->
         pos = {floor(e.x), floor(e.y), floor(e.z)}
         state = state |> remove_entry(id) |> Leashes.knot_sound(pos, "minecraft:item.lead.untied")
         {{:ok, %{hurt: true}}, state}
@@ -4742,14 +4755,14 @@ defmodule Valimc.World.RegionData do
   # A block change with its containers' spill (`block_container_metadata/3`).
   # The spill's store first: the change's block rules add the drops of the
   # blocks they destroy (a door's other half, a torch) to it.
-  defp publish_spilling(state, batch, proposal, %{removed: _} = plan) do
+  defp publish_spilling(state, batch, proposal, %{removed: _} = plan, updates) do
     state = %{state | entities: %{state.entities | store: plan.items}}
-    state = Rules.publish_blocks(state, batch, proposal)
+    state = Rules.publish_blocks(state, batch, proposal, false, updates)
     publish_item_views(%{state | containers: plan.containers})
   end
 
-  defp publish_spilling(state, batch, proposal, _plan),
-    do: Rules.publish_blocks(state, batch, proposal)
+  defp publish_spilling(state, batch, proposal, _plan, updates),
+    do: Rules.publish_blocks(state, batch, proposal, false, updates)
 
   defp block_container_metadata(plan, containers, key) do
     expected = Map.take(plan.expected, Map.keys(plan.batch.edits))

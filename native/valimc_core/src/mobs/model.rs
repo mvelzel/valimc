@@ -72,9 +72,19 @@ pub struct Body {
 impl Body {
     /// `Entity.isSilent`, which only its kept text says.
     pub fn silent(&self) -> bool {
+        self.keeps(b"Silent:1b")
+    }
+
+    /// `isPermanentlyInvulnerable` (`Invulnerable`), which only its kept text
+    /// says but for the kinds that hold it themselves.
+    pub fn invulnerable(&self) -> bool {
+        self.keeps(b"Invulnerable:1b")
+    }
+
+    fn keeps(&self, flag: &[u8]) -> bool {
         self.preserved
             .as_ref()
-            .is_some_and(|kept| kept.windows(9).any(|w| w == b"Silent:1b"))
+            .is_some_and(|kept| kept.windows(flag.len()).any(|w| w == flag))
     }
 }
 

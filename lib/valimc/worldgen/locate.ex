@@ -46,4 +46,46 @@ defmodule Valimc.Worldgen.Locate do
       _ -> {:error, :flat}
     end
   end
+
+  @doc """
+  The nearest of the biomes `names` as `/locate biome` looks for them
+  (`BiomeSource.findClosestBiome3d`, VMC-060b1): `{:ok, {x, y, z, name}}`,
+  `{:ok, nil}` or `{:error, reason}`. Where one biome is everywhere, a flat
+  world's or a single-biome world's, it is `pos` itself, inside the world.
+  """
+  def biome(dimension, names, pos) do
+    case Valimc.World.Spec.generation(Valimc.World.Spec.current(), dimension) do
+      {:ok, %{kind: :noise, biome_source: "fixed:" <> biome}} ->
+        {:ok, everywhere(dimension, biome, names, pos)}
+
+      {:ok, %{kind: :noise} = spec} ->
+        search = fn ->
+          {:ok, state} =
+            Valimc.Worldgen.Generator.worldgen(spec.seed, spec.noise_settings, spec.facts)
+
+          Valimc.Native.worldgen_biome_locate(state, spec.biome_source, names, pos)
+        end
+
+        case Valimc.Worldgen.Pool.run(search, 50_000) do
+          {:ok, {:ok, found}} -> {:ok, found}
+          {:ok, other} -> {:error, other}
+          {:error, reason} -> {:error, reason}
+        end
+
+      {:ok, %{kind: :flat, biome: id}} ->
+        biome = Valimc.Protocol.Data.registry_name("minecraft:worldgen/biome", id)
+        {:ok, everywhere(dimension, biome, names, pos)}
+
+      nil ->
+        {:ok, everywhere(dimension, "minecraft:plains", names, pos)}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp everywhere(dimension, biome, names, {x, y, z}) do
+    {min_y, height} = Valimc.World.Dimension.bounds(dimension)
+    if biome in names, do: {x, y |> max(min_y + 1) |> min(min_y + height), z, biome}
+  end
 end

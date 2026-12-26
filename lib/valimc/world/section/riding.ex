@@ -68,6 +68,8 @@ defmodule Valimc.World.Section.Riding do
   - `{:mount, mob}` and `{:dismount, mob}` (`/ride`, VMC-053q3): the mob
     `mob`, or a boat on a minecart, gets on, whoever sits there already, or
     off: `:ok`, `:refused`, or `:apart` when it is not in this section.
+  - `:get_off`: `uuid` is the rider itself, a mob that leaves what it rides
+    (a spear's stab, VMC-060b1): `:ok` or `:refused`.
   - `{:return, records, rider}`: `records` come back, `rider` (`%{uuid, id}`
     or nil) on the vehicle: `{:ok, ride | nil}` or `{:refused, reason}`.
 
@@ -95,6 +97,19 @@ defmodule Valimc.World.Section.Riding do
       {:busy, _} -> {:busy, state}
       {:retry, _} -> {:busy, state}
       _ -> {:apart, state}
+    end
+  end
+
+  def handle(state, uuid, :get_off) do
+    store = state.entities.store
+
+    with nil <- write_busy(state),
+         {:ok, {_, id, _}} <- Store.find(store, uuid),
+         %{body: %NativeBody{shown: {_, _, _, _, _, vehicle}}} when vehicle != nil <-
+           store.entries[id] do
+      dismount(state, vehicle, id)
+    else
+      _ -> {:refused, state}
     end
   end
 

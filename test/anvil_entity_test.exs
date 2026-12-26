@@ -75,7 +75,7 @@ defmodule Valimc.AnvilEntityTest do
     assert {:live, [%{count: 1}]} = Entity.convert(orb.(%{"Count" => nil}) |> drop_nil())
 
     for bad <- [
-          %{"Value" => {:short, 0}},
+          %{"Value" => {:short, -1}},
           %{"Count" => {:int, 0}},
           %{"Passengers" => NBT.list([item()])}
         ],

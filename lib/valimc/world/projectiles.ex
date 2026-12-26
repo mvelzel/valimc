@@ -33,6 +33,10 @@ defmodule Valimc.World.Projectiles do
     past their lifetime: event 17, then `{:rocket_blast, body, position}`,
     whose damage (`FireworkRocket.hurts/4`) the owner deals.
 
+  A projectile hits another as it hits any body (VMC-060b1): a fireball or wind
+  charge flies on along the look of whoever sent what hit it (`turns/3`), a
+  shulker's bullet breaks.
+
   A breeze turns every projectile but a wind charge back
   (`#deflects_projectiles`), with its sound, unless it was the last to do so.
 
@@ -100,10 +104,13 @@ defmodule Valimc.World.Projectiles do
     # A loyal trident on its way back flies without the kernel (VMC-037q).
     {loyal, bodies} = Enum.split_with(bodies, fn {_, entry} -> returns?(entry.body) end)
 
+    shots = for %{type: type} = target <- targets, Projectile.hittable?(type), do: target
+
     inputs =
       Enum.map(bodies, fn {_, %{entity: e, body: body}} ->
         random = {float(), float(), float()}
-        Projectile.input(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0}, random, spared(body, targets))
+        passed = spared(body, targets) ++ passed_shots(e.entity_id, body, shots)
+        Projectile.input(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0}, random, passed)
       end)
 
     kernel_targets =
@@ -145,6 +152,15 @@ defmodule Valimc.World.Projectiles do
   end
 
   defp spared(_body, _targets), do: []
+
+  # The projectiles one flies past: itself, a bullet for what has physics
+  # (`noPhysics`), and one wind charge for another.
+  defp passed_shots(id, %Body{type: type}, shots) do
+    for shot <- shots,
+        shot.id == id or (shot.type == @bullet and Projectile.passes_bullets?(type)) or
+          (shot.type in @charges and type in @charges),
+        do: shot.id
+  end
 
   # `ThrownTrident.tick`: a trident with Loyalty that has dealt its damage (or
   # is already on its way) and has an owner turns back to it.
@@ -265,6 +281,42 @@ defmodule Valimc.World.Projectiles do
       _ ->
         if Projectile.fireball?(body.type), do: {:remove, []}, else: {:keep, body, old, []}
     end
+  end
+
+  @doc """
+  The projectile a step hit that this turns (`Projectile.onRedirectProjectile`):
+  `{target, :look}`, along the look of whoever sent `body`, `{target, velocity}`
+  for a shulker's bullet, or nil.
+  """
+  def turns(%{body: %Body{type: type}}, {:ok, state, hit, _, _}, targets) do
+    id =
+      case hit do
+        {:entity, id, _} -> id
+        {:entities, [{id, _} | _]} -> id
+        _ -> nil
+      end
+
+    case id && targets[id] do
+      %{type: other} = target ->
+        cond do
+          type == @eye or not Projectile.redirectable?(other) -> nil
+          type == @bullet -> {target, normal(elem(state, 1))}
+          true -> {target, :look}
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  def turns(_entry, _result, _targets), do: nil
+
+  defp normal({x, y, z}) do
+    length = :math.sqrt(x * x + y * y + z * z)
+
+    if length < 1.0e-5,
+      do: {0.0, 0.0, 0.0},
+      else: {x / length, y / length, z / length}
   end
 
   @doc """

@@ -17,9 +17,10 @@ use crate::mobs::ai::goals::target::TargetOptions;
 use crate::mobs::ai::goals::{NearestAttackableTarget, TargetKind, TargetTest};
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::{Seen, Turn};
-use crate::mobs::combat::{Family, Hit};
+use crate::mobs::combat::{Family, Hit, Rules};
 use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, KindMotion, Registered, Registration};
+use crate::mobs::living::facts::tag;
 use crate::mobs::model::{Body, FamilyData, FloatControl, TravelKind};
 use crate::mobs::sensing;
 use crate::mobs::term::{Atom, Value};
@@ -67,6 +68,11 @@ impl Hooks for Ghast {}
 impl Family for Ghast {
     fn data(&self, _type_id: u16) -> FamilyData {
         FamilyData::new(Ghast::data_of()).unwrap_or_else(FamilyData::empty)
+    }
+
+    /// `Ghast.isInvulnerableTo`: a creative player's hits are no exception.
+    fn untouchable(&self, rules: &Rules, body: &Body, hit: &Hit) -> bool {
+        self.invulnerable(body) && !rules.living.is(hit.source, tag::BYPASSES_INVULNERABILITY)
     }
 
     fn values(&self, body: &Body) -> Vec<(Atom, Value, Value)> {

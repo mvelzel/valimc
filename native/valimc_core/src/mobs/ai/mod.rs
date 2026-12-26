@@ -64,6 +64,8 @@ use std::fmt::Debug;
 /// where nothing reads it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Extra {
+    /// `isInvulnerable`, which a warden asks apart from who hides.
+    pub invulnerable: bool,
     pub data: Option<crate::mobs::model::FamilyData>,
     pub own: Option<Box<dyn Opaque>>,
     /// A brain mob's memories as the Elixir's term map (`AI.sensed/1`'s

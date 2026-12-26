@@ -65,6 +65,15 @@ defmodule Valimc.Commands.EntityData do
         do: {entity, {:compound, fields}}
   end
 
+  @doc "What the lightning bolt `entity` did so far (`Region.lightning/2`), or nil."
+  def lightning(%{kind: :body} = entity) do
+    with {:ok, did} <- owned(entity.section, &Region.lightning(&1, entity.uuid)),
+         do: did,
+         else: (_ -> nil)
+  end
+
+  def lightning(_entity), do: nil
+
   @doc "The compound of `entity`."
   def read!(entity) do
     case read([entity]) do

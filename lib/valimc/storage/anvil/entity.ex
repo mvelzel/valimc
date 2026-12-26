@@ -142,7 +142,7 @@ defmodule Valimc.Storage.Anvil.Entity do
     with {:ok, uuid} <- uuid(fields["UUID"]),
          {:ok, {x, y, z}} <- doubles(fields["Pos"]),
          {:ok, motion} <- motion(fields["Motion"]),
-         {:short, value} when value in 1..32_767 <- fields["Value"],
+         {:short, value} when value in 0..32_767 <- fields["Value"],
          count when count in 1..2_147_483_647 <- orb_count(fields["Count"]) do
       on_ground = flag(fields["OnGround"])
       saved = %{velocity: motion, on_ground: on_ground, no_gravity: flag(fields["NoGravity"])}

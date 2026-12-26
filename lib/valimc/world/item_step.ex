@@ -58,7 +58,7 @@ defmodule Valimc.World.ItemStep do
 
   @doc """
   The next state of each `%{position, motion: %ItemMotionState{}}` (other keys
-  pass through; `fire_immune` for one fire cannot hurt): `{:ok, item}` with
+  pass through; `fire_immune` for one fire cannot hurt, `invulnerable` for one nothing does): `{:ok, item}` with
   `dead` whether it burned up, `on_fire` the flag clients see, `sounds` what is
   heard of its burning (`ItemBurning`) and `met` what it met
   (`Loose.effects/3`), or `{:error, reason}` per item, in order. `rain`
@@ -98,9 +98,10 @@ defmodule Valimc.World.ItemStep do
     # `isInRain` reads the block at its feet and at the top of its box.
     raining = fn -> rain.(position, y + Valimc.Data.EntityTypes.fetch(type).height) end
     immune = Map.get(entity, :fire_immune, false)
+    spared = Map.get(entity, :invulnerable, false)
 
     {motion, dead, on_fire, doused, sounds} =
-      ItemBurning.tick(motion, immune, lava, fires, raining)
+      ItemBurning.tick(motion, immune, lava, fires, raining, spared)
 
     # An item sizzles every tenth tick and at its end (`shouldPlayLavaHurtSound`).
     quiet = item and rem(motion.age, 10) != 0

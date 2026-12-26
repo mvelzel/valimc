@@ -12,7 +12,7 @@ use valimc_core::worldgen::compiler::BiomeSource;
 use valimc_core::worldgen::region::{lend, ProtoChunk};
 use valimc_core::worldgen::sampler::Context;
 use valimc_core::worldgen::starts::StartTable;
-use valimc_core::worldgen::structure::locate::Skip;
+use valimc_core::worldgen::structure::locate::{closest_biome, Skip};
 use valimc_core::worldgen::surface;
 
 mod atoms {
@@ -719,6 +719,36 @@ fn locate(
     Ok(env
         .find_nearest_structure(&wanted, pos, radius, skip.as_ref())?
         .map(|((x, y, z), s)| (x, y, z, registry.structures[s].id.clone())))
+}
+
+/// `/locate biome` (VMC-060b1): the first of `biomes` that vanilla's search from
+/// block `pos` meets, as its position and name. It can take seconds.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn worldgen_biome_locate(
+    state: ResourceArc<WorldgenState>,
+    biome_source: String,
+    biomes: Vec<String>,
+    pos: (i32, i32, i32),
+) -> NifResult<(Atom, Option<Located>)> {
+    let found = (|| {
+        let mut state = state.lease()?;
+        let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
+        let env = state.structure_env(&biome_source)?;
+        let registry = state.registry().clone();
+        // A lookup must not hold up generation.
+        drop(state);
+        let wanted: Vec<u16> = biomes
+            .iter()
+            .filter_map(|name| registry.biomes.id(name).ok())
+            .collect();
+        let bounds = (env.heights.level_min_y, env.heights.level_height);
+        let found = closest_biome(&env.biomes, &wanted, pos, bounds);
+        Ok::<_, String>(
+            found
+                .map(|((x, y, z), biome)| (x, y, z, registry.biomes.names[biome as usize].clone())),
+        )
+    })();
+    reply(found)
 }
 
 /// The colours an explorer map starts with (VMC-051d4, `map::outline`): each

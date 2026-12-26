@@ -299,7 +299,8 @@ defmodule Valimc.AnimalRegionTest do
     # Tied again, the knot breaks: the cow drops its lead on its next tick.
     assert Region.menu(ctx.owner, self(), fence, grant) == :swing
     [knot] = for {_, %{body: %{type: "minecraft:leash_knot"}} = e} <- store(ctx).entries, do: e
-    assert {:ok, _} = Region.hurt_entity(ctx.owner, knot.entity.uuid, %{})
+    hit = %{source: Valimc.Living.DamageSource.new(:player_attack), amount: 0.0, attacker: nil}
+    assert {:ok, _} = Region.hurt_entity(ctx.owner, knot.entity.uuid, hit)
     step(ctx, 1)
     assert cow(ctx).mob.leash == nil
     lead = Valimc.Protocol.ItemTypes.id("minecraft:lead")

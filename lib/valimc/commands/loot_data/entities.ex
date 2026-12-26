@@ -1,7 +1,7 @@
 defmodule Valimc.Commands.LootData.Entities do
   @moduledoc """
   What an entity and the source of its damage are tested by (`EntityPredicate` and all
-  its parts but a lightning bolt's, `DamageSourcePredicate`).
+  its parts, `DamageSourcePredicate`).
 
   An entity is one of `Valimc.Commands.LootData.Context`. Its saved compound, its
   published view and, for a player, its session say what it is. In play its owner is the
@@ -9,7 +9,7 @@ defmodule Valimc.Commands.LootData.Entities do
   """
   import Valimc.Commands.LootData.Fields
 
-  alias Valimc.Commands.{Relations, Remote, Source, Targets}
+  alias Valimc.Commands.{EntityData, Relations, Remote, Source, Targets}
   alias Valimc.Commands.LootData.{Context, Items, Places, Registries}
   alias Valimc.Data.{BlockFacts, EffectTypes, EntityTypes, Float32, NBT}
   alias Valimc.Entity.Raiders
@@ -132,8 +132,12 @@ defmodule Valimc.Commands.LootData.Entities do
     }
   end
 
-  defp part("type_specific/lightning", _tag),
-    do: refuse!("a lightning bolt is not kept for long enough to be asked")
+  defp part("type_specific/lightning", tag) do
+    fields = fields!(tag)
+
+    {optional!(fields, "blocks_set_on_fire", {nil, nil}, &Items.bounds!/1),
+     optional!(fields, "entity_struck", nil, &read/1)}
+  end
 
   defp part(name, _tag), do: refuse!("there is no entity predicate #{name}")
 
@@ -362,6 +366,21 @@ defmodule Valimc.Commands.LootData.Entities do
     Context.type(entity) in @raiders and
       property(entity, "raider/is_captain", fn -> captain?(entity) end) == "#{captain}" and
       property(entity, "raider/has_raid", raided) == "#{raid}"
+  end
+
+  # What it struck is asked of those still alive.
+  defp holds?("type_specific/lightning", {fires, struck}, entity, context) do
+    with "minecraft:lightning_bolt" <- Context.type(entity),
+         {burning, uuids} <- EntityData.lightning(entity) do
+      Items.within?(fires, burning) and
+        (struck == nil or
+           Enum.any?(uuids, fn uuid ->
+             seen = Targets.by_id(source(entity), uuid)
+             seen != nil and Targets.alive?(seen) and passes?(struck, seen, context)
+           end))
+    else
+      _ -> false
+    end
   end
 
   defp holds?("type_specific/player", asked, entity, context) do

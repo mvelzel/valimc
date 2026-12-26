@@ -397,7 +397,6 @@ results =
       do: {index, Check.Vibrations.replay(scene, facts["ticks"], owner, uuid)}
 
 wrong = for {index, {:differs, _, _, _, _} = result} <- results, do: {index, result}
-File.rm_rf(base)
 
 if wrong != [] do
   [{index, {:differs, t, what, vanilla, ours}} | rest] = wrong

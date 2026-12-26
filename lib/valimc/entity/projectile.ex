@@ -39,6 +39,8 @@ defmodule Valimc.Entity.Projectile do
   @bullet "minecraft:shulker_bullet"
   @rocket "minecraft:firework_rocket"
   @spit "minecraft:llama_spit"
+  # Those another projectile can hit (`isPickable`): `#redirectable_projectile` and the bullet.
+  @hittable ["minecraft:fireball", @bullet | @charges]
   @types [@eye, @bullet, @rocket, @spit | @arrows ++ @thrown ++ @fireballs ++ @charges]
 
   @items %{
@@ -71,6 +73,30 @@ defmodule Valimc.Entity.Projectile do
   """
   def redirectable?(type),
     do: projectile?(type) and EntityTypes.tag?(type, "redirectable_projectile")
+
+  @doc """
+  Whether another projectile can hit one of `type` (`Projectile.isPickable`):
+  those it can turn, and a shulker's bullet, which breaks.
+  """
+  def hittable?(type), do: type in @hittable
+
+  @doc "Whether one of `type` passes through what has no physics (a shulker's bullet)."
+  def passes_bullets?(type), do: fireball?(type) or type == @bullet
+
+  @doc """
+  `body` turned by an attack or by another projectile
+  (`Projectile.deflect`): it flies at `velocity`, or on as it did for nil, as
+  `owner`'s. A wind charge isn't turned in its first five ticks.
+  """
+  def turned(%Body{type: "minecraft:wind_charge", data: %{age: age}}, _velocity, _owner)
+      when age < 5,
+      do: nil
+
+  def turned(%Body{data: data} = body, velocity, owner) do
+    data = %{data | owner: owner}
+    data = if data[:acceleration], do: %{data | acceleration: 0.1}, else: data
+    impulse(%{body | velocity: velocity || body.velocity, data: data})
+  end
 
   @doc "Whether `type` is a fireball's or a wind charge's (`AbstractHurtingProjectile`)."
   def fireball?(type), do: type in @fireballs or type in @charges

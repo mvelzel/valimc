@@ -521,7 +521,7 @@ defmodule Valimc.Protocol.EntityPackets do
           [Wire.varint(type), Wire.varint(profession), Wire.varint(level)]
 
         :experience_value ->
-          check(is_integer(value) and value in 1..2_147_483_647, "invalid experience value")
+          check(is_integer(value) and value in 0..2_147_483_647, "invalid experience value")
           Wire.varint(value)
 
         :health ->

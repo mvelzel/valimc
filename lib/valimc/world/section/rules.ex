@@ -523,6 +523,7 @@ defmodule Valimc.World.Section.Rules do
   # faces, or the one behind that through a conductor; a chest's other half too.
   @steps %{"north" => {0, -1}, "south" => {0, 1}, "west" => {-1, 0}, "east" => {1, 0}}
   @comparator Valimc.Data.Blocks.id("comparator")
+  @moving Valimc.Data.Blocks.id("moving_piston")
   defp read_cells(state, {x, y, z} = position) do
     with block when is_integer(block) <- hopper_block(state, position),
          @comparator <- Valimc.Data.Blocks.block_id(block) do
@@ -1005,6 +1006,25 @@ defmodule Valimc.World.Section.Rules do
     %{state | pistons: kept, piston_order: next_piston_order(pistons, state.piston_order)}
     |> light_changed(chunks)
     |> publish_block_snapshots(chunks)
+  end
+
+  # Without a rule run nothing else drops what is kept of a comparator or a
+  # moving piston another block took the place of.
+  defp forget_replaced(%{comparators: none, pistons: none} = state, _changes)
+       when none == %{},
+       do: state
+
+  defp forget_replaced(state, changes) do
+    gone = fn kept, block ->
+      for {position, _} <- kept,
+          new = changes[position],
+          Valimc.Data.Blocks.block_id(new) != block,
+          do: {position, nil}
+    end
+
+    state
+    |> put_pistons(gone.(state.pistons, @moving))
+    |> put_outputs(gone.(state.comparators, @comparator))
   end
 
   # Comparators' outputs the rules changed (VMC-048a): nil for one gone.
@@ -1541,7 +1561,13 @@ defmodule Valimc.World.Section.Rules do
           )
       })
 
-    state = if cooking or not updates, do: state, else: shape_updates(state, previous)
+    state =
+      cond do
+        cooking -> state
+        updates -> shape_updates(state, previous)
+        true -> forget_replaced(state, proposal.changes)
+      end
+
     # Light follows every change, cooking too (a lit furnace emits light), but
     # not a leaf's distance.
     relit =

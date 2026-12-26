@@ -888,7 +888,7 @@
 "exponential": {"none": "no vanilla enchantment has it"}
 }},
 "entity_sub_predicate_type": {"all": {"tested": "command_scripts"}, "entries": {
-"type_specific/lightning": {"missing": "a bolt is not kept after it struck", "in": "VMC-053"}
+"type_specific/lightning": {"tested": "command_scripts"}
 }},
 "entity_type": {"all": {"tested": "entity_facts"}, "entries": {
 "fishing_bobber": {"tested": "fishing"},
@@ -896,7 +896,7 @@
 "ominous_item_spawner": {"tested": "trial_spawners"},
 "mannequin": {"tested": "mannequins"}
 }},
-"environment_attribute": {"all": {"none": "the client's"}, "entries": {
+"environment_attribute": {"all": {"tested": "registry_pack"}, "entries": {
 "gameplay/bees_stay_in_hive": {"tested": "mob_ai"},
 "gameplay/monsters_burn": {"tested": "mob_ai"},
 "gameplay/villager_activity": {"tested": "village"},
@@ -1015,7 +1015,7 @@
 "delete_chat": {"none": "vanilla has the packet and never sends it"},
 "player_chat": {"tested": "signed_chat"},
 "resource_pack_pop": {"none": "only the debug command `serverpack` sends it, which no released server has"},
-"resource_pack_push": {"missing": "resource packs", "in": "VMC-054"},
+"resource_pack_push": {"tested": "test/welcome_test.exs"},
 "start_configuration": {"none": "only the debug command `debugconfig` sends it, which no released server has"},
 "place_ghost_recipe": {"tested": "test/recipe_book_connection_test.exs"},
 "recipe_book_remove": {"tested": "test/recipe_book_connection_test.exs"},

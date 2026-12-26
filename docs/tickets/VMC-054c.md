@@ -45,9 +45,7 @@ Reference: 26.3 `StructureBlock(Entity)`, `JigsawBlock(Entity)`, `StructureTempl
 
 - The world's own structures are used where one is placed by hand, not by the generation
   of new chunks.
-- Files saved before 1.21.11 are refused; vanilla upgrades them.
-- Placing changes the shapes of the blocks at its edge, but sends no neighbour updates:
-  redstone beside a new structure waits for its next update.
+- Files saved before 1.21.5 are refused; vanilla upgrades them.
 - A structure block does not load chunks. Where the box or its place is not loaded, saving
   fails and loading places nothing.
 - The yaw saved with an item frame is the one of the side it hangs on; vanilla saves the

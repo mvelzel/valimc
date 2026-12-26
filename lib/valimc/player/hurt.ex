@@ -107,10 +107,13 @@ defmodule Valimc.Player.Hurt do
   """
   def struck(state, %{blow: blow} = hit) do
     before = state.player.living.health.value
-    {result, state} = blow(state, Map.delete(hit, :blow))
+    {result, state} = blow(state, Map.drop(hit, [:blow, :dismounts]))
+    thrown = is_map_key(hit, :dismounts) and match?(%{vehicle: %{}}, state.player)
+    state = if thrown, do: thrown(state), else: state
 
     outcome = %{
       hurt: result in [:hurt, :dead],
+      thrown: thrown,
       previous: before,
       health: max(state.player.living.health.value, 0.0)
     }
@@ -122,10 +125,13 @@ defmodule Valimc.Player.Hurt do
   # A mob's charge (VMC-046f3) may throw the player off what they ride.
   def struck(state, %{dismounts: true} = hit) do
     {_, state} = blow(state, Map.delete(hit, :dismounts))
-    if state.life_stage == :alive, do: Valimc.Player.Riding.get_off(state), else: state
+    thrown(state)
   end
 
   def struck(state, hit), do: elem(blow(state, hit), 1)
+
+  defp thrown(%{life_stage: :alive} = state), do: Valimc.Player.Riding.get_off(state)
+  defp thrown(state), do: state
 
   # `stabAttack`: a spear's contact may only push, and its push does not
   # wait on the damage.

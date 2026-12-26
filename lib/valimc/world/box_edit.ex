@@ -20,7 +20,8 @@ defmodule Valimc.World.BoxEdit do
   instead of refusing (VMC-095). A command's part has `spill: :discard`, which
   leaves their contents behind, and may carry `data`, the compounds block
   entities are loaded from once the blocks are set, and `read`, the compounds
-  its plan was made from (VMC-053q2).
+  its plan was made from (VMC-053q2). A `strict: true` part (`/fill … strict`)
+  starts no updates around what it sets.
 
   The commits of several owners are separate durable frames: a crash between
   them can keep some (one frame per owner per tick and a shared log are
@@ -94,7 +95,7 @@ defmodule Valimc.World.BoxEdit do
     entities = Map.get(part, :entities, [])
 
     spill = Map.get(part, :spill, false)
-    data = {Map.get(part, :data, %{}), Map.get(part, :read, %{})}
+    data = {Map.get(part, :data, %{}), Map.get(part, :read, %{}), Map.get(part, :strict, false)}
 
     case Region.prepare_box(owner, token, edits, expected, entries, entities, spill, data) do
       :ok ->

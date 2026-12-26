@@ -117,6 +117,7 @@ end
                   yaw: nil,
                   on_ground: nil,
                   passengers: [],
+                  preserved: nil,
                   ride: nil
                 }
 

@@ -87,7 +87,8 @@ kept = fn c, kind, got, outcome ->
     pitch: 0.0,
     on_ground: nil,
     data: data,
-    passengers: []
+    passengers: [],
+    preserved: nil
   }
 
   case Cart.tick(body, got, outcome, fn -> false end) do

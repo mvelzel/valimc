@@ -252,7 +252,7 @@ defmodule Valimc.PackAdvancementsTest do
         "t:a" => ~s({"type":"inverted","term":"t:b"}),
         "t:b" => ~s({"type":"inverted","term":"t:a"}),
         "t:c" => ~s({"type":"all_of","terms":["t:d"]}),
-        "t:d" => ~s({"type":"environment_attribute_check"}),
+        "t:d" => ~s({"type":"nowhere_check"}),
         "t:e" => ~s({"type":"any_of","terms":["t:f","t:f"]}),
         "t:f" => ~s({"type":"survives_explosion"})
       }
@@ -263,7 +263,7 @@ defmodule Valimc.PackAdvancementsTest do
     on_exit(fn -> LootData.publish(%{}) end)
     assert {:error, _} = Predicates.get("t:a")
     assert {:error, reason} = Predicates.get("t:c")
-    assert reason =~ "t:d: No key attribute"
+    assert reason =~ "nowhere_check"
     assert {:ok, test} = Predicates.get("t:e")
     assert Predicates.holds?(test, %{entity: nil, origin: {0.0, 0.0, 0.0}, dimension: :overworld})
     assert Predicates.get("t:none") == nil
