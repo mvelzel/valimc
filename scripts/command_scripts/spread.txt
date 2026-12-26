@@ -1,5 +1,6 @@
 # /spreadplayers (VMC-053q4), onto a floor of its own.
 gamerule mob_drops false
+fill -8 90 -8 8 104 8 air strict
 fill -8 70 -8 8 70 8 stone
 summon cow 8.5 100 8.5 {NoAI:1b,Tags:["one"]}
 spreadplayers 0 0 1 5 false @e[tag=none]

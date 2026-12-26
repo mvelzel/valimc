@@ -1,0 +1,1 @@
+{"type": "smelting", "ingredient": "feather", "cookingtime": 5, "result": {"id": "paper", "count": 2, "components": {"custom_name": "Plume", "max_stack_size": 16}}}

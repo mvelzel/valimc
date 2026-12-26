@@ -1,0 +1,138 @@
+# The named differences, once more (VMC-060a).
+gamerule mob_drops false
+kill @e
+fill 0 90 0 40 104 20 air strict
+# What a jigsaw block generates tells no block around it; a strict fence stays loose.
+fill 4 95 4 6 95 6 oak_fence strict
+place jigsaw trial_chambers/decor/disposal disposal 1 5 95 5
+execute if blocks 5 95 5 5 95 5 5 95 5 all
+fill 4 95 4 6 95 6 air replace oak_fence[north=true]
+fill 4 95 4 6 95 6 air replace oak_fence[south=true]
+fill 4 95 4 6 95 6 air replace oak_fence[east=true]
+fill 4 95 4 6 95 6 air replace oak_fence[west=true]
+fill 0 90 0 40 104 20 air strict
+# A furnace burns what its stack says, by its own numbers and by vanilla's names.
+setblock 5 90 5 furnace{Items:[{Slot:0b,id:"raw_iron",count:9},{Slot:1b,id:"stone",count:3,components:{cooking_fuel:{burn_time:40,speed_multiplier:2.0}}}]}
+setblock 7 90 5 furnace{Items:[{Slot:0b,id:"raw_iron",count:9},{Slot:1b,id:"stone",count:3,components:{cooking_fuel:{burn_time:"cooking/time_coal",speed_multiplier:"cooking/speed_default"}}}]}
+setblock 9 90 5 blast_furnace{Items:[{Slot:0b,id:"raw_iron",count:9},{Slot:1b,id:"stone",count:3,components:{cooking_fuel:{burn_time:"cooking/time_coal",speed_multiplier:"cooking/speed_default"}}}]}
+setblock 11 90 5 furnace{Items:[{Slot:0b,id:"raw_iron",count:9},{Slot:1b,id:"coal",count:3,components:{cooking_fuel:{burn_time:7,speed_multiplier:0.25}}}]}
+setblock 13 90 5 furnace{Items:[{Slot:0b,id:"raw_iron",count:9},{Slot:1b,id:"coal",count:3,components:{"!cooking_fuel":{}}}]}
+setblock 15 90 5 smoker{Items:[{Slot:0b,id:"beef",count:9},{Slot:1b,id:"coal",count:3,components:{cooking_fuel:{burn_time:0,speed_multiplier:1.0}}}]}
+@step 5
+data get block 5 90 5
+data get block 7 90 5
+data get block 9 90 5
+data get block 11 90 5
+data get block 13 90 5
+data get block 15 90 5
+@step 40
+data get block 5 90 5
+data get block 11 90 5
+@step 20
+data get block 5 90 5
+# Hoppers and droppers know such a fuel too.
+setblock 5 92 7 hopper[facing=down]{Items:[{Slot:0b,id:"stone",count:1,components:{cooking_fuel:{burn_time:40,speed_multiplier:2.0}}}]}
+setblock 5 91 7 brewing_stand
+setblock 7 91 7 hopper[facing=west]{Items:[{Slot:0b,id:"stone",count:1}]}
+setblock 9 91 7 furnace
+setblock 10 91 7 hopper[facing=west]{Items:[{Slot:0b,id:"stone",count:1,components:{cooking_fuel:{burn_time:40,speed_multiplier:2.0}}}]}
+setblock 12 91 7 furnace
+setblock 13 91 7 hopper[facing=west]{Items:[{Slot:0b,id:"stone",count:1}]}
+setblock 15 91 7 brewing_stand
+setblock 16 91 7 hopper[facing=west]{Items:[{Slot:0b,id:"stone",count:1,components:{brewing_fuel:{uses:3,speed_multiplier:2.0}}}]}
+setblock 18 91 7 brewing_stand
+setblock 19 91 7 hopper[facing=west]{Items:[{Slot:0b,id:"blaze_powder",count:1,components:{"!brewing_fuel":{}}}]}
+@step 10
+data get block 5 91 7
+data get block 9 91 7
+data get block 12 91 7
+data get block 15 91 7
+data get block 18 91 7
+# A brewing stand's fuel by its stack; a recipe of a pack that asks for effects.
+setblock 5 90 9 brewing_stand{Items:[{Slot:0b,id:"potion",count:1,components:{potion_contents:{custom_effects:[{id:"speed",amplifier:2b,duration:100}]}}},{Slot:1b,id:"potion",count:1,components:{potion_contents:{potion:"strong_swiftness"}}},{Slot:2b,id:"potion",count:1,components:{potion_contents:{potion:"swiftness"}}},{Slot:3b,id:"stick",count:2},{Slot:4b,id:"stone",count:2,components:{brewing_fuel:{uses:3,speed_multiplier:50.0}}}]}
+setblock 7 90 9 brewing_stand{Items:[{Slot:0b,id:"potion",count:1,components:{potion_contents:{potion:"swiftness"}}},{Slot:3b,id:"stick",count:2},{Slot:4b,id:"blaze_powder",count:2}]}
+@step 5
+data get block 5 90 9
+@step 10
+data get block 5 90 9
+data get block 7 90 9
+# A composter takes what its stack says, as many layers.
+setblock 5 90 11 composter
+setblock 5 91 11 hopper[facing=down]{Items:[{Slot:0b,id:"stone",count:3,components:{compostable:{layers:2}}}]}
+setblock 7 90 11 composter
+setblock 7 91 11 hopper[facing=down]{Items:[{Slot:0b,id:"wheat_seeds",count:3,components:{"!compostable":{}}}]}
+@step 30
+execute if block 5 90 11 composter[level=0]
+execute if block 5 90 11 composter[level=2]
+execute if block 5 90 11 composter[level=4]
+execute if block 5 90 11 composter[level=6]
+execute if block 7 90 11 composter[level=0]
+fill 0 90 0 40 104 20 air strict
+# What loot smelts has what the recipe's result has.
+setblock 5 90 5 chest
+loot insert 5 90 5 loot l:plume
+loot insert 5 90 5 loot {pools:[{rolls:1,entries:[{type:"item",name:"feather",modifier:{type:"furnace_smelt"}}]}]}
+data get block 5 90 5 Items
+setblock 5 90 5 air strict
+kill @e
+# A teleport on axes given with ~ leaves the motion there.
+summon armor_stand 5.5 95 5.5 {Tags:[moved],Motion:[0.25d,0.5d,0.125d],NoGravity:1b}
+tp @e[tag=moved] ~ 95 ~
+data get entity @e[tag=moved,limit=1] Motion
+data merge entity @e[tag=moved,limit=1] {Motion:[0.25d,0.5d,0.125d]}
+execute as @e[tag=moved] at @s run tp @s ~ ~ ~
+data get entity @e[tag=moved,limit=1] Motion
+data merge entity @e[tag=moved,limit=1] {Motion:[0.25d,0.5d,0.125d]}
+execute as @e[tag=moved] at @s run tp @s ~1 ~ 5.5
+data get entity @e[tag=moved,limit=1] Motion
+data merge entity @e[tag=moved,limit=1] {Motion:[0.25d,0.5d,0.125d]}
+execute as @e[tag=moved] at @s run tp @s ~ ~ ~ 90 0
+data get entity @e[tag=moved,limit=1] Motion
+data merge entity @e[tag=moved,limit=1] {Motion:[0.25d,0.5d,0.125d]}
+tp @e[tag=moved] 5.5 95 5.5
+data get entity @e[tag=moved,limit=1] Motion
+summon cow 7.5 95 5.5 {Tags:[cow],Motion:[0.25d,0.5d,0.125d],NoGravity:1b}
+execute as @e[tag=cow] at @s run tp @s ~1 95 ~ facing 5 95 5
+data get entity @e[tag=cow,limit=1] Motion
+summon item 9.5 95 5.5 {Tags:[thing],Motion:[0.25d,0.5d,0.125d],NoGravity:1b,Item:{id:"stone"}}
+execute as @e[tag=thing] at @s run tp @s ~1 95 9
+data get entity @e[tag=thing,limit=1] Motion
+summon arrow 9.5 95 7.5 {Tags:[shot],Motion:[0.25d,0.5d,0.125d],NoGravity:1b}
+execute as @e[tag=shot] at @s run tp @s ~ ~1 9
+data get entity @e[tag=shot,limit=1] Motion
+kill @e
+# What a falling block hurts, by how much and at most.
+summon falling_block 5.5 98 5.5 {Tags:[one],UUID:[I;0,0,96,20],BlockState:"stone"}
+summon falling_block 7.5 98 5.5 {Tags:[two],UUID:[I;0,0,96,21],BlockState:"anvil"}
+summon falling_block 9.5 98 5.5 {Tags:[three],UUID:[I;0,0,96,22],BlockState:"stone",HurtEntities:1b,FallHurtAmount:3.5f,FallHurtMax:12}
+data get entity @e[tag=one,limit=1]
+data get entity @e[tag=two,limit=1]
+data get entity @e[tag=three,limit=1]
+kill @e
+fill 4 90 4 16 90 6 stone strict
+summon cow 5.5 91 5.5 {Tags:[cow,a],NoAI:1b,Health:100f,attributes:[{id:"max_health",base:100d}]}
+summon cow 9.5 91 5.5 {Tags:[cow,b],NoAI:1b,Health:100f,attributes:[{id:"max_health",base:100d}]}
+summon cow 13.5 91 5.5 {Tags:[cow,c],NoAI:1b,Health:100f,attributes:[{id:"max_health",base:100d}]}
+summon cow 15.5 91 5.5 {Tags:[cow,d],NoAI:1b,Health:100f,attributes:[{id:"max_health",base:100d}]}
+summon falling_block 5.5 98 5.5 {BlockState:"stone",HurtEntities:1b,FallHurtAmount:3.5f}
+summon falling_block 9.5 98 5.5 {BlockState:"stone",HurtEntities:1b,FallHurtAmount:3.5f,FallHurtMax:12}
+summon falling_block 13.5 98 5.5 {BlockState:"anvil"}
+summon falling_block 15.5 98 5.5 {BlockState:"stone",FallHurtAmount:3.5f}
+@step 30
+data get entity @e[tag=a,limit=1] Health
+data get entity @e[tag=b,limit=1] Health
+data get entity @e[tag=c,limit=1] Health
+data get entity @e[tag=d,limit=1] Health
+fill 0 90 0 40 104 20 air strict
+kill @e
+# A dying golem still snows.
+fill 4 90 4 6 90 6 stone strict
+summon snow_golem 5.5 91 5.5 {Tags:[snow],NoAI:1b}
+@step 2
+kill @e[tag=snow]
+fill 4 91 4 6 91 6 air strict
+@step 5
+fill 4 91 4 6 91 6 air replace snow
+fill 0 90 0 40 104 20 air strict
+kill @e
+gamerule mob_drops true
