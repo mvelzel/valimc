@@ -1,0 +1,222 @@
+# Blocks that lose their support while `/fill`, `/clone` and `/setblock` run,
+# and the order in which these set blocks.
+gamerule random_tick_speed 0
+fill -8 100 -8 16 112 16 air strict
+kill @e[type=item]
+# What stands on a floor, all filled with air.
+fill 0 100 0 8 100 0 stone strict
+setblock 0 101 0 repeater strict
+setblock 1 101 0 torch strict
+setblock 2 101 0 redstone_torch strict
+setblock 3 101 0 redstone_wire strict
+setblock 4 101 0 rail strict
+setblock 5 101 0 white_carpet strict
+fill 0 100 0 8 104 0 air
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:repeater"}}]
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:torch"}}]
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:redstone_torch"}}]
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:redstone"}}]
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:rail"}}]
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:white_carpet"}}]
+execute if entity @e[type=item]
+kill @e[type=item]
+# What hangs on a wall: west of it is emptied before the wall, east after it.
+fill 4 100 0 4 102 2 stone strict
+fill 3 100 0 3 102 0 wall_torch[facing=west] strict
+fill 5 100 0 5 102 0 wall_torch[facing=east] strict
+fill 4 100 3 4 102 3 ladder[facing=south] strict
+fill 4 100 -1 4 102 -1 ladder[facing=north] strict
+fill 3 100 -1 5 102 3 air
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:torch"}}]
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:ladder"}}]
+execute if entity @e[type=item]
+kill @e[type=item]
+# With another block, and nothing at all with `strict`.
+fill 0 100 0 8 100 0 stone strict
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 glass
+execute if entity @e[type=item]
+kill @e[type=item]
+fill 0 100 0 8 100 0 stone strict
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 air strict
+execute if entity @e[type=item]
+# Outside the box.
+fill 0 100 0 8 100 0 stone strict
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 100 0 air
+execute if entity @e[type=item]
+execute if blocks 0 101 0 8 101 0 0 103 0 all
+kill @e[type=item]
+# A filter is asked at each block's turn.
+fill 0 100 0 8 100 0 stone strict
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 air replace torch
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 dirt replace stone
+execute if entity @e[type=item]
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 water replace dirt
+fill 0 100 0 8 102 0 air strict
+fill 0 100 0 8 100 0 stone strict
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 oak_fence replace #minecraft:air
+kill @e[type=item]
+fill 0 100 0 8 102 0 air strict
+# One emptied by then counts as air: these pass no more, that one does now.
+setblock 0 100 0 oak_door[half=lower] strict
+setblock 0 101 0 oak_door[half=upper] strict
+setblock 1 100 0 grass_block strict
+setblock 1 101 0 sunflower[half=lower] strict
+setblock 1 102 0 sunflower[half=upper] strict
+fill 0 100 0 1 102 0 glass replace oak_door
+execute if block 0 101 0 air
+fill 0 100 0 1 102 0 glass replace #minecraft:bee_attractive
+execute if block 1 102 0 air
+fill 0 100 0 1 102 0 air strict
+kill @e[type=item]
+fill 0 100 0 3 100 0 snow[layers=8] strict
+fill 0 101 0 3 101 0 torch strict
+fill 0 100 0 3 101 0 cobweb replace #minecraft:replaceable
+execute if entity @e[type=item]
+execute if blocks 0 100 0 3 100 0 0 101 0 all
+fill 0 100 0 3 102 0 air strict
+kill @e[type=item]
+# `hollow`, `outline` and `destroy`.
+fill 0 100 0 4 104 4 stone strict
+fill 1 102 1 3 102 3 torch strict
+fill 0 100 0 4 104 4 glass hollow
+execute if entity @e[type=item]
+kill @e[type=item]
+fill 0 100 0 4 104 4 stone strict
+fill 1 101 1 3 101 3 torch strict
+fill 0 100 0 4 104 4 glass outline
+execute if entity @e[type=item]
+execute if block 2 101 2 torch
+kill @e[type=item]
+fill 0 100 0 4 104 4 air strict
+fill 0 100 0 8 100 0 stone strict
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 air destroy
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:torch"}}]
+kill @e[type=item]
+fill 0 100 0 8 100 0 stone strict
+fill 0 101 0 8 101 0 torch strict
+fill 0 100 0 8 101 0 dirt destroy
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:torch"}}]
+kill @e[type=item]
+fill 0 100 0 8 104 4 air strict
+# A banner drops with its patterns, a door and a bed once.
+setblock 0 100 0 stone
+setblock 0 101 0 white_banner{patterns:[{pattern:"minecraft:cross",color:"red"}]}
+fill 0 100 0 0 101 0 air
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:white_banner",components:{"minecraft:banner_patterns":[{color:"red",pattern:"minecraft:cross"}]}}}]
+execute if entity @e[type=item]
+kill @e[type=item]
+setblock 0 100 0 stone strict
+setblock 0 101 0 oak_door[half=lower] strict
+setblock 0 102 0 oak_door[half=upper] strict
+fill 0 100 0 0 102 0 air
+execute if entity @e[type=item]
+kill @e[type=item]
+setblock 0 100 0 red_bed[part=foot,facing=east] strict
+setblock 1 100 0 red_bed[part=head,facing=east] strict
+fill 0 100 0 1 100 0 air
+execute if entity @e[type=item]
+kill @e[type=item]
+# The shape a block takes from its neighbours, less what the command names.
+setblock 1 100 0 stone strict
+setblock 0 100 0 oak_fence
+execute if block 0 100 0 oak_fence[east=true,west=false]
+setblock 0 100 0 oak_fence
+setblock 0 100 0 oak_fence[east=false]
+execute if block 0 100 0 oak_fence[east=false]
+setblock 0 100 0 oak_fence strict
+execute if block 0 100 0 oak_fence[east=true]
+fill 0 100 0 0 100 3 cobblestone_wall
+execute if block 0 100 0 cobblestone_wall[east=low,south=low,up=true]
+execute if block 0 100 1 cobblestone_wall[north=low,south=low,up=false]
+fill 0 100 0 0 100 3 cobblestone_wall
+fill 0 100 0 0 100 3 oak_stairs[facing=east]
+setblock 0 100 1 oak_stairs[facing=south]
+execute if block 0 100 1 oak_stairs[shape=straight]
+execute if block 0 100 1 oak_stairs[shape=inner_left]
+execute if block 0 100 1 oak_stairs[shape=outer_left]
+setblock 0 100 1 oak_stairs[facing=south,shape=outer_right]
+execute if block 0 100 1 oak_stairs[shape=outer_right]
+fill 0 100 0 3 100 3 air strict
+# A torch where it cannot stand stays; `/setblock` under one drops it.
+setblock 0 101 0 torch
+execute if block 0 101 0 torch
+setblock 0 100 0 stone
+execute if block 0 101 0 torch
+setblock 0 100 0 air
+execute if block 0 101 0 torch
+execute if entity @e[type=item]
+kill @e[type=item]
+setblock 0 100 0 stone strict
+setblock 0 101 0 torch strict
+setblock 0 100 0 air strict
+execute if block 0 101 0 torch
+setblock 0 100 0 stone strict
+setblock 0 100 0 dirt destroy
+execute if entity @e[type=item,nbt={Item:{id:"minecraft:torch"}}]
+execute if entity @e[type=item]
+kill @e[type=item]
+fill 0 100 0 3 104 3 air strict
+# A clone puts what stands on others last, and a move leaves nothing behind.
+fill 0 100 0 2 100 2 stone strict
+fill 0 101 0 2 101 2 torch strict
+setblock 1 101 1 chest{Items:[{Slot:1b,id:"minecraft:apple",count:3}]} strict
+clone 0 100 0 2 101 2 4 100 0
+execute if entity @e[type=item]
+execute if blocks 0 100 0 2 101 2 4 100 0 all
+clone 0 100 0 2 101 2 4 100 0
+clone 0 100 0 2 101 2 4 100 0 replace move
+execute if entity @e[type=item]
+execute if block 0 100 0 air
+clone 4 100 0 6 101 2 4 101 0 replace move
+execute if entity @e[type=item]
+data get block 5 102 1 Items
+execute if block 4 101 0 stone
+execute if block 4 102 0 torch
+clone 4 101 0 6 101 2 0 101 0 filtered stone move
+execute if entity @e[type=item]
+execute if block 4 102 0 torch
+kill @e[type=item]
+fill 0 100 0 8 104 4 air strict
+# The clone's place held torches; beside it one hangs on what is replaced.
+fill 0 100 0 2 100 2 stone strict
+fill 0 101 0 2 101 2 torch strict
+setblock 3 100 0 wall_torch[facing=east] strict
+fill 0 100 5 2 101 7 air
+clone 0 100 5 2 101 7 0 100 0
+execute if entity @e[type=item]
+kill @e[type=item]
+fill 0 100 0 2 100 2 stone strict
+fill 0 101 0 2 101 2 torch strict
+clone 0 100 5 2 101 7 0 100 0 strict
+execute if entity @e[type=item]
+fill 0 100 0 2 100 2 stone strict
+fill 0 101 0 2 101 2 torch strict
+clone 0 100 0 2 101 2 0 100 5 masked move
+clone 0 100 5 2 100 7 0 100 0 masked
+execute if entity @e[type=item]
+kill @e[type=item]
+fill -8 100 -8 16 112 16 air strict
+# Across chunks and the edges between sections.
+fill -2 100 -2 1 100 1 stone strict
+fill -2 101 -2 1 101 1 torch strict
+fill -3 100 -1 -3 100 0 wall_torch[facing=west] strict
+fill -3 100 -2 1 101 1 air
+execute if entity @e[type=item]
+kill @e[type=item]
+fill -2 100 0 1 100 0 redstone_block strict
+fill -2 101 0 1 101 0 redstone_lamp
+execute if block -2 101 0 redstone_lamp[lit=true]
+execute if block 1 101 0 redstone_lamp[lit=true]
+clone -2 100 0 1 101 0 -2 104 0 replace move
+execute if block 0 105 0 redstone_lamp[lit=true]
+fill -8 100 -8 16 112 16 air strict
+kill @e[type=item]
+gamerule random_tick_speed 3

@@ -72,6 +72,7 @@ use valimc_core::rules::components::{EntityBox, EntityKind};
 use valimc_core::rules::fluid::Options;
 use valimc_core::rules::live::{Action, Input, RandomPhase};
 use valimc_core::rules::rails::Tracks;
+use valimc_core::rules::steps::Step;
 use valimc_core::rules::weather::Level;
 use valimc_core::rules::Rules;
 use valimc_core::worldgen::random::Random;
@@ -266,6 +267,22 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                 },
                 33 => Action::Resin { pos },
                 34 => Action::Gust { pos },
+                // A command's step: `defined`, the state, the planned one
+                // (all big-endian) and `how` (`steps.rs`).
+                36 => {
+                    let at = |i: usize| u16::from_be_bytes([r[i], r[i + 1]]);
+                    Action::Step(Step {
+                        pos,
+                        defined: at(13),
+                        state: at(15),
+                        planned: at(17),
+                        how: r[19],
+                    })
+                }
+                37 => Action::Settle {
+                    pos,
+                    always: r[13] == 1,
+                },
                 _ => return Err(atoms::invalid_positions()),
             })
         })

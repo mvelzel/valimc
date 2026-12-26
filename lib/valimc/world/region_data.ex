@@ -2776,6 +2776,47 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # The steps of a prepared box edit (`Region.run_box/3`), one after another in
+  # one rule run over the group; the parts of its other sections, prepared
+  # too, end with it.
+  def handle_call({:run_box, epoch, token, steps}, _from, state) do
+    now = System.monotonic_time(:millisecond)
+
+    case Permits.lookup(state.permits, :box_edit, token, now) do
+      {:ok, grant} when epoch == state.epoch ->
+        siblings = Map.keys(state.siblings) -- [state.key]
+        run = %{state | permits: Permits.release(state.permits, token)}
+        run = Enum.reduce(siblings, run, &sibling_effect(&2, &1, {:end_box, token}))
+        input = %{actions: steps, redstone: Rules.redstone_context(state, [], []), discard: true}
+
+        with nil <- write_busy(state),
+             {next, %{results: results}} <- Rules.rule_run(run, input) do
+          {next, loaded} = BlockData.load_all(next, Map.keys(grant.batch.edits), grant.data)
+          {:reply, {:ok, [state.key | siblings], results, loaded}, next}
+        else
+          _ -> {:reply, Error.retry(:box_edit_busy), state}
+        end
+
+      _ ->
+        {:reply, {:error, :box_edit_expired}, state}
+    end
+  end
+
+  # The block entities of a part another section of its group ran.
+  def handle_call({:load_box, epoch, edited, data}, _from, state) do
+    cond do
+      epoch != state.epoch ->
+        {:reply, Error.retry(:stale_owner), state}
+
+      write_busy(state) != nil ->
+        {:reply, Error.retry(:box_edit_busy), state}
+
+      true ->
+        {state, loaded} = BlockData.load_all(state, edited, data)
+        {:reply, {:ok, loaded}, state}
+    end
+  end
+
   # A box edit part ends by its token, in whichever incarnation holds it.
   def handle_call({:abort_box, _epoch, token}, _from, state),
     do: {:reply, :ok, %{state | permits: Permits.release(state.permits, token)}}
@@ -4185,6 +4226,9 @@ defmodule Valimc.World.RegionData do
   def apply_sibling(state, {:free_knots, positions}), do: Leashes.free_knots(state, positions)
   def apply_sibling(state, {:make_knots, positions}), do: Leashes.make_knots(state, positions)
   def apply_sibling(state, {:rules, part}), do: Rules.apply_rules(state, part)
+
+  def apply_sibling(state, {:end_box, token}),
+    do: %{state | permits: Permits.release(state.permits, token)}
 
   def apply_sibling(state, {:open_loot, position}),
     do: Menus.unpack_loot(state, position, 0.0, :wait)

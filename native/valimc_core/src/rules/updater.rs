@@ -317,6 +317,26 @@ impl<'r, W: World> Engine<'r, W> {
             return false;
         }
         self.world.set(pos, state);
+        self.written(pos, old, state, flags, limit)
+    }
+
+    /// `set_block` of a block someone places, whose ticks start (sand falls).
+    pub(super) fn set_placed(&mut self, pos: [i32; 3], state: u16, flags: i32, limit: i32) -> bool {
+        let old = self.world.get(pos);
+        if old == state || !self.world.owns(pos) {
+            return false;
+        }
+        self.world.set(pos, state);
+        let mark = self.world.begin();
+        self.rules.placed(&mut self.world, state, pos);
+        if self.world.crossed(mark) {
+            self.report.stopped += 1;
+        }
+        self.written(pos, old, state, flags, limit)
+    }
+
+    /// The rest of `Level.setBlock` once the cell holds `state`.
+    fn written(&mut self, pos: [i32; 3], old: u16, state: u16, flags: i32, limit: i32) -> bool {
         if flags & CLIENTS != 0 {
             self.report.sent.insert(pos);
         }
@@ -330,6 +350,24 @@ impl<'r, W: World> Engine<'r, W> {
         true
     }
 
+    /// What the block entity of `old` told is forgotten once `new`, another
+    /// block, takes its place (`LevelChunk.setBlockState`): a comparator's
+    /// output, a test block's power, a moving piston.
+    pub(super) fn forget(&mut self, pos: [i32; 3], old: u16, new: u16) {
+        let block = self.rules.table.block_of(old);
+        if block == self.rules.table.block_of(new) {
+            return;
+        }
+        if [self.rules.redstone.comparator, self.rules.redstone.test].contains(&block) {
+            self.world.set_comparator_output(pos, None);
+        }
+        // A moving piston's `preRemoveSideEffects` (`finalTick`) finds the
+        // cell changed already.
+        if self.world.moving(pos).is_some() {
+            self.world.set_moving(pos, None);
+        }
+    }
+
     /// `LevelChunk.setBlockState`'s hooks: when the block changed, the old
     /// block's `affectNeighborsAfterRemoval`; then, unless that replaced the
     /// new block, the new state's `onPlace`. Only redstone wire and the signal
@@ -337,19 +375,9 @@ impl<'r, W: World> Engine<'r, W> {
     fn hooks(&mut self, pos: [i32; 3], old: u16, new: u16, flags: i32) -> bool {
         let table = self.rules.table.as_ref();
         let block = table.block_of(new);
-        // A comparator's block entity goes with its block, before the
-        // removal's updates (`LevelChunk.setBlockState`).
-        // A test block's power goes the same way.
         let comparator = self.rules.redstone.comparator;
-        let holds = [comparator, self.rules.redstone.test];
-        if table.block_of(old) != block && holds.contains(&table.block_of(old)) {
-            self.world.set_comparator_output(pos, None);
-        }
-        // So does a moving piston's (`preRemoveSideEffects`' `finalTick`
-        // finds the cell changed already).
-        if table.block_of(old) != block && self.world.moving(pos).is_some() {
-            self.world.set_moving(pos, None);
-        }
+        // Before the removal's updates.
+        self.forget(pos, old, new);
         let moved = Self::moved_by_piston(flags);
         // A rail's old state goes at every change of it.
         let left = table.block_of(old) != block || self.is_rail(new);

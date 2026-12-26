@@ -280,10 +280,26 @@ defmodule Valimc.World.Section.Rules do
     for {position, old} <- changes,
         state_id <- Enum.uniq([old, read_block(state, position)]),
         state_id != nil,
-        block = Valimc.Data.Blocks.block_id(state_id),
-        key = Valimc.Data.Blocks.default_state(Valimc.Data.Blocks.name(block)),
-        ScheduledTicks.scheduled?(state.scheduled_ticks, position, key),
-        do: {position, block}
+        pending <- pending_tick(state, position, state_id),
+        do: pending
+  end
+
+  # Likewise at the cells a command's steps set.
+  defp step_pending(state, actions) do
+    for {:step, position, new, old, _, _} <- actions,
+        in_region?(state, position),
+        state_id <- Enum.uniq([old, new]),
+        pending <- pending_tick(state, position, state_id),
+        do: pending
+  end
+
+  defp pending_tick(state, position, state_id) do
+    block = Valimc.Data.Blocks.block_id(state_id)
+    key = Valimc.Data.Blocks.default_state(Valimc.Data.Blocks.name(block))
+
+    if ScheduledTicks.scheduled?(state.scheduled_ticks, position, key),
+      do: [{position, block}],
+      else: []
   end
 
   def random(bound), do: :rand.uniform(bound) - 1
@@ -386,9 +402,10 @@ defmodule Valimc.World.Section.Rules do
   # One block-rule run (`BlockRules.run/4`) over this section and its
   # siblings with the dimension's fluid settings: the state with its outcome
   # applied, and the outcome (nil when it waits in the backlog, and for a run
-  # with nothing to do).
+  # with nothing to do). `lit_by`: who lit what it primes; `discard`: what the
+  # block entities it replaces hold goes with them (a command's steps).
   def rule_run(state, input) do
-    {lit_by, input} = Map.pop(input, :lit_by)
+    {by, input} = Map.split(input, [:lit_by, :discard])
     work = Map.drop(input, [:redstone, :actor, :handling_tick, :known])
 
     if Enum.all?(work, fn {_, value} -> value == [] or value == %{} end) do
@@ -410,7 +427,9 @@ defmodule Valimc.World.Section.Rules do
           |> Map.update(
             :pending,
             [],
-            &(&1 ++ change_pending(state, Map.get(input, :changes, %{})))
+            &(&1 ++
+                change_pending(state, Map.get(input, :changes, %{})) ++
+                step_pending(state, Map.get(input, :actions, [])))
           )
           |> Map.put(:pistons, piston_context(state, input))
         end)
@@ -419,13 +438,13 @@ defmodule Valimc.World.Section.Rules do
 
       if outcome.quiet,
         do: {%{state | torch_toggles: outcome.toggles, block_events: []}, outcome},
-        else: ran(state, input, outcome, siblings, lit_by)
+        else: ran(state, input, outcome, siblings, by)
     end
   end
 
   # A run's outcome, written to the sections it reached.
-  defp ran(state, input, outcome, siblings, lit_by) do
-    parts = by_section(outcome, state) |> lit_by(lit_by)
+  defp ran(state, input, outcome, siblings, by) do
+    parts = Map.new(by_section(outcome, state), fn {key, part} -> {key, Map.merge(part, by)} end)
 
     busy =
       Enum.any?(parts, fn {key, part} ->
@@ -577,7 +596,12 @@ defmodule Valimc.World.Section.Rules do
   # The game events of a run (VMC-051e), read from what it did before it is
   # written: of the cells someone acted on theirs, of the others nobody's.
   defp noises(state, outcome, input) do
-    acted = for action <- Map.get(input, :actions, []), is_tuple(action), do: elem(action, 1)
+    acted =
+      for action <- Map.get(input, :actions, []),
+          is_tuple(action),
+          elem(action, 0) not in [:step, :settle],
+          do: elem(action, 1)
+
     # A hand's edits, not the rain's or a drip's.
     edited =
       if input[:actor],
@@ -985,7 +1009,7 @@ defmodule Valimc.World.Section.Rules do
     |> schedule_ticks(rule_ticks(state, changes, ticks) ++ fluid_ticks)
     |> put_pistons(Map.get(part, :pistons, []))
     |> forget_fallen(Map.get(part, :fallen, []))
-    |> commit_rule_changes(changes, drops, breaks, hidden)
+    |> commit_rule_changes(changes, drops, breaks, hidden, Map.get(part, :discard, false))
     |> rule_events(part.events)
     |> prime_tnt(for({cell} <- Map.get(part, :primed, []), do: cell), part[:lit_by])
     |> fall(Map.get(part, :fallen, []))
@@ -1055,12 +1079,6 @@ defmodule Valimc.World.Section.Rules do
     records = for cell <- cells, do: Valimc.World.Explosion.primed_record(cell, 80, by)
     add_records(state, records)
   end
-
-  # The run's `parts` with who lit what it primed, an owner's burning arrow.
-  defp lit_by(parts, nil), do: parts
-
-  defp lit_by(parts, by),
-    do: Map.new(parts, fn {key, part} -> {key, Map.put(part, :lit_by, by)} end)
 
   # What falls leaves its block entity behind: suspicious sand loses what it
   # hides (`FallingBlockEntity.fall`).
@@ -1182,7 +1200,7 @@ defmodule Valimc.World.Section.Rules do
            delay, priority}
   end
 
-  defp commit_rule_changes(state, edits, _drops, _breaks, _hidden) when map_size(edits) == 0,
+  defp commit_rule_changes(state, edits, [], [], _hidden, _discard) when map_size(edits) == 0,
     do: state
 
   # Destroyed blocks break like vanilla `destroyBlock` (or, with no particles
@@ -1190,34 +1208,47 @@ defmodule Valimc.World.Section.Rules do
   # drop their tool-less loot, in the frame that writes the rules' changes, as
   # do the containers the rules end (a burnt lectern's book, VMC-031c). An
   # imported block entity whose data ValiMC cannot drop keeps its block.
-  defp commit_rule_changes(state, edits, drops, breaks, hidden) do
-    edits = Map.reject(edits, &preserved_change?(state, [&1]))
+  # `discard`: only what was destroyed drops, the rest goes with its contents.
+  # A destroyed block may leave its cell as it was (a command set it again).
+  defp commit_rule_changes(state, edits, drops, breaks, hidden, discard) do
+    dropped = if discard, do: MapSet.new(drops, &elem(&1, 0))
+    drops? = &(not discard or MapSet.member?(dropped, &1))
+    edits = Map.reject(edits, &(drops?.(elem(&1, 0)) and preserved_change?(state, [&1])))
 
     removed =
       for {position, entry} <- ContainerLifecycle.replaced(state.containers, edits),
+          drops?.(position),
           do: %{position: position, entry: entry, block: read_block(state, position)}
 
-    with {:ok, batch} <- BlockBatch.prepare(edits),
-         {:ok, proposal} <- block_proposal(state, batch, removed),
-         {:ok, items} <- ContainerSpills.add(state.entities.store, state.key, removed) do
-      # A shulker box's item came with its contents.
-      boxes = for %{entry: %{kind: :shulker_box}, position: p} <- removed, do: p
-      items = rule_drops(state, items, edits, Enum.reject(drops, &(elem(&1, 0) in boxes)))
-      batch = client_frames(batch, edits, hidden)
-      {state, effects} = apply_blocks(state, batch, proposal, false, false)
-
+    with {:ok, items} <- ContainerSpills.add(state.entities.store, state.key, removed),
+         # A shulker box's item came with its contents.
+         boxes = for(%{entry: %{kind: :shulker_box}, position: p} <- removed, do: p),
+         items = rule_drops(state, items, edits, Enum.reject(drops, &(elem(&1, 0) in boxes))),
+         {:ok, state, effects} <- adopt_rule_changes(state, edits, removed, hidden, discard) do
       state =
         if items == state.entities.store,
           do: state,
           else: publish_item_views(%{state | entities: %{state.entities | store: items}})
 
-      state = release_blocks(state, effects)
+      state = if effects, do: release_blocks(state, effects), else: state
 
       if breaks == [],
         do: state,
         else: release_effect(state, {:level_events, for({p, b} <- breaks, do: {p, broken(b), b})})
     else
       _ -> state
+    end
+  end
+
+  defp adopt_rule_changes(state, edits, _removed, _hidden, _discard) when map_size(edits) == 0,
+    do: {:ok, state, nil}
+
+  defp adopt_rule_changes(state, edits, removed, hidden, discard) do
+    with {:ok, batch} <- BlockBatch.prepare(edits),
+         {:ok, proposal} <- block_proposal(state, batch, removed, MapSet.new(), discard) do
+      batch = client_frames(batch, edits, hidden)
+      {state, effects} = apply_blocks(state, batch, proposal, false, false)
+      {:ok, state, effects}
     end
   end
 
