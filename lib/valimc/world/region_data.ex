@@ -4880,13 +4880,38 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # What a player does to blocks waits out the plan that holds the slot (a
+  # What a player does by hand waits out the plan that holds the slot (a
   # merge or a pickup, well under a millisecond): refused, its door would stay
-  # shut, and passed over, the held block would go against it.
-  @by_hand [:menu, :bucket, :place_block, :mine_block, :destroy_block, :edit_blocks]
+  # shut or its boat in hand, and passed over, the held block would go against it.
+  @by_hand [
+    :menu,
+    :bucket,
+    :place_block,
+    :place_pair,
+    :mine_block,
+    :destroy_block,
+    :edit_blocks,
+    :place_crystal,
+    :place_vehicle,
+    :place_stand,
+    :hang,
+    :lay_cushion,
+    :use_frame,
+    :touch_entity,
+    :hurt_entity,
+    :interact_entity,
+    :interact_boat,
+    :interact_knot,
+    :name_entity,
+    :merchant,
+    :container_click,
+    :brush,
+    :wax,
+    :reel
+  ]
   @settle_ms 20
 
-  @doc "`state` with its running plan adopted, when `message` is a player's change of a block."
+  @doc "`state` with its running plan adopted, when `message` is what a player does by hand."
   def settled(%{epoch: epoch} = state, message)
       when is_tuple(message) and elem(message, 0) in @by_hand do
     case Jobs.get(state.jobs, :plan) do

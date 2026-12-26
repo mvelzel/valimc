@@ -119,6 +119,17 @@ defmodule Valimc.TestClient do
       else: await(auto_reply(client, phase, packet, body), phase, name, limit - 1)
   end
 
+  @doc "Read until each packet of `names` has come once, in whatever order: their bodies by name."
+  def await_all(client, phase, names, bodies \\ %{}, limit \\ 300) do
+    if limit == 0, do: raise("Packets #{inspect(names)} not received")
+    {id, body, client} = read(client)
+    name = Data.name(phase, :clientbound, id)
+    client = auto_reply(client, phase, name, body)
+    left = names -- [name]
+    bodies = if name in names, do: Map.put(bodies, name, body), else: bodies
+    if left == [], do: {bodies, client}, else: await_all(client, phase, left, bodies, limit - 1)
+  end
+
   @doc "Read until the entity `id` spawns."
   def await_spawn(client, id) do
     {body, client} = await(client, :play, "add_entity")
