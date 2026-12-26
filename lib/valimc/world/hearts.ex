@@ -438,7 +438,7 @@ defmodule Valimc.World.Hearts do
          at = Grid.region_key(Grid.chunk_key(floor(mx), floor(mz))),
          true <- is_map_key(state.sections, at),
          record = put_in(record.data.home, position),
-         state = ops.within.(state, at, &RegionData.spawned(&1, [record], [], [])),
+         state = ops.within.(state, at, &RegionData.spawned(&1, [record], [])),
          {at, id, entry} <- creaking(state, record.uuid) do
       GameEvents.emit(:entity_place, {mx, my, mz}, GameEvents.source(entry))
       state = ops.within.(state, at, &poof(&1, id))
@@ -499,7 +499,7 @@ defmodule Valimc.World.Hearts do
       acc =
         for uuid <- leaving, {at, id, entry} <- [creaking(acc, uuid)], reduce: acc do
           acc ->
-            next = ops.within.(acc, at, &RegionData.spawned(&1, [], [id], []))
+            next = ops.within.(acc, at, &RegionData.spawned(&1, [], [id]))
             if creaking(next, uuid) == nil, do: crumble(entry)
             next
         end

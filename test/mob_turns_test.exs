@@ -9,24 +9,29 @@ defmodule Valimc.MobTurnsTest do
   alias Valimc.World.{Blocks, MobTurns}
   alias Valimc.World.Section.Shots
 
-  test "sections of a class are at least three apart, and every section is in one" do
-    keys = for x <- -5..5, z <- -4..6, do: {x, z}
-    classes = MobTurns.apart(Enum.shuffle(keys))
-    assert Enum.sort(Enum.concat(classes)) == Enum.sort(keys)
-    assert classes == MobTurns.apart(keys)
+  test "the order is one, and names neighbours that can run at once one after another" do
+    calls = for x <- -5..5, z <- -4..6, do: {{x, z}, nil}
+    order = MobTurns.order(Enum.shuffle(calls))
+    assert order == MobTurns.order(calls)
+    assert Enum.sort(order) == Enum.sort(calls)
 
-    for class <- classes, {x, z} = a <- class, {u, v} = b <- class, a != b do
-      assert max(abs(x - u), abs(z - v)) >= 3
-    end
+    for {{a, _}, {b, _}} <-
+          order |> Enum.take(12) |> Enum.chunk_every(2, 2, :discard) |> Enum.map(&List.to_tuple/1),
+        do: refute(MobTurns.close?(a, b))
   end
 
-  # Beside the ticked ones stands a section whose mobs are guests in two turns
-  # of different classes.
+  # Sections beside each other, whose mobs are guests in each other's turns,
+  # and others that share nothing.
   @keys [{0, 0}, {1, 0}, {3, 0}, {4, 0}, {6, 0}]
 
-  test "a class's turns side by side do what they do one after another" do
+  test "turns side by side do what they do one after another" do
     Valimc.Entity.MobFacts.install!()
-    alone = play(fn calls -> Map.new(calls, fn {key, call} -> {key, MobTurns.take(call)} end) end)
+
+    alone =
+      play(fn calls ->
+        for {key, call} <- MobTurns.order(calls), into: %{}, do: {key, MobTurns.take(call)}
+      end)
+
     assert play(&MobTurns.run/1) == alone
     # They moved.
     assert Enum.count(alone, fn {_, _, {from, to}} -> from != to end) > 20
@@ -55,10 +60,10 @@ defmodule Valimc.MobTurnsTest do
     {world, natives} = group()
     from = bodies(natives)
 
-    for tick <- 1..60, class <- MobTurns.apart(@keys), reduce: Map.new(@keys, &{&1, 77}) do
+    for tick <- 1..60, reduce: Map.new(@keys, &{&1, 77}) do
       randoms ->
         level(world, tick)
-        did = run.(for key <- class, do: {key, call(world, natives[key], tick, randoms[key])})
+        did = run.(for key <- @keys, do: {key, call(world, natives[key], tick, randoms[key])})
         Map.merge(randoms, Map.new(did, fn {key, {random, _}} -> {key, random} end))
     end
 

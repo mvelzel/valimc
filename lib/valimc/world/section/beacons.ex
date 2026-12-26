@@ -11,20 +11,15 @@ defmodule Valimc.World.Section.Beacons do
   alias Valimc.Blocks.{Beacon, BlockEntityTypes}
   alias Valimc.Data.{Box, Grid}
   alias Valimc.Player.Advancements
-  alias Valimc.World.{BlockEntities, Blocks, Dimension, RegionGeneration, Sounds}
+  alias Valimc.World.{BlockEntities, Blocks, Dimension, Sounds}
   alias Valimc.World.Section.{Mobs, Rules}
 
   @type_id BlockEntityTypes.type_named("minecraft:beacon")
   @states Beacon.states()
-  @period Beacon.period()
 
-  @doc "The beacons' tick at game tick `tick`, in the chunks that tick."
-  def tick(state, tick) when rem(tick, @period) != 0, do: state
-
-  def tick(state, _tick) do
-    for chunk <- state.tickets.simulated,
-        Grid.region_key(chunk) == state.key,
-        not RegionGeneration.absent?(state.generation, chunk),
+  @doc "The tick of the beacons in `chunks`, every `Beacon.period/0` game ticks."
+  def tick(state, chunks) do
+    for chunk <- chunks,
         {position, _} <- Blocks.find(state.blocks, chunk, @states),
         reduce: state do
       state -> work(state, position)

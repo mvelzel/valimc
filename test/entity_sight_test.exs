@@ -55,9 +55,13 @@ defmodule Valimc.EntitySightTest do
             for(%{chunk: ^chunk} = v <- views, into: %{}, do: {v.entity_id, stamped(v, epoch)}),
           strip(row) != strip(Publication.views(table, chunk)),
           into: %{},
-          do: {chunk, Map.new(row, fn {id, v} -> {id, Map.put(v, :tick, tick)} end)}
+          do: {chunk, row}
 
-    :ok = Publication.publish(table, epoch, tick, %{rows: rows, sources: [], frame: <<>>})
+    held = Map.new(views, &{&1.entity_id, stamped(&1, epoch)})
+    before = for chunk <- chunks, {id, _} <- Publication.views(table, chunk), do: id
+    seen = Map.merge(Map.new(before, &{&1, nil}), held)
+    pass = %{views: seen, rows: rows, sources: [], frame: <<>>}
+    :ok = Publication.publish(table, epoch, tick, pass)
   end
 
   defp stamped(view, epoch), do: Map.put(view, :epoch, epoch)

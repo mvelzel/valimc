@@ -161,7 +161,7 @@ defmodule Valimc.DragonLiveTest do
         game_time: 1
       })
 
-    discarded = for {_, {_, discards, _, _}} <- plan, id <- discards, do: id
+    discarded = for {_, {_, discards, _}} <- plan, id <- discards, do: id
     assert zombie_id in discarded
     refute dragon_id in discarded
   end

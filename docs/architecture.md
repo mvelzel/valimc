@@ -144,14 +144,15 @@ does not model is kept for export.
 
 ## The tick
 
-A group runs `World.TickPipeline`'s phases over its sections, at the world's
-game time: scheduled block and fluid ticks, random ticks, block events, entities, moving
-pistons and bells, hoppers and jukeboxes, cooking. It takes them in classes of sections at
-least three apart (`World.MobTurns`), which touch none of the same mobs: the mob turns
-of a class run side by side, each in a process that lives for the call, and all else in
-the group, one section after another. Natural spawning (`World.Spawning`) runs once per group before the
-entities. Only chunks a simulation ticket covers tick, and a phase that would change
-nothing is not entered. `Region.step/2` drives ticks deterministically in tests.
+A group ticks as vanilla's level does, at the world's game time, each phase over all its
+sections before the next (`World.TickPipeline`): natural spawning (`World.Spawning`),
+scheduled block and fluid ticks, random ticks, block events, entities, moving pistons and
+bells, hoppers and jukeboxes, cooking. One native call draws the random ticks of all
+sections. The mob turns of sections too far apart to touch the same mobs run side by side,
+each in a process that lives for the call and starts once its earlier neighbours are done
+(`World.MobTurns`); all else runs in the group, one section after another. Only chunks a
+simulation ticket covers tick, and a section in which a phase would change nothing is not
+entered. `Region.step/2` drives ticks deterministically in tests.
 
 - **Blocks.** Shape updates, survival, neighbour updates, fluids, redstone and pistons run
   in one native call per commit over the group's stores, in vanilla's order. Blocks with

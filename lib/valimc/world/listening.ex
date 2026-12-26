@@ -276,7 +276,7 @@ defmodule Valimc.World.Listening do
                  %{x: x, z: z} = warden <- NearSpawner.summon(acc, "minecraft:warden", position),
                  key = Grid.region_key(Grid.chunk_key(floor(x), floor(z))),
                  true <- is_map_key(acc.sections, key) do
-              ops.within.(acc, key, &RegionData.spawned(&1, [warden], [], []))
+              ops.within.(acc, key, &RegionData.spawned(&1, [warden], []))
             else
               _ ->
                 reply(acc, position, warning)

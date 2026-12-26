@@ -205,6 +205,19 @@ defmodule Valimc.World.ScheduledTicks do
     |> freeze(simulated)
   end
 
+  @doc "Whether `take_due/3` would take a tick, or thaw a chunk."
+  def due?(%__MODULE__{containers: containers, frozen: frozen}, _tick, _chunks)
+      when containers == %{} and frozen == %{},
+      do: false
+
+  def due?(%__MODULE__{} = ticks, tick, chunks) do
+    stored = tick - ticks.shift
+
+    Enum.any?(ticks.containers, fn {chunk, container} ->
+      elem(:gb_sets.smallest(container), 0) <= stored and MapSet.member?(chunks, chunk)
+    end) or Enum.any?(ticks.frozen, fn {chunk, _} -> MapSet.member?(chunks, chunk) end)
+  end
+
   @doc """
   Remove and return the ticks due at or before `tick` in the `chunks` that
   tick, in vanilla order across them (at most #{65_536}); every other tick

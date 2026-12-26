@@ -466,15 +466,14 @@ fn set_random_ticking(
     }))
 }
 
-/// Install the redstone contact states (plates, buttons, tripwire) and the
-/// portal states, one bit per state id each (LSB first), and count every
-/// chunk's cells of each (VMC-081j).
+/// Install the states of each of `cell_count`'s classes, in their order, one
+/// bit per state id each (LSB first), and count every chunk's cells of each
+/// (VMC-081j).
 #[rustler::nif]
 fn set_counted_states(
     env: Env,
     region: ResourceArc<Region>,
-    contacts: Binary,
-    portals: Binary,
+    classes: Vec<Binary>,
 ) -> NifResult<Atom> {
     let bits = |bitmap: &Binary| -> Vec<bool> {
         let bytes = bitmap.as_slice();
@@ -482,30 +481,38 @@ fn set_counted_states(
             .map(|i| bytes[i / 8] & (1 << (i % 8)) != 0)
             .collect()
     };
-    let (contacts, portals) = (bits(&contacts), bits(&portals));
+    let classes: [Vec<bool>; valimc_core::cell_count::CLASSES] = classes
+        .iter()
+        .map(bits)
+        .collect::<Vec<_>>()
+        .try_into()
+        .map_err(|_| rustler::Error::BadArg)?;
     done(with_owned(env, &region, |store| {
-        store.set_counted_states(&contacts, &portals);
+        store.set_counted_states(classes.each_ref().map(|bits| &bits[..]));
         Ok(())
     }))
 }
 
-/// The chunks of the regions holding a redstone contact cell (any
-/// process): `[{cx, cz}]`, or `:all` where a region's counted states were
+/// The chunks holding a cell of `class` (`cell_count`) in each of the regions
+/// (any process): `[[{cx, cz}]]`, `:all` for one whose counted states were
 /// never installed.
 #[rustler::nif]
-fn contact_chunks<'a>(env: Env<'a>, regions: Vec<ResourceArc<Region>>) -> NifResult<Term<'a>> {
-    let mut out = Vec::new();
-    for region in &regions {
-        let chunks = with_store(region, |store| {
-            Ok(store.chunks_with(valimc_core::cell_count::CONTACT))
-        })
-        .map_err(|a| rustler::Error::Term(Box::new(a)))?;
-        match chunks {
-            Some(chunks) => out.extend(chunks),
-            None => return Ok(atoms::all().encode(env)),
-        }
+fn counted_chunks<'a>(
+    env: Env<'a>,
+    regions: Vec<ResourceArc<Region>>,
+    class: usize,
+) -> NifResult<Vec<Term<'a>>> {
+    if class >= valimc_core::cell_count::CLASSES {
+        return Err(rustler::Error::BadArg);
     }
-    Ok(out.encode(env))
+    regions
+        .iter()
+        .map(|region| {
+            let chunks = with_store(region, |store| Ok(store.chunks_with(class)))
+                .map_err(|a| rustler::Error::Term(Box::new(a)))?;
+            Ok(chunks.map_or_else(|| atoms::all().encode(env), |chunks| chunks.encode(env)))
+        })
+        .collect()
 }
 
 /// A chunk's states and biomes as big-endian u16 binaries (section index order).

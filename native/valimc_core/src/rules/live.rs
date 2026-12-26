@@ -80,6 +80,76 @@ pub struct Outcome {
     pub report: Report,
 }
 
+impl Outcome {
+    /// Whether the run did nothing its owner takes anything from (its counts
+    /// and the torches' toggles aside).
+    pub fn nothing(&self) -> bool {
+        let Outcome {
+            changes,
+            block_ticks,
+            fluid_ticks,
+            results: _,
+            toggles: _,
+            outputs,
+            pistons,
+            events,
+            hidden,
+            drawn,
+            grown,
+            strikes,
+            cursors,
+            report,
+        } = self;
+        let Report {
+            destroyed,
+            stopped: _,
+            skipped: _,
+            updates: _,
+            over_budget: _,
+            events: told,
+            sounds,
+            block_events,
+            golems,
+            primed,
+            dispensed,
+            signals,
+            raised,
+            fallen,
+            trails,
+            executed,
+            pushes,
+            sent: _,
+        } = report;
+        let empty = [
+            changes.is_empty(),
+            block_ticks.is_empty(),
+            fluid_ticks.is_empty(),
+            outputs.is_empty(),
+            pistons.is_empty(),
+            events.is_empty(),
+            hidden.is_empty(),
+            drawn.is_empty(),
+            grown.is_empty(),
+            strikes.is_empty(),
+            cursors.is_empty(),
+            destroyed.is_empty(),
+            told.is_empty(),
+            sounds.is_empty(),
+            block_events.is_empty(),
+            golems.is_empty(),
+            primed.is_empty(),
+            dispensed.is_empty(),
+            signals.is_empty(),
+            raised.is_empty(),
+            fallen.is_empty(),
+            trails.is_empty(),
+            executed.is_empty(),
+            pushes.is_empty(),
+        ];
+        empty.iter().all(|&e| e)
+    }
+}
+
 /// A thunder roll that struck: its column and the level random's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Strike {

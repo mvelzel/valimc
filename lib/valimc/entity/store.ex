@@ -432,27 +432,6 @@ defmodule Valimc.Entity.Store do
     end
   end
 
-  @doc "Restart the idle time of mobs `ids` (a player came within 32 blocks)."
-  def reset_idle(state, ids) do
-    {natives, entries} =
-      Enum.reduce(ids, {[], state.entries}, fn id, {natives, entries} ->
-        case entries do
-          # A native mob's idle time is its section's (VMC-081d).
-          %{^id => %{native: ref}} when ref != nil ->
-            {[id | natives], entries}
-
-          %{^id => %{kind: :mob} = entry} ->
-            {natives, Map.put(entries, id, Map.put(entry, :idle, 0))}
-
-          _ ->
-            {natives, entries}
-        end
-      end)
-
-    if natives != [], do: :ok = Native.mob_section_reset_idle(state.native.ref, natives)
-    %{state | entries: entries}
-  end
-
   @doc "Every entity's persistent record, by uuid (network ids are the VM's, never stored)."
   def records(state) do
     records = for {_, entry} <- state.entries, saved?(entry), do: record(settled(state, entry))

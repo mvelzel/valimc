@@ -22,6 +22,19 @@ defmodule Valimc.BlockTickBehavioursTest do
     fn _bound -> Agent.get_and_update(agent, fn [value | rest] -> {value, rest} end) end
   end
 
+  test "only the states vanilla ticks at random are drawn, and those of configured modules" do
+    alias Valimc.World.TickBehaviours
+
+    index = TickBehaviours.index([])
+    states = TickBehaviours.random(index, [])
+    ore = &Blocks.state("redstone_ore", %{"lit" => &1})
+
+    assert ore.("true") in states and @budding in states
+    refute ore.("false") in states
+    assert is_map_key(index, ore.("false"))
+    assert ore.("false") in TickBehaviours.random(index, [index[ore.("false")]])
+  end
+
   describe "budding amethyst" do
     defp grow(blocks, values) do
       BuddingAmethyst.random_tick({0, 64, 0}, @budding, world(blocks), draws(values))

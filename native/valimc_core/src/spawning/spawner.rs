@@ -92,15 +92,29 @@ pub fn near<'w>(world: &'w World, chunk: (i32, i32)) -> impl Iterator<Item = usi
 /// The number of chunks within eight (chessboard) of any player's chunk
 /// (`getNaturalSpawnChunkCount`).
 pub fn spawnable_chunks(world: &World) -> i32 {
-    let mut chunks = std::collections::HashSet::new();
-    for &(cx, cz) in &world.stands {
-        for dx in -8..=8 {
-            for dz in -8..=8 {
-                chunks.insert((cx + dx, cz + dz));
-            }
+    around(&world.stands)
+}
+
+/// How many chunks are within eight of one of `stands`: row by row, the runs
+/// of 17 around each, joined.
+fn around(stands: &[(i32, i32)]) -> i32 {
+    let mut runs: Vec<(i32, i32)> = stands
+        .iter()
+        .flat_map(|&(cx, cz)| (-8..=8).map(move |dz| (cz + dz, cx - 8)))
+        .collect();
+    runs.sort_unstable();
+    let mut counted = 0;
+    let mut row = None;
+    let mut next = 0;
+    for (z, x) in runs {
+        if row != Some(z) {
+            (row, next) = (Some(z), x);
         }
+        let from = next.max(x);
+        next = x + 17;
+        counted += next - from;
     }
-    chunks.len() as i32
+    counted
 }
 
 impl<'l> SpawnState<'l> {
@@ -716,6 +730,18 @@ pub fn despawn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunks_around_the_stands_count_once() {
+        let stands = [(0, 0), (3, 1), (3, 40), (-20, 5), (14, -9), (0, 17)];
+        for n in 0..=stands.len() {
+            let mut each = std::collections::HashSet::new();
+            for &(x, z) in &stands[..n] {
+                each.extend((-8..=8).flat_map(|dx| (-8..=8).map(move |dz| (x + dx, z + dz))));
+            }
+            assert_eq!(around(&stands[..n]), each.len() as i32);
+        }
+    }
 
     #[test]
     fn mth_ceil_rounds_up_only_fractions() {

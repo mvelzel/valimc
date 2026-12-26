@@ -215,6 +215,10 @@ defmodule Valimc.World.Section.Hives do
 
   ## The tick
 
+  @doc "Whether a tick would do nothing."
+  def still?(%{block_entities: %{entries: entries}, hives: %{counts: counts, seen: seen}}),
+    do: counts == %{} and entries === seen
+
   @doc "The hives' tick at game tick `tick`, in the chunks that tick."
   def tick(state, tick) do
     case sync(state) do

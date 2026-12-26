@@ -62,8 +62,7 @@
 use crate::region::Region;
 use crate::{atoms, binary, reply};
 use rustler::{Atom, Binary, Env, NifResult, ResourceArc, Term};
-use std::sync::Arc;
-use std::sync::MutexGuard;
+use std::sync::{Arc, Mutex, MutexGuard};
 use valimc_core::attribute::{Attribute, BlockAttributes};
 use valimc_core::column::ColumnStore;
 use valimc_core::hash::CellSet;
@@ -676,6 +675,57 @@ fn updates<'a>(
     Ok(encode(env, &outcome?))
 }
 
+/// A run's inputs, unpacked.
+struct Unpacked {
+    changes: Vec<([i32; 3], u16)>,
+    ticks: Vec<([i32; 3], u16)>,
+    fluid_ticks: Vec<([i32; 3], u8)>,
+    actions: Vec<Action>,
+    options: Options,
+    context: Context,
+    level: Level,
+}
+
+impl Unpacked {
+    fn new(packed: &Packed) -> Result<Unpacked, Atom> {
+        Ok(Unpacked {
+            changes: records(packed.changes.as_slice())?,
+            ticks: records(packed.ticks.as_slice())?,
+            fluid_ticks: fluid_records(packed.fluid_ticks.as_slice())?,
+            actions: actions(packed.actions.as_slice())?,
+            options: Options::from_bits(packed.options),
+            context: context(packed.redstone.as_slice())?,
+            level: level(packed.level.as_slice())?,
+        })
+    }
+
+    fn input(&self) -> Input<'_> {
+        let context = &self.context;
+        Input {
+            changes: &self.changes,
+            actions: &self.actions,
+            ticks: &self.ticks,
+            fluid_ticks: &self.fluid_ticks,
+            options: self.options,
+            level: Some(&self.level),
+            pending: &context.pending,
+            entities: &context.entities,
+            time: context.time,
+            toggles: &context.toggles,
+            sky: None,
+            outputs: &context.outputs,
+            containers: &context.containers,
+            frames: &context.frames,
+            events: &context.events,
+            run_events: context.run_events,
+            handling_tick: context.handling_tick,
+            order: context.order,
+            border: context.border,
+            build: context.build,
+        }
+    }
+}
+
 fn run_locked(
     guards: &[MutexGuard<'_, ColumnStore>],
     rules: &Rules,
@@ -684,47 +734,118 @@ fn run_locked(
     budget: Option<u64>,
     phase: Option<(&RandomPhase, &mut RandomTicks)>,
 ) -> Result<valimc_core::rules::live::Outcome, Atom> {
-    let changes = records(packed.changes.as_slice())?;
-    let ticks = records(packed.ticks.as_slice())?;
-    let fluid_ticks = fluid_records(packed.fluid_ticks.as_slice())?;
-    let actions = actions(packed.actions.as_slice())?;
+    let unpacked = Unpacked::new(packed)?;
     let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
-    let context = context(packed.redstone.as_slice())?;
-    let level = level(packed.level.as_slice())?;
-    let input = Input {
-        changes: &changes,
-        actions: &actions,
-        ticks: &ticks,
-        fluid_ticks: &fluid_ticks,
-        options: Options::from_bits(packed.options),
-        level: Some(&level),
-        pending: &context.pending,
-        entities: &context.entities,
-        time: context.time,
-        toggles: &context.toggles,
-        sky: None,
-        outputs: &context.outputs,
-        containers: &context.containers,
-        frames: &context.frames,
-        events: &context.events,
-        run_events: context.run_events,
-        handling_tick: context.handling_tick,
-        order: context.order,
-        border: context.border,
-        build: context.build,
-    };
     let mut random = Random::legacy(packed.seed);
     valimc_core::rules::live::run_ticking(
         rules,
         &stores,
         absent,
-        &input,
+        &unpacked.input(),
         &mut random,
         budget,
         phase,
     )
     .map_err(|_| atoms::invalid_state())?
     .ok_or(atoms::too_large())
+}
+
+/// A section of a group's random phase: its region, its chunks not generated
+/// yet, the chunks that tick and the draws in each of their sections
+/// (`random_phase`'s), and the seed of its run.
+type Drawing = (ResourceArc<Region>, Vec<(i32, i32)>, u64, u32, i64);
+
+/// The threads that draw for `busy` sections: a section takes some 25 µs, a
+/// thread about as long to start.
+fn helpers(busy: usize) -> usize {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    (busy / 12).min(cores / 2).clamp(1, 4)
+}
+
+/// The random phases of a group's `sections` (VMC-100), each as a run with
+/// `packed`'s level, options and context and nothing else to do: the places in
+/// `sections` of those that did anything. Nothing is written, and those draw
+/// again what they drew: the owner runs each (`block_updates` with the same
+/// seed) over what the ones before it changed. The others are over, as a run
+/// that did nothing leaves them.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn random_ticks(
+    rules: ResourceArc<BlockRules>,
+    sections: Vec<Drawing>,
+    packed: Packed,
+) -> Result<Vec<usize>, Atom> {
+    let unpacked = Unpacked::new(&packed)?;
+    let absent: CellSet<(i32, i32)> = sections.iter().flat_map(|s| &s.1).copied().collect();
+    let mut guards = sections
+        .iter()
+        .map(|s| s.0.store.lock().map_err(|_| atoms::poisoned()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut random: Vec<RandomTicks> = guards
+        .iter_mut()
+        .map(|g| std::mem::replace(&mut g.random, RandomTicks::new(0, 0)))
+        .collect();
+    let stores: Vec<&ColumnStore> = guards.iter().map(|guard| &**guard).collect();
+    let input = unpacked.input();
+    let drawn: Vec<(&u64, &u32, &i64)> = sections.iter().map(|s| (&s.2, &s.3, &s.4)).collect();
+    // Each section draws from its own generator and all only read, so they
+    // draw on as many threads as there is work for.
+    let left = Mutex::new(random.iter_mut().enumerate());
+    let draw = || {
+        let (mut acted, mut failed) = (Vec::new(), false);
+        loop {
+            let next = left.lock().unwrap_or_else(|e| e.into_inner()).next();
+            let Some((i, ticks)) = next else {
+                return (acted, failed);
+            };
+            let (&mask, &per_section, &seed) = drawn[i];
+            if mask == 0 {
+                continue;
+            }
+            let (x, z) = stores[i].chunk_min;
+            let size = stores[i].chunk_size;
+            let mut near = vec![stores[i]];
+            near.extend(stores.iter().enumerate().filter_map(|(j, s)| {
+                let (dx, dz) = ((s.chunk_min.0 - x).abs(), (s.chunk_min.1 - z).abs());
+                (j != i && dx <= size && dz <= size).then_some(*s)
+            }));
+            let generator = ticks.generator();
+            let outcome = valimc_core::rules::live::run_ticking(
+                &rules.rules,
+                &near,
+                &absent,
+                &input,
+                &mut Random::legacy(seed),
+                Some(NORMAL_BUDGET),
+                Some((&RandomPhase { per_section, mask }, &mut *ticks)),
+            );
+            failed |= outcome.is_err();
+            if !matches!(outcome, Ok(Some(outcome)) if outcome.nothing()) {
+                ticks.set_generator(generator);
+                acted.push(i);
+            }
+        }
+    };
+    let busy = drawn.iter().filter(|d| *d.0 != 0).count();
+    let (mut acted, failed) = std::thread::scope(|scope| {
+        let helpers: Vec<_> = (1..helpers(busy)).map(|_| scope.spawn(draw)).collect();
+        let mut all = draw();
+        for helper in helpers {
+            let (acted, failed) = helper
+                .join()
+                .unwrap_or_else(|e| std::panic::resume_unwind(e));
+            all.0.extend(acted);
+            all.1 |= failed;
+        }
+        all
+    });
+    acted.sort_unstable();
+    for (guard, ticks) in guards.iter_mut().zip(random) {
+        guard.random = ticks;
+    }
+    if failed {
+        return Err(atoms::invalid_state());
+    }
+    Ok(acted)
 }
 
 /// A run's outcome as the reply packs it.

@@ -22,7 +22,7 @@ defmodule Valimc.Entity.Tracking do
   view changed tick. Each tick's packets form one frame, a binary of entries
   `<<entity id::32, packet id::16, size::32, payload::binary-size(size)>>`
   encoded once for every observer; `tick` is the last tick tracked, which
-  every rewritten row carries.
+  every view published carries.
 
   The trackers of still entities (`Body.still?/1`, VMC-051c) are kept apart
   (`stills`) and tick only once their view changed: a wall of frames costs a
@@ -61,9 +61,11 @@ defmodule Valimc.Entity.Tracking do
   - `native` and `mask`: the section's native mobs (`NativeMobs`) and its
     simulated chunks as their mask (`NativeMobs.simulated_mask/2`, or `:all`).
 
-  Returns `{tracking, publication}`: the chunk rows to rewrite (`%{chunk =>
-  %{id => view}}`, empty for a row that goes), the store views whose source
-  changed (`[{id, view | nil}]`) and the frame.
+  Returns `{tracking, publication}`: what observers read of the entities that
+  changed (`views`, `%{id => view | nil}`), the chunks where one did with all
+  they hold (`rows`, `%{chunk => %{id => view}}`, empty for one that holds
+  nothing now), the store views whose source changed (`[{id, view | nil}]`)
+  and the frame.
   """
   def pass(tracking, views, players, outgoing, tick, opts \\ []) do
     {player_views, player_frame} = players
@@ -81,16 +83,17 @@ defmodule Valimc.Entity.Tracking do
           tick_trackers(%{tracking | tick: tick}, views, simulated, native, mask)
       end
 
-    {tracking, chunks} = refresh(tracking, views, refresh ++ respawned)
-    {tracking, chunks} = refresh_players(tracking, player_views, chunks)
+    {tracking, chunks, seen} = refresh(tracking, views, refresh ++ respawned)
+    {tracking, chunks, seen} = refresh_players(tracking, player_views, chunks, seen)
     frame = [frame | encode_frame(player_frame)]
 
     # A body's entity events are its tracker's, not its readers'.
     sources =
-      Enum.map(changed, &{&1, Map.delete(views[&1], :events)}) ++ Enum.map(removed, &{&1, nil})
+      Enum.map(changed, &{&1, quiet(views[&1])}) ++ Enum.map(removed, &{&1, nil})
 
     publication = %{
-      rows: rows(tracking, chunks, tick),
+      views: seen,
+      rows: rows(tracking, chunks),
       sources: sources,
       frame: IO.iodata_to_binary(frame)
     }
@@ -121,6 +124,9 @@ defmodule Valimc.Entity.Tracking do
       do: :same,
       else: {:rebased, %{tracking | last: views, players: player_views}}
   end
+
+  defp quiet(%{events: [_ | _]} = view), do: %{view | events: []}
+  defp quiet(view), do: view
 
   # The ids whose view is new or another term, and the ids gone.
   defp diff(last, views) when last === views, do: {[], []}
@@ -430,66 +436,69 @@ defmodule Valimc.Entity.Tracking do
 
   defp respawn(<<>>, natives, spawns, respawned), do: {natives, spawns, respawned}
 
-  # Projects `ids` again: `{tracking, changed chunks}`.
+  # Projects `ids` again: `{tracking, changed chunks, changed views}`.
   defp refresh(tracking, views, ids) do
-    Enum.reduce(ids, {tracking, %{}}, fn id, {t, chunks} ->
+    Enum.reduce(ids, {tracking, %{}, %{}}, fn id, {t, chunks, seen} ->
       view = Map.get(views, id) || Map.get(t.departing, id)
       old = t.published[id]
 
       case view do
         nil ->
-          {%{t | published: Map.delete(t.published, id)} |> unindex(id, old), touch(chunks, old)}
+          {%{t | published: Map.delete(t.published, id)} |> unindex(id, old), touch(chunks, old),
+           Map.put(seen, id, nil)}
 
         view ->
           observed = observed(view, t.spawns[id], info(t, id), old)
 
           cond do
             observed == old ->
-              {t, chunks}
+              {t, chunks, seen}
 
             old != nil and row_key(old) == row_key(observed) ->
               {%{t | published: Map.put(t.published, id, observed)},
-               Map.put(chunks, row_key(observed), true)}
+               Map.put(chunks, row_key(observed), true), Map.put(seen, id, observed)}
 
             true ->
               t = %{t | published: Map.put(t.published, id, observed)} |> unindex(id, old)
               t = %{t | chunks: Map.update(t.chunks, row_key(observed), [id], &[id | &1])}
-              {t, chunks |> touch(old) |> Map.put(row_key(observed), true)}
+
+              {t, chunks |> touch(old) |> Map.put(row_key(observed), true),
+               Map.put(seen, id, observed)}
           end
       end
     end)
   end
 
-  defp refresh_players(tracking, players, chunks) when players === tracking.players,
-    do: {tracking, chunks}
+  defp refresh_players(tracking, players, chunks, seen) when players === tracking.players,
+    do: {tracking, chunks, seen}
 
-  defp refresh_players(tracking, players, chunks) do
+  defp refresh_players(tracking, players, chunks, seen) do
     old = tracking.players
 
     gone = for {id, _} <- old, not is_map_key(players, id), do: id
 
-    {t, chunks} =
-      Enum.reduce(gone, {tracking, chunks}, fn id, {t, chunks} ->
+    {t, chunks, seen} =
+      Enum.reduce(gone, {tracking, chunks, seen}, fn id, {t, chunks, seen} ->
         prior = t.published[id]
 
         {%{t | published: Map.delete(t.published, id)} |> unindex(id, prior),
-         touch(chunks, prior)}
+         touch(chunks, prior), Map.put(seen, id, nil)}
       end)
 
-    {t, chunks} =
-      Enum.reduce(players, {t, chunks}, fn {id, view}, {t, chunks} ->
+    {t, chunks, seen} =
+      Enum.reduce(players, {t, chunks, seen}, fn {id, view}, {t, chunks, seen} ->
         prior = t.published[id]
 
         if prior == view do
-          {t, chunks}
+          {t, chunks, seen}
         else
           t = %{t | published: Map.put(t.published, id, view)} |> unindex(id, prior)
           t = %{t | chunks: Map.update(t.chunks, view.chunk, [id], &[id | &1])}
-          {t, chunks |> touch(prior) |> Map.put(view.chunk, true)}
+          {t, chunks |> touch(prior) |> Map.put(view.chunk, true), Map.put(seen, id, view)}
         end
       end)
 
-    {%{t | players: players}, chunks}
+    {%{t | players: players}, chunks, seen}
   end
 
   defp touch(chunks, nil), do: chunks
@@ -513,14 +522,9 @@ defmodule Valimc.Entity.Tracking do
     end
   end
 
-  defp rows(t, chunks, tick) do
+  defp rows(t, chunks) do
     Map.new(chunks, fn {chunk, _} ->
-      row =
-        t.chunks
-        |> Map.get(chunk, [])
-        |> Map.new(fn id -> {id, Map.put(t.published[id], :tick, tick)} end)
-
-      {chunk, row}
+      {chunk, Map.new(Map.get(t.chunks, chunk, []), &{&1, t.published[&1]})}
     end)
   end
 

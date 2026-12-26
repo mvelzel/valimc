@@ -39,6 +39,8 @@ defmodule Valimc.World.Region do
 
   alias Valimc.World.{
     BlockBatch,
+    BlockRules,
+    Blocks,
     Footsteps,
     GameEvents,
     Hearts,
@@ -1436,7 +1438,8 @@ defmodule Valimc.World.Region do
     state =
       Enum.reduce(1..ticks, state, fn _, acc ->
         clock = %{acc.tick_clock | tick: next_tick(acc)}
-        run_tick(%{acc | tick_clock: clock}, clock.tick, System.monotonic_time(:millisecond))
+        now = System.monotonic_time(:millisecond)
+        ProfileWork.tick(fn -> run_tick(%{acc | tick_clock: clock}, clock.tick, now) end)
       end)
 
     {:reply, {:ok, state.tick_clock.tick}, commit_frames(state)}
@@ -2362,66 +2365,143 @@ defmodule Valimc.World.Region do
         state
       end
 
-    state.sections
-    |> Map.keys()
-    |> MobTurns.apart()
-    |> Enum.reduce(state, &tick_sections(&2, &1, tick, now))
+    keys = state.sections |> Map.keys() |> Enum.sort()
+
+    state
+    |> blocks(keys, tick)
+    |> phases(TickPipeline.before_mobs(), keys, tick, now)
+    |> entities(keys, now)
+    |> phases(TickPipeline.after_mobs(), keys, tick, now)
+    |> forget_gone(keys)
     |> listen(tick)
     |> Host.pass_events()
     |> tap(fn _ -> Scoreboard.Feed.flush() end)
   end
 
-  # One tick of `keys`, sections of one class (`MobTurns.apart/1`): each up
-  # to its mobs' turns, the turns of all, then each from there. What a
-  # section does to those beside it touches no other of the class.
-  defp tick_sections(state, keys, tick, now) do
-    {state, steps} =
-      Enum.reduce(keys, {state, []}, fn key, {acc, steps} ->
-        acc = phases(acc, key, TickPipeline.before_mobs(), tick, now)
+  # The block phase, as vanilla's level orders it: every section's scheduled
+  # ticks, then every section's random ticks, then the blocks that look at
+  # the sky. Most sections have none of the first and of the last, and most
+  # random ticks do nothing: only the sections where they do are entered.
+  defp blocks(state, keys, tick) do
+    ProfileWork.phase(:blocks, fn ->
+      state = %{
+        state
+        | sections:
+            Map.new(state.sections, fn {key, section} ->
+              {key, %{section | resource: RegionData.begin_tick(section.resource, tick)}}
+            end)
+      }
 
-        if TickPipeline.idle?(acc.sections[key].resource, :entities) do
-          {acc, steps}
-        else
-          ProfileWork.phase(:entities, fn ->
-            {resource, step} = RegionData.before_mobs(enter(acc, key), now)
-            {acc |> put_resource(key, resource) |> deliver_rules(key), [{key, step} | steps]}
-          end)
-        end
-      end)
-
-    steps = Enum.reverse(steps)
-
-    did =
-      ProfileWork.phase(:mobs, fn ->
-        MobTurns.run(for {key, {_, %{} = call}} <- steps, do: {key, call})
-      end)
-
-    state =
-      Enum.reduce(steps, state, fn {key, step}, acc ->
-        ProfileWork.phase(:entities, fn ->
-          resource = RegionData.after_mobs(enter(acc, key), step, did[key], now)
-          acc |> put_resource(key, resource) |> deliver_rules(key)
+      state =
+        Enum.reduce(keys, state, fn key, acc ->
+          if RegionData.blocks_due?(acc.sections[key].resource, tick),
+            do: within(acc, key, &RegionData.block_ticks(&1, tick)),
+            else: acc
         end)
-      end)
 
-    Enum.reduce(keys, state, fn key, acc ->
-      acc |> phases(key, TickPipeline.after_mobs(), tick, now) |> forget_gone(key)
+      state =
+        ProfileWork.phase(:random_ticks, fn ->
+          state
+          |> random_ticks(keys)
+          |> Enum.reduce(state, fn {key, seed}, acc ->
+            within(acc, key, &RegionData.random_ticks(&1, seed))
+          end)
+        end)
+
+      state
+      |> sky_blocks(keys, tick, 20, :daylight, &RegionData.daylight_ticks/2)
+      |> sky_blocks(
+        keys,
+        tick,
+        Valimc.Blocks.Beacon.period(),
+        :beacon,
+        &RegionData.beacon_ticks/2
+      )
     end)
   end
 
-  defp phases(state, key, phases, tick, now) do
-    Enum.reduce(phases, state, fn phase, acc ->
-      # A phase that would change nothing in the section is not entered
-      # (VMC-081j: most of a large view simulates nothing).
-      if TickPipeline.idle?(acc.sections[key].resource, phase) do
-        acc
-      else
-        ProfileWork.phase(phase, fn ->
-          acc
-          |> put_resource(key, TickPipeline.run(enter(acc, key), phase, tick, now))
-          |> deliver_rules(key)
+  defp random_ticks(state, keys) do
+    drawing = for key <- keys, do: RegionData.drawing(state.sections[key].resource)
+
+    if Enum.any?(drawing, fn {_, _, _, mask, _} -> mask != 0 end),
+      do: BlockRules.random_ticks(drawing, Rules.drawing_input(enter(state, hd(keys)))),
+      else: []
+  end
+
+  defp sky_blocks(state, _keys, tick, period, _class, _ticks) when rem(tick, period) != 0,
+    do: state
+
+  defp sky_blocks(state, keys, _tick, _period, class, ticks) do
+    if class == :beacon or Valimc.World.Dimension.facts(state.dimension).sky_light do
+      keys
+      |> Enum.map(&state.sections[&1].resource.blocks)
+      |> Blocks.counted_chunks(class)
+      |> then(&Enum.zip(keys, &1))
+      |> Enum.reduce(state, fn
+        {_, []}, acc -> acc
+        {key, chunks}, acc -> within(acc, key, &ticks.(&1, chunks))
+      end)
+    else
+      state
+    end
+  end
+
+  # The section `key` changed by `change`, and what that did to the others.
+  defp within(state, key, change),
+    do: state |> put_resource(key, change.(enter(state, key))) |> deliver_rules(key)
+
+  # The entity phase: each section up to its mobs' turns, the turns of all
+  # (`MobTurns`), then each from there.
+  defp entities(state, keys, now) do
+    keys = Enum.reject(keys, &TickPipeline.idle?(state.sections[&1].resource, :entities))
+
+    {steps, state} =
+      ProfileWork.phase(:entities, fn ->
+        Enum.map_reduce(keys, state, fn key, acc ->
+          {resource, step} = RegionData.before_mobs(enter(acc, key), now)
+          {{key, step}, acc |> put_resource(key, resource) |> deliver_rules(key)}
         end)
-      end
+      end)
+
+    # What all sections did is in before any mob looks.
+    {calls, state} =
+      ProfileWork.phase(:mob_calls, fn ->
+        Enum.flat_map_reduce(steps, state, fn
+          {key, {:moving, _}}, acc ->
+            {resource, call} = RegionData.mob_turns(enter(acc, key))
+            {if(call, do: [{key, call}], else: []), put_resource(acc, key, resource)}
+
+          _, acc ->
+            {[], acc}
+        end)
+      end)
+
+    did = ProfileWork.phase(:mobs, fn -> MobTurns.run(calls) end)
+
+    ProfileWork.phase(:entities, fn ->
+      Enum.reduce(steps, state, fn {key, step}, acc ->
+        resource = RegionData.after_mobs(enter(acc, key), step, did[key], now)
+        acc |> put_resource(key, resource) |> deliver_rules(key)
+      end)
+    end)
+  end
+
+  # Each phase takes every section before the next begins, as vanilla's level
+  # does. A section it would change nothing in is not entered (VMC-081j: most
+  # of a large view simulates nothing).
+  defp phases(state, phases, keys, tick, now) do
+    Enum.reduce(phases, state, fn phase, state ->
+      ProfileWork.phase(phase, fn ->
+        Enum.reduce(keys, state, fn key, acc ->
+          if TickPipeline.idle?(acc.sections[key].resource, phase) do
+            acc
+          else
+            acc
+            |> put_resource(key, TickPipeline.run(enter(acc, key), phase, tick, now))
+            |> deliver_rules(key)
+          end
+        end)
+      end)
     end)
   end
 
@@ -2441,9 +2521,7 @@ defmodule Valimc.World.Region do
   defp listeners do
     %{
       enter: &enter/2,
-      within: fn state, key, change ->
-        state |> put_resource(key, change.(enter(state, key))) |> deliver_rules(key)
-      end
+      within: &within/3
     }
   end
 
@@ -2460,16 +2538,18 @@ defmodule Valimc.World.Region do
   end
 
   # The scoreboard lets go of the entities that left the world this tick.
-  defp forget_gone(state, key) do
-    case state.sections[key].resource.entities.store do
-      %{gone: []} ->
-        state
+  defp forget_gone(state, keys) do
+    Enum.reduce(keys, state, fn key, state ->
+      case state.sections[key].resource.entities.store do
+        %{gone: []} ->
+          state
 
-      store ->
-        {store, gone} = Store.take_gone(store)
-        Enum.each(gone, &Scoreboard.Feed.removed/1)
-        put_in(state.sections[key].resource.entities.store, store)
-    end
+        store ->
+          {store, gone} = Store.take_gone(store)
+          Enum.each(gone, &Scoreboard.Feed.removed/1)
+          put_in(state.sections[key].resource.entities.store, store)
+      end
+    end)
   end
 
   # Counts are observations of the pre-tick workload, sampled with the phases.
@@ -2541,16 +2621,14 @@ defmodule Valimc.World.Region do
         {resources, plan} = RegionData.spawn_packs(resources, plan)
         state = Enum.reduce(carts, state, &spawner_cart/2)
 
-        Enum.reduce(plan, %{state | spawning: spawning}, fn {key,
-                                                             {records, discards, resets, events}},
+        Enum.reduce(plan, %{state | spawning: spawning}, fn {key, {records, discards, events}},
                                                             acc ->
           if Map.has_key?(acc.sections, key) do
             resource =
               RegionData.spawned(
                 %{enter(acc, key) | ai_random: resources[key].ai_random},
                 Enum.reverse(records),
-                discards,
-                resets
+                discards
               )
 
             if events != [],
@@ -2604,7 +2682,7 @@ defmodule Valimc.World.Region do
 
           cond do
             records != [] ->
-              resource = RegionData.spawned(enter(acc, key), records, [], [])
+              resource = RegionData.spawned(enter(acc, key), records, [])
               put_resource(acc, key, %{resource | raids: kept})
 
             resource.raids === kept or (resource.raids == %{} and kept == %{}) ->

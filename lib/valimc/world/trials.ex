@@ -255,7 +255,7 @@ defmodule Valimc.World.Trials do
           TrialMob.placed(made.records, yaw, TrialMob.equipment(mob.data, &roll(&1, world.at)))
 
         adopted = Enum.map(records, &elem(&1, 0))
-        state = world.ops.within.(state, at, &RegionData.spawned(&1, adopted, [], []))
+        state = world.ops.within.(state, at, &RegionData.spawned(&1, adopted, []))
         for {%{uuid: uuid}, {:string, team}} <- records, do: join(uuid, team)
 
         GameEvents.emit(:entity_place, cell(position), fn ->
@@ -368,7 +368,7 @@ defmodule Valimc.World.Trials do
   defp discard(state, uuid, ops) do
     with {at, id, %{native: native, entity: e}} when native != nil <- mob(state, uuid),
          [record] <- Native.mob_section_records(native, [id]) do
-      next = ops.within.(state, at, &RegionData.spawned(&1, [], [id], []))
+      next = ops.within.(state, at, &RegionData.spawned(&1, [], [id]))
 
       kept =
         for {slot, stack} <- record.mob.equipment,

@@ -21,6 +21,7 @@ use rustler::types::tuple::get_tuple;
 use rustler::{Atom, Encoder, Env, LocalPid, NifResult, ResourceArc, Term};
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use valimc_core::mobs::ai::think::Ctx;
 use valimc_core::mobs::ambient::armor_stand::StandHit;
@@ -95,6 +96,9 @@ pub struct MobSectionRes {
     /// What the other sections' ticks read of its last one, apart from
     /// `inner`, so one can read it while this one ticks.
     pub(crate) notes: Mutex<Notes>,
+    /// Whether `notes` say anything: most sections' do not, and every
+    /// section's tick asks all of them.
+    pub(crate) noted: AtomicBool,
 }
 
 /// What a section's tick leaves for the other sections of its group.
@@ -191,6 +195,7 @@ fn mob_section_new(env: Env, sx: i32, sz: i32) -> ResourceArc<MobSectionRes> {
         owner: Mutex::new(env.pid()),
         inner: Mutex::new(Inner::new(MobSection::new((sx, sz)))),
         notes: Mutex::default(),
+        noted: AtomicBool::new(false),
     })
 }
 

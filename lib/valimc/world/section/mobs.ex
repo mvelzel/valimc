@@ -68,7 +68,7 @@ defmodule Valimc.World.Section.Mobs do
   @doc """
   The section up to its mobs' turns: `{state, call}`, the call what
   `Valimc.World.MobTurns` runs, or nil where none take one. What they did
-  goes to `turned/3`.
+  goes to `turned/2`.
   """
   def turns(state) do
     state = Couriers.expire(state)
@@ -112,18 +112,41 @@ defmodule Valimc.World.Section.Mobs do
     end
   end
 
-  @doc "What the turns of `turns/1`'s `call` did, applied."
-  def turned(state, %{native: native}, {random, did}) do
+  @doc "What the turns of `turns/1`'s call did, applied."
+  def turned(state, {random, did}) do
     %{moved: moved, changes: changes, cues: cues, visited: visited, crammed: crammed} = did
     store = state.entities.store
-    # A lazy view: what effects read (eaten and placed blocks).
-    view = Valimc.World.View.new(state.dimension)
 
     if cues != <<>>, do: Valimc.World.publish(route_key(state), {:cues, cues})
     for {player, afoot} <- crammed, do: send(self(), {:player, player, {:crammed, afoot}})
     {ticked, steps} = Store.native_tick(store, moved, changes)
     state = Enum.reduce(visited, put_in(state.entities.store, ticked), &visited/2)
-    steps = Enum.sort_by(steps, & &1.id)
+    state = %{state | ai_random: random, mob_events: [], mob_located: nil} |> claimed()
+
+    # Most ticks of most sections only move their mobs.
+    if steps == [] and state.golem_chests == %{},
+      do: state,
+      else: acted(state, store, Enum.sort_by(steps, & &1.id))
+  end
+
+  # The tickets the section's villagers hold, as this tick left them (the same
+  # term while unchanged, so its siblings' peers stay as they are).
+  defp claimed(%{poi_claims: held} = state) do
+    case Native.mob_section_claims(state.entities.store.native.ref) do
+      [] when held == %{} ->
+        state
+
+      claims ->
+        claims = Map.new(claims)
+        if claims == held, do: state, else: %{state | poi_claims: claims}
+    end
+  end
+
+  # What the mobs of `steps` did besides moving, `store` as before their turns.
+  defp acted(state, store, steps) do
+    native = store.native
+    # A lazy view: what effects read (eaten and placed blocks).
+    view = Valimc.World.View.new(state.dimension)
 
     dragon_effects =
       for step <- steps,
@@ -131,11 +154,7 @@ defmodule Valimc.World.Section.Mobs do
           effect <- step.effects,
           do: {store.entries[step.id].entity, step.position, effect}
 
-    state =
-      start_mob_locate(
-        %{state | ai_random: random, mob_events: [], mob_located: nil},
-        steps
-      )
+    state = start_mob_locate(state, steps)
 
     # A hit's extras (VMC-043b: a burning zombie's fire, a husk's hunger).
     attacks =
@@ -604,11 +623,6 @@ defmodule Valimc.World.Section.Mobs do
 
     # Beds villagers lie in or leave and doors they open and close (VMC-044a1).
     state = mob_blocks(state, steps)
-
-    # The tickets its villagers hold, as this tick left them (the same
-    # term while unchanged, so its siblings' peers stay as they are).
-    claims = Map.new(Native.mob_section_claims(native.ref))
-    state = if claims == state.poi_claims, do: state, else: %{state | poi_claims: claims}
 
     state =
       Enum.reduce(enchanted, state, fn {who, action, at, by}, state ->

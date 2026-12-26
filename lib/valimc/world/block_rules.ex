@@ -181,6 +181,7 @@ defmodule Valimc.World.BlockRules do
   - `ticks`: due block ticks, `[{position, state}]` (a tick runs while the
     cell holds that state's block);
   - `fluid_ticks`: due fluid ticks, `[{position, fluid}]`;
+  - `seed`: the level random's (`random_ticks/2`), else a fresh one;
   - `random`: the tick's random ticks after the fluid ticks (VMC-081g1),
     `%{speed:, mask:}`: `speed` draws in each section with randomly ticking
     cells of this section's chunks in `mask` (bit `z * 8 + x`);
@@ -249,7 +250,7 @@ defmodule Valimc.World.BlockRules do
       pack_redstone(Map.get(input, :redstone)),
       pack_random(random),
       level(Map.get(input, :level, %{})),
-      :rand.uniform(1 <<< 62)
+      Map.get(input, :seed) || seed()
     }
 
     args = [ref, stores, native(), absent, packed]
@@ -536,6 +537,36 @@ defmodule Valimc.World.BlockRules do
       end)
 
   defp pos({x, y, z}), do: <<x::32-signed, y::32-signed, z::32-signed>>
+
+  defp seed, do: :rand.uniform(1 <<< 62)
+
+  @doc """
+  The random ticks of a group's `sections` (`[{key, blocks, absent chunks,
+  mask, speed}]`, as `run/4`'s `random`), as runs with
+  `input`'s `level`, `options` and `redstone` and nothing else to do:
+  `[{key, seed}]` of the sections where they did anything. Those are still to
+  run, with that `seed`, and draw what they drew here; the others are done.
+  """
+  def random_ticks(sections, input) do
+    drawing =
+      for {_, %Valimc.World.Blocks{ref: ref}, absent, mask, speed} <- sections,
+          do: {ref, absent, mask, speed, seed()}
+
+    packed =
+      {<<>>, <<>>, <<>>, <<>>, input.options, pack_redstone(input.redstone), <<>>,
+       level(input.level), 0}
+
+    {:ok, acted} = Native.random_ticks(native(), drawing, packed)
+    pick(sections, drawing, 0, acted)
+  end
+
+  defp pick(_sections, _drawing, _at, []), do: []
+
+  defp pick([section | sections], [{_, _, _, _, seed} | drawing], at, [at | acted]),
+    do: [{elem(section, 0), seed} | pick(sections, drawing, at + 1, acted)]
+
+  defp pick([_ | sections], [_ | drawing], at, acted),
+    do: pick(sections, drawing, at + 1, acted)
 
   # The tick's random phase (`rules.rs`'s `random_phase`); none packs empty.
   defp pack_random(nil), do: <<>>

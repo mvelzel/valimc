@@ -1280,10 +1280,10 @@ impl ColumnStore {
         }
     }
 
-    /// Install the states counted by class (`cell_count`: the redstone
-    /// contact blocks, the portals) and count every chunk's cells.
-    pub fn set_counted_states(&mut self, contacts: &[bool], portals: &[bool]) {
-        self.cells.set_states([contacts, portals]);
+    /// Install the states counted by class (`cell_count`) and count every
+    /// chunk's cells.
+    pub fn set_counted_states(&mut self, by_class: [&[bool]; crate::cell_count::CLASSES]) {
+        self.cells.set_states(by_class);
         let (mx, mz) = self.chunk_min;
         for dz in 0..self.chunk_size {
             for dx in 0..self.chunk_size {

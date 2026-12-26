@@ -334,20 +334,22 @@ defmodule Valimc.World.RegionData do
       Blocks.random_ticking(
         blocks,
         Enum.to_list(Valimc.Data.Blocks.states("lava")) ++ Valimc.World.Growth.states(),
-        for({state, module} <- tick_index, function_exported?(module, :random_tick, 4), do: state)
+        TickBehaviours.random(tick_index, TickBehaviours.modules(key))
       )
 
     # Entities' redstone contacts and mobs' portal sweeps run only where
     # their blocks are (VMC-081j).
     :ok =
-      Blocks.counted_states(
-        blocks,
-        Redstone.contact_states(),
-        Enum.flat_map(
-          ~w(nether_portal end_portal end_gateway),
-          &Enum.to_list(Valimc.Data.Blocks.states(&1))
-        )
-      )
+      Blocks.counted_states(blocks, %{
+        contact: Redstone.contact_states(),
+        portal:
+          Enum.flat_map(
+            ~w(nether_portal end_portal end_gateway),
+            &Enum.to_list(Valimc.Data.Blocks.states(&1))
+          ),
+        daylight: Redstone.detectors(),
+        beacon: Valimc.Blocks.Beacon.states()
+      })
 
     publication = :ets.new(:region_publication, [:set, :protected, read_concurrency: true])
     :ok = Publication.init(publication, items.epoch)
@@ -477,14 +479,14 @@ defmodule Valimc.World.RegionData do
 
   def item_tick(state, now) do
     {state, step} = before_mobs(state, now)
-    did = with {_, %{} = call} <- step, do: MobTurns.take(call)
-    after_mobs(state, step, did, now)
+    {state, call} = if match?({:moving, _}, step), do: mob_turns(state), else: {state, nil}
+    after_mobs(state, step, call && MobTurns.take(call), now)
   end
 
   @doc """
   The entity phase (`item_tick/2`) up to the mobs' turns: `{state, step}`,
-  with `step` `{left, call | nil}` where the entities move, `call` for
-  `Valimc.World.MobTurns`; `after_mobs/4` goes on from there.
+  with `step` `{:moving, left}` where the entities move; `mob_turns/1` and
+  `after_mobs/4` go on from there.
   """
   def before_mobs(state, now) do
     state = travel_item(state)
@@ -501,7 +503,10 @@ defmodule Valimc.World.RegionData do
     if Tickets.simulating?(state.tickets), do: simulate_items(state, now), else: {state, :idle}
   end
 
-  @doc "The entity phase from the mobs' turns on, `did` what `step`'s call did."
+  @doc "`{state, call | nil}`: the mobs' turns this tick, for `Valimc.World.MobTurns`."
+  def mob_turns(state), do: Mobs.turns(state)
+
+  @doc "The entity phase from the mobs' turns on, `did` what they did (nil: they took none)."
   def after_mobs(state, :idle, _did, _now), do: track_entities(state)
 
   def after_mobs(state, step, did, now) do
@@ -515,8 +520,8 @@ defmodule Valimc.World.RegionData do
   # The entities waited (`simulate_items/2`).
   defp finish_moves(state, :waited, _did, _now), do: state
 
-  defp finish_moves(state, {left, call}, did, now) do
-    state = if call, do: Mobs.turned(state, call, did), else: state
+  defp finish_moves(state, {:moving, left}, did, now) do
+    state = if did, do: Mobs.turned(state, did), else: state
     state |> Mounts.tick() |> leave_behind(left) |> move_items(now)
   end
 
@@ -579,7 +584,7 @@ defmodule Valimc.World.RegionData do
       # leaves behind starts with the next.
       {state, left} = expire(state, items, expired)
 
-      {state, call} =
+      state =
         state
         |> tick_block_bodies()
         |> tick_crystals()
@@ -588,9 +593,8 @@ defmodule Valimc.World.RegionData do
         |> Hangings.tick()
         |> start_item_cross_merging(now)
         |> Vehicles.tick()
-        |> Mobs.turns()
 
-      {state, {left, call}}
+      {state, {:moving, left}}
     else
       state =
         if state.entities.simulate,
@@ -3484,13 +3488,28 @@ defmodule Valimc.World.RegionData do
     %{state | storage: Enum.reduce(waits, state.storage, &RegionStorage.after_durable(&2, &1))}
   end
 
+  @doc "Game tick `tick` begins in the section."
+  def begin_tick(state, tick) do
+    state = %{state | game_tick: tick}
+    if Tickets.simulating?(state.tickets), do: remember_masks(state), else: state
+  end
+
+  @doc "Whether `block_ticks/2` would do anything."
+  def blocks_due?(%{rule_backlog: [_ | _]}, _tick), do: true
+
+  def blocks_due?(state, tick) do
+    Tickets.simulating?(state.tickets) and
+      (map_size(state.post) > 0 or state.dispense_backlog != [] or
+         state.containers !== state.containers_seen or
+         state.frames_seen !== state.entities.store.spatial.frames or
+         ScheduledTicks.due?(state.scheduled_ticks, tick, state.tickets.simulated))
+  end
+
   @doc """
-  The block phases of one region tick (VMC-066): scheduled ticks due at `tick`,
-  then random ticks. Effects from behaviours apply as one raw batch.
+  The block phase of one region tick (VMC-066) up to the random ticks: what
+  waited, then the scheduled ticks due at `tick`.
   """
   def block_ticks(state, tick) do
-    state = %{state | game_tick: tick}
-
     # Only chunks a simulation ticket covers tick (VMC-077w: most of a large
     # view does not).
     if Tickets.simulating?(state.tickets),
@@ -3499,7 +3518,7 @@ defmodule Valimc.World.RegionData do
   end
 
   defp simulated_block_ticks(state, tick) do
-    state = state |> remember_masks() |> post_process()
+    state = post_process(state)
 
     # Only chunks a simulation ticket covers tick; due ticks elsewhere wait
     # untouched (vanilla's `LevelTicks`).
@@ -3509,6 +3528,10 @@ defmodule Valimc.World.RegionData do
     state = %{state | scheduled_ticks: scheduled}
     state = state |> retry_rule_backlog() |> Machines.retry_dispense() |> containers_changed()
     state = Hangings.frames_changed(state)
+    if due == [], do: state, else: run_due(state, due)
+  end
+
+  defp run_due(state, due) do
     read = &read_block(state, &1)
 
     # Fluid ticks run in the block rules after the block ticks (VMC-031a).
@@ -3545,60 +3568,70 @@ defmodule Valimc.World.RegionData do
         do: Rules.contact_entities(state) ++ Carts.contacts(state, :beside),
         else: []
 
-    # The block rules run the due ticks, then the fluid ticks, then the
-    # tick's random ticks (vanilla's `tickChunks` after `LevelTicks`) in one
-    # run (VMC-081g1): lava and growing plants tick there; the draws of the
-    # behaviours' states come back.
-    random = random_phase(state)
-
-    {state, outcome} =
-      if rule_due == [] and fluid_due == [] and random == nil do
-        {state, nil}
+    state =
+      if rule_due == [] and fluid_due == [] do
+        state
       else
-        redstone = Rules.redstone_context(state, [], entities)
-
-        input =
-          %{ticks: rule_due, fluid_ticks: fluid_due, redstone: redstone, handling_tick: true}
-
-        input = if random, do: Map.put(input, :random, random), else: input
-
-        Rules.rule_run(state, input)
+        elem(
+          Rules.rule_run(state, %{
+            ticks: rule_due,
+            fluid_ticks: fluid_due,
+            redstone: Rules.redstone_context(state, [], entities),
+            handling_tick: true
+          }),
+          0
+        )
       end
 
-    drawn =
-      case outcome do
-        nil ->
-          []
-
-        %{drawn: drawn, grown: grown} ->
-          for position <- grown, do: Valimc.World.Growth.start(state.dimension, position)
-          drawn
-      end
-
-    state = Storms.weathered(state, outcome)
-
-    random_effects = owner_random_ticks(state, drawn)
-
-    state
-    |> daylight_ticks(tick)
-    |> Beacons.tick(tick)
-    |> Items.apply_tick_effects(scheduled_effects ++ random_effects)
+    Items.apply_tick_effects(state, scheduled_effects)
   end
 
-  # The tick's random phase (`BlockRules.run/4`'s `random`): vanilla's
-  # `randomTickSpeed` (the game rule) draws in the simulated, generated
-  # chunks.
-  defp random_phase(state) do
-    case state.random_tick_speed || Valimc.World.GameRules.get(:random_tick_speed) do
-      # Thunder rolls even while no random tick runs.
-      speed when speed <= 0 -> if Rules.thundering?(state), do: random_phase(state, 0)
-      speed -> random_phase(state, speed)
+  @doc """
+  What the section brings to its group's random ticks
+  (`BlockRules.random_ticks/2`): `{key, blocks, absent chunks, mask, speed}`,
+  vanilla's `randomTickSpeed` (the game rule) draws in the simulated,
+  generated chunks. With an empty mask it is only read.
+  """
+  def drawing(state) do
+    speed = random_tick_speed(state)
+
+    mask =
+      if Tickets.simulating?(state.tickets) and (speed > 0 or Rules.thundering?(state)),
+        do: mask(state, :present),
+        else: 0
+
+    {state.key, state.blocks, MapSet.to_list(state.generation.absent), mask, speed}
+  end
+
+  # Thunder rolls even while no random tick runs.
+  defp random_tick_speed(state) do
+    speed = state.random_tick_speed || Valimc.World.GameRules.get(:random_tick_speed)
+    speed |> max(0) |> min(4096)
+  end
+
+  @doc """
+  The section's random ticks of this game tick with the draws of `seed`
+  (vanilla's `tickChunks` after `LevelTicks`, VMC-081g1): lava and growing
+  plants tick in the block rules, the draws of the behaviours' states come
+  back.
+  """
+  def random_ticks(state, seed) do
+    input = %{
+      random: %{speed: random_tick_speed(state), mask: mask(state, :present)},
+      seed: seed,
+      redstone: Rules.redstone_context(state, [], []),
+      handling_tick: true
+    }
+
+    case Rules.rule_run(state, input) do
+      {state, nil} ->
+        state
+
+      {state, %{drawn: drawn, grown: grown} = outcome} ->
+        for position <- grown, do: Valimc.World.Growth.start(state.dimension, position)
+        state = Storms.weathered(state, outcome)
+        Items.apply_tick_effects(state, owner_random_ticks(state, drawn))
     end
-  end
-
-  defp random_phase(state, speed) do
-    mask = mask(state, :present)
-    if mask != 0, do: %{speed: min(speed, 4096), mask: mask}
   end
 
   # Whether a primed TNT there is in water, which its cell stands for.
@@ -3648,28 +3681,36 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # Daylight detectors' block entities (VMC-047a), every twentieth game tick
-  # in a dimension with sky light, in the chunks that tick.
-  defp daylight_ticks(state, tick) when rem(tick, 20) != 0, do: state
+  @doc """
+  Daylight detectors' block entities (VMC-047a), every twentieth game tick in
+  a dimension with sky light, in those of `chunks` that tick.
+  """
+  def daylight_ticks(state, chunks) do
+    detectors =
+      for chunk <- ticking(state, chunks),
+          {position, _} <- Blocks.find(state.blocks, chunk, Redstone.detectors()),
+          do: {:daylight, position}
 
-  defp daylight_ticks(state, _tick) do
-    if Valimc.World.Dimension.facts(state.dimension).sky_light do
-      detectors =
-        for chunk <- state.tickets.simulated,
-            Grid.region_key(chunk) == state.key,
-            not RegionGeneration.absent?(state.generation, chunk),
-            {position, _} <- Blocks.find(state.blocks, chunk, Redstone.detectors()),
-            do: {:daylight, position}
-
-      if detectors == [] do
-        state
-      else
-        context = Rules.redstone_context(state, [], [])
-        elem(Rules.rule_run(state, %{actions: Enum.sort(detectors), redstone: context}), 0)
-      end
-    else
+    if detectors == [] do
       state
+    else
+      context = Rules.redstone_context(state, [], [])
+      elem(Rules.rule_run(state, %{actions: Enum.sort(detectors), redstone: context}), 0)
     end
+  end
+
+  @doc "The beacons of those of `chunks` that tick (`Section.Beacons`)."
+  def beacon_ticks(state, chunks), do: Beacons.tick(state, ticking(state, chunks))
+
+  # The section's own generated chunks among `chunks` that tick.
+  defp ticking(state, :all), do: ticking(state, state.tickets.simulated)
+
+  defp ticking(state, chunks) do
+    for chunk <- chunks,
+        Tickets.simulated?(state.tickets, chunk),
+        Grid.region_key(chunk) == state.key,
+        not RegionGeneration.absent?(state.generation, chunk),
+        do: chunk
   end
 
   # The entities' contacts with plates, buttons, tripwire and detector rails
@@ -3681,9 +3722,7 @@ defmodule Valimc.World.RegionData do
   # (VMC-081j): the others are left out, and with none the run is skipped,
   # as a run with no work is.
   defp redstone_contacts(state) do
-    reach = [state.blocks | for({_, sibling} <- Rules.neighbours(state), do: sibling.blocks)]
-
-    case Blocks.contact_chunks(reach) do
+    case Rules.contact_chunks(state) do
       [] ->
         state
 
@@ -3917,6 +3956,21 @@ defmodule Valimc.World.RegionData do
   # search again (`Bell::idle`).
   defp bell_idle?({last, _, shaking, resonating, _, _}, time),
     do: not shaking and not resonating and time > last + 60
+
+  @doc "Whether no block entity `TickPipeline` ticks before the hoppers has anything to do."
+  def machines_still?(%{pistons: pistons, bells: bells, brushing: brushing} = state)
+      when pistons == %{} and bells == %{} and brushing == %{},
+      do: Springs.still?(state) and Hives.still?(state)
+
+  def machines_still?(_state), do: false
+
+  @doc "Whether `cooking_tick/2` would plan nothing."
+  def cooking_still?(%{cooking: runtime, containers: containers} = state) do
+    MapSet.size(runtime.active) == 0 and MapSet.size(runtime.blocked) == 0 and
+      (map_size(containers.entries) == 0 or
+         (match?({^containers, _, _}, runtime.seen) and
+            runtime.seen === {containers, state.revision, state.tickets.simulated}))
+  end
 
   @doc """
   The section's hoppers for this tick (VMC-049a, `Valimc.World.Hoppers`), in
@@ -4667,7 +4721,7 @@ defmodule Valimc.World.RegionData do
   """
   def spawn_packs(sections, plan) do
     entries =
-      for {key, {records, _, _, _}} <- plan,
+      for {key, {records, _, _}} <- plan,
           Map.has_key?(sections, key),
           record <- records,
           Map.has_key?(record, :spawn_pack),
@@ -4709,13 +4763,13 @@ defmodule Valimc.World.RegionData do
         end)
 
       plan =
-        Map.new(plan, fn {key, {records, discards, resets, events}} ->
+        Map.new(plan, fn {key, {records, discards, events}} ->
           records =
             Enum.flat_map(records, fn record ->
               Map.get(finished, record[:uuid], [record])
             end)
 
-          {key, {records, discards, resets, events}}
+          {key, {records, discards, events}}
         end)
 
       {sections, plan}
@@ -4738,10 +4792,10 @@ defmodule Valimc.World.RegionData do
   under way (they are checked again next tick), and restarts the idle time
   of those a player came near.
   """
-  def spawned(state, records, discards, resets) do
-    {sections, plan} = spawn_packs(%{state.key => state}, %{state.key => {records, [], [], []}})
+  def spawned(state, records, discards) do
+    {sections, plan} = spawn_packs(%{state.key => state}, %{state.key => {records, [], []}})
     state = sections[state.key]
-    {records, _, _, _} = plan[state.key]
+    {records, _, _} = plan[state.key]
 
     state =
       cond do
@@ -4755,7 +4809,7 @@ defmodule Valimc.World.RegionData do
           adopt_drops(state, records)
       end
 
-    store = Store.reset_idle(state.entities.store, resets)
+    store = state.entities.store
 
     store =
       if discards == [] or write_busy(state) != nil,

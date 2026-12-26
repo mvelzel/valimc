@@ -449,7 +449,6 @@ struct Request {
 type Natural = (
     Vec<Out>,
     Vec<((i32, i32), u32)>,
-    Vec<((i32, i32), u32)>,
     (u64, u64),
     Vec<((i32, i32, i32), Vec<Out>)>,
     Vec<(i32, bool, Vec<Out>)>,
@@ -548,7 +547,7 @@ fn resident<T>(
         &[Option<MutexGuard<ms::Inner>>],
         &Stores,
         &World,
-        &mut [Caller],
+        &mut After,
     ) -> Result<T, String>,
 ) -> Result<T, String> {
     let facts = SPAWN.get().ok_or("spawn facts not installed")?;
@@ -688,10 +687,21 @@ fn resident<T>(
         player_boxes,
         Some(&resident_bodies),
     )?;
-    let result = run(facts, &sections, &guards, &level, &world, &mut calls);
-    for caller in calls {
+    let mut after = After {
+        calls,
+        met: Vec::new(),
+    };
+    let result = run(facts, &sections, &guards, &level, &world, &mut after);
+    for caller in after.calls {
         if let Some(guard) = guards[caller.section].as_mut() {
             caller.settle(&mut guard.section);
+        }
+    }
+    for (at, id) in after.met {
+        if let Some(guard) = guards[at].as_mut()
+            && let Some(slot) = guard.section.peek_kept(id)
+        {
+            slot.idle = 0;
         }
     }
     result
@@ -703,8 +713,8 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         world,
         &request.environment,
         &request.players,
-        |facts, sections, guards, level, world, calls| {
-            spawns(&request, facts, sections, guards, level, world, calls)
+        |facts, sections, guards, level, world, after| {
+            spawns(&request, facts, sections, guards, level, world, after)
         },
     )
 }
@@ -716,12 +726,12 @@ fn spawns(
     guards: &[Option<MutexGuard<ms::Inner>>],
     level: &Stores,
     world: &World,
-    calls: &mut [Caller],
+    after: &mut After,
 ) -> Result<Natural, String> {
     let mut random = Random::legacy_at(request.random);
     let spawning = request.spawn_mobs && request.enemies;
     let mut called = Vec::new();
-    for caller in calls.iter_mut() {
+    for caller in after.calls.iter_mut() {
         let Some(kind) = facts.kind(caller.kind) else {
             continue;
         };
@@ -843,19 +853,20 @@ fn spawns(
     }
     // `checkDespawn`, after the spawning as vanilla's entity tick: the
     // owners' mobs, then the native ones, section by section in id order.
-    let (mut discarded, mut reset) = (Vec::new(), Vec::new());
-    let mut check = |key: (i32, i32), id: u32, kind: u16, pos: [f64; 3], stay: spawner::Stay| {
-        let Some(kind) = facts.kind(kind) else {
-            return;
+    let mut discarded = Vec::new();
+    let mut check =
+        |(at, key): (usize, (i32, i32)), id: u32, kind: u16, pos: [f64; 3], stay: spawner::Stay| {
+            let Some(kind) = facts.kind(kind) else {
+                return;
+            };
+            match spawner::despawn(world, kind, pos, stay, &mut finalize) {
+                Despawn::Discard => discarded.push((key, id)),
+                Despawn::Reset if stay.idle > 0 => after.met.push((at, id as i32)),
+                _ => {}
+            }
         };
-        match spawner::despawn(world, kind, pos, stay, &mut finalize) {
-            Despawn::Discard => discarded.push((key, id)),
-            Despawn::Reset if stay.idle > 0 => reset.push((key, id)),
-            _ => {}
-        }
-    };
     let clamp = |v: i64| v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    for ((key, s), guard) in sections.iter().zip(guards) {
+    for (at, ((key, s), guard)) in sections.iter().zip(guards).enumerate() {
         let Some(guard) = guard else {
             continue;
         };
@@ -881,7 +892,7 @@ fn spawns(
                 value.and_then(valimc_core::mobs::term::Value::as_bool) == Some(true)
             };
             check(
-                *key,
+                (at, *key),
                 id as u32,
                 c.kind,
                 slot.mob.position,
@@ -991,7 +1002,6 @@ fn spawns(
     Ok((
         spawned,
         discarded,
-        reset,
         (
             random.legacy_state().unwrap_or(0),
             finalize.legacy_state().unwrap_or(0),
@@ -1000,6 +1010,14 @@ fn spawns(
         carts,
         called,
     ))
+}
+
+/// What a run leaves to do in the sections it only read.
+struct After {
+    calls: Vec<Caller>,
+    /// The mobs a player came near, by section and id: their idle time
+    /// starts again.
+    met: Vec<(usize, i32)>,
 }
 
 /// A zombie that calls others (VMC-097j), out of its section while the

@@ -111,7 +111,7 @@ step = fn sections, spawning, t ->
   {time, {spawning, plan, _carts}} = :timer.tc(fn -> Spawning.plan(group) end)
 
   sections =
-    Enum.reduce(plan, sections, fn {key, {records, discards, _, _}}, acc ->
+    Enum.reduce(plan, sections, fn {key, {records, discards, _}}, acc ->
       Map.update!(acc, key, fn s ->
         store =
           Enum.reduce(records, s.entities.store, fn r, st ->

@@ -108,10 +108,10 @@ defmodule Valimc.NaturalSpawningTest do
     {sections, plan} = RegionData.spawn_packs(group.sections, plan)
     by_key = Map.new(owners, &{Valimc.TestRegion.section(&1).key, &1})
 
-    for {key, {records, discards, resets, _events}} <- plan do
+    for {key, {records, discards, _events}} <- plan do
       Valimc.TestRegion.replace_section(
         by_key[key],
-        &RegionData.spawned(%{&1 | ai_random: sections[key].ai_random}, records, discards, resets)
+        &RegionData.spawned(%{&1 | ai_random: sections[key].ai_random}, records, discards)
       )
     end
 
@@ -603,8 +603,8 @@ defmodule Valimc.NaturalSpawningTest do
       end
 
     sections = %{key => Valimc.TestRegion.section(owner)}
-    {_, plan} = RegionData.spawn_packs(sections, %{key => {records, [], [], []}})
-    {made, _, _, _} = plan[key]
+    {_, plan} = RegionData.spawn_packs(sections, %{key => {records, [], []}})
+    {made, _, _} = plan[key]
     assert length(made) == 4
     assert Enum.uniq(for r <- made, do: r.data.variant) == ["minecraft:woods"]
   end
@@ -621,8 +621,8 @@ defmodule Valimc.NaturalSpawningTest do
       end
 
     sections = %{key => Valimc.TestRegion.section(owner)}
-    {_, plan} = RegionData.spawn_packs(sections, %{key => {records, [], [], []}})
-    {made, _, _, _} = plan[key]
+    {_, plan} = RegionData.spawn_packs(sections, %{key => {records, [], []}})
+    {made, _, _} = plan[key]
     {horses, riders} = Enum.split_with(made, &(&1.type == "minecraft:zombie_horse"))
     assert length(horses) == 3 and riders != []
 
@@ -632,7 +632,7 @@ defmodule Valimc.NaturalSpawningTest do
       assert rider.mob.vehicle in Enum.map(horses, & &1.uuid)
     end
 
-    Valimc.TestRegion.replace_section(owner, &RegionData.spawned(&1, made, [], []))
+    Valimc.TestRegion.replace_section(owner, &RegionData.spawned(&1, made, []))
     store = Valimc.TestRegion.section(owner).entities.store
     for rider <- riders, do: assert({:ok, _} = Store.find(store, rider.uuid))
   end
@@ -664,20 +664,20 @@ defmodule Valimc.NaturalSpawningTest do
 
     plan =
       Enum.reduce(Enum.reverse(records), %{}, fn {key, record}, acc ->
-        Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} ->
-          {[record | r], d, s, e}
+        Map.update(acc, key, {[record], [], []}, fn {r, d, e} ->
+          {[record | r], d, e}
         end)
       end)
 
     {sections, plan} = RegionData.spawn_packs(sections, plan)
-    # The batch is finalized exactly once, even when spawned/4 handles it again.
+    # The batch is finalized exactly once, even when spawned/3 handles it again.
     assert RegionData.spawn_packs(sections, plan) == {sections, plan}
 
     for {key, owner} <- [{a, owner_a}, {b, owner_b}] do
-      {made, _, _, _} = plan[key]
+      {made, _, _} = plan[key]
 
       Valimc.TestRegion.replace_section(owner, fn resource ->
-        RegionData.spawned(%{resource | ai_random: sections[key].ai_random}, made, [], [])
+        RegionData.spawned(%{resource | ai_random: sections[key].ai_random}, made, [])
       end)
     end
 

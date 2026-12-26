@@ -165,7 +165,7 @@ defmodule Valimc.World.TickedBlocks do
   def adopt(state, ops, key, %{x: x, z: z} = record) do
     at = Grid.region_key(Grid.chunk_key(floor(x), floor(z)))
     at = if is_map_key(state.sections, at), do: at, else: key
-    ops.within.(state, at, &RegionData.spawned(&1, [record], [], []))
+    ops.within.(state, at, &RegionData.spawned(&1, [record], []))
   end
 
   @doc "The record of a `stack` that flies from `position`."

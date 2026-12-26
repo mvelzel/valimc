@@ -3,11 +3,11 @@ defmodule Valimc.Entity.Publication do
   One published entity table per region for every entity kind (VMC-067,
   VMC-077h).
 
-  Observer rows are `{{:entities, chunk}, {epoch, revision}, %{entity_id =>
-  view}}`: the owner rewrites only the rows whose views changed, each with a
-  fresh revision, and every view of a rewritten row carries the tick its
-  tracker last ran (`tick`). Observers read the small stamp first and copy a
-  chunk's views only when it changed.
+  What observers read of an entity is a row of its own, `{{:entity, id}, tick,
+  view}`, written when it changed, with the tick its tracker last ran.
+  `{{:entities, chunk}, {epoch, revision}, ids}` rows name what a chunk holds,
+  with a fresh revision whenever something in it changed: observers read the
+  small stamp first, and the views only of what they need.
 
   A chunk's still entities (`Body.still?/1`, VMC-051c) have a row of their
   own beside it, under `{cx, cz, :still}`: a mob walking past a wall of item
@@ -52,11 +52,20 @@ defmodule Valimc.Entity.Publication do
 
   @doc """
   Publish a tracking pass (`Valimc.Entity.Tracking.pass/6`) as of tick
-  `tick`: its changed chunk rows (an empty one retires), the changed
+  `tick`: the views that changed (nil for one gone), the chunks where one did
+  with all they hold (one that holds nothing retires), the changed
   sources (one row per entity, `{{:entity_source, id}, view}`) and its frame
   (a binary of frame entries; an empty one is not written).
   """
-  def publish(table, epoch, tick, %{rows: rows, sources: sources, frame: frame}) do
+  def publish(table, epoch, tick, publication) do
+    %{views: views, rows: rows, sources: sources, frame: frame} = publication
+
+    # Before the rows that name them.
+    Enum.each(views, fn
+      {id, nil} -> :ets.delete(table, {:entity, id})
+      {id, view} -> :ets.insert(table, {{:entity, id}, tick, view})
+    end)
+
     Enum.each(sources, fn
       {id, nil} -> :ets.delete(table, {:entity_source, id})
       {id, view} -> :ets.insert(table, {{:entity_source, id}, view})
@@ -78,7 +87,7 @@ defmodule Valimc.Entity.Publication do
             stamp = {epoch, revision + 1}
             publish_colliders(table, chunk, stamp, row)
             publish_touches(table, chunk, row)
-            :ets.insert(table, {{:entities, chunk}, stamp, row})
+            :ets.insert(table, {{:entities, chunk}, stamp, Map.keys(row)})
             :ets.insert(table, {{:sights, chunk}, pack(row)})
             {Map.put(index, chunk, revision + 1), revision + 1}
         end)
@@ -104,10 +113,32 @@ defmodule Valimc.Entity.Publication do
 
   @doc "The views in `chunk`, by id."
   def views(table, chunk) do
-    :ets.lookup_element(table, {:entities, chunk}, 3, %{})
+    views(table, chunk, :ets.lookup_element(table, {:entities, chunk}, 3, []))
   rescue
     ArgumentError -> %{}
   end
+
+  @doc """
+  The views of those of `ids` that are in `chunk`, by id, each with the tick it
+  is as of (`tick`): an observer takes the frames after it.
+  """
+  def views(table, chunk, ids) do
+    # Read before the views: a frame is published after them, so each is at
+    # least as new as this one, and what changes meanwhile says so itself.
+    newest = :ets.lookup_element(table, :frame_tick, 2, 0)
+
+    for id <- ids,
+        {_, tick, view} <- :ets.lookup(table, {:entity, id}),
+        in_chunk?(view.chunk, chunk),
+        into: %{},
+        do: {id, Map.put(view, :tick, max(tick, newest))}
+  rescue
+    ArgumentError -> %{}
+  end
+
+  # A chunk's still entities have a row of their own.
+  defp in_chunk?({x, z}, {x, z, :still}), do: true
+  defp in_chunk?(at, chunk), do: at == chunk
 
   @doc """
   What decides who observes the entities in `chunk`: of each its id, flags

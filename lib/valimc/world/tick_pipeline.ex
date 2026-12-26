@@ -11,14 +11,15 @@ defmodule Valimc.World.TickPipeline do
   """
   alias Valimc.World.{RegionData, Tickets}
 
-  # The group delivers a phase's sibling effects before entering the next,
-  # so hoppers observe what this tick's dispensers changed across a section line.
-  # The mobs' turns are apart from the entities before and after them: they
-  # run beside those of the group's other sections (`Valimc.World.MobTurns`).
-  def before_mobs, do: [:blocks, :events]
+  # A phase takes all of a group's sections before the next begins, and each
+  # section's sibling effects are delivered before the next section is entered,
+  # so hoppers observe what this tick's dispensers changed across a section
+  # line. The mobs' turns are apart from the entities before and after them:
+  # they run side by side (`Valimc.World.MobTurns`).
+  # The blocks' phase begins the tick (`Region.blocks/3`).
+  def before_mobs, do: [:events]
   def after_mobs, do: [:pistons, :hoppers, :cooking]
-  def phases, do: before_mobs() ++ [:entities] ++ after_mobs()
-  def run(resource, :blocks, tick, _now), do: RegionData.block_ticks(resource, tick)
+  def phases, do: [:blocks] ++ before_mobs() ++ [:entities] ++ after_mobs()
   def run(resource, :events, _tick, _now), do: RegionData.block_events(resource)
   def run(resource, :entities, _tick, now), do: RegionData.item_tick(resource, now)
 
@@ -40,15 +41,27 @@ defmodule Valimc.World.TickPipeline do
 
   @doc """
   Whether `phase` would leave the section as it is, so its group need not
-  enter it (VMC-081j): block events, moving pistons, bells, hoppers and
-  cooking act only in simulated chunks, and a section that simulates
-  nothing changes in its entity phase only by a drop or a portal arrival
-  waiting, or by views its tracking has not passed (`RegionData.entities_idle?/1`). The block
-  phase always runs: it stamps the game tick and retries the rules backlog.
+  enter it (VMC-081j, VMC-100): block events, moving pistons, bells, hoppers
+  and cooking act only in simulated chunks and only where there are any, and a
+  section that simulates nothing changes in its entity phase only by a drop or
+  a portal arrival waiting, or by views its tracking has not passed
+  (`RegionData.entities_idle?/1`).
   """
-  def idle?(_resource, :blocks), do: false
   def idle?(resource, :entities), do: RegionData.entities_idle?(resource)
-  def idle?(resource, _phase), do: not Tickets.simulating?(resource.tickets)
+  def idle?(%{block_events: []}, :events), do: true
+
+  def idle?(resource, phase),
+    do: not Tickets.simulating?(resource.tickets) or still?(resource, phase)
+
+  defp still?(resource, :pistons), do: RegionData.machines_still?(resource)
+
+  defp still?(resource, :hoppers),
+    do:
+      map_size(resource.containers.entries) == 0 and
+        resource.entities.store.spatial.vehicles == %{}
+
+  defp still?(resource, :cooking), do: RegionData.cooking_still?(resource)
+  defp still?(_resource, _phase), do: false
 
   # The runtime selects eligible processors within a partially active section.
   defp simulated(resource, phases),

@@ -412,21 +412,26 @@ defmodule Valimc.World.Blocks do
       )
   end
 
+  # `cell_count`'s classes, in its order.
+  @classes [:contact, :portal, :daylight, :beacon]
+
   @doc """
-  Mark the redstone contact states (`contacts`: plates, buttons, tripwire)
-  and the portal states (`portals`), whose cells the region counts so work
-  only they can start is skipped where there are none (VMC-081j).
+  The region counts its cells of these classes of states from now on
+  (VMC-081j, `cell_count`): `%{contact: states, portal: states, daylight:
+  states, beacon: states}`.
   """
-  def counted_states(%__MODULE__{} = blocks, contacts, portals) do
-    :ok = Native.set_counted_states(blocks.ref, bitmap(contacts), bitmap(portals))
+  def counted_states(%__MODULE__{} = blocks, states) do
+    :ok = Native.set_counted_states(blocks.ref, for(class <- @classes, do: bitmap(states[class])))
   end
 
   @doc """
-  The chunks of the regions of `blocks` holding a redstone contact cell, or
-  `:all` where a region does not count them.
+  The chunks holding a cell of `class` in each region of `blocks`, or `:all`
+  for one that does not count them.
   """
-  def contact_chunks(blocks),
-    do: Native.contact_chunks(for(%__MODULE__{ref: ref} <- blocks, do: ref))
+  def counted_chunks(blocks, class) do
+    index = Enum.find_index(@classes, &(&1 == class))
+    Native.counted_chunks(for(%__MODULE__{ref: ref} <- blocks, do: ref), index)
+  end
 
   # One bit per state id, least significant first in each byte.
   defp bitmap(states) do

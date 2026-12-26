@@ -1,8 +1,9 @@
 //! Counts of a region's cells by class of state (VMC-081j), kept up to date
 //! as cells change the way random ticks' section counts are: the redstone
-//! contact blocks (plates, buttons, tripwire) and the portal blocks. A
-//! region with none of a class skips the work that only that class can
-//! start (entities' contacts, a mob's portal sweep) without reading a cell.
+//! contact blocks (plates, buttons, tripwire), the portal blocks, daylight
+//! detectors and beacons. A region with none of a class skips the work that
+//! only that class can start (entities' contacts, a mob's portal sweep, the
+//! blocks' own looks at the sky) without reading a cell.
 
 use crate::section::Storage;
 
@@ -11,7 +12,11 @@ use crate::section::Storage;
 pub const CONTACT: usize = 0;
 /// Nether portals, end portals and end gateways.
 pub const PORTAL: usize = 1;
-const CLASSES: usize = 2;
+/// Daylight detectors, which look at the sky every second.
+pub const DAYLIGHT: usize = 2;
+/// Beacons, which look at their pyramids every four.
+pub const BEACON: usize = 3;
+pub const CLASSES: usize = 4;
 
 /// The region's counted states and its cells of each class, chunk by chunk.
 #[derive(Clone, Debug)]
@@ -151,7 +156,7 @@ mod tests {
     fn counts_follow_cell_changes_by_class() {
         let mut counts = CellCounts::new(2);
         // State 1 a contact block, 2 a portal.
-        counts.set_states([&[false, true], &[false, false, true]]);
+        counts.set_states([&[false, true], &[false, false, true], &[], &[]]);
         let mut storage = Storage::Single(0);
         storage.set(5, 1);
         storage.set(9, 1);

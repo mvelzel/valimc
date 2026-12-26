@@ -215,7 +215,7 @@ defmodule Valimc.World.Spawning do
   (`{x, y, z, spectator, creative}`), its `spawning` state and the tick's
   `environment`. Its sections' inputs stay resident in the world
   (`Valimc.World.SpawnInputs`, VMC-081g2). Returns `{spawning, %{key =>
-  {records, discards, resets, events}}, carts}`, the events the level events
+  {records, discards, events}}, carts}`, the events the level events
   of the section's spawners, and `carts` the spawner minecarts whose countdown
   moved, `{key, id, delay, restarted}`.
   """
@@ -243,7 +243,7 @@ defmodule Valimc.World.Spawning do
       carts: for({_, _, spawner} <- carts, do: spawner)
     }
 
-    {:ok, {spawned, discarded, reset, {random, finalize}, ticked, carted, called}} =
+    {:ok, {spawned, discarded, {random, finalize}, ticked, carted, called}} =
       Native.dispatch(:mob_world_spawn, simulated, [group.world, request])
 
     moved =
@@ -279,15 +279,15 @@ defmodule Valimc.World.Spawning do
           key = Grid.region_key(Grid.chunk_key(x, z))
           event = {position, 2004, 0}
 
-          Map.update(acc, key, {[], [], [], [event]}, fn {r, d, s, e} ->
-            {r, d, s, [event | e]}
+          Map.update(acc, key, {[], [], [event]}, fn {r, d, e} ->
+            {r, d, [event | e]}
           end)
       end
 
     by_section =
-      by_section
-      |> distribute(Enum.reverse(discarded), 1)
-      |> distribute(Enum.reverse(reset), 2)
+      Enum.reduce(Enum.reverse(discarded), by_section, fn {key, id}, acc ->
+        Map.update(acc, key, {[], [id], []}, fn {r, d, e} -> {r, [id | d], e} end)
+      end)
 
     by_section = adopt(by_section, Enum.flat_map(called, &called/1))
 
@@ -320,7 +320,7 @@ defmodule Valimc.World.Spawning do
   # A custom spawner's records into their sections' plans.
   defp adopt(plan, made) do
     Enum.reduce(made, plan, fn {key, record}, acc ->
-      Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} -> {[record | r], d, s, e} end)
+      Map.update(acc, key, {[record], [], []}, fn {r, d, e} -> {[record | r], d, e} end)
     end)
   end
 
@@ -349,14 +349,6 @@ defmodule Valimc.World.Spawning do
 
   # The mobs `{key, id}` that despawn (`field` 1) or whose idle time
   # restarts (2), into their sections' plans in the kernel's order.
-  defp distribute(plan, ids, field) do
-    Enum.reduce(ids, plan, fn {key, id}, acc ->
-      Map.update(acc, key, put_elem({[], [], [], []}, field, [id]), fn row ->
-        put_elem(row, field, [id | elem(row, field)])
-      end)
-    end)
-  end
-
   @doc """
   The stores a custom spawner's position checks read (cats, traders): the
   first section's region handle and the others' of the sections beside the
@@ -416,8 +408,8 @@ defmodule Valimc.World.Spawning do
         heard(record, spawn, reason)
         key = Grid.region_key(Grid.chunk_key(x, z))
 
-        Map.update(acc, key, {[record], [], [], []}, fn {r, d, s, e} ->
-          {[record | r], d, s, e}
+        Map.update(acc, key, {[record], [], []}, fn {r, d, e} ->
+          {[record | r], d, e}
         end)
 
       {:error, _} ->

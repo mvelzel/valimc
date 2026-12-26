@@ -46,7 +46,7 @@ defmodule Valimc.TrackingPublicationCacheTest do
 
     Enum.reduce(2..130, quiet, fn tick, tracking ->
       {tracking, publication} = pass(tracking, store.views, tick, MapSet.new())
-      assert publication == %{rows: %{}, sources: [], frame: <<>>}
+      assert publication == %{views: %{}, rows: %{}, sources: [], frame: <<>>}
       tracking
     end)
   end
@@ -68,7 +68,7 @@ defmodule Valimc.TrackingPublicationCacheTest do
     assert [{^id, _}] = publication.sources
     assert %{{0, 0} => %{^id => row}} = publication.rows
     refute row.collider == before.collider
-    assert row.tick == 1
+    assert publication.views == %{id => row}
 
     named = Valimc.Native.mob_section_name(ref, id, Valimc.Text.literal("shell"))
     store = change.(store, named, {20.5, 64.0, 0.5})

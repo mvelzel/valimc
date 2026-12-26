@@ -111,8 +111,7 @@ defmodule Valimc.Session.EntitySight do
       case sections do
         %{^key => %{table: table}} when table != nil ->
           table
-          |> Publication.views(chunk)
-          |> Map.take(ids)
+          |> Publication.views(chunk, ids)
           |> Map.filter(fn {_, view} -> online?(view) end)
           |> Map.merge(views)
 

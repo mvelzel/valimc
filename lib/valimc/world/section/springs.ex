@@ -185,6 +185,12 @@ defmodule Valimc.World.Section.Springs do
 
   ## The tick
 
+  @doc "Whether a tick would do nothing."
+  def still?(%{block_entities: %{entries: entries}, springs: springs}),
+    do:
+      springs.conduits == %{} and springs.gas == [] and springs.jets == [] and
+        entries === springs.seen
+
   @doc "The block entities' tick at game tick `tick`, in the chunks that tick."
   def tick(state, tick) do
     case sync(state) do

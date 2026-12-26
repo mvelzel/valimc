@@ -406,7 +406,7 @@ defmodule Valimc.World.Section.Rules do
   # block entities it replaces hold goes with them (a command's steps).
   def rule_run(state, input) do
     {by, input} = Map.split(input, [:lit_by, :discard])
-    work = Map.drop(input, [:redstone, :actor, :handling_tick, :known])
+    work = Map.drop(input, [:redstone, :actor, :handling_tick, :known, :seed])
 
     if Enum.all?(work, fn {_, value} -> value == [] or value == %{} end) do
       {state, nil}
@@ -934,6 +934,45 @@ defmodule Valimc.World.Section.Rules do
         key = {sx + dx, sz + dz},
         {:ok, peer} <- [Map.fetch(siblings, key)],
         do: {key, peer}
+  end
+
+  @doc """
+  The chunks of this section and those beside it that hold a block an entity
+  standing in it reaches, or `:all` where that is not counted.
+  """
+  def contact_chunks(state) do
+    by_section = once(:contact_chunks, fn -> group_contact_chunks(state) end)
+
+    if by_section == %{} do
+      []
+    else
+      near = for {key, _} <- [{state.key, nil} | neighbours(state)], do: by_section[key] || []
+      if :all in near, do: :all, else: Enum.concat(near)
+    end
+  end
+
+  # A tick asks for all its sections at once, and once: a block placed on the
+  # way is heard of in the next.
+  defp group_contact_chunks(state) do
+    siblings = Map.delete(state.siblings, state.key)
+    sections = [{state.key, state.blocks} | for({key, s} <- siblings, do: {key, s.blocks})]
+    chunks = Blocks.counted_chunks(Enum.map(sections, &elem(&1, 1)), :contact)
+
+    for {{key, _}, chunks} <- Enum.zip(sections, chunks),
+        chunks != [],
+        into: %{},
+        do: {key, chunks}
+  end
+
+  @doc "What every section's random ticks read of the level (`BlockRules.random_ticks/2`)."
+  def drawing_input(state) do
+    pistons = piston_context(%{state | block_events: []}, %{handling_tick: true})
+
+    %{
+      options: fluid_options(state),
+      level: level(state),
+      redstone: %{time: state.game_tick, pistons: pistons}
+    }
   end
 
   # The run's outcome split by the section of each cell; cells outside the

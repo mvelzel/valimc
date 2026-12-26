@@ -98,10 +98,7 @@ defmodule Valimc.World.EntityViews do
               row
 
             _ ->
-              case :ets.lookup(table, {:entities, chunk}) do
-                [{_, stamp, views}] -> {stamp, Enum.sort(views)}
-                [] -> {nil, []}
-              end
+              {stamp, Enum.sort(Publication.views(table, chunk))}
           end
 
         {chunk, value}

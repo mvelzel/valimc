@@ -17,7 +17,7 @@ defmodule Valimc.Worldgen.Scheduler do
   `{:generated, scheduler, [{key, epoch, fulls}]}`, the chunks of each of its
   sections that wants them, only while fewer than #{1} of its deliveries are
   unacknowledged (`delivered/1`). What finishes meanwhile waits here and goes
-  in its next delivery, at most #{8} chunks, the players' own and nearest
+  in its next delivery, at most #{32} chunks, the players' own and nearest
   chunks first, so a group installs what is ready in one pass per section and
   finished chunks never queue in its mailbox. One record per group holds its
   sections' epochs, the chunks ready for it (each with the epoch it was made
@@ -59,7 +59,7 @@ defmodule Valimc.Worldgen.Scheduler do
   @gauges 5_000
   # Unacknowledged deliveries per group, and chunks per delivery.
   @credit 1
-  @delivery 8
+  @delivery 32
   # Proto cells spilled per eviction pass.
   @spills 64
   # Messages handled at most between dispatches while more wait.

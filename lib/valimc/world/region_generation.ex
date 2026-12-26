@@ -379,7 +379,7 @@ defmodule Valimc.World.RegionGeneration do
         do: Valimc.World.Spawning.generated(state, chunks),
         else: []
 
-    state = RegionData.spawned(state, placed ++ creatures, [], [])
+    state = RegionData.spawned(state, placed ++ creatures, [])
 
     Valimc.Data.Metrics.add(:worldgen_chunks, length(chunks))
 

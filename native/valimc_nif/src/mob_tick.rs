@@ -38,6 +38,7 @@ use crate::physics::{self as physics_nif, SnapshotArc, Vec3, View};
 use crate::region::Region;
 use rustler::{Atom, Encoder, Env, LocalPid, NifResult, ResourceArc, Term};
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
@@ -96,8 +97,8 @@ pub(crate) struct WorldState {
     pub(crate) level: Option<LevelEnv>,
     pub(crate) players: Vec<SensedPlayer>,
     /// The players' standing boxes, which push the mobs they touch.
-    pub(crate) pushers: Vec<Pusher>,
-    pub(crate) sections: Vec<WorldSection>,
+    pub(crate) pushers: Arc<[Pusher]>,
+    pub(crate) sections: Arc<[WorldSection]>,
     pub(crate) loot: Option<Arc<valimc_core::loot::Loot>>,
     /// Natural spawning's resident inputs (VMC-081g2).
     pub(crate) spawn: crate::spawn_world::Resident,
@@ -127,7 +128,7 @@ fn mob_world_new(env: Env) -> ResourceArc<MobWorldRes> {
     })
 }
 
-fn pushers(players: &[SensedPlayer], teams: Option<&Teams>) -> Vec<Pusher> {
+fn pushers(players: &[SensedPlayer], teams: Option<&Teams>) -> Arc<[Pusher]> {
     players
         .iter()
         .map(|p| Pusher {
@@ -212,7 +213,7 @@ fn mob_world_set<'a>(
                 region,
                 native,
             })
-            .collect::<Vec<_>>(),
+            .collect::<Arc<[_]>>(),
         ),
         Err(_) => None,
     };
@@ -954,7 +955,7 @@ fn tick_section<'a>(
                     LevelEnv::decode(level)?,
                     players,
                     pushers,
-                    Vec::new(),
+                    Arc::default(),
                     None,
                     Some(view),
                     region,
@@ -1020,9 +1021,10 @@ fn tick_section<'a>(
     );
     let mut held: Vec<i32> = Vec::new();
     held.extend(extras.holding.iter().filter_map(|u| inner.section.id_of(u)));
-    for s in &sections {
+    for s in sections.iter() {
         if s.key != key
             && let Some(native) = &s.native
+            && native.noted.load(Ordering::Acquire)
         {
             let notes = native.notes.lock().map_err(|_| bad())?;
             merge(&mut pois, &notes.claims);
@@ -1053,7 +1055,7 @@ fn tick_section<'a>(
         .any(|id| inner.section.get(*id).is_some_and(|s| tick::dragon(&s.mob)))
         .then(|| {
             let mut dw = extras.dragon.take().unwrap_or_default();
-            for s in &sections {
+            for s in sections.iter() {
                 if s.key == key {
                     continue;
                 }
@@ -1151,7 +1153,7 @@ fn tick_section<'a>(
             add(&inner.section);
         }
         // (Its reach ends inside the sections beside it.)
-        for s in &sections {
+        for s in sections.iter() {
             if s.key == key || !near(s.key, key) {
                 continue;
             }
@@ -1321,7 +1323,7 @@ fn tick_section<'a>(
     drop(level);
     keep_located(inner, &mut parts.moving);
     let told = state.part(&mut inner.section, &ticker);
-    let velocities = ticker.finish(&pushers);
+    let velocities = ticker.finish(&pushers[..]);
     let ears = scene_view.is_none().then_some(&parts.env.ears[..]);
     // Those that got on a guest go where it stands, so it leaves after.
     let void = parts.env.min_y as f64 - 64.0;
@@ -1346,7 +1348,9 @@ fn tick_section<'a>(
         inner.section.slots().map(|(_, s)| &s.mob),
         &parts.env.dimension,
     );
+    let noted = !claims.is_empty() || !held.1.is_empty();
     *res.notes.lock().map_err(|_| bad())? = ms::Notes { claims, held };
+    res.noted.store(noted, Ordering::Release);
     let crammed: Vec<(Term, usize)> = crammed
         .into_iter()
         .map(|(p, n)| (crate::binary(env, &uuids[p]).to_term(env), n))
@@ -1785,23 +1789,6 @@ fn mob_section_contacts<'a>(
     Ok((n, crate::bytes(env, out)))
 }
 
-/// The idle times of mobs `ids` restart (a player came within 32 blocks,
-/// `Store.reset_idle/2`).
-#[rustler::nif]
-fn mob_section_reset_idle(
-    env: Env,
-    res: ResourceArc<MobSectionRes>,
-    ids: Vec<i32>,
-) -> NifResult<Atom> {
-    let mut inner = ms::owned(env, &res)?;
-    for id in ids {
-        if let Some(slot) = inner.section.peek_kept(id) {
-            slot.idle = 0;
-        }
-    }
-    Ok(atoms::ok())
-}
-
 /// Mob `id`'s row (the store's `NativeBody`) as it is now, on demand.
 #[rustler::nif]
 fn mob_section_body<'a>(
@@ -1945,6 +1932,9 @@ type Claim = ((i32, i32, i32), i32);
 /// (`Pois.store_claims/2` of its native mobs): `[{{x, y, z}, n}]`.
 #[rustler::nif]
 fn mob_section_claims(res: ResourceArc<MobSectionRes>) -> NifResult<Vec<Claim>> {
+    if !res.noted.load(Ordering::Acquire) {
+        return Ok(Vec::new());
+    }
     let notes = res.notes.lock().map_err(|_| bad())?;
     Ok(notes
         .claims
