@@ -325,7 +325,10 @@ defmodule Valimc.Player.Menus do
       feet: {state.player.x, state.player.y, state.player.z},
       # The opener's luck, which loot an opened chest unpacks reads.
       luck:
-        Valimc.Living.Attributes.luck(state.player.living.effects, state.player.living.attributes)
+        Valimc.Living.Attributes.luck(
+          state.player.living.effects,
+          Valimc.Living.attributes(state.player.living)
+        )
     }
 
     case state.table_menu do

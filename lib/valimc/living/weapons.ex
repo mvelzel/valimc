@@ -8,13 +8,15 @@ defmodule Valimc.Living.Weapons do
   charge (`attack_range`, `piercing_weapon`, `kinetic_weapon`, VMC-037q);
   and the player's base attributes.
 
-  Component patches of these are not decoded yet (VMC-004b), so a stack acts
-  with its item's defaults.
+  A stack's own attribute modifiers count (VMC-008c7); component patches of the
+  others are not decoded yet (VMC-004b), so there it acts with its item's
+  defaults.
   """
   use Valimc.Data.Facts, "registry/combat_facts.json"
   use Valimc.Data.Tags
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
+  @modifiers "minecraft:attribute_modifiers"
   @operations %{"add_value" => 0, "add_multiplied_base" => 1, "add_multiplied_total" => 2}
   # `EquipmentSlotGroup`s by the slots they cover.
   @groups %{
@@ -173,17 +175,34 @@ defmodule Valimc.Living.Weapons do
   tagged(swords(tags), do: MapSet.new(ids(tags, "item", "swords")))
 
   @doc """
-  The stock attribute modifiers `stack` adds while in `slot`, as
-  `{attribute, id, amount, operation}` (operations 0 add, 1 multiply the
-  base, 2 multiply the total).
+  The attribute modifiers `stack` adds while in `slot`, its own or its
+  item's, as `{attribute, id, amount, operation}` (operations 0 add, 1
+  multiply the base, 2 multiply the total).
   """
   def modifiers(nil, _slot), do: []
 
-  def modifiers(%ItemStack{item_id: id}, slot) do
-    for {attribute, mid, amount, operation, slots} <- facts(id).modifiers,
+  def modifiers(%ItemStack{components: components, removed: removed, item_id: id}, slot) do
+    all =
+      case components do
+        %{@modifiers => own} when is_list(own) -> Enum.flat_map(own, &modifier/1)
+        _ -> if MapSet.member?(removed, @modifiers), do: [], else: facts(id).modifiers
+      end
+
+    for {attribute, mid, amount, operation, slots} <- all,
         slot in slots,
         do: {attribute, mid, amount, operation}
   end
+
+  defp modifier(%{"type" => type, "id" => id, "amount" => amount, "operation" => operation} = m)
+       when is_number(amount) do
+    [
+      {type, id, amount * 1.0, Map.fetch!(@operations, operation),
+       Map.fetch!(@groups, Map.get(m, "slot", "any"))}
+    ]
+  end
+
+  # (An amount without end is none.)
+  defp modifier(_modifier), do: []
 
   @doc "The `weapon` component: `%{wear, disables}` or nil."
   def weapon(stack), do: stack && facts(stack.item_id).weapon

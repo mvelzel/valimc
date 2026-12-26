@@ -1558,7 +1558,9 @@ defmodule Valimc.World.Section.Shots do
 
     {bolt, from} =
       if type = Projectile.arrow_of(item) do
-        arrow = type |> Projectile.new(owner, item) |> Projectile.arm(shot.weapon, item)
+        arrow =
+          type |> Projectile.new(owner, item) |> Projectile.arm(shot.weapon, item, shot.from)
+
         data = %{arrow.data | sound: "minecraft:item.crossbow.hit"}
         data = if intangible, do: %{data | pickup: :creative_only}, else: data
         {%{arrow | data: data}, shot.from}
@@ -1784,7 +1786,7 @@ defmodule Valimc.World.Section.Shots do
 
       arrow =
         %{arrow | data: %{arrow.data | damage: damage, fire: Map.get(opts, :fire, 0)}}
-        |> Projectile.arm(opts[:weapon], item)
+        |> Projectile.arm(opts[:weapon], item, {x, y, z})
 
       {xd, zd} = {tx - x, tz - z}
       distance = :math.sqrt(xd * xd + zd * zd)

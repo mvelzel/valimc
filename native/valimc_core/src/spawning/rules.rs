@@ -3,7 +3,9 @@
 //! `Animal`'s brightness, the walk target's light cost) and a fresh mob's own
 //! `checkSpawnRules` and `checkSpawnObstruction`.
 
-use super::facts::{bits, DimensionFacts, Facts, Obstruction, Placement, Rule, TypeFacts, Walk};
+use super::facts::{
+    bits, DimensionFacts, Facts, Mobs, Obstruction, Placement, Rule, TypeFacts, Walk,
+};
 use super::level::{Level, Source, WORLD_SURFACE};
 use crate::facts::StateFacts;
 use crate::physics::collide::{no_collision, Extra};
@@ -47,6 +49,8 @@ pub struct World<'a> {
     pub states: &'a StateFacts,
     pub table: &'a ShapeTable,
     pub dimension: &'a DimensionFacts,
+    /// What spawns in each biome now (`natural_mob_spawns`).
+    pub mobs: &'a [Mobs],
     pub sea_level: i32,
     /// The highest block y (`getMaxY`).
     pub max_y: i32,
@@ -73,6 +77,14 @@ pub struct World<'a> {
 impl World<'_> {
     pub fn state(&self, p: [i32; 3]) -> u16 {
         self.level.state(p).unwrap_or(0)
+    }
+
+    /// What spawns at `p`.
+    pub fn mobs(&self, p: [i32; 3]) -> &Mobs {
+        let biome = self.level.biome(p) as usize;
+        self.mobs
+            .get(biome)
+            .unwrap_or_else(|| &self.mobs[self.facts.plains as usize])
     }
 
     fn flags(&self, state: u16) -> u64 {

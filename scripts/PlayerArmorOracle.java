@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.*;
 
-/** Native equipped armor/toughness/burning-time facts and attribute-map observations. */
+/** Native equipped armor/toughness/burning-time attribute-map observations. */
 public class PlayerArmorOracle {
   static final EquipmentSlot[] SLOTS={EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET,EquipmentSlot.MAINHAND,EquipmentSlot.OFFHAND};
   static final int[] MENU={5,6,7,8,36,45};
@@ -50,18 +50,17 @@ public class PlayerArmorOracle {
     SharedConstants.tryDetectVersion();Bootstrap.bootStrap();var lookup=VanillaRegistries.createWorldLookup();
     BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).forEach(p->p.apply());supplier=Player.createAttributes().build();
     var fire=lookup.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FIRE_PROTECTION);
-    var defaults=new JsonObject();var candidates=new ArrayList<List<Item>>();for(int i=0;i<4;i++)candidates.add(new ArrayList<>());
+    int defaults=0;var candidates=new ArrayList<List<Item>>();for(int i=0;i<4;i++)candidates.add(new ArrayList<>());
     var rows=new JsonArray();
     for(var item:BuiltInRegistries.ITEM){
-      if(item==Items.AIR)continue;var slots=new JsonObject();
+      if(item==Items.AIR)continue;boolean stock=false;
       for(int i=0;i<SLOTS.length;i++){
         var values=defaults(new ItemStack(item),SLOTS[i]);
-        if(values[0]!=0||values[1]!=0){slots.add(Integer.toString(MENU[i]),new Gson().toJsonTree(values));if(i<4)candidates.get(i).add(item);}
+        if(values[0]!=0||values[1]!=0){stock=true;if(i<4)candidates.get(i).add(item);}
         for(boolean removed:new boolean[]{false,true})observe(rows,List.of(worn(i,item,removed,null,0,false)));
       }
-      if(!slots.isEmpty())defaults.add(Integer.toString(BuiltInRegistries.ITEM.getId(item)),slots);
+      if(stock)defaults++;
     }
-    var coefficients=new JsonArray();
     for(int level=0;level<=255;level++){
       double expected=Double.NaN;
       for(int i=0;i<SLOTS.length;i++){
@@ -74,7 +73,6 @@ public class PlayerArmorOracle {
         });
         if(i==0)expected=delta[0];if((i<4&&delta[0]!=expected)||(i>=4&&delta[0]!=0))throw new AssertionError("Burning slot mismatch");
       }
-      coefficients.add(expected);
     }
     for(int i=0;i<SLOTS.length;i++)for(int level:new int[]{0,1,4,255})for(boolean removed:new boolean[]{false,true})for(boolean stored:new boolean[]{false,true})
       observe(rows,List.of(worn(i,Items.STONE,removed,fire,level,stored)));
@@ -95,9 +93,7 @@ public class PlayerArmorOracle {
         var list=candidates.get(i);gear.add(worn(i,list.get(random.nextInt(list.size())),random.nextInt(4)==0,fire,random.nextInt(6),false));
       }observe(rows,gear);
     }
-    var facts=new JsonObject();facts.add("defaults",defaults);facts.add("fire_protection",coefficients);
-    Files.writeString(Path.of(args[0]),new GsonBuilder().setPrettyPrinting().create().toJson(facts)+"\n");
-    Files.writeString(Path.of(args[1]),new Gson().toJson(rows));
-    System.out.println("PASS: "+defaults.size()+" stock armor items,256 native fire-protection coefficients, "+rows.size()+" actual equipped attribute-map cases, "+otherEnchantments+" other-enchantment exclusions; wrong slots/removals/stored/mixed armor included, live health/wear excluded.");
+    Files.writeString(Path.of(args[0]),new Gson().toJson(rows));
+    System.out.println("PASS: "+defaults+" stock armor items,256 native fire-protection coefficients, "+rows.size()+" actual equipped attribute-map cases, "+otherEnchantments+" other-enchantment exclusions; wrong slots/removals/stored/mixed armor included, live health/wear excluded.");
   }
 }

@@ -18,7 +18,7 @@ defmodule Valimc.Session.Commands do
 
   import Valimc.Protocol.Codec, only: [reject: 2]
   alias Valimc.Session.ChatThrottle
-  alias Valimc.Commands.{Feedback, Source, Structures}
+  alias Valimc.Commands.{Feedback, Source, Structures, Tests}
   alias Valimc.Text
   alias Valimc.Player.Jobs
 
@@ -107,6 +107,7 @@ defmodule Valimc.Session.Commands do
     do: Structures.run(source, action)
 
   defp run(source, {:jigsaw_generate, _, _, _} = action), do: Structures.run(source, action)
+  defp run(source, {:test_instance, action, at}), do: Tests.press(source, action, at)
 
   defp run(source, {:sign, _position, command}),
     do: Valimc.Commands.run(source, String.replace_prefix(command, "/", ""))
@@ -119,6 +120,7 @@ defmodule Valimc.Session.Commands do
   defp label({:sign, position, command}), do: "sign at #{inspect(position)}: #{command}"
   defp label({:structure_block, action, at}), do: "structure block #{action} at #{inspect(at)}"
   defp label({:jigsaw_generate, at, _, _}), do: "jigsaw block at #{inspect(at)}"
+  defp label({:test_instance, _, at}), do: "test instance block at #{inspect(at)}"
   defp label(:game_rule_values), do: "game rule values"
   defp label({:tag_query, _id, target}), do: "data of #{inspect(target)}"
   defp label({:profile, id}), do: "profile of #{id}"

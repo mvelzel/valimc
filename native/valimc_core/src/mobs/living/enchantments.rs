@@ -7,7 +7,7 @@ use super::super::combat::{Attacker, Hit};
 use super::super::facts::MobFacts;
 use super::super::model::{Equipment, Slot};
 use super::super::term::Value;
-use super::enchant::{Context, Draws, EntityView, Own, ValueHook};
+use super::enchant::{Answer, Context, Draws, EntityView, Own, ValueHook};
 use super::facts::LivingFacts;
 use super::items;
 
@@ -66,7 +66,16 @@ impl Parties {
             direct: self.direct.as_ref(),
             damage: self.damage,
             thundering: self.thundering,
+            answers: self.this.as_ref().map_or(&[], |this| &this.answers),
             ..Default::default()
+        }
+    }
+
+    /// `context` as the attacker's enchantments ask in it.
+    pub fn striking(&self) -> Context<'_> {
+        Context {
+            answers: self.attacker.as_ref().map_or(&[], |a| &a.answers),
+            ..self.context()
         }
     }
 }
@@ -128,16 +137,17 @@ pub fn weapon(
     let mut draws = Own::default();
     facts
         .enchant
-        .value(mob, hook, levels, &hit.context(), &mut draws, value as f32) as f64
+        .value(mob, hook, levels, &hit.striking(), &mut draws, value as f32) as f64
 }
 
 /// `EnchantmentHelper.processDurabilityChange`: what is left of `cost`
-/// points of wear on item `item`; a repair is as it is.
+/// points of wear on `item`, with the answers to its enchantments' questions; a
+/// repair is as it is.
 pub fn wear(
     facts: &LivingFacts,
     mob: &MobFacts,
     levels: &[(&str, i32)],
-    item: i32,
+    (item, answers): (i32, &[Answer]),
     cost: i32,
     draws: &mut dyn Draws,
 ) -> i32 {
@@ -146,6 +156,7 @@ pub fn wear(
     }
     let context = Context {
         tool: Some(item),
+        answers,
         ..Default::default()
     };
     let hook = ValueHook::ItemDamage;

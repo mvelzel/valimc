@@ -153,7 +153,7 @@ defmodule Valimc.AttributeConnectionTest do
     assert player(pid).living.absorption == 3.0
   end
 
-  test "what items, effects and the game mode add is read and not taken away" do
+  test "what items, effects and the game mode add is read, and taken away until they give it anew" do
     {client, pid, _} = join("Attr")
 
     client =
@@ -181,8 +181,11 @@ defmodule Valimc.AttributeConnectionTest do
       command(
         client,
         "attribute @s attack_damage modifier remove base_attack_damage",
-        "not supported yet"
+        "attribute.modifier.remove.success"
       )
+
+    sword = Valimc.Protocol.ItemStack.new("diamond_sword")
+    assert Valimc.Player.Attack.attack_damage(sword, player(pid).living) == 1.0
 
     client =
       command(
@@ -191,9 +194,69 @@ defmodule Valimc.AttributeConnectionTest do
         "attribute.failed.no_modifier"
       )
 
-    _client = command(client, "attribute @s attack_damage base set 11", "base_value.set.success")
-    sword = Valimc.Protocol.ItemStack.new("diamond_sword")
+    client = command(client, "attribute @s attack_damage base set 11", "base_value.set.success")
+    assert Valimc.Player.Attack.attack_damage(sword, player(pid).living) == 11.0
+
+    # Another sword in the hand gives it again; what the mode gives comes back by itself.
+    client = command(client, "clear", "commands.clear.success")
+    client = command(client, "give @s diamond_sword", "commands.give.success.single")
     assert Valimc.Player.Attack.attack_damage(sword, player(pid).living) == 17.0
+    remove = "attribute @s entity_interaction_range modifier remove creative_mode_entity_range"
+    client = command(client, remove, "attribute.modifier.remove.success")
+    assert Valimc.Living.Interaction.entity_range(player(pid)) == 7.0
+
+    client = command(client, "effect give @s speed 60 0", "effect.give.success")
+    remove = "attribute @s movement_speed modifier remove effect.speed"
+    client = command(client, remove, "attribute.modifier.remove.success")
+    client = told(client, pid, "movement_speed", {0.10000000149011612, []})
+    client = command(client, "effect give @s speed 60 1", "effect.give.success")
+    fast = {"minecraft:effect.speed", 0.4000000059604645, 2}
+    told(client, pid, "movement_speed", {0.10000000149011612, [fast]})
+  end
+
+  test "what an item adds to any attribute acts while it is worn" do
+    {client, pid, _} = join("Attr")
+    client = command(client, "gamemode survival", "commands.gamemode.success.self")
+
+    added =
+      for {name, amount} <- [
+            jump_strength: 0.3,
+            gravity: -0.05,
+            step_height: 1.0,
+            max_health: 10.0,
+            scale: 1.0,
+            block_interaction_range: 3.0,
+            knockback_resistance: 0.5,
+            armor: 4.0,
+            luck: 2.0
+          ] do
+        ~s({type:"#{name}",id:"my:#{name}",amount:#{amount},operation:"add_value",slot:"feet"})
+      end
+
+    boots = "leather_boots[attribute_modifiers=[#{Enum.join(added, ",")}]]"
+
+    client =
+      command(client, "item replace entity @s armor.feet with #{boots}", "commands.item.entity")
+
+    client = told(client, pid, "step_height", {0.6, [{"my:step_height", 1.0, 0}]})
+    state = TestConn.state(pid)
+    living = state.player.living
+    travel = Valimc.Player.Kinetics.attributes(state.player)
+    assert_in_delta travel.jump_strength, 0.72, 1.0e-6
+    assert_in_delta travel.gravity, 0.03, 1.0e-6
+    assert_in_delta travel.step_height, 1.6, 1.0e-6
+    assert living.health.maximum == 30.0
+    assert Valimc.Living.PlayerBody.scale(state.player) == 2.0
+    assert Valimc.Living.Interaction.block_range(state.player) == 7.5
+    assert Valimc.Player.Hurt.knockback_resistance(state) == 0.5
+    assert Attributes.luck(%{}, Valimc.Living.attributes(living)) == 2.0
+    # Its own modifiers are in the place of the item's.
+    assert Valimc.Player.OwnAttributes.worn(state).armor == 4
+
+    client = command(client, "clear", "commands.clear.success")
+    told(client, pid, "step_height", {0.6, []})
+    assert player(pid).living.worn == %{}
+    assert Valimc.Player.OwnAttributes.worn(TestConn.state(pid)).armor == 0
   end
 
   # The client looks through the entity `id`.

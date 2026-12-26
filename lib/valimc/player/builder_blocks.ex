@@ -1,10 +1,10 @@
 defmodule Valimc.Player.BuilderBlocks do
   @moduledoc """
-  A player at a structure block or a jigsaw block (VMC-054c): what its screen
-  sends, from a player who may use operator blocks; anyone else's is passed
-  over, as vanilla does. The block's owner keeps what it says
-  (`Valimc.World.Section.BuilderBlocks`); what its buttons do runs as a command
-  of the player (`Valimc.Commands.Structures`).
+  A player at a structure block or a jigsaw block (VMC-054c), a test block or a test
+  instance block (VMC-053r7): what its screen sends, from a player who may use operator
+  blocks; anyone else's is passed over, as vanilla does. The block's owner keeps what it
+  says (`Valimc.World.Section.BuilderBlocks`); what its buttons do runs as a command of
+  the player (`Valimc.Commands.Structures` and `Valimc.Commands.Tests`).
   """
   alias Valimc.Data.Grid
   alias Valimc.Protocol.Packets
@@ -46,6 +46,27 @@ defmodule Valimc.Player.BuilderBlocks do
   def generate(state, %{position: position, levels: levels, keep: keep}) do
     if operator?(state) and near(state, position) != nil,
       do: {state, {:jigsaw_generate, position, levels, keep}},
+      else: {state, nil}
+  end
+
+  @doc "The player's `set_test_block`."
+  def test(state, %{position: position, fields: fields}) do
+    edit(state, position, :test, fields)
+    state
+  end
+
+  @doc "`{state, command | nil}` of the player's `test_instance_block_action`."
+  def test_instance(state, %{position: position, action: action, fields: fields})
+      when action in [:init, :query] do
+    # What it is told of the test it names, which its block need not hold yet.
+    if operator?(state) and near(state, position) != nil,
+      do: {state, {:test_instance, {action, fields.test}, position}},
+      else: {state, nil}
+  end
+
+  def test_instance(state, %{position: position, action: action, fields: fields}) do
+    if edit(state, position, :test_instance, fields) != nil and action != :set,
+      do: {state, {:test_instance, action, position}},
       else: {state, nil}
   end
 

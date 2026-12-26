@@ -326,6 +326,8 @@ public class RedstoneOracle {
       else if(block instanceof CommandBlock)kind="command";
       // VMC-054c: so does a structure block.
       else if(block instanceof StructureBlock)kind="structure";
+      // VMC-053r7: and a test block, which a start block gives too.
+      else if(block instanceof TestBlock)kind="test";
       if(kind==null)continue;
       entry.addProperty("block",BuiltInRegistries.BLOCK.getKey(block).getPath());entry.addProperty("kind",kind);
       if(!sounds.isEmpty())entry.add("sounds",sounds);
@@ -334,7 +336,7 @@ public class RedstoneOracle {
       for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
       components.add(ordered);counts.merge(kind,1,Integer::sum);
     }
-    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf","rod","rail","powered_rail","detector_rail","command","structure"))
+    for(var kind:List.of("lever","button","plate","weighted","torch","wall_torch","lamp","door","trapdoor","gate","note","tnt","target","daylight","hook","tripwire","lectern","repeater","comparator","observer","piston","hopper","dispenser","bell","crafter","shelf","rod","rail","powered_rail","detector_rail","command","structure","test"))
       if(!counts.containsKey(kind))throw new AssertionError("no "+kind);
     var instruments=new JsonArray();
     for(var instrument:NoteBlockInstrument.values()){

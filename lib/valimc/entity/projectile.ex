@@ -19,6 +19,7 @@ defmodule Valimc.Entity.Projectile do
   """
   alias Valimc.Data.{EntityTypes, Float32, Mth}
   alias Valimc.Entity.Body
+  alias Valimc.Living.Enchant
   alias Valimc.Protocol.ItemStack
 
   @arrow "minecraft:arrow"
@@ -493,29 +494,34 @@ defmodule Valimc.Entity.Projectile do
   `firedFromWeapon`, VMC-037q): it keeps the weapon, pierces as many bodies
   as the weapon's `projectile_piercing` effects give for the ammunition
   `arrow`, and takes the weapon's `projectile_spawned` effects (Flame sets it
-  alight for 100 seconds).
+  alight for 100 seconds). It starts `at` that place, which requirements ask for.
   """
-  def arm(%Body{} = body, nil, _arrow), do: body
+  def arm(body, weapon, arrow, at)
+  def arm(%Body{} = body, nil, _arrow, _at), do: body
 
-  def arm(%Body{data: d} = body, %ItemStack{} = weapon, %ItemStack{} = arrow) do
-    levels = Valimc.Living.Enchant.levels(weapon)
+  def arm(%Body{data: d} = body, %ItemStack{} = weapon, %ItemStack{} = arrow, at) do
+    levels = Enchant.levels(weapon)
 
     pierce =
       max(
         0,
         trunc(
-          Valimc.Living.Enchant.value(:projectile_piercing, levels, %{tool: arrow.item_id}, 0)
+          Enchant.value(
+            :projectile_piercing,
+            levels,
+            %{tool: arrow.item_id, stack: arrow},
+            0
+          )
         )
       )
 
-    spawned(%{body | data: %{d | weapon: weapon, pierce: min(pierce, 127)}}, levels)
+    spawned(%{body | data: %{d | weapon: weapon, pierce: min(pierce, 127)}}, levels, at)
   end
 
   # `Projectile.applyOnProjectileSpawned`: what burns it at once, the rest (`enchanted`) once
   # it is in the world.
-  defp spawned(%Body{data: d} = body, levels) do
-    this = Valimc.Living.Enchant.entity(type_id: EntityTypes.id(body.type))
-    actions = Valimc.Living.Enchant.entity_hook(:projectile_spawned, levels, %{this: this})
+  defp spawned(%Body{data: d} = body, levels, at) do
+    actions = Enchant.entity_hook(:projectile_spawned, levels, %{this: view(body, at)})
     {fires, later} = Enum.split_with(actions, &match?({:ignite, _}, &1))
 
     fire =
@@ -527,28 +533,27 @@ defmodule Valimc.Entity.Projectile do
     %{body | data: if(later == [], do: data, else: Map.put(data, :enchanted, later))}
   end
 
+  @doc "The body `at` its place (or nil where nobody knows) as requirements read it."
+  def view(%Body{type: type}, at) do
+    who = at && Enchant.known(type, at)
+    Enchant.entity(type_id: EntityTypes.id(type), who: who)
+  end
+
   @doc """
   A thrown trident of `item` (`ThrownTrident(level, owner, item)`,
   VMC-037q): its item and its loyalty (`trident_return_acceleration`).
   """
-  def trident(owner, %ItemStack{} = item) do
+  def trident(owner, %ItemStack{} = item, at \\ nil) do
     body = new(@trident, owner, item)
-    levels = Valimc.Living.Enchant.levels(item)
+    levels = Enchant.levels(item)
 
     loyalty =
-      Valimc.Living.Enchant.value(
-        :trident_return_acceleration,
-        levels,
-        %{
-          this: Valimc.Living.Enchant.entity(type_id: EntityTypes.id(@trident))
-        },
-        0.0
-      )
+      Enchant.value(:trident_return_acceleration, levels, %{this: view(body, at)}, 0.0)
       |> trunc()
       |> max(0)
       |> min(127)
 
-    spawned(%{body | data: %{body.data | item: item, loyalty: loyalty}}, levels)
+    spawned(%{body | data: %{body.data | item: item, loyalty: loyalty}}, levels, at)
   end
 
   @doc "The on-fire flag (shared flag bit 0) of a burning projectile."

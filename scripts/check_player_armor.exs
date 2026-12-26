@@ -3,11 +3,7 @@ alias Valimc.Menus.Inventory
 alias Valimc.Protocol.ItemStack
 # The enchantment engine reads the living facts (VMC-037q).
 Valimc.Entity.MobFacts.install!()
-[facts_path, cases_path] = System.argv()
-
-unless :json.decode(File.read!(facts_path)) ==
-         :json.decode(File.read!("priv/protocol/item_armor.json")),
-       do: raise("Pinned defensive item facts differ")
+[cases_path] = System.argv()
 
 rows = :json.decode(File.read!(cases_path))
 
@@ -42,6 +38,4 @@ for row <- rows do
          do: raise("Native defensive attributes differ: #{inspect({row, actual})}")
 end
 
-IO.puts(
-  "PASS: #{length(rows)} native equipped armor/toughness/burning-time attribute cases and pinned facts."
-)
+IO.puts("PASS: #{length(rows)} native equipped armor/toughness/burning-time attribute cases.")

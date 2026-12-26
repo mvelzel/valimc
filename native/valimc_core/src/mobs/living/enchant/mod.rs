@@ -9,8 +9,10 @@
 //!   engine never touches a world: the owner of the entity applies them, so
 //!   one plan serves a player (by NIF) and a mob.
 //!
-//! An effect or requirement this does not know is left out and named in
-//! [`Engine::unsupported`], which is empty for vanilla's. Values are Java
+//! An effect this does not know is left out and named in
+//! [`Engine::unsupported`], which is empty for vanilla's. A requirement it does
+//! not know is a question ([`Condition::Asked`]) that whoever calls a hook has
+//! answered before (VMC-008c7). Values are Java
 //! floats (`f32`), as vanilla's.
 
 mod eval;
@@ -19,6 +21,7 @@ mod value;
 
 pub use eval::*;
 pub use parse::float_provider;
+pub use value::read_answers;
 
 use crate::mobs::model::Slot;
 use crate::physics::cells::CellMap;
@@ -142,6 +145,21 @@ pub enum Condition {
     Thundering(bool),
     /// `location_check`: the block's tag at the origin and its sky.
     Location(Option<String>, Option<bool>),
+    /// One this does not read, by its number in `Valimc.Data.EnchantmentParts`: it is as
+    /// [`Context::answers`] says.
+    Asked(usize),
+}
+
+/// What [`Condition::Asked`] is at an enchantment's level.
+pub type Answer = (usize, i32, bool);
+
+/// An [`Condition::Asked`] of an enchantment: its effect component, whether it is asked as the
+/// enchanted item strikes another (`this` is who it strikes) and its number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Question {
+    pub component: String,
+    pub strikes: bool,
+    pub number: usize,
 }
 
 /// `SpawnParticlesEffect`'s position and velocity sources.
@@ -281,6 +299,7 @@ pub struct Definition {
     pub charging_sounds: Vec<ChargingSounds>,
     /// `trident_sound` by level.
     pub trident_sounds: Vec<String>,
+    pub questions: Vec<Question>,
 }
 
 /// `CrossbowItem.ChargingSounds`: start, mid and end.
@@ -290,6 +309,8 @@ pub type ChargingSounds = (Option<String>, Option<String>, Option<String>);
 #[derive(Clone, Debug, Default)]
 pub struct Engine {
     pub definitions: CellMap<String, Definition>,
+    /// Whether any definition has questions.
+    pub asks: bool,
     /// What was left out: which enchantment's, and why.
     pub unsupported: Vec<(String, String)>,
 }

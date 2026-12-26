@@ -604,7 +604,8 @@ defmodule Valimc.Player.Hurt do
 
   @doc "The session's player's knockback resistance."
   def knockback_resistance(state),
-    do: resistance(Armor.equipment(state.inventory), state.player.living.attributes)
+    do:
+      resistance(Armor.equipment(state.inventory), Valimc.Living.attributes(state.player.living))
 
   defp resistance(equipment, own) do
     name = "minecraft:knockback_resistance"
@@ -629,7 +630,7 @@ defmodule Valimc.Player.Hurt do
         power,
         direction,
         Armor.equipment(state.inventory),
-        state.player.living.attributes
+        Valimc.Living.attributes(state.player.living)
       )
 
     state = %{state | player: %{state.player | motion: %{motion | velocity: velocity}}}

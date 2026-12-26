@@ -89,6 +89,27 @@ defmodule Valimc.World.Pois do
     with {_, position, state} <- found, do: {of_state(state), position}
   end
 
+  @doc """
+  `findAll(types, center, radius, ANY)` in `dimension`: the positions of every one there is
+  within `radius`, chunk by chunk and section by section as vanilla goes, those only on disk
+  among them.
+  """
+  def within(dimension, types, center, radius) do
+    states = types |> Enum.flat_map(&@types[&1].states) |> Enum.uniq()
+
+    found =
+      Dimension.within(dimension, fn ->
+        center |> Forcer.search_chunks(radius) |> Access.stored_blocks(states)
+      end)
+
+    for {{x, y, z} = position, _} <- found, dist_sq(position, center) <= radius * radius do
+      {sx, sy, sz} = section(position)
+      {{sz, sx, sy, z, x, y}, position}
+    end
+    |> Enum.sort()
+    |> Enum.map(&elem(&1, 1))
+  end
+
   # Equally near ones in the order of vanilla's chunks and their sections.
   defp nearer({position, state}, found, center, radius) do
     away = dist_sq(position, center)

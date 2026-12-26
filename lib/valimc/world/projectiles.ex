@@ -838,7 +838,7 @@ defmodule Valimc.World.Projectiles do
     d = body.data
     {vx, vy, vz} = body.velocity
     speed = Float32.round(:math.sqrt(vx * vx + vy * vy + vz * vz))
-    {base, knockback} = enchanted(d, target, body.type)
+    {base, knockback} = enchanted(d, target, body.type, at)
     damage = min(ceil(speed * base), 2_147_483_647)
     body = if pierce > 0, do: %{body | data: %{d | pierced: [target.id | d.pierced]}}, else: body
 
@@ -916,22 +916,27 @@ defmodule Valimc.World.Projectiles do
 
   # The arrow's base damage and knockback after its weapon's enchantments
   # (`EnchantmentHelper.modifyDamage`, `modifyKnockback` on 0): Power, Punch.
-  defp enchanted(%{weapon: nil} = d, _target, _type), do: {d.damage, 0.0}
+  defp enchanted(%{weapon: nil} = d, _target, _type, _at), do: {d.damage, 0.0}
 
-  defp enchanted(d, target, type) do
+  defp enchanted(d, target, type, at) do
     levels = Enchant.levels(d.weapon)
 
     owner =
       case d.owner do
-        %{type: owner_type} when is_binary(owner_type) -> EntityTypes.id(owner_type)
-        %{player: true} -> EntityTypes.id("minecraft:player")
+        %{type: owner_type} when is_binary(owner_type) -> owner_type
+        %{player: true} -> "minecraft:player"
         _ -> nil
       end
 
+    # (Where the owner is by now is not known here: it counts as where its arrow hit.)
+    view = fn type, uuid ->
+      Enchant.entity(type_id: EntityTypes.id(type), who: Enchant.known(type, at, uuid: uuid))
+    end
+
     ctx = %{
-      this: Enchant.entity(type_id: EntityTypes.id(target.type)),
-      attacker: owner && Enchant.entity(type_id: owner),
-      direct: Enchant.entity(type_id: EntityTypes.id(type)),
+      this: view.(target.type, target[:uuid]),
+      attacker: owner && view.(owner, d.owner[:uuid]),
+      direct: view.(type, nil),
       damage:
         {Valimc.Protocol.DamageTypes.id(if type == @trident, do: :trident, else: :arrow), false}
     }
@@ -949,7 +954,7 @@ defmodule Valimc.World.Projectiles do
   defp trident_hit(body, at, target, context) do
     d = body.data
     # Its item is its weapon (`getWeaponItem`): Impaling (VMC-037q).
-    {damage, _knockback} = enchanted(%{d | weapon: d.item}, target, body.type)
+    {damage, _knockback} = enchanted(%{d | weapon: d.item}, target, body.type, at)
 
     hit =
       body
@@ -977,11 +982,12 @@ defmodule Valimc.World.Projectiles do
 
   # What the enchantments of its weapon, or a trident's own, do where it hits a block
   # (`EnchantmentHelper.onHitBlock`): Channeling's lightning on a rod.
-  defp block_effects(%Body{type: type, data: d}, {_, at, _, cell, _, _}, context) do
+  defp block_effects(%Body{type: type, data: d} = body, {_, at, _, cell, _, _}, context) do
     with [_ | _] = levels <- Enchant.levels(if(type == @trident, do: d.item, else: d.weapon)),
          block when block != nil <- context.read.(cell),
          ctx = %{
-           this: Enchant.entity(type_id: EntityTypes.id(type)),
+           this: Projectile.view(body, at),
+           block_state: block,
            thundering: Map.get(context, :thundering, false),
            block: {Valimc.Data.Blocks.block_id(block), context.sees_sky.(cell)}
          },

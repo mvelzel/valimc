@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:block_based",
+  "environment": {
+    "type": "minecraft:difficulty",
+    "difficulty": "hard"
+  },
+  "structure": "g:near",
+  "max_ticks": 20
+}

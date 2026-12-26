@@ -1,0 +1,258 @@
+# The tests of a pack (`packs/tests`, VMC-053r7): what a run says, how long each test takes, and what stands there after it.
+kill @e
+@step 25
+kill @e
+# The structures of the tests, each saved from the same place.
+fill 18 118 18 30 124 30 air strict
+setblock 20 120 20 test_block[mode=start]
+data get block 20 120 20
+setblock 20 120 20 test_block[mode=start]{mode:"log",message:"hm",powered:1b}
+data get block 20 120 20
+execute if block 20 120 20 test_block[mode=start]
+data merge block 20 120 20 {mode:"nothing",message:3}
+data get block 20 120 20
+setblock 20 120 20 test_block[mode=start] strict
+setblock 21 120 20 test_block[mode=accept] strict
+setblock 20 119 20 structure_block[mode=save]{name:"g:near",mode:"SAVE",posX:0,posY:1,posZ:0,sizeX:2,sizeY:1,sizeZ:1}
+@press save 20 119 20
+@file g:near
+setblock 21 120 20 test_block[mode=fail]{mode:"fail",message:"it broke"} strict
+setblock 23 120 20 test_block[mode=accept] strict
+data merge block 20 119 20 {name:"g:fails",sizeX:4}
+@press save 20 119 20
+setblock 20 120 21 test_block[mode=accept] strict
+data merge block 20 119 20 {name:"g:both",sizeZ:2}
+@press save 20 119 20
+setblock 20 120 21 air strict
+setblock 21 120 20 test_block[mode=log]{mode:"log",message:"it said"} strict
+data merge block 20 119 20 {name:"g:logs",sizeZ:1}
+@press save 20 119 20
+setblock 21 120 20 test_block[mode=start] strict
+data merge block 20 119 20 {name:"g:two_starts"}
+@press save 20 119 20
+fill 20 120 20 22 120 20 air strict
+data merge block 20 119 20 {name:"g:no_start"}
+@press save 20 119 20
+setblock 20 120 20 test_block[mode=start] strict
+data merge block 20 119 20 {name:"g:no_accept",sizeX:2}
+@press save 20 119 20
+fill 20 120 20 23 121 20 air strict
+fill 20 120 20 22 120 20 stone strict
+setblock 20 121 20 test_block[mode=start] strict
+setblock 21 121 20 repeater[facing=west,delay=4] strict
+setblock 22 121 20 test_block[mode=accept] strict
+data merge block 20 119 20 {name:"g:slow",sizeX:3,sizeY:2}
+@press save 20 119 20
+# Power at a test block that no run looks at, and a start block that has some.
+setblock 26 120 20 test_block[mode=accept]
+setblock 27 120 20 redstone_block
+data get block 26 120 20 powered
+setblock 27 120 20 stone
+data get block 26 120 20 powered
+setblock 26 120 24 test_block[mode=start]{mode:"start",powered:1b}
+setblock 27 120 24 redstone_lamp
+execute if block 27 120 24 redstone_lamp[lit=true]
+setblock 26 120 24 air
+@step 6
+execute if block 27 120 24 redstone_lamp[lit=true]
+fill 18 118 18 30 124 30 air strict
+# What cannot be run.
+test run g:nothing
+test run Nope
+test run *:nope*
+test run g:gone
+@step 2
+test runclosest
+test runthese
+test runfailed
+test clearthese
+test resetclosest
+test locate g:near
+test create g:new 49
+test create g:new 3 4 49
+test pos
+test pos here
+difficulty peaceful
+difficulty normal
+# On a floor of their own, whose chunks are kept.
+@hold
+fill 0 110 0 47 110 47 stone
+fill 0 111 0 47 120 47 air
+# One at a time, tick by tick.
+test run g:near
+data get block 8 111 11
+execute if block 8 112 12 test_block[mode=start]
+execute if block 7 111 11 barrier
+execute if block 8 113 12 barrier
+execute if block 8 111 12 barrier
+@step 1
+data get block 8 111 11 data.status
+@step 1
+data get block 8 111 11 data.status
+data get block 8 112 12
+data get block 9 112 12
+execute if block 7 112 12 barrier
+execute if block 8 113 12 barrier
+@step 2
+test run g:slow
+@step 7
+data get block 8 111 11 data.status
+@step 1
+data get block 8 111 11 data.status
+@step 1
+data get block 8 111 11 data.status
+@step 1
+data get block 8 111 11 data.status
+@step 1
+data get block 8 111 11 data
+test run g:edge
+@step 12
+data get block 8 111 11 data
+test run g:over
+@step 14
+data get block 8 111 11 data
+test run g:fails
+@step 2
+data get block 8 111 11 data
+@step 1
+data get block 8 111 11 data
+execute if block 8 113 12 barrier
+data get block 9 112 12
+test run g:both
+@step 3
+data get block 8 111 11 data
+test run g:late
+@step 7
+data get block 8 111 11 data.status
+@step 2
+data get block 8 111 11 data
+test run g:no_start
+@step 4
+data get block 8 111 11 data
+test run g:two_starts
+@step 4
+data get block 8 111 11 data
+test run g:no_accept
+@step 4
+data get block 8 111 11 data
+test run g:packed
+@step 4
+data get block 8 111 11 data
+execute if block 8 112 12 emerald_block
+data get block 8 113 13
+test run g:optional
+@step 8
+data get block 8 111 11 data
+test run always_pass
+@step 4
+data get block 8 111 11 data
+test run g:lost
+@step 4
+# Turned, with room around it and the sky above.
+test run g:turned
+data get block 8 111 11 data
+execute if block 10 115 14 test_block[mode=start]
+execute if block 10 115 15 repeater[facing=north]
+execute if block 9 115 14 barrier
+execute if block 10 116 14 air
+@step 15
+data get block 8 111 11 data
+test run g:turned 1 true 1
+data get block 8 111 11 data
+execute if block 11 115 14 repeater
+@step 15
+data get block 8 111 11 data
+# Entities in a test that passes are gone after it, those in one that fails stay.
+test run g:near
+summon marker 8.5 112 12.5 {Tags:[in]}
+summon marker 40.5 112 12.5 {Tags:[out]}
+@step 4
+execute if entity @e[tag=in]
+execute if entity @e[tag=out]
+kill @e[type=marker]
+# Again and again.
+test run g:near 3
+@step 12
+test run g:near 3 true 2 1
+@step 12
+test run g:fails 3
+@step 14
+test run g:fails 3 true
+@step 14
+test run g:flaky
+@step 9
+test run g:never
+@step 12
+test runmultiple g:near 3
+@step 4
+test runmultiple g:near
+@step 4
+test runmultiple g:near 0
+# Where the world is another meanwhile.
+time set 1000
+gamerule random_tick_speed
+test run g:all
+time query day
+gamerule random_tick_speed
+gamerule keep_inventory
+execute if block 30 100 30 gold_block
+@step 4
+time query day
+gamerule random_tick_speed
+gamerule keep_inventory
+execute if block 30 100 30 iron_block
+difficulty
+test run g:written
+difficulty
+@step 1
+difficulty
+test stop
+difficulty
+data get block 8 111 11 data
+test stop
+test run g:night
+@step 4
+# What failed again, and several in rows.
+test clearall
+test run g:fails
+@step 4
+test runfailed
+@step 4
+test runfailed true 1 true 0 2
+@step 4
+test resetthese
+data get block 8 111 11 data
+test clearall
+test run g:*o*
+@step 30
+test locate g:near
+test locate g:both
+test locate *
+test runclosest
+@step 20
+test runthese
+@step 60
+test runthese 2 false
+@step 100
+test resetclosest
+test clearthese
+test clearthese
+test clearall 3
+# One that is made.
+setblock 8 112 12 stone
+test create g:new 4 3 5
+data get block 8 111 11
+execute if block 8 112 12 bedrock
+execute if block 11 112 16 bedrock
+execute if block 12 112 16 air
+test create other
+data get block 8 111 11 data
+test runclosest
+test locate other
+test clearall
+time set 0
+gamerule random_tick_speed 3
+gamerule keep_inventory false
+difficulty normal
+kill @e[type=marker]
+fill 0 110 0 47 120 47 air strict

@@ -1039,6 +1039,7 @@ fn restore_mob(record: &Value, type_facts: &TypeFacts, facts: &RecordFacts) -> R
         calls: Vec::new(),
         enchanted: Vec::new(),
         looked: None,
+        asked: Default::default(),
         persistent,
         left_handed,
         can_pick_up_loot,

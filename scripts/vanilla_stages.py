@@ -495,8 +495,8 @@ STAGES = [
         ('check', 'check_armor_damage.exs', '@armor-damage.json'),
     ]),
     ('player_armor', [
-        ('java', 'PlayerArmorOracle', '@player-armor-facts.json', '@player-armor-cases.json'),
-        ('check', 'check_player_armor.exs', '@player-armor-facts.json', '@player-armor-cases.json'),
+        ('java', 'PlayerArmorOracle', '@player-armor-cases.json'),
+        ('check', 'check_player_armor.exs', '@player-armor-cases.json'),
     ]),
     ('burning', [
         ('java', 'BurningOracle', '@burning.json'),

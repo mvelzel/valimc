@@ -117,6 +117,18 @@ defmodule Valimc.Commands.Targets do
     end
   end
 
+  @doc "The bodies in `dimension` that touch the box from `min` to `max` (`getEntities`)."
+  def touching(dimension, {x0, y0, z0}, {x1, y1, z1}) do
+    for {section, view} <- Valimc.World.entities(dimension),
+        entity = body(section, view),
+        half = entity.width / 2,
+        entity.x + half > x0 and entity.x - half < x1,
+        entity.y + entity.height > y0 and entity.y < y1,
+        entity.z + half > z0 and entity.z - half < z1,
+        uniq: true,
+        do: entity
+  end
+
   # One on its way from a section to the next may show in both.
   defp bodies(dimension) do
     for {section, view} <- Enum.uniq_by(Valimc.World.entities(dimension), &elem(&1, 1).uuid),

@@ -300,13 +300,20 @@ defmodule Valimc.World.PlayerTracker do
   end
 
   defp absorption_attribute(player) do
-    {:ok, derived} = Attributes.absorption(player.living.effects, 0.0, player.living.attributes)
+    {:ok, derived} =
+      Attributes.absorption(player.living.effects, 0.0, Valimc.Living.attributes(player.living))
+
     Packets.attribute(player.entity_id, derived.attribute)
   end
 
   defp scale_attribute(player) do
     {:ok, derived} =
-      Attributes.effect_attribute(%{}, "minecraft:scale", 1.0, player.living.attributes)
+      Attributes.effect_attribute(
+        %{},
+        "minecraft:scale",
+        1.0,
+        Valimc.Living.attributes(player.living)
+      )
 
     Packets.attribute(player.entity_id, derived.attribute)
   end

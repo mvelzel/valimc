@@ -366,7 +366,7 @@ impl<W: World> Engine<'_, W> {
             Kind::Piston { .. } => self.check_if_extend(pos, state),
             Kind::Hopper => self.check_hopper_power(pos, state),
             Kind::Crafter => self.check_crafter_power(pos, state),
-            Kind::Command => self.command_signal(pos),
+            Kind::Command | Kind::Test => self.command_signal(pos),
             Kind::Dispenser { .. } => {
                 let Some(signal) = self
                     .decide(|e| e.has_neighbor_signal(pos) || e.has_neighbor_signal(at(pos, UP)))
@@ -1041,7 +1041,8 @@ impl<W: World> Engine<'_, W> {
     }
 
     /// `TrappedChestBlockEntity.signalOpenCount`: more or fewer have the
-    /// trapped chest at `pos` open.
+    /// trapped chest at `pos` open; or the start block there begins its test
+    /// (`TestBlockEntity.trigger`).
     pub fn opened(&mut self, pos: [i32; 3]) {
         if !self.world.owns(pos) {
             return;
@@ -1051,6 +1052,8 @@ impl<W: World> Engine<'_, W> {
         if block == self.rules.redstone.trapped_chest {
             self.update_neighbors_at(pos, block, None);
             self.update_below(pos, state);
+        } else if block == self.rules.redstone.test {
+            self.update_neighbors_at(pos, block, None);
         }
     }
 

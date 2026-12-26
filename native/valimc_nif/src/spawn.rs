@@ -69,6 +69,8 @@ pub(crate) struct Environment {
     pub(crate) thundering: bool,
     pub(crate) difficulty: i32,
     pub(crate) slime_chance: Given,
+    /// Which of its dimension's turns what spawns is in (`DimensionFacts::mobs`).
+    pub(crate) spawns: usize,
     pub(crate) border: (f64, f64, f64, f64),
 }
 
@@ -137,6 +139,7 @@ pub(crate) fn world<'a>(
         states,
         table: &physics.shapes,
         dimension,
+        mobs: facts.mobs(dimension, env.spawns)?,
         sea_level: env.sea_level,
         max_y: env.max_y,
         darken: env.darken,
@@ -261,6 +264,7 @@ fn spawn_generated(
     siblings: Vec<ResourceArc<Region>>,
     absent: Vec<(i32, i32)>,
     environment: Environment,
+    creature_chance: Given,
     chunks: Vec<(i32, i32)>,
 ) -> NifResult<(rustler::Atom, Generated)> {
     crate::reply((|| {
@@ -276,6 +280,7 @@ fn spawn_generated(
         env.darken = 0;
         let world = world(&live, &env, Vec::new(), Vec::new(), None)?;
         let mut rules = Random::legacy(0);
+        let chance = creature_chance.attribute();
         Ok(chunks
             .into_iter()
             .filter(|&c| live.holds(c))
@@ -284,7 +289,7 @@ fn spawn_generated(
                 random.set_decoration_seed(world.seed, c.0 * 16, c.1 * 16);
                 (
                     c,
-                    spawner::generate(&world, c, &mut random, &mut rules)
+                    spawner::generate(&world, c, &chance, &mut random, &mut rules)
                         .iter()
                         .map(out)
                         .collect(),
@@ -327,6 +332,7 @@ pub(crate) mod parity {
                 thundering: false,
                 difficulty,
                 slime_chance: Given::Everywhere(0.0),
+                spawns: 0,
                 border: (-3e7, -3e7, 3e7, 3e7),
             };
             let player = Player {
@@ -521,6 +527,7 @@ pub(crate) mod parity {
             thundering: case.field("thundering")?.as_bool()?,
             difficulty: case.field("difficulty")?.as_i32()?,
             slime_chance: Given::Everywhere(case.field("slime_chance")?.as_f64()?),
+            spawns: 0,
             border: (-29_999_984.0, -29_999_984.0, 29_999_984.0, 29_999_984.0),
         };
         Ok((scene, players, env))
@@ -663,7 +670,9 @@ pub(crate) mod parity {
                     let mut random = Random::legacy(0);
                     random.set_decoration_seed(world.seed, chunk.0 * 16, chunk.1 * 16);
                     let mut rules = Random::legacy(0);
-                    let spawned = spawner::generate(&world, chunk, &mut random, &mut rules);
+                    let chance = (case.field("creature_chance")?.as_f64()? as f32).into();
+                    let spawned =
+                        spawner::generate(&world, chunk, &chance, &mut random, &mut rules);
                     Ok(vec![(spawned.iter().map(out).collect(), 0)])
                 }
                 _ => {

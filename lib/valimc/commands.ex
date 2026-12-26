@@ -111,6 +111,7 @@ defmodule Valimc.Commands do
       "teammsg" => {C.Teams, :teammsg},
       "teleport" => {C.Players, :teleport},
       "tellraw" => {C.Text, :tellraw},
+      "test" => {C.Tests, :test, suggest: true},
       "tick" => {C.Timers, :tick},
       "time" => {C.World, :time, suggest: true},
       "title" => {C.Text, :title},

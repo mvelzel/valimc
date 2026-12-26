@@ -54,7 +54,16 @@ end
     {ticks, spawns, generated} ->
       biome = Data.registry_id("minecraft:worldgen/biome", c["biome"])
       types = for [type | _] <- c["entities"], do: EntityTypes.id(type)
-      {:ok, runs} = Valimc.Native.spawn_scene(c, biome, types)
+
+      chance =
+        Valimc.World.Attributes.value(
+          :overworld,
+          "minecraft:gameplay/creature_world_gen_spawn_probability",
+          biome
+        )
+
+      {:ok, runs} =
+        Valimc.Native.spawn_scene(Map.put(c, "creature_chance", chance), biome, types)
 
       case c["kind"] do
         "generation" ->

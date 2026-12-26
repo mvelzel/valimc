@@ -1,11 +1,12 @@
 defmodule Valimc.Worldgen.OwnTemplates do
   @moduledoc """
   The structures a world saved itself (`StructureTemplateManager`, VMC-054c), in
-  `WORLD/generated/NAMESPACE/structure/PATH.nbt` as vanilla keeps them. They go
-  ahead of those of the packs wherever a structure is placed by hand.
+  `WORLD/generated/NAMESPACE/structure/PATH.nbt` as vanilla keeps them, and behind
+  them those of its data packs (VMC-053r7), `data/NAMESPACE/structure/PATH.nbt`. Both
+  go ahead of vanilla's wherever a structure is placed by hand.
 
   A structure is read from its file when it is first asked for and kept until it
-  is let go (`forget/1`) or the packs are loaded again (`clear/0`). One that
+  is let go (`forget/1`) or the packs are loaded again (`packs/1`). One that
   redstone saved is only in memory, as in vanilla. At most #{1024} are kept: one
   that came from a file makes room, one that is only in memory does not.
   """
@@ -46,13 +47,13 @@ defmodule Valimc.Worldgen.OwnTemplates do
   @doc "Lets go of `id` (`remove`): the next to ask for it reads its file again."
   def forget(server \\ __MODULE__, id), do: GenServer.call(server, {:forget, id}, @timeout)
 
-  @doc "Lets go of all, as a reload of the packs does."
-  def clear(server \\ __MODULE__), do: GenServer.call(server, :clear, @timeout)
+  @doc "The packs were loaded again, with the structures `files` (`%{id => bytes}`): lets go of all."
+  def packs(server \\ __MODULE__, files), do: GenServer.call(server, {:packs, files}, @timeout)
 
   @doc "`{id, handle}` of every one there is, which a jigsaw may draw from."
   def all(server \\ __MODULE__), do: GenServer.call(server, :all, @timeout)
 
-  @doc "The identifiers that have a file (`listTemplates`)."
+  @doc "The identifiers that have a file, the world's or a pack's (`listTemplates`)."
   def list(server \\ __MODULE__), do: GenServer.call(server, :list, @timeout)
 
   @doc "The path of `id` below `generated`, or nil where no file may be (`TemplatePathFactory`)."
@@ -71,7 +72,7 @@ defmodule Valimc.Worldgen.OwnTemplates do
   @impl true
   def init(opts) do
     base = Keyword.get(opts, :dir, Valimc.config(:world_path))
-    {:ok, %{dir: base && Path.join(base, "generated"), kept: %{}}}
+    {:ok, %{dir: base && Path.join(base, "generated"), kept: %{}, packs: %{}}}
   end
 
   @impl true
@@ -101,7 +102,9 @@ defmodule Valimc.Worldgen.OwnTemplates do
   def handle_call({:forget, id}, _from, state),
     do: {:reply, :ok, %{state | kept: Map.delete(state.kept, id)}}
 
-  def handle_call(:clear, _from, state), do: {:reply, :ok, %{state | kept: %{}}}
+  def handle_call({:packs, files}, _from, state),
+    do: {:reply, :ok, %{state | kept: %{}, packs: files}}
+
   def handle_call(:list, _from, state), do: {:reply, ids(state), state}
 
   def handle_call(:all, _from, state) do
@@ -111,8 +114,7 @@ defmodule Valimc.Worldgen.OwnTemplates do
 
   defp load(state, id) do
     with nil <- state.kept[id],
-         path when path != nil <- state.dir && path(id),
-         {:ok, template} <- read(Path.join(state.dir, path)),
+         {:ok, template} <- read(state, id),
          {:ok, kept} <- compiled(template, "?", true),
          {:ok, state} <- keep(state, id, kept) do
       {kept, state}
@@ -120,7 +122,7 @@ defmodule Valimc.Worldgen.OwnTemplates do
       %{} = kept ->
         {kept, state}
 
-      {:error, reason} when reason not in [:enoent, :enotdir] ->
+      {:error, reason} ->
         Logger.error("Couldn't load structure #{id}: #{inspect(reason)}")
         {nil, state}
 
@@ -129,15 +131,44 @@ defmodule Valimc.Worldgen.OwnTemplates do
     end
   end
 
-  defp read(path) do
-    with {:ok, %{type: :regular, size: size}} when size <= @packed <- File.stat(path),
-         {:ok, bytes} <- File.read(path),
-         {:ok, root} <- NBT.read_compressed(bytes, :gzip, @limits) do
-      StructureFile.read(root)
-    else
-      {:ok, %{type: :regular}} -> {:error, :too_large}
-      {:ok, _} -> {:error, :enoent}
-      error -> error
+  defp own_path(%{dir: nil}, _id), do: nil
+
+  defp own_path(%{dir: dir}, id),
+    do: with(path when path != nil <- path(id), do: Path.join(dir, path))
+
+  # The bytes of the world's own file, or nil.
+  defp saved(nil), do: nil
+
+  defp saved(path) do
+    case File.stat(path) do
+      {:ok, %{type: :regular, size: size}} when size > @packed ->
+        {:error, :too_large}
+
+      {:ok, %{type: :regular}} ->
+        with {:ok, bytes} <- File.read(path), do: bytes
+
+      {:error, reason} when reason not in [:enoent, :enotdir] ->
+        {:error, reason}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp read(state, id) do
+    case saved(own_path(state, id)) || state.packs[id] do
+      nil ->
+        nil
+
+      {:error, _} = error ->
+        error
+
+      bytes when byte_size(bytes) > @packed ->
+        {:error, :too_large}
+
+      bytes ->
+        with {:ok, root} <- NBT.read_compressed(bytes, :gzip, @limits),
+             do: StructureFile.read(root)
     end
   rescue
     # A file anyone may have put there says anything.
@@ -171,9 +202,12 @@ defmodule Valimc.Worldgen.OwnTemplates do
     DurableFile.write(Path.join(state.dir, path), file)
   end
 
-  defp ids(%{dir: nil}), do: []
+  defp ids(%{packs: packs} = state),
+    do: (saved_ids(state) ++ Map.keys(packs)) |> Enum.uniq() |> Enum.sort()
 
-  defp ids(%{dir: dir}) do
+  defp saved_ids(%{dir: nil}), do: []
+
+  defp saved_ids(%{dir: dir}) do
     files =
       for namespace <- names(dir),
           root = Path.join([dir, namespace, "structure"]),
@@ -181,7 +215,7 @@ defmodule Valimc.Worldgen.OwnTemplates do
           {:ok, id} <- [Identifier.parse(namespace <> ":" <> path)],
           do: id
 
-    files |> Enum.take(@most) |> Enum.sort()
+    Enum.take(files, @most)
   end
 
   defp below(_root, _path, depth) when depth > 16, do: []

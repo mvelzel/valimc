@@ -1,6 +1,6 @@
 //! Compiling the definitions' JSON (as `EnchantmentMetadata` writes it) into
-//! the engine's types. An effect or requirement in a form it does not know is
-//! left out and said; anything else about a definition is an error.
+//! the engine's types. An effect in a form it does not know is left out and
+//! said, a requirement is a question; anything else about a definition is an error.
 
 use super::*;
 use crate::mobs::facts::MobFacts;
@@ -125,7 +125,7 @@ fn veci(json: &Json) -> R<[i32; 3]> {
 
 fn known(json: &Json, allowed: &[&str]) -> R<()> {
     for (key, _) in json.entries()? {
-        if !allowed.contains(&key.as_str()) {
+        if key != "asked" && !allowed.contains(&key.as_str()) {
             return Err(format!("unsupported field {key}"));
         }
     }
@@ -279,7 +279,15 @@ fn entity_predicate(mob: &MobFacts, json: &Json) -> R<EntityPredicate> {
     Ok(p)
 }
 
+/// A requirement: one in a form this does not know is a question.
 pub(super) fn condition(mob: &MobFacts, json: &Json) -> R<Condition> {
+    readable(mob, json).or_else(|reason| match json.get("asked") {
+        Some(_) => number(json, "asked").map(Condition::Asked),
+        None => Err(reason),
+    })
+}
+
+fn readable(mob: &MobFacts, json: &Json) -> R<Condition> {
     let terms = |key: &str| -> R<Vec<Condition>> {
         json.field(key)?
             .as_array()?
@@ -643,7 +651,65 @@ fn definition(mob: &MobFacts, name: &str, json: &Json, out: &mut Vec<String>) ->
             *reason = format!("{key}: {reason}");
         }
     }
+    d.questions = questions(&d);
     Ok(d)
+}
+
+fn questions(d: &Definition) -> Vec<Question> {
+    fn within(condition: &Condition, found: &mut Vec<usize>) {
+        match condition {
+            Condition::AllOf(terms) | Condition::AnyOf(terms) => {
+                terms.iter().for_each(|term| within(term, found))
+            }
+            Condition::Inverted(term) => within(term, found),
+            Condition::Asked(number) => found.push(*number),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    let mut add = |component: &str, strikes: bool, condition: &Option<Condition>| {
+        let mut found = Vec::new();
+        if let Some(condition) = condition {
+            within(condition, &mut found);
+        }
+        out.extend(found.into_iter().map(|number| Question {
+            component: component.to_owned(),
+            strikes,
+            number,
+        }));
+    };
+    for (name, hook) in VALUES {
+        let strikes = matches!(
+            hook,
+            ValueHook::Damage
+                | ValueHook::SmashDamagePerFallenBlock
+                | ValueHook::Knockback
+                | ValueHook::ArmorEffectiveness
+        );
+        for (_, condition) in d.values.get(&hook).into_iter().flatten() {
+            add(name, strikes, condition);
+        }
+    }
+    for (name, hook) in ENTITY {
+        for (_, condition) in d.entity.get(&hook).into_iter().flatten() {
+            add(name, false, condition);
+        }
+    }
+    for t in &d.post_attack {
+        let strikes = t.enchanted != Target::Victim;
+        add("minecraft:post_attack", strikes, &t.condition);
+    }
+    for (enchanted, _, _, condition) in &d.equipment_drops {
+        let strikes = *enchanted != Target::Victim;
+        add("minecraft:equipment_drops", strikes, condition);
+    }
+    for (_, condition) in &d.location_changed {
+        add("minecraft:location_changed", false, condition);
+    }
+    for condition in &d.immunity {
+        add("minecraft:damage_immunity", false, condition);
+    }
+    out
 }
 
 impl Engine {
@@ -657,6 +723,7 @@ impl Engine {
             engine
                 .definitions
                 .insert(name.clone(), read.map_err(|e| format!("{name}: {e}"))?);
+            engine.asks |= engine.definitions[name].questions.len() > 0;
             let left_out = left_out.into_iter().map(|reason| (name.clone(), reason));
             engine.unsupported.extend(left_out);
         }

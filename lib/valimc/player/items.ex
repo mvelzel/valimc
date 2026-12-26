@@ -208,7 +208,7 @@ defmodule Valimc.Player.Items do
               Valimc.Living.Enchant.value(
                 :repair_with_xp,
                 levels,
-                %{tool: stack.item_id},
+                %{tool: stack.item_id, stack: stack},
                 amount
               )
             )

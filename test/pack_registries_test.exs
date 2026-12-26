@@ -8,13 +8,14 @@ defmodule Valimc.PackRegistriesTest do
   import ExUnit.CaptureLog
   alias Valimc.Commands.{Datapacks, Functions, Source}
   alias Valimc.Commands.Functions.Reader
+  alias Valimc.Commands.LootData.Requirements
   alias Valimc.Data.{Environment, Registries, Tags}
   alias Valimc.Menus.Inventory
   alias Valimc.Native
   alias Valimc.Player.GameMode
   alias Valimc.Protocol.{Packets, Wire}
   alias Valimc.Storage.SavedBiomes
-  alias Valimc.{TestClient, TestPlayer, TestScope, TestWait}
+  alias Valimc.{TestClient, TestConn, TestPlayer, TestScope, TestWait}
   alias Valimc.World.{Attributes, Blocks, Clock, ClockRecord, Dimension, TagSwap}
 
   defp pack!(base, files) do
@@ -340,6 +341,151 @@ defmodule Valimc.PackRegistriesTest do
         # Two levels: ten points of 25 are held off.
         assert command(ctx, "data get entity #{target} Health") =~ "17.0f"
       end
+    end
+
+    test "a pack's enchantment asks for time, weather, places, scores and teams", ctx do
+      TestScope.isolate(TestScope.neighborhood(ctx.key), item_simulation: true)
+      cost = %{"base" => 1, "per_level_above_first" => 1}
+
+      spares = fn type, asks ->
+        source = %{"tags" => [%{"id" => "#minecraft:is_#{type}", "expected" => true}]}
+        source = %{"type" => "damage_source_properties", "predicate" => source}
+        %{"effect" => %{}, "requirements" => %{"type" => "all_of", "terms" => [source, asks]}}
+      end
+
+      noon = %{"min" => 5000, "max" => 7000}
+      scores = %{"points" => %{"min" => %{"type" => "constant", "value" => 3}}}
+      here = %{"dimension" => "overworld", "position" => %{"y" => %{"min" => -64}}}
+
+      chance = %{
+        "type" => "float_value_check",
+        "value" => %{
+          "type" => "enchantment_level",
+          "amount" => %{"type" => "linear", "base" => 0, "per_level_above_first" => 1}
+        },
+        "test" => %{"min" => 1.0}
+      }
+
+      pack!(ctx.base, [
+        {"data/t/enchantment/asker.json",
+         %{
+           "description" => %{"text" => "Asker"},
+           "supported_items" => ["minecraft:iron_boots"],
+           "weight" => 1,
+           "max_level" => 2,
+           "min_cost" => cost,
+           "max_cost" => cost,
+           "anvil_cost" => 1,
+           "slots" => ["feet"],
+           "effects" => %{
+             "minecraft:attributes" => [
+               %{
+                 "attribute" => "minecraft:jump_strength",
+                 "id" => "t:spring",
+                 "amount" => 1.0,
+                 "operation" => "add_value"
+               }
+             ],
+             "minecraft:damage_immunity" => [
+               spares.("fall", %{
+                 "type" => "time_check",
+                 "clock" => "overworld",
+                 "period" => 24000,
+                 "value" => noon
+               }),
+               spares.("fire", %{
+                 "type" => "entity_scores",
+                 "entity" => "this",
+                 "scores" => scores
+               }),
+               spares.("lightning", %{
+                 "type" => "location_check",
+                 "offsetY" => 1,
+                 "predicate" => here
+               }),
+               spares.("explosion", %{"type" => "weather_check", "raining" => true}),
+               spares.("drowning", %{
+                 "type" => "entity_properties",
+                 "entity" => "this",
+                 "predicate" => %{"team" => "dry"}
+               }),
+               spares.("freezing", chance)
+             ]
+           }
+         }}
+      ])
+
+      swap = fn tags ->
+        prepared = TagSwap.prepare(tags)
+        answers = Requirements.prepare(tags)
+        TagSwap.commit(prepared, answers)
+      end
+
+      swap.(Datapacks.tags_at_start!(ctx.base))
+      on_exit(fn -> swap.(Tags.vanilla()) end)
+
+      TestPlayer.save(ctx, ctx.pose, Inventory.new())
+      {_client, pid} = TestPlayer.login(ctx)
+      command(ctx, "gamemode survival @p")
+      command(ctx, "summon husk ~ ~2 ~2 {NoAI:1b,Tags:[asking],Health:20f}")
+      command(ctx, "scoreboard objectives add points dummy")
+      command(ctx, "team add dry")
+      still(ctx)
+      husk = "@e[tag=asking,limit=1,distance=..9]"
+
+      # What holds for a mob is asked again within half a second.
+      spared = fn target, type, expected ->
+        # Each harder than the one before, which counts however soon it follows.
+        hurts = fn ->
+          harder = Process.put(:harder, Process.get(:harder, 0) + 1) || 0
+          command(ctx, "damage #{target} #{1.1 + harder / 1000} #{type}") =~ "Applied"
+        end
+
+        assert Enum.any?(1..400, fn _ ->
+                 hurts.() != expected or Process.sleep(20) != :ok
+               end),
+               "#{target} #{type}: spared is not #{expected}"
+      end
+
+      for target <- [husk, "@p"] do
+        command(ctx, "time set midnight")
+        command(ctx, "weather clear")
+        boots = "iron_boots[enchantments={\"t:asker\":1}]"
+        command(ctx, "item replace entity #{target} armor.feet with #{boots}")
+        spared.(target, "lightning_bolt", true)
+
+        changes = [
+          {"fall", "time set noon"},
+          {"in_fire", "scoreboard players set #{target} points 3"},
+          {"explosion", "weather rain"},
+          {"drown", "team join dry #{target}"},
+          {"freeze",
+           String.replace("item replace entity #{target} armor.feet with #{boots}", "1}]", "2}]")}
+        ]
+
+        for {type, change} <- changes do
+          spared.(target, type, false)
+          command(ctx, change)
+          spared.(target, type, true)
+        end
+      end
+
+      player = TestConn.state(pid).player
+      assert_in_delta Valimc.Player.Kinetics.attributes(player).jump_strength, 1.42, 1.0e-6
+    end
+
+    # The world's time and weather stand still, and are as before when the test ends.
+    defp still(ctx) do
+      %{clocks: %{"minecraft:overworld" => ticks}} = Attributes.moment(:overworld)
+      for rule <- ~w(time weather), do: command(ctx, "gamerule advance_#{rule} false")
+
+      on_exit(fn ->
+        command(ctx, "time set #{ticks}")
+        command(ctx, "weather clear")
+        :sys.replace_state(Clock, &put_in(&1.data.weather.rain_level, 0.0))
+        TestWait.until(fn -> not Clock.weather().wet end)
+        for rule <- ~w(time weather), do: command(ctx, "gamerule advance_#{rule} true")
+      end)
     end
 
     @tag :capture_log

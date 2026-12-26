@@ -30,7 +30,7 @@ defmodule Valimc.Player.Scores do
   @doc "The read-only criteria whose values changed since the last tick."
   def tick(%{player: player} = state) do
     old = Map.get(state, :recorded) || %{worn: nil, values: %{}}
-    own = Map.take(player.living.attributes, ["minecraft:armor"])
+    own = Map.take(Valimc.Living.attributes(player.living), ["minecraft:armor"])
     worn = {own, for(slot <- @armor, do: Valimc.Menus.Inventory.get(state.inventory, slot))}
 
     armor =

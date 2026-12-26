@@ -89,6 +89,7 @@ pub fn fresh(facts: &LivingFacts, mob_facts: &MobFacts, ty: Type, family: &dyn F
         calls: Vec::new(),
         enchanted: Vec::new(),
         looked: None,
+        asked: Default::default(),
         persistent: false,
         left_handed: false,
         can_pick_up_loot: false,
@@ -431,8 +432,32 @@ const MAP_ORDER: [Slot; 8] = [
     Slot::Saddle,
 ];
 
+/// The stack's own modifiers of attribute `name` in `slot`, or None where it has its item's.
+fn own_modifiers(stack: &Value, name: &str, slot: Slot) -> Option<Vec<(f64, u8)>> {
+    const NAME: &str = "minecraft:attribute_modifiers";
+    let Some(own) = super::items::component(stack, NAME) else {
+        return super::items::removed(stack, NAME).then(Vec::new);
+    };
+    let read = |entry: &Value| {
+        let map = entry.as_map()?;
+        let text = |key: &str| {
+            let value = map.get(&Value::Binary(key.as_bytes().to_vec()))?;
+            std::str::from_utf8(value.as_binary()?).ok()
+        };
+        let slots = super::facts::slot_group(text("slot").unwrap_or("any")).ok()?;
+        let amount = map.get(&Value::Binary(b"amount".to_vec()))?.as_number()?;
+        let operation = match text("operation")? {
+            "add_value" => 0,
+            "add_multiplied_base" => 1,
+            _ => 2,
+        };
+        (text("type")? == name && slots & (1 << slot as usize) != 0).then_some((amount, operation))
+    };
+    Some(own.as_list()?.iter().filter_map(read).collect())
+}
+
 /// `Mob.value/3` (`getAttributeValue`): the base, its override's modifiers
-/// and the stock modifiers of the equipment in its slots.
+/// and those of the equipment in its slots and of its enchantments.
 pub fn value(
     facts: &LivingFacts,
     mob_facts: &MobFacts,
@@ -456,10 +481,21 @@ pub fn value(
         let Some(id) = super::items::item_id(stack) else {
             continue;
         };
-        for m in &facts.item(id).modifiers {
-            if m.attribute == attribute && m.slots & (1 << slot as usize) != 0 {
-                modifiers.push((m.amount, m.operation));
+        match own_modifiers(stack, &fact.name, slot) {
+            Some(own) => modifiers.extend(own),
+            None => {
+                for m in &facts.item(id).modifiers {
+                    if m.attribute == attribute && m.slots & (1 << slot as usize) != 0 {
+                        modifiers.push((m.amount, m.operation));
+                    }
+                }
             }
+        }
+        let enchanted = enchantments::levels(stack);
+        if !enchanted.is_empty() {
+            let enchanted = facts.enchant.attribute_modifiers(&enchanted, slot);
+            let enchanted = enchanted.into_iter().filter(|m| m.0 == fact.name);
+            modifiers.extend(enchanted.map(|(_, _, amount, op)| (amount as f64, op)));
         }
     }
     let base = base(facts, mob_facts, ty, &mob.attributes, attribute);

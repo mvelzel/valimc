@@ -148,6 +148,8 @@ pub struct EntityView {
     pub equipment: Vec<(u8, i32)>,
     /// A player's game mode (`"survival"`...) and food level.
     pub player: Option<(String, i32)>,
+    /// What the questions of its own enchantments are.
+    pub answers: Vec<Answer>,
 }
 
 pub const ON_FIRE: u8 = 1;
@@ -169,6 +171,8 @@ pub struct Context<'a> {
     pub thundering: bool,
     /// `location_check`'s block at the origin and its sky.
     pub block: Option<(u16, bool)>,
+    /// What the questions of the enchantments are; false for any other.
+    pub answers: &'a [Answer],
 }
 
 impl Engine {
@@ -223,6 +227,7 @@ impl Engine {
                 tag.as_ref().is_none_or(|t| mob.block_tag(block, t))
                     && sky.is_none_or(|s| s == can_see)
             }),
+            Condition::Asked(number) => ctx.answers.contains(&(*number, level, true)),
         }
     }
 
@@ -397,6 +402,18 @@ impl Engine {
             }
         }
         out
+    }
+
+    /// The questions of `enchantments`, each with the level it is asked at.
+    pub fn questions<'a>(
+        &'a self,
+        enchantments: &'a [(&str, i32)],
+    ) -> impl Iterator<Item = (&'a Question, i32)> {
+        let asking = enchantments.iter().filter(|_| self.asks);
+        asking.flat_map(|(name, level)| {
+            let questions = self.get(name).map_or(&[][..], |d| &d.questions);
+            questions.iter().map(|question| (question, *level))
+        })
     }
 
     /// Whether enchantment `name` does anything as its bearer comes to another block.
