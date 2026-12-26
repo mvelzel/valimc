@@ -1659,20 +1659,10 @@ defmodule Valimc.World.Region do
     {section, sections} =
       Map.get_and_update!(state.sections, key, &{&1, %{&1 | resource: resource}})
 
-    knotted =
-      if Store.has_type?(resource.entities.store, "minecraft:leash_knot"),
-        do: MapSet.put(state.knotted, key),
-        else: MapSet.delete(state.knotted, key)
-
-    fleet =
-      if Valimc.World.Section.fleet?(resource.entities.store),
-        do: MapSet.put(state.fleet, key),
-        else: MapSet.delete(state.fleet, key)
-
-    busy =
-      if Valimc.World.Section.write_busy(resource) != nil,
-        do: MapSet.put(state.busy, key),
-        else: MapSet.delete(state.busy, key)
+    store = resource.entities.store
+    knotted = marked(state.knotted, key, Store.has_type?(store, "minecraft:leash_knot"))
+    fleet = marked(state.fleet, key, Valimc.World.Section.fleet?(store))
+    busy = marked(state.busy, key, Valimc.World.Section.write_busy(resource) != nil)
 
     %{
       state
@@ -1683,6 +1673,20 @@ defmodule Valimc.World.Region do
         busy: busy,
         touched: touch(state.touched, key, section.resource, resource)
     }
+  end
+
+  # What was `entered` and came back the very same is as it is.
+  defp put_changed(state, key, entered, resource),
+    do:
+      if(:erts_debug.same(entered, resource), do: state, else: put_resource(state, key, resource))
+
+  # Mostly a section is in the set, or out of it, as it was.
+  defp marked(set, key, in?) do
+    cond do
+      MapSet.member?(set, key) == in? -> set
+      in? -> MapSet.put(set, key)
+      true -> MapSet.delete(set, key)
+    end
   end
 
   # A section whose storage and stored parts are what they were has nothing
@@ -2447,8 +2451,10 @@ defmodule Valimc.World.Region do
   end
 
   # The section `key` changed by `change`, and what that did to the others.
-  defp within(state, key, change),
-    do: state |> put_resource(key, change.(enter(state, key))) |> deliver_rules(key)
+  defp within(state, key, change) do
+    entered = enter(state, key)
+    state |> put_changed(key, entered, change.(entered)) |> deliver_rules(key)
+  end
 
   # The entity phase: each section up to its mobs' turns, the turns of all
   # (`MobTurns`), then each from there.
@@ -2468,8 +2474,9 @@ defmodule Valimc.World.Region do
       ProfileWork.phase(:mob_calls, fn ->
         Enum.flat_map_reduce(steps, state, fn
           {key, {:moving, _}}, acc ->
-            {resource, call} = RegionData.mob_turns(enter(acc, key))
-            {if(call, do: [{key, call}], else: []), put_resource(acc, key, resource)}
+            entered = enter(acc, key)
+            {resource, call} = RegionData.mob_turns(entered)
+            {if(call, do: [{key, call}], else: []), put_changed(acc, key, entered, resource)}
 
           _, acc ->
             {[], acc}
@@ -2479,10 +2486,32 @@ defmodule Valimc.World.Region do
     did = ProfileWork.phase(:mobs, fn -> MobTurns.run(calls) end)
 
     ProfileWork.phase(:entities, fn ->
-      Enum.reduce(steps, state, fn {key, step}, acc ->
-        resource = RegionData.after_mobs(enter(acc, key), step, did[key], now)
-        acc |> put_resource(key, resource) |> deliver_rules(key)
+      steps
+      |> Enum.reduce(state, fn
+        {_, :idle}, acc -> acc
+        {key, step}, acc -> within(acc, key, &RegionData.after_mobs(&1, step, did[key], now))
       end)
+      |> contacts(steps)
+      |> track(keys)
+    end)
+  end
+
+  # Where every entity is now, its section's or another's.
+  defp contacts(state, steps) do
+    moved = for {key, step} <- steps, step != :idle, do: key
+    near = if moved == [], do: [], else: Rules.contact_sections(enter(state, hd(moved)))
+
+    for key <- moved, near == :all or key in near, reduce: state do
+      acc -> within(acc, key, &RegionData.redstone_contacts/1)
+    end
+  end
+
+  # What a section tracks and publishes touches nothing another reads.
+  defp track(state, keys) do
+    Enum.reduce(keys, state, fn key, acc ->
+      %{^key => section} = acc.sections
+      resource = RegionData.track_entities(section.resource)
+      %{acc | sections: %{acc.sections | key => %{section | resource: resource}}}
     end)
   end
 
@@ -2496,9 +2525,7 @@ defmodule Valimc.World.Region do
           if TickPipeline.idle?(acc.sections[key].resource, phase) do
             acc
           else
-            acc
-            |> put_resource(key, TickPipeline.run(enter(acc, key), phase, tick, now))
-            |> deliver_rules(key)
+            within(acc, key, &TickPipeline.run(&1, phase, tick, now))
           end
         end)
       end)

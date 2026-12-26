@@ -83,7 +83,7 @@ pub(crate) fn rules() -> NifResult<Rules<'static>> {
     })
 }
 
-fn fail(reason: Atom) -> rustler::Error {
+pub(crate) fn fail(reason: Atom) -> rustler::Error {
     rustler::Error::Term(Box::new(reason))
 }
 
@@ -754,7 +754,7 @@ fn mob_section_records<'a>(
 }
 
 /// Takes mobs `ids` out whole, for a sibling section of the group
-/// (`mob_section_put/2`): `{:ok, parcel}`.
+/// (`mob_section_put/4`): `{:ok, parcel}`.
 #[rustler::nif]
 fn mob_section_take(
     env: Env,
@@ -775,21 +775,24 @@ fn mob_section_take(
     Ok((atoms::ok(), ResourceArc::new(MobParcel(Mutex::new(out)))))
 }
 
-/// Puts a parcel's mob in as mob `id` (the id its store gave it): `{:ok,
-/// {id, position, row}}`, or `{:error, reason}` with the parcel kept.
+/// Puts a parcel's mob in as mob `id` (the id its store gave it), handed on
+/// `hops` times now: `{:ok, {id, position, row}}`, or `{:error, reason}` with
+/// the parcel kept.
 #[rustler::nif]
 fn mob_section_put<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
     parcel: ResourceArc<MobParcel>,
     id: i32,
+    hops: u64,
 ) -> NifResult<Term<'a>> {
     let rules = rules()?;
     let mut inner = owned(env, &res)?;
     let mut mobs = parcel.0.lock().map_err(|_| fail(atoms::poisoned()))?;
-    let Some((_, slot)) = mobs.pop() else {
+    let Some((_, mut slot)) = mobs.pop() else {
         return Ok((atoms::error(), atoms::missing()).encode(env));
     };
+    slot.mob.hops = hops;
     let shown = slot.shown.clone();
     match inner.section.insert(id, slot.mob.clone(), None) {
         Ok(()) => {

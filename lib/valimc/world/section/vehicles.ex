@@ -27,7 +27,7 @@ defmodule Valimc.World.Section.Vehicles do
       Riding.sync(state)
     else
       state = fallen_out(state)
-      {boats, carts} = ticking(state)
+      {state, boats, carts} = ticking(state)
       {state, in_boats} = Boats.tick(state, boats)
       {state, in_carts} = Carts.tick(state, carts)
 
@@ -49,16 +49,96 @@ defmodule Valimc.World.Section.Vehicles do
         do: (acc -> change_group_entry(acc, acc.key, acc.entities.store, id, :remove))
   end
 
+  # Those that tick now; the others rest on.
   defp ticking(state) do
     store = state.entities.store
 
-    for id <- Spatial.vehicles(store.spatial),
-        %{entity: e} = entry <- [store.entries[id]],
-        MapSet.member?(state.tickets.simulated, Grid.chunk_key(e.x, e.z)),
-        not Store.simulated?(entry, state.game_tick) do
-      {id, entry}
+    simulated =
+      for id <- Spatial.vehicles(store.spatial),
+          %{entity: e} = entry <- [store.entries[id]],
+          MapSet.member?(state.tickets.simulated, Grid.chunk_key(e.x, e.z)),
+          not Store.simulated?(entry, state.game_tick) do
+        {id, entry}
+      end
+
+    {resting, moving} = Enum.split_with(simulated, &rests?(state, &1))
+
+    {boats, carts} =
+      Enum.split_with(moving, fn {_, %{body: %{type: type}}} -> Boat.boat?(type) end)
+
+    resting = Map.take(state.resting_carts, Enum.map(resting, &elem(&1, 0)))
+    {%{state | resting_carts: resting}, boats, carts}
+  end
+
+  # How far around a resting vehicle anything that moves ends its rest: past
+  # what `around/3` and the kernel read.
+  @alone 7
+
+  @doc """
+  The vehicles `ids`, whose tick changed nothing and did nothing, may rest
+  (VMC-100): while nobody is near one, each tick would be the same again
+  until its body, a block around it or the border changes.
+  """
+  def rest(state, ids) do
+    border = border(state)
+
+    resting =
+      for id <- ids,
+          %{entity: e, body: body} <- [state.entities.store.entries[id]],
+          chunks = chunks_around(e),
+          read = Enum.map(chunks, &published(state, &1)),
+          Enum.all?(read),
+          into: %{},
+          do: {id, {body, {e.x, e.y, e.z}, chunks, read, border}}
+
+    %{state | resting_carts: Map.merge(state.resting_carts, resting)}
+  end
+
+  defp rests?(%{resting_carts: none}, _vehicle) when none == %{}, do: false
+
+  defp rests?(state, {id, %{entity: e, body: body}}) do
+    case state.resting_carts do
+      %{^id => {^body, at, chunks, read, border}} ->
+        at == {e.x, e.y, e.z} and Enum.map(chunks, &published(state, &1)) == read and
+          border(state) == border and alone?(state, id, at, chunks)
+
+      _ ->
+        false
     end
-    |> Enum.split_with(fn {_, %{body: %{type: type}}} -> Boat.boat?(type) end)
+  end
+
+  defp chunks_around(%{x: x, z: z}),
+    do:
+      Enum.uniq(
+        for dx <- [-@alone, @alone], dz <- [-@alone, @alone], do: Grid.chunk_key(x + dx, z + dz)
+      )
+
+  # The blocks of a chunk of the group as they were last published.
+  defp published(state, chunk) do
+    if Grid.region_key(chunk) == state.key do
+      case Items.chunk_publication(state, chunk) do
+        :absent -> nil
+        handle -> handle
+      end
+    end
+  end
+
+  defp alone?(state, id, {x, y, z}, chunks) do
+    near? = fn {ox, oy, oz} ->
+      abs(ox - x) < @alone and abs(oy - y) < @alone and abs(oz - z) < @alone
+    end
+
+    store = state.entities.store
+
+    not Enum.any?(state.player_bodies, &near?.(&1.position)) and
+      not Enum.any?(chunks, fn chunk ->
+        Enum.any?([:mob, :object], fn kind ->
+          Enum.any?(Spatial.ids(store.spatial, chunk, kind), fn other ->
+            %{entity: e} = store.entries[other]
+            other != id and near?.({e.x, e.y, e.z})
+          end)
+        end)
+      end)
   end
 
   @doc """

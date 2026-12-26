@@ -50,22 +50,23 @@ defmodule Valimc.World.SpawnInputs do
   defp section(key, resource, seen) do
     store = resource.entities.store
 
+    rows = bodies(store)
+
     ids =
-      {resource.blocks.ref, store.entries, resource.tickets.simulated, resource.generation.absent,
+      {resource.blocks.ref, rows, resource.tickets.simulated, resource.generation.absent,
        resource.block_entities.entries, resource.structures, native(store)}
 
     # A section none of whose sources changed costs this comparison.
     case seen do
       %{ids: ^ids} -> {%{}, seen}
-      _ -> section(key, resource, seen, ids)
+      _ -> section(key, resource, seen, ids, rows)
     end
   end
 
-  defp section(key, resource, seen, ids) do
+  defp section(key, resource, seen, ids, rows) do
     store = resource.entities.store
     simulated = resource.tickets.simulated
     absent = resource.generation.absent
-    entries = store.entries
     block_entities = resource.block_entities.entries
 
     kept = %{
@@ -74,7 +75,7 @@ defmodule Valimc.World.SpawnInputs do
       native: native(store),
       simulated: simulated,
       absent: absent,
-      entries: entries,
+      rows: rows,
       block_entities: block_entities,
       structures: resource.structures
     }
@@ -87,18 +88,7 @@ defmodule Valimc.World.SpawnInputs do
       |> changed(:absent, absent, seen, &NativeMobs.simulated_mask(key, &1))
       |> changed(:structures, kept.structures, seen, &Map.to_list/1)
 
-    # The owner's mobs and bodies: their rows depend on the entries and on
-    # which chunks simulate.
-    {change, kept} =
-      if same?(seen, :entries, entries) and same?(seen, :simulated, simulated) do
-        {change, Map.put(kept, :rows, seen.rows)}
-      else
-        rows = bodies(entries)
-
-        if Map.get(seen, :rows) == rows,
-          do: {change, Map.put(kept, :rows, rows)},
-          else: {Map.put(change, :bodies, rows), Map.put(kept, :rows, rows)}
-      end
+    change = changed(change, :bodies, rows, %{bodies: seen[:rows]}, & &1)
 
     # The spawner blocks, parsed once per compound.
     if same?(seen, :block_entities, block_entities) do
@@ -126,8 +116,11 @@ defmodule Valimc.World.SpawnInputs do
   The boxes of a section's bodies that are not mobs (a mob's section's
   census counts it, VMC-081d).
   """
-  def bodies(entries),
-    do: for({_, %{kind: :object, entity: e, body: %{type: type}}} <- entries, do: box(type, e))
+  def bodies(%{spatial: spatial, entries: entries}) do
+    for id <- Valimc.Entity.Spatial.objects(spatial),
+        %{entity: e, body: %{type: type}} <- [entries[id]],
+        do: box(type, e)
+  end
 
   defp box(type, %{x: x, y: y, z: z}) do
     %{width: w, height: h} = EntityTypes.fetch(type)

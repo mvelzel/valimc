@@ -121,7 +121,7 @@ pub struct Slot {
     pub row: Option<Box<super::publish::RowKey>>,
     /// What its owner's observers were last sent of it (`crate::tracker`),
     /// None until its owner starts tracking it here.
-    pub tracker: Option<crate::tracker::Tracker>,
+    pub tracker: Option<Box<crate::tracker::Followed>>,
     /// Noted for the spawn census since its last refresh.
     noted: bool,
     /// Its travel attributes as its attribute overrides last gave them
@@ -235,6 +235,32 @@ pub struct MobSection {
     mount_ids: HashMap<[u8; 16], i32>,
     /// Those of the sections around, for its tick (`guests`).
     mounts_around: Vec<(i32, Mount)>,
+    /// Each chunk's sheet and sights as its owner last published them
+    /// (`crate::tracker::Followed`).
+    pub sheets: BTreeMap<(i32, i32), (Vec<u8>, Vec<u8>)>,
+}
+
+/// The ticks a section's chunks owe their mobs' timers.
+pub enum Owed {
+    Each(std::collections::HashMap<(i32, i32), u32>),
+    /// One by each chunk of the section `at` whose bit is set, `z * 8 + x`.
+    One {
+        at: (i32, i32),
+        mask: u64,
+    },
+}
+
+impl Owed {
+    pub fn ticks(&self, chunk: (i32, i32)) -> u32 {
+        match self {
+            Owed::Each(ticks) => ticks.get(&chunk).copied().unwrap_or(0),
+            Owed::One { at, mask } => {
+                let (x, z) = (chunk.0 - at.0 * 8, chunk.1 - at.1 * 8);
+                let inside = (0..8).contains(&x) && (0..8).contains(&z);
+                u32::from(inside && mask & (1 << (z * 8 + x)) != 0)
+            }
+        }
+    }
 }
 
 /// A chunk's ageing clock (`MobSection::clocks`).
@@ -271,6 +297,7 @@ impl MobSection {
             mounts: BTreeMap::new(),
             mount_ids: HashMap::new(),
             mounts_around: Vec::new(),
+            sheets: BTreeMap::new(),
         }
     }
 
@@ -323,22 +350,19 @@ impl MobSection {
         self.timed.iter().copied()
     }
 
-    /// Ages the chunks of `budget` (ticks owed by chunk, at game tick
-    /// `tick`) on their clocks; whether any holds a mob.
-    pub fn age_clocks(
-        &mut self,
-        budget: &std::collections::HashMap<(i32, i32), u32>,
-        tick: Option<i64>,
-    ) -> bool {
+    /// Ages the chunks of `owed`, at game tick `tick`, on their clocks; whether
+    /// any holds a mob. Only its mobs read a chunk's clock, each from where it
+    /// stood as the mob came: one without mobs stands still.
+    pub fn age_clocks(&mut self, owed: &Owed, tick: Option<i64>) -> bool {
         let mut held = false;
-        for (&chunk, &ticks) in budget {
-            if ticks == 0 {
-                continue;
+        for &chunk in self.chunks.keys() {
+            let ticks = owed.ticks(chunk);
+            if ticks > 0 {
+                let clock = self.clocks.entry(chunk).or_default();
+                clock.total += ticks as u64;
+                clock.tick = tick;
+                held = true;
             }
-            let clock = self.clocks.entry(chunk).or_default();
-            clock.total += ticks as u64;
-            clock.tick = tick;
-            held |= self.chunks.contains_key(&chunk);
         }
         held
     }
@@ -1471,7 +1495,7 @@ mod tests {
                 back.lived = slot.lived;
             }
             eager(&s, &mut expected, &budget, Some(t));
-            age(&mut s, &budget, Some(t), void);
+            age(&mut s, &Owed::Each(budget.clone()), Some(t), void);
             // Resting mobs leave the visited set once their timers rest.
             if t >= 4 {
                 assert!(!s.timed().any(|id| id == 2), "tick {t}");

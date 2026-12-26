@@ -4,6 +4,7 @@
     python3 scripts/heavy.py --measure python3 bench/swarm.py run together --players 100 --server valimc=RELEASE
     python3 scripts/heavy.py --measure python3 bench/swarm.py run apart build --players 50 100 200 --server ...
     python3 scripts/heavy.py --measure python3 bench/swarm.py again RECORD.json [--server ...]
+    python3 scripts/heavy.py --measure python3 bench/swarm.py run together --players 200 400 800 --to-limit --server ...
     python3 bench/swarm.py show RECORD.json...
     python3 bench/swarm.py list
 
@@ -586,6 +587,25 @@ def record(work, kind, target, options, attempt=1):
     path = RESULTS / f"{now:%Y%m%d-%H%M%S}-{kind}-{work['name']}-{work['players']}.json"
     path.write_text(json.dumps(whole, indent=1) + '\n')
     show(path)
+    return whole
+
+
+def keeps_up(whole):
+    """Whether its clients saw twenty ticks a second, all of them to the end."""
+    clients = whole['result']['clients']
+    second = clients['twenty_ticks']
+    return (clients['timing']['playing_at_end'] >= whole['workload']['players']
+            and bool(second and second.get('count')) and second['p50_ms'] <= 1050)
+
+
+def curve(rows):
+    print(f"\n{'':22}{'players':>8}{'twenty ticks':>14}{'answer p50/p99':>18}{'cores':>7}{'MiB':>7}")
+    for whole in rows:
+        clients, server = whole['result']['clients'], whole['result']['server']
+        answer, second = clients['answer'] or {}, clients['twenty_ticks'] or {}
+        print(f"{whole['target']['kind'] + ' ' + whole['workload']['name']:22}{whole['workload']['players']:>8}"
+              f"{second.get('p50_ms', 0):>11.0f} ms{answer.get('p50_ms', 0):>10.0f} / {answer.get('p99_ms', 0):<5.0f}"
+              f"{server['cores_used']:>7}{server['memory_mib']:>7}{'' if keeps_up(whole) else '  behind'}")
 
 
 def show(path):
@@ -632,6 +652,8 @@ def main():
     run.add_argument('--players', type=int, nargs='+', default=[50])
     run.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='change a field of the workload')
     run.add_argument('--places', metavar='RECORD.json', help='put each client where it was in this record')
+    run.add_argument('--to-limit', action='store_true',
+                     help='no more players on a server once it falls below twenty ticks a second')
     again.add_argument('record')
     for each in (run, again):
         each.add_argument('--server', action='append', default=[], metavar='NAME=PATH')
@@ -674,11 +696,18 @@ def main():
                 work['commands'] = [SAFE, 'tp @s {x} {y} {z}']
     if not servers:
         parser.error('--server is needed')
+    rows, behind = [], set()
     for work in works:
         if options.restart:
             work['commands'] = [*work['commands'], 'item replace entity @s hotbar.4 with minecraft:stick {count}']
         for kind, target in servers:
-            record(work, kind, target, options)
+            if (kind, work['name']) in behind:
+                continue
+            rows.append(record(work, kind, target, options))
+            if options.command == 'run' and options.to_limit and not keeps_up(rows[-1]):
+                behind.add((kind, work['name']))
+    if len(rows) > 1:
+        curve(sorted(rows, key=lambda row: (row['workload']['name'], row['target']['kind'])))
 
 
 if __name__ == '__main__':

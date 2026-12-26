@@ -16,7 +16,7 @@ defmodule Valimc.EntityPublicationTest do
   defp pass(rows, sources \\ [], frame \\ <<>>) do
     held = for {_, row} <- rows, {id, view} <- row, into: %{}, do: {id, view}
     gone = for {id, nil} <- sources, into: %{}, do: {id, nil}
-    %{views: Map.merge(gone, held), rows: rows, sources: sources, frame: frame}
+    %{views: Map.merge(gone, held), rows: rows, sources: sources, sheets: [], frame: frame}
   end
 
   test "every kind shares chunk rows; only named rows are rewritten and empty ones retire" do

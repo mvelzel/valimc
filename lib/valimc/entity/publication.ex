@@ -24,6 +24,11 @@ defmodule Valimc.Entity.Publication do
   An observer forwards, for each entity it tracks, the packets of the frames
   after the view it spawned from; one that fell behind the ring resyncs.
 
+  `{{:sheet, chunk}, tick, sheet, sights}` rows hold where the chunk's native
+  mobs are and what an observer spawns each with (`Valimc.Entity.Sheet`) and
+  their sights. Their other rows are written only when something other than
+  their motion changed, and are read over their sheet.
+
   Compact `{:colliders, chunk}` rows hold only solid entity boxes and their
   handoff generations. Their stamps change with the boxes, so stationary
   player physics can invalidate a cached fit when a shulker's lid animates.
@@ -38,7 +43,7 @@ defmodule Valimc.Entity.Publication do
   (`:entity_index`).
   """
 
-  alias Valimc.Entity.Observer
+  alias Valimc.Entity.{NativeBody, Observer, Sheet}
 
   @ring 64
 
@@ -54,13 +59,20 @@ defmodule Valimc.Entity.Publication do
   Publish a tracking pass (`Valimc.Entity.Tracking.pass/6`) as of tick
   `tick`: the views that changed (nil for one gone), the chunks where one did
   with all they hold (one that holds nothing retires), the changed
-  sources (one row per entity, `{{:entity_source, id}, view}`) and its frame
+  sources (one row per entity, `{{:entity_source, id}, view}`), the changed
+  sheets (`[{chunk, sheet, sights}]`, both empty for a chunk that holds no
+  native mob now) and its frame
   (a binary of frame entries; an empty one is not written).
   """
   def publish(table, epoch, tick, publication) do
-    %{views: views, rows: rows, sources: sources, frame: frame} = publication
+    %{views: views, rows: rows, sources: sources, sheets: sheets, frame: frame} = publication
 
     # Before the rows that name them.
+    Enum.each(sheets, fn
+      {chunk, <<>>, _} -> :ets.delete(table, {:sheet, chunk})
+      {chunk, sheet, sights} -> :ets.insert(table, {{:sheet, chunk}, tick, sheet, sights})
+    end)
+
     Enum.each(views, fn
       {id, nil} -> :ets.delete(table, {:entity, id})
       {id, view} -> :ets.insert(table, {{:entity, id}, tick, view})
@@ -71,7 +83,7 @@ defmodule Valimc.Entity.Publication do
       {id, view} -> :ets.insert(table, {{:entity_source, id}, view})
     end)
 
-    if rows != %{} do
+    if rows != %{} or sheets != [] do
       [{:entity_index, index, revision}] = :ets.lookup(table, :entity_index)
 
       {index, revision} =
@@ -90,6 +102,14 @@ defmodule Valimc.Entity.Publication do
             :ets.insert(table, {{:entities, chunk}, stamp, Map.keys(row)})
             :ets.insert(table, {{:sights, chunk}, pack(row)})
             {Map.put(index, chunk, revision + 1), revision + 1}
+        end)
+
+      # Chunks where native mobs only moved.
+      {index, revision} =
+        Enum.reduce(sheets, {index, revision}, fn {chunk, _, _}, {index, revision} = acc ->
+          if is_map_key(index, chunk) and not is_map_key(rows, chunk),
+            do: {%{index | chunk => revision + 1}, revision + 1},
+            else: acc
         end)
 
       :ets.insert(table, {:entity_index, index, revision})
@@ -127,14 +147,41 @@ defmodule Valimc.Entity.Publication do
     # least as new as this one, and what changes meanwhile says so itself.
     newest = :ets.lookup_element(table, :frame_tick, 2, 0)
 
-    for id <- ids,
-        {_, tick, view} <- :ets.lookup(table, {:entity, id}),
-        in_chunk?(view.chunk, chunk),
-        into: %{},
-        do: {id, Map.put(view, :tick, max(tick, newest))}
+    rows =
+      for id <- ids,
+          {_, tick, view} <- :ets.lookup(table, {:entity, id}),
+          in_chunk?(view.chunk, chunk),
+          do: {id, max(tick, newest), view}
+
+    {since, sheet} =
+      if Enum.any?(rows, fn {_, _, view} -> sheeted?(view) end),
+        do: sheet(table, chunk),
+        else: {0, <<>>}
+
+    # A mob its chunk's sheet no longer names just left it.
+    for {id, tick, view} <- rows, view = placed(view, id, sheet), into: %{} do
+      {id, Map.put(view, :tick, max(tick, since))}
+    end
   rescue
     ArgumentError -> %{}
   end
+
+  defp sheeted?(%{sheet: true}), do: true
+  defp sheeted?(_view), do: false
+
+  defp sheet(table, chunk) do
+    case :ets.lookup(table, {:sheet, chunk}) do
+      [{_, tick, sheet, _}] -> {tick, sheet}
+      [] -> {0, <<>>}
+    end
+  end
+
+  defp placed(%{sheet: true} = view, id, sheet) do
+    entry = Sheet.find(sheet, id)
+    if entry, do: Sheet.row(view, entry)
+  end
+
+  defp placed(view, _id, _sheet), do: view
 
   # A chunk's still entities have a row of their own.
   defp in_chunk?({x, z}, {x, z, :still}), do: true
@@ -146,7 +193,14 @@ defmodule Valimc.Entity.Publication do
   chunks, ownership generation, x and z, its tracker and what tells the map in
   an item frame from another, as `Valimc.Session.EntitySight` reads them.
   """
-  def sights(table, chunk), do: :ets.lookup_element(table, {:sights, chunk}, 2, <<>>)
+  def sights(table, chunk) do
+    others = :ets.lookup_element(table, {:sights, chunk}, 2, <<>>)
+
+    case :ets.lookup_element(table, {:sheet, chunk}, 4, <<>>) do
+      native when others == <<>> -> native
+      native -> others <> native
+    end
+  end
 
   @ranges %{
     item: Valimc.Data.EntityTypes.tracking_range("item"),
@@ -155,7 +209,7 @@ defmodule Valimc.Entity.Publication do
   }
 
   defp pack(row) do
-    for {id, %{kind: kind, at: {x, _, z}} = view} <- row, into: <<>> do
+    for {id, %{kind: kind, at: {x, _, z}} = view} <- row, not sheeted?(view), into: <<>> do
       <<id::32-signed, flags(view), Map.get(view, :range) || Map.get(@ranges, kind, 0)::16,
         Map.get(view, :ownership_generation, 0)::64, x::float-64, z::float-64,
         Map.get(view, :tracker, 0)::64-signed, Observer.framed(view)::32>>
@@ -255,7 +309,7 @@ defmodule Valimc.Entity.Publication do
 
   @doc "The owner's view of entity `id`, or nil."
   def view(table, id) do
-    :ets.lookup_element(table, {:entity_source, id}, 2, nil)
+    moved(table, :ets.lookup_element(table, {:entity_source, id}, 2, nil))
   rescue
     ArgumentError -> nil
   end
@@ -264,8 +318,25 @@ defmodule Valimc.Entity.Publication do
   def source(table) do
     table
     |> :ets.match({{:entity_source, :"$1"}, :"$2"})
-    |> Map.new(fn [id, view] -> {id, view} end)
+    |> Map.new(fn [id, view] -> {id, moved(table, view)} end)
   end
 
+  # A native mob's view where its chunk's sheet has it.
+  defp moved(table, %{entity_id: id, chunk: chunk, body: %NativeBody{}} = view) do
+    case table |> sheet(chunk) |> elem(1) |> Sheet.find(id) do
+      nil -> view
+      entry -> Sheet.view(view, entry)
+    end
+  end
+
+  defp moved(_table, view), do: view
+
   def source(table, :items), do: source(table)
+
+  @doc "The owner's views of its items alone."
+  def items(table) do
+    :ets.select(table, [
+      {{{:entity_source, :_}, :"$1"}, [{:==, {:map_get, :kind, :"$1"}, :item}], [:"$1"]}
+    ])
+  end
 end

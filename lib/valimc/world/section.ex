@@ -85,6 +85,9 @@ defmodule Valimc.World.Section do
     if which == :simulated, do: simulated, else: present
   end
 
+  @doc "The section's `:simulated` chunks, each with the one tick a tick owes it."
+  def owing(state), do: masks(state).owing
+
   def remember_masks(state), do: %{state | masks: masks(state)}
 
   defp masks(%{tickets: %{simulated: of}, generation: %{absent: absent}} = state) do
@@ -96,6 +99,7 @@ defmodule Valimc.World.Section do
         %{
           of: of,
           absent: absent,
+          owing: Map.from_keys(MapSet.to_list(of), 1),
           simulated: Valimc.Entity.NativeMobs.simulated_mask(state.key, of),
           present:
             Valimc.Entity.NativeMobs.simulated_mask(state.key, MapSet.difference(of, absent))
@@ -126,9 +130,18 @@ defmodule Valimc.World.Section do
 
   @doc "Those of `near_stores/1` that `fleet/1` has."
   def near_fleet(%{fleet: %MapSet{} = fleet} = state) do
+    own = if fleet?(state.entities.store), do: [{state.key, state.entities.store}], else: []
+
     if MapSet.size(fleet) == 0,
-      do: if(fleet?(state.entities.store), do: [{state.key, state.entities.store}], else: []),
-      else: for({_, store} = held <- near_stores(state), fleet?(store), do: held)
+      do: own,
+      else:
+        own ++
+          for(
+            key <- beside(state.key),
+            MapSet.member?(fleet, key),
+            %{^key => %{entities: store}} <- [state.siblings],
+            do: {key, store}
+          )
   end
 
   def near_fleet(state), do: for({_, store} = held <- near_stores(state), fleet?(store), do: held)
@@ -539,7 +552,8 @@ defmodule Valimc.World.Section do
         store.views,
         {state.player_views, %{}},
         store.ledger.outgoing,
-        state.entities.tracking.tick
+        state.entities.tracking.tick,
+        native: store.native
       )
 
     :ok = Publication.publish(state.publication, state.epoch, tracking.tick, publication)

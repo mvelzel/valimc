@@ -1311,6 +1311,33 @@ impl ColumnStore {
         )
     }
 
+    /// Whether the cells of `xs` × `ys` × `zs` in region chunk `chunk` hold
+    /// one of `class` (`cell_count`), or the region does not count them.
+    pub fn may_touch(
+        &self,
+        class: usize,
+        chunk: (i32, i32),
+        xs: std::ops::RangeInclusive<i32>,
+        ys: std::ops::RangeInclusive<i32>,
+        zs: std::ops::RangeInclusive<i32>,
+    ) -> bool {
+        if !self.cells.installed() {
+            return true;
+        }
+        if self.cells.of(self.local(chunk), class) == 0 {
+            return false;
+        }
+        let within = |r: std::ops::RangeInclusive<i32>, c: i32| {
+            *r.start().max(&(c << 4))..=*r.end().min(&((c << 4) + 15))
+        };
+        within(zs, chunk.1).any(|z| {
+            ys.clone().any(|y| {
+                within(xs.clone(), chunk.0)
+                    .any(|x| self.get(x, y, z).is_ok_and(|s| self.cells.is(s, class)))
+            })
+        })
+    }
+
     /// Region chunk `chunk`'s index in per-chunk tables and its column (the
     /// base profile's while untouched), for random ticks.
     pub fn random_column(&self, chunk: (i32, i32)) -> (usize, &Column) {

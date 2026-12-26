@@ -76,6 +76,30 @@ defmodule Valimc.ItemRestTest do
     assert Store.settled(lazy, lazy.entries[d]).motion.age == eager.entries[d].motion.age
   end
 
+  test "an item whose slide no longer moves it is as it was, so that it may rest" do
+    step = fn slide, next ->
+      motion = %ItemMotionState{on_ground: true, velocity: {slide, 0.0, 0.0}}
+      {store, id} = item(Store.new(), 1, 2.5, motion)
+      {store, []} = Store.age_chunks(store, %{{0, 0} => 1}, -64, 1)
+      %{motion: motion, revision: revision} = store.entries[id]
+
+      step = %{
+        id: id,
+        revision: revision,
+        position: {next, 64.0, 0.5},
+        motion: %{motion | velocity: {slide / 2, 0.0, 0.0}}
+      }
+
+      {:ok, stepped, _} = Store.advance(store, {0, 0}, store.epoch, [step])
+      stepped.entries[id].revision == revision
+    end
+
+    assert step.(1.0e-300, 2.5)
+    # One that still creeps on, or may yet, goes on.
+    refute step.(1.0e-3, 2.501)
+    refute step.(1.0e-16, 2.5)
+  end
+
   test "a change through the store wakes a resting item with its settled counters" do
     {store, id} = item(Store.new(), 1, 2.5, %ItemMotionState{age: 10, on_ground: true})
     {store, []} = Store.age_chunks(store, %{{0, 0} => 1}, -64, 1)

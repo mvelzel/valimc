@@ -11,8 +11,9 @@
 
 use crate::mob_section::{self as ms, MobSectionRes};
 use rustler::{Atom, Binary, Env, NifResult, ResourceArc, Term};
-use std::collections::HashMap;
-use valimc_core::tracker::{self, PacketIds, Seen, Tracker};
+use std::collections::{BTreeMap, HashMap};
+use valimc_core::mobs::model::Body;
+use valimc_core::tracker::{self, Followed, PacketIds, Seen, Tracker};
 
 mod atoms {
     rustler::atoms! { all }
@@ -26,20 +27,26 @@ fn f64_at(b: &[u8], at: usize) -> f64 {
     f64::from_be_bytes(b[at..at + 8].try_into().unwrap())
 }
 
-/// One section tick of its native mobs' trackers: `{frame, spawns}`.
+/// A chunk's `{chunk, sheet, sights}` as its owner publishes them.
+type Sheet<'a> = ((i32, i32), Binary<'a>, Binary<'a>);
+
+/// One pass over a section's native mobs: `{frame, sheets}`.
 ///
 /// - `mask`: the section's simulated chunks (`NativeMobs.simulated_mask/2`),
-///   or `:all`.
+///   or `:all`; 0 between ticks, where no tracker ticks.
 /// - `fresh`: trackers to start, `<<id::32, base x, y, z, motion x, y, z ::
-///   float-64, ground, yaw, pitch, head>>` each (the angle bytes sent).
+///   float-64, ground, yaw, pitch, head, incarnation::64>>` each (the
+///   angle bytes sent).
 /// - `run`: `[{id, events, changes}]`, the mobs whose view changed, with
 ///   their new entity events and data changes as frame entries.
 /// - `ids`: the packet ids (`valimc_core::tracker::PacketIds`, in order).
+/// - `incarnation`: the number of a tracker started here, for a slot that had
+///   none (its owner did not see it come back); `again`: whether every chunk's
+///   sheet is wanted, not the changed ones alone.
 ///
-/// `spawns` holds, for each mob whose spawn changed, `<<id::32, started,
-/// base x, y, z :: float-64, size::32, add_entity payload>>`; `started` is 1
-/// for a slot that had no tracker (its owner did not see it come back) and
-/// whose tracker starts here, at the tick's state.
+/// `sheets` holds `{chunk, sheet, sights}` of each chunk where something an
+/// observer reads changed (`Followed::sheet`, `Followed::sight`), both empty
+/// for one none of its mobs stands in now.
 #[rustler::nif]
 fn mob_section_track<'a>(
     env: Env<'a>,
@@ -48,7 +55,8 @@ fn mob_section_track<'a>(
     fresh: Binary<'a>,
     run: Vec<(i32, Binary<'a>, Binary<'a>)>,
     ids: (u16, u16, u16, u16, u16, u16, u16),
-) -> NifResult<(Binary<'a>, Binary<'a>)> {
+    (incarnation, again): (i64, bool),
+) -> NifResult<(Binary<'a>, Vec<Sheet<'a>>)> {
     let mask: Option<u64> = match mask.decode::<u64>() {
         Ok(m) => Some(m),
         Err(_) if mask.decode::<Atom>().is_ok_and(|a| a == atoms::all()) => None,
@@ -68,7 +76,7 @@ fn mob_section_track<'a>(
     let section = &mut inner.section;
     let (sx, sz) = section.section;
 
-    let (entries, rest) = fresh.as_chunks::<56>();
+    let (entries, rest) = fresh.as_chunks::<64>();
     if !rest.is_empty() {
         return Err(bad());
     }
@@ -80,7 +88,7 @@ fn mob_section_track<'a>(
         let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
             continue;
         };
-        slot.tracker = Some(Tracker::new(
+        let tracker = Tracker::new(
             [f64_at(e, 4), f64_at(e, 12), f64_at(e, 20)],
             [f64_at(e, 28), f64_at(e, 36), f64_at(e, 44)],
             e[52] == 1,
@@ -88,7 +96,15 @@ fn mob_section_track<'a>(
             e[55],
             ty.facts.update_interval,
             ty.facts.track_deltas,
-        ));
+        );
+        let b = &slot.mob.body;
+        slot.tracker = Some(Box::new(Followed {
+            tracker,
+            seen: seen(slot.mob.position, b, rules.family(ty).precise(b)),
+            data: rules.family(ty).spawn_data(b),
+            incarnation: i64::from_be_bytes(e[56..64].try_into().unwrap()),
+            generation: slot.mob.hops,
+        }));
     }
 
     let named: HashMap<i32, (&[u8], &[u8])> = run
@@ -104,65 +120,85 @@ fn mob_section_track<'a>(
     };
 
     let mut frame = Vec::new();
-    let mut spawns = Vec::new();
+    let mut chunks: BTreeMap<(i32, i32), (Vec<u8>, Vec<u8>)> = BTreeMap::new();
     let all: Vec<i32> = section.ids().collect();
     for id in all {
         let slot = section.peek_kept(id).ok_or_else(bad)?;
-        let named = named.get(&id).copied();
-        if slot.pending || !(named.is_some() || simulated(slot.chunk)) {
-            continue;
-        }
-        let (events, changes) = named.unwrap_or((&[], &[]));
-        let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
-            continue;
-        };
         let b = &slot.mob.body;
-        let seen = Seen {
-            position: slot.mob.position,
-            yaw: b.yaw,
-            pitch: b.pitch,
-            head_yaw: b.head_yaw,
-            velocity: b.velocity,
-            on_ground: b.on_ground,
-            passenger: b.mob.riding.vehicle_id.is_some(),
-            precise: rules.family(ty).precise(b),
+        let Some(ty) = rules.of(&b.entity_type) else {
+            continue;
         };
-        // A slot that came back whole (a parcel the owner did not see leave)
-        // starts a tracker where it is: its owner gives it a new incarnation.
-        let started = slot.tracker.is_none();
-        let t = slot.tracker.get_or_insert_with(|| {
-            Tracker::new(
-                seen.position,
-                seen.velocity,
-                seen.on_ground,
-                (tracker::angle(seen.yaw), tracker::angle(seen.pitch)),
-                tracker::angle(seen.head_yaw),
-                ty.facts.update_interval,
-                ty.facts.track_deltas,
-            )
-        });
-        frame.extend_from_slice(events);
-        if t.tick(id, &seen, changes, &ids, &mut frame) || started {
-            let data = rules.family(ty).spawn_data(b);
-            let payload = tracker::spawn_payload(
-                id,
-                &slot.mob.uuid,
-                ty.facts.id,
-                t.base,
-                t.movement,
-                &seen,
-                data,
-            );
-            spawns.extend_from_slice(&id.to_be_bytes());
-            spawns.push(u8::from(started));
-            for v in t.base {
-                spawns.extend_from_slice(&v.to_be_bytes());
+        if !slot.pending {
+            let now = seen(slot.mob.position, b, rules.family(ty).precise(b));
+            // A slot that came back whole (a parcel the owner did not see
+            // leave) starts a tracker where it is.
+            let f = slot.tracker.get_or_insert_with(|| {
+                let tracker = Tracker::new(
+                    now.position,
+                    now.velocity,
+                    now.on_ground,
+                    (tracker::angle(now.yaw), tracker::angle(now.pitch)),
+                    tracker::angle(now.head_yaw),
+                    ty.facts.update_interval,
+                    ty.facts.track_deltas,
+                );
+                Box::new(Followed {
+                    tracker,
+                    seen: now,
+                    data: 0,
+                    incarnation,
+                    generation: slot.mob.hops,
+                })
+            });
+            f.seen = now;
+            f.generation = slot.mob.hops;
+            f.data = rules.family(ty).spawn_data(b);
+            let named = named.get(&id);
+            if let Some((events, _)) = named {
+                frame.extend_from_slice(events);
             }
-            spawns.extend_from_slice(&(payload.len() as u32).to_be_bytes());
-            spawns.extend_from_slice(&payload);
+            if named.is_some() || simulated(slot.chunk) {
+                let changes = named.map_or(&[][..], |n| n.1);
+                f.tracker.tick(id, &now, changes, &ids, &mut frame);
+            }
+        }
+        if let Some(f) = &slot.tracker {
+            let [x, _, z] = f.seen.position;
+            let chunk = ((x / 16.0).floor() as i32, (z / 16.0).floor() as i32);
+            let (sheet, sights) = chunks.entry(chunk).or_default();
+            f.sheet(id, &slot.mob.uuid, ty.facts.id, sheet);
+            f.sight(id, ty.facts.tracking_range as u16, sights);
         }
     }
-    Ok((crate::bytes(env, frame), crate::bytes(env, spawns)))
+
+    let mut sheets: Vec<Sheet> = Vec::new();
+    for chunk in section.sheets.keys() {
+        if !chunks.contains_key(chunk) {
+            let none = || crate::bytes(env, Vec::new());
+            sheets.push((*chunk, none(), none()));
+        }
+    }
+    for (chunk, now) in &chunks {
+        if again || section.sheets.get(chunk) != Some(now) {
+            let (sheet, sights) = now.clone();
+            sheets.push((*chunk, crate::bytes(env, sheet), crate::bytes(env, sights)));
+        }
+    }
+    section.sheets = chunks;
+    Ok((crate::bytes(env, frame), sheets))
+}
+
+fn seen(position: [f64; 3], body: &Body, precise: bool) -> Seen {
+    Seen {
+        position,
+        yaw: body.yaw,
+        pitch: body.pitch,
+        head_yaw: body.head_yaw,
+        velocity: body.velocity,
+        on_ground: body.on_ground,
+        passenger: body.mob.riding.vehicle_id.is_some(),
+        precise,
+    }
 }
 
 /// Whom a tracker follows, and how its type is tracked.
@@ -234,7 +270,8 @@ fn tracker_parity<'a>(
         interval,
         track_deltas,
     );
-    let spawn = tracker::spawn_payload(id, &uuid, ty, t.base, t.movement, &first, 0);
+    let mut spawn = Vec::new();
+    t.spawn(id, &uuid, ty, 0, &mut spawn);
     let mut frames = Vec::new();
     for (s, c) in seen.iter().zip(&changes) {
         let mut out = Vec::new();

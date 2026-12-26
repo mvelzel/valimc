@@ -47,11 +47,14 @@ defmodule Valimc.Entity.NativeMobs do
     do: Native.dispatch(:mob_section_insert, length(entries), [ref, entries, written])
 
   @doc """
-  One tick of the native mobs' trackers (`Native.mob_section_track/5`,
-  `Valimc.Entity.Tracking`): `{frame, spawns}`.
+  One pass over the native mobs' trackers (`Native.mob_section_track/6`,
+  `Valimc.Entity.Tracking`): `{frame, sheets}`; `again` asks for every chunk's
+  sheet.
   """
-  def track(%__MODULE__{ref: ref}, mask, fresh, run, packet_ids),
-    do: Native.mob_section_track(ref, mask, fresh, run, packet_ids)
+  def track(%__MODULE__{ref: ref}, mask, fresh, run, packet_ids, again) do
+    new = {System.unique_integer([:positive, :monotonic]), again}
+    Native.mob_section_track(ref, mask, fresh, run, packet_ids, new)
+  end
 
   @doc "The section's simulated chunks `chunks` as the tick's 64-bit mask."
   def simulated_mask({sx, sz}, chunks) do
@@ -66,7 +69,8 @@ defmodule Valimc.Entity.NativeMobs do
 
   @doc """
   The native mobs' timers this game tick (`Native.mob_section_age_tick/4`):
-  `budget` the ticks owed by chunk. `[{id, row | nil, events, done}]`.
+  `budget` the ticks owed by chunk (a list), or a mask of the chunks that owe
+  one. `[{id, row | nil, events, done}]`.
   """
   def age(nil, _tick, _budget, _min_y), do: []
   def age(_native, _tick, [], _min_y), do: []

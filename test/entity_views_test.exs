@@ -23,7 +23,8 @@ defmodule Valimc.EntityViewsTest do
 
     gone = for {id, _} <- previous, not is_map_key(views, id), into: views, do: {id, nil}
 
-    Publication.publish(table, epoch, tick, %{views: gone, rows: rows, sources: [], frame: frame})
+    pass = %{views: gone, rows: rows, sources: [], sheets: [], frame: frame}
+    Publication.publish(table, epoch, tick, pass)
   end
 
   test "unchanged sections reuse visibility, including an entirely empty view", c do
@@ -88,7 +89,7 @@ defmodule Valimc.EntityViewsTest do
     stamp = :ets.lookup_element(c.table, {:entities, {1, 0}}, 2)
     revision = Publication.revision(c.table)
     frame = <<1::32, 9::16, 1::32, 7>>
-    pass = %{views: %{}, rows: %{}, sources: [], frame: frame}
+    pass = %{views: %{}, rows: %{}, sources: [], sheets: [], frame: frame}
     :ok = Publication.publish(c.table, c.epoch, 2, pass)
     assert Publication.revision(c.table) == revision
     assert Publication.frames(c.table, 1) == {:ok, 2, [{2, frame}]}

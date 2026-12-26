@@ -150,7 +150,7 @@ defmodule Valimc.MinecartTest do
 
     # The way it is pushed, over a powered activator rail at the end.
     set(ctx.owner, [{{ctx.x + 9, @y - 1, ctx.z}, Blocks.default_state("redstone_block")}])
-    cow(ctx, 1)
+    cow(ctx, 0)
     entity = store(ctx.owner).entries[id].entity
 
     Valimc.TestRegion.replace_section(ctx.owner, fn section ->
@@ -318,6 +318,29 @@ defmodule Valimc.MinecartTest do
     assert entry(ctx.owner, @cow).entity.x > x + 0.2
   end
 
+  test "a resting minecart feels an armour stand that comes to stand in it", ctx do
+    track(ctx, -3, 6)
+    put(ctx, "minecraft:minecart", 0)
+    until(ctx, 40, fn -> Valimc.TestRegion.section(ctx.owner).resting_carts != %{} end)
+    step(ctx, 5)
+    {:ok, stand} = Body.new("minecraft:armor_stand")
+    {x, z} = {ctx.x + 0.5, ctx.z + 0.5}
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(stand, @cow, {x + 0.2, @y * 1.0, z})])
+    step(ctx, 10)
+    assert entry(ctx.owner).entity.x < x - 0.05
+  end
+
+  test "a resting minecart falls once what it stands on goes", ctx do
+    track(ctx, -2, 4)
+    put(ctx, "minecraft:chest_minecart", 0)
+    until(ctx, 40, fn -> Valimc.TestRegion.section(ctx.owner).resting_carts != %{} end)
+    y = entry(ctx.owner).entity.y
+    air = Blocks.default_state("air")
+    set(ctx.owner, [{{ctx.x, @y, ctx.z}, air}])
+    set(ctx.owner, [{{ctx.x, @y - 1, ctx.z}, air}])
+    until(ctx, 10, fn -> entry(ctx.owner).entity.y < y end)
+  end
+
   test "a furnace minecart takes coal, pushes another along and runs out", ctx do
     track(ctx, -4, 30)
     put(ctx, "minecraft:furnace_minecart", 0)
@@ -473,7 +496,7 @@ defmodule Valimc.MinecartTest do
     track(ctx, -2, 6)
     put(ctx, "minecraft:tnt_minecart", 0)
     put(ctx, "minecraft:tnt_minecart", 4, & &1, @other)
-    cow(ctx, 1)
+    cow(ctx, 0)
     shooter = %{uuid: <<5::128>>, id: 5, player: true, type: "minecraft:player"}
 
     hit = %{

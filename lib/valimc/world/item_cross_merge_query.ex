@@ -6,19 +6,21 @@ defmodule Valimc.World.ItemCrossMergeQuery do
   (`Valimc.Entity.Handoffs`), and the neighbour decides.
   """
   alias Valimc.Data.Grid
-  alias Valimc.{Entity.ItemMerge, World}
+  alias Valimc.Entity.{ItemMerge, Spatial}
+  alias Valimc.World
 
   @fields [:entity_id, :uuid, :at, :merge_key, :count, :merge_max, :physical_revision]
 
   # Called at most every 200 ms. Fingerprints are computed on stack changes,
   # never while ticking counters.
-  def scene(dimension, {rx, rz} = key, views) do
+  def scene(dimension, {rx, rz} = key, store) do
     width = Grid.region_size() * 16
 
     donors =
-      views
-      |> Map.values()
-      |> Enum.filter(&(&1.kind == :item and &1.merge_open and border?(&1.at, rx, rz, width)))
+      for id <- Spatial.items(store.spatial),
+          %{merge_open: true} = view <- [store.views[id]],
+          border?(view.at, rx, rz, width),
+          do: view
 
     if donors == [] do
       nil
@@ -27,8 +29,8 @@ defmodule Valimc.World.ItemCrossMergeQuery do
         for x <- (rx - 1)..(rx + 1),
             z <- (rz - 1)..(rz + 1),
             {x, z} != key,
-            view <- Map.values(World.item_snapshot({dimension, x, z})),
-            view.kind == :item and view.merge_open and adjacent?(view.at, rx, rz, width),
+            view <- World.items({dimension, x, z}),
+            view.merge_open and adjacent?(view.at, rx, rz, width),
             do: Map.put(Map.take(view, @fields), :key, {dimension, x, z})
 
       donors = donors |> Enum.map(&Map.take(&1, @fields)) |> Enum.sort_by(& &1.entity_id)

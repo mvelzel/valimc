@@ -56,9 +56,10 @@ defmodule Valimc.World.Section.Waypoints do
   defp transmitting(%{entities: %{store: store}}) do
     for {id, base, own, effects} <- Native.mob_section_waypoints(store.native.ref),
         view = store.views[id],
+        %{x: x, y: y, z: z} = store.entries[id].entity,
         range = range(base, own, effects, view.body),
         range > 0,
-        do: {id, range, view}
+        do: {id, range, %{view | at: {x, y, z}}}
   end
 
   defp range(base, own, effects, body) do

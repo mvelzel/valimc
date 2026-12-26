@@ -210,6 +210,12 @@ defmodule Valimc.Entity.Spatial do
   defp merge_change?(_old, %{kind: :item}), do: true
   defp merge_change?(_old, _view), do: false
 
+  @doc "The ids of the items: awake or resting."
+  def items(%{awake: awake, resting: resting}) when awake == %{} and resting == %{}, do: []
+
+  def items(%{awake: awake, resting: resting}),
+    do: Map.keys(resting) ++ for({_, ids} <- awake, id <- ids, do: id)
+
   @doc "How many items the index holds."
   def item_count(index) do
     Enum.reduce(index.chunks, 0, fn
@@ -283,6 +289,11 @@ defmodule Valimc.Entity.Spatial do
         near?.(chunk),
         id <- ids,
         do: id
+  end
+
+  @doc "The ids of the objects, still ones among them, chunk by chunk."
+  def objects(index) do
+    for {{_, kind}, ids} when kind in [:object, :still] <- index.chunks, id <- ids, do: id
   end
 
   @doc "Whether `id` is an awake item of `chunk`."
@@ -427,6 +438,9 @@ defmodule Valimc.Entity.Spatial do
       set -> Map.put(chunks, key, set)
     end
   end
+
+  @doc "The ids of the entities of `kind` in `chunk`."
+  def ids(%{chunks: chunks}, chunk, kind), do: Map.get(chunks, {chunk, kind}, [])
 
   def in_chunks(index, entries, chunks, kind) do
     for ids <- members(index.chunks, chunks, &{&1, kind}),

@@ -89,9 +89,7 @@ defmodule Valimc.World.EntityViews do
     index = :ets.lookup_element(table, :entity_index, 2, %{})
 
     chunks =
-      Map.new(index, fn {chunk, _} ->
-        stamp = :ets.lookup_element(table, {:entities, chunk}, 2, nil)
-
+      Map.new(index, fn {chunk, stamp} ->
         value =
           case old do
             %{^chunk => {^stamp, _} = row} ->

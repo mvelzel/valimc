@@ -170,6 +170,8 @@ defmodule Valimc.World.RegionData do
     # Whether the section's mobs were last given a vehicle (VMC-046a2,
     # `Section.Riding.sync/2`).
     {:mounted, false},
+    # Its minecarts whose next tick would do nothing (`Section.Vehicles`).
+    {:resting_carts, %{}},
     # The cushions the mobs' section was last given (`Section.Riding.sync/3`).
     {:cushions_seen, %{}},
     # The group's native mob world (VMC-081d, `Native.mob_world_set/2`): its
@@ -480,7 +482,11 @@ defmodule Valimc.World.RegionData do
   def item_tick(state, now) do
     {state, step} = before_mobs(state, now)
     {state, call} = if match?({:moving, _}, step), do: mob_turns(state), else: {state, nil}
-    after_mobs(state, step, call && MobTurns.take(call), now)
+
+    state
+    |> after_mobs(step, call && MobTurns.take(call), now)
+    |> then(&if(step == :idle, do: &1, else: redstone_contacts(&1)))
+    |> track_entities()
   end
 
   @doc """
@@ -506,16 +512,15 @@ defmodule Valimc.World.RegionData do
   @doc "`{state, call | nil}`: the mobs' turns this tick, for `Valimc.World.MobTurns`."
   def mob_turns(state), do: Mobs.turns(state)
 
-  @doc "The entity phase from the mobs' turns on, `did` what they did (nil: they took none)."
-  def after_mobs(state, :idle, _did, _now), do: track_entities(state)
+  @doc """
+  The entity phase from the mobs' turns on, `did` what they did (nil: they took
+  none). `redstone_contacts/1` and `track_entities/1` end it, once every
+  section of the group is here.
+  """
+  def after_mobs(state, :idle, _did, _now), do: state
 
-  def after_mobs(state, step, did, now) do
-    state
-    |> finish_moves(step, did, now)
-    |> drop_deaths()
-    |> redstone_contacts()
-    |> track_entities()
-  end
+  def after_mobs(state, step, did, now),
+    do: state |> finish_moves(step, did, now) |> drop_deaths()
 
   # The entities waited (`simulate_items/2`).
   defp finish_moves(state, :waited, _did, _now), do: state
@@ -552,7 +557,7 @@ defmodule Valimc.World.RegionData do
     # Without debts (most ticks) every simulated chunk owes this tick alone.
     {owed, ready} =
       if state.entities.age_debt == %{} do
-        ready = Map.from_keys(MapSet.to_list(state.tickets.simulated), 1)
+        ready = owing(state)
         {ready, ready}
       else
         owed =
@@ -570,7 +575,8 @@ defmodule Valimc.World.RegionData do
             wake_resting(state),
             ready,
             elem(Valimc.World.Dimension.bounds(state.dimension), 0),
-            state.game_tick
+            state.game_tick,
+            if(owed === ready, do: mask(state, :simulated))
           ),
         else: {nil, []}
 
@@ -865,7 +871,7 @@ defmodule Valimc.World.RegionData do
          (entities.cross_next == nil or now >= entities.cross_next) do
       state = %{state | entities: %{entities | cross_next: now + 200}}
 
-      case ItemCrossMergeQuery.scene(state.dimension, state.key, entities.store.views) do
+      case ItemCrossMergeQuery.scene(state.dimension, state.key, entities.store) do
         nil ->
           %{state | entities: %{state.entities | cross_stamp: nil}}
 
@@ -3713,15 +3719,17 @@ defmodule Valimc.World.RegionData do
         do: chunk
   end
 
-  # The entities' contacts with plates, buttons, tripwire and detector rails
-  # (VMC-047a, VMC-046b1), once
-  # a tick after they moved: vanilla checks them as an entity moves
-  # (`checkInsideBlocks`), along its path.
-  # Only an entity whose cells reach a chunk holding a contact block can
-  # touch one, in this section or the siblings beside it its run reaches
-  # (VMC-081j): the others are left out, and with none the run is skipped,
-  # as a run with no work is.
-  defp redstone_contacts(state) do
+  @doc """
+  The entities' contacts with plates, buttons, tripwire and detector rails
+  (VMC-047a, VMC-046b1), once a tick after they moved: vanilla checks them as
+  an entity moves (`checkInsideBlocks`), along its path.
+
+  Only an entity whose cells reach a chunk holding a contact block can
+  touch one, in this section or the siblings beside it its run reaches
+  (VMC-081j): the others are left out, and with none the run is skipped,
+  as a run with no work is.
+  """
+  def redstone_contacts(state) do
     case Rules.contact_chunks(state) do
       [] ->
         state
@@ -3970,6 +3978,12 @@ defmodule Valimc.World.RegionData do
       (map_size(containers.entries) == 0 or
          (match?({^containers, _, _}, runtime.seen) and
             runtime.seen === {containers, state.revision, state.tickets.simulated}))
+  end
+
+  @doc "Whether the section has no hopper, hopper minecart or jukebox."
+  def hoppers_still?(%{containers: %{entries: entries}, entities: %{store: store}}) do
+    not Store.has_type?(store, "minecraft:hopper_minecart") and
+      not Enum.any?(entries, fn {_, entry} -> Map.get(entry, :kind) in [:hopper, :jukebox] end)
   end
 
   @doc """
@@ -4624,13 +4638,15 @@ defmodule Valimc.World.RegionData do
     }
   end
 
-  # The entities phase's end (VMC-077h, VMC-081i): the trackers of entities
-  # in simulated chunks or whose view changed tick once (a native mob's in
-  # its section), and the frame of their changes is published with the rows
-  # that changed. A section whose store and players did not change and that
-  # simulates nothing costs one comparison (VMC-077w: most of a flying
-  # player's view).
-  defp track_entities(state) do
+  @doc """
+  The entities phase's end (VMC-077h, VMC-081i): the trackers of entities
+  in simulated chunks or whose view changed tick once (a native mob's in
+  its section), and the frame of their changes is published with the rows
+  that changed. A section whose store and players did not change and that
+  simulates nothing costs one comparison (VMC-077w: most of a flying
+  player's view).
+  """
+  def track_entities(state) do
     store = state.entities.store
 
     simulated =

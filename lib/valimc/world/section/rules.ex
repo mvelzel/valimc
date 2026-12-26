@@ -350,13 +350,19 @@ defmodule Valimc.World.Section.Rules do
             not (entry.kind == :object and Body.still?(entry.body.type)),
             do: entry
       else
-        around? = fn {cx, cz} ->
-          Enum.any?(-1..1, fn dx ->
-            Enum.any?(-1..1, &MapSet.member?(chunks, {cx + dx, cz + &1}))
+        # An entity reaches a chunk beside its own at most.
+        around =
+          once(:around_contacts, fn ->
+            for {_, chunks} <- once(:contact_chunks, fn -> group_contact_chunks(state) end),
+                chunks != :all,
+                {cx, cz} <- chunks,
+                dx <- -1..1,
+                dz <- -1..1,
+                into: %{},
+                do: {{cx + dx, cz + dz}, true}
           end)
-        end
 
-        for id <- Valimc.Entity.Spatial.loose(store.spatial, around?),
+        for id <- Valimc.Entity.Spatial.loose(store.spatial, &is_map_key(around, &1)),
             do: Map.fetch!(store.entries, id)
       end
 
@@ -369,23 +375,50 @@ defmodule Valimc.World.Section.Rules do
     # Minecarts press detector rails too, and say what they carry (VMC-046b2).
     carts = for box <- Carts.contacts(state, :own), reaches?(box, chunks), do: box
 
-    # The native mobs' boxes, packed by their section (VMC-081d).
     natives =
-      case store.native do
-        %{ref: ref} ->
-          case Native.mob_section_contacts(
-                 ref,
-                 if(chunks == :all, do: :all, else: MapSet.to_list(chunks))
-               ) do
-            {0, _} -> []
-            {n, packed} -> [{:packed, n, packed}]
-          end
-
-        nil ->
-          []
+      case once(:contact_mobs, fn -> group_contact_mobs(state) end)[state.key] do
+        {n, packed} when n > 0 -> [{:packed, n, packed}]
+        _ -> []
       end
 
     players ++ carts ++ others ++ natives
+  end
+
+  # The native mobs of the group's sections that touch a contact block, packed
+  # by their section, all in one call (VMC-100).
+  defp group_contact_mobs(state) do
+    siblings = Map.delete(state.siblings, state.key)
+
+    sections = [
+      {state.key, state.entities.store, state.blocks}
+      | for({key, peer} <- siblings, do: {key, peer.entities, peer.blocks})
+    ]
+
+    met =
+      Native.mobs_contacts(
+        for {_, store, blocks} <- sections, do: {store.native && store.native.ref, blocks.ref}
+      )
+
+    for {{key, _, _}, {n, _} = mobs} <- Enum.zip(sections, met), n > 0, into: %{}, do: {key, mobs}
+  end
+
+  @doc """
+  The sections of the group an entity may touch a contact block from: those
+  that hold one and those beside them, or `:all`.
+  """
+  def contact_sections(state) do
+    by_section = once(:contact_chunks, fn -> group_contact_chunks(state) end)
+
+    if Enum.any?(by_section, fn {_, chunks} -> chunks == :all end),
+      do: :all,
+      else:
+        for(
+          {{x, z}, _} <- by_section,
+          dx <- -1..1,
+          dz <- -1..1,
+          into: MapSet.new(),
+          do: {x + dx, z + dz}
+        )
   end
 
   # Whether the cells a box touches (less 1e-5 each way, as the contacts

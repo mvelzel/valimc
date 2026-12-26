@@ -240,7 +240,10 @@ defmodule Valimc.NativeMobSectionTest do
         if tick == 30, do: Region.name_entity(ctx.owner, <<9::128>>, Valimc.Text.literal("Rex"))
         step(ctx, 1)
         section = Valimc.TestRegion.section(ctx.owner)
-        {tracker, expected} = Tracker.tick_body(tracker, section.entities.store.views[id])
+        # What its owner published last names no events (`Tracking`).
+        %{events: events} = section.entities.store.views[id]
+        view = %{Publication.view(section.publication, id) | events: events}
+        {tracker, expected} = Tracker.tick_body(tracker, view)
         {:ok, newest, frames} = Publication.frames(section.publication, last)
 
         sent =
@@ -293,6 +296,8 @@ defmodule Valimc.NativeMobSectionTest do
     assert {:error, _} = Store.find(store(ctx), <<4::128>>)
   end
 
+  defp owner_of(key), do: key |> Valimc.TestWorld.registered() |> hd() |> elem(0)
+
   test "pushed across the section line, it moves to that section's owner whole", ctx do
     {_, z} = ctx.at
     {:ok, body} = Body.new("minecraft:armadillo")
@@ -327,6 +332,15 @@ defmodule Valimc.NativeMobSectionTest do
     assert Store.native_entry?(found)
     assert found.entity.x > ctx.edge
     assert Store.record(found).type == "minecraft:armadillo"
+
+    # Its section counts the handoff too: who sees it goes by the newer.
+    <<_::40, _range::16, generation::64, _::binary>> =
+      Valimc.Entity.Publication.sights(
+        Valimc.TestRegion.section(owner_of(ctx.east), ctx.east).publication,
+        Valimc.Data.Grid.chunk_key(found.entity.x, found.entity.z)
+      )
+
+    assert found.hops > 0 and generation == found.hops
     assert find.(ctx.key) == nil
   end
 

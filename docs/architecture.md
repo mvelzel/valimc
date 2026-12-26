@@ -161,7 +161,8 @@ entered. `Region.step/2` drives ticks deterministically in tests.
 - **Entities.** `Entity.Store` holds each entity a section owns by network id, one
   durable record each. Items and orbs have their own records, other types are bodies
   (`Entity.Body`), and a mob's entry is only its routing and a `NativeBody` row. Items
-  whose tick would change only their age rest until something near them changes.
+  whose tick would change only their age, and minecarts standing alone, rest until something
+  near them changes.
 - **Mobs.** One native call per section runs every mob in id order: AI, path search,
   travel, pushing, living rules. Each draws from its own saved random. What a mob does
   beyond itself comes back as effects, which `Section.Mobs` applies. Its steps, landings
@@ -184,7 +185,9 @@ entered. `Region.step/2` drives ticks deterministically in tests.
 - **Replication.** The owner keeps one tracker per entity and encodes each change once for
   every observer, into one frame per section and tick. Connections keep which entities
   they observe (`Session.EntitySight`), by a few numbers an entity published for that, and
-  forward the frames without decoding. A view is read only where one spawns or resyncs.
+  forward the frames without decoding. A view is read only where one spawns or resyncs. A mob that
+  only moved changes no term but its entry: where a chunk's mobs are, and what an observer
+  spawns each with, is one binary its section writes in Rust (`Entity.Sheet`).
 - **Events.** Sounds, swings, changed blocks and what sessions send go through the group's
   outbox (`World.Outbox`): noted once for each place or connection, and sent after the
   callback, each connection's in one message that becomes one write. While more messages

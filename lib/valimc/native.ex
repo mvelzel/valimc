@@ -298,7 +298,7 @@ defmodule Valimc.Native do
   def mob_section_waypoints(_section), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_records(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_take(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)
-  def mob_section_put(_section, _parcel, _id), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_section_put(_section, _parcel, _id, _hops), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_remove(_section, _ids), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_cut(_section, _full), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_baseline(_section), do: :erlang.nif_error(:nif_not_loaded)
@@ -324,10 +324,10 @@ defmodule Valimc.Native do
 
   def mob_section_school(_section, _id, _leader, _school), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_body(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
-  def mob_section_contacts(_section, _chunks), do: :erlang.nif_error(:nif_not_loaded)
+  def mobs_contacts(_sections), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_claims(_section), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_track(_section, _mask, _fresh, _run, _ids),
+  def mob_section_track(_section, _mask, _fresh, _run, _ids, _new),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def tracker_parity(_tracked, _ids, _states, _changes),

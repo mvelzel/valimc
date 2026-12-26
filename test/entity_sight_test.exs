@@ -60,7 +60,7 @@ defmodule Valimc.EntitySightTest do
     held = Map.new(views, &{&1.entity_id, stamped(&1, epoch)})
     before = for chunk <- chunks, {id, _} <- Publication.views(table, chunk), do: id
     seen = Map.merge(Map.new(before, &{&1, nil}), held)
-    pass = %{views: seen, rows: rows, sources: [], frame: <<>>}
+    pass = %{views: seen, rows: rows, sources: [], sheets: [], frame: <<>>}
     :ok = Publication.publish(table, epoch, tick, pass)
   end
 

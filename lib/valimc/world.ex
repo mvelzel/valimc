@@ -148,6 +148,16 @@ defmodule Valimc.World do
     ArgumentError -> %{}
   end
 
+  @doc "The published views of the items of the section `key`, none while it is not loaded."
+  def items({_, _, _} = key) do
+    case Directory.lookup(key) do
+      {_, _, %{publication: table}} -> Valimc.Entity.Publication.items(table)
+      _ -> []
+    end
+  rescue
+    ArgumentError -> []
+  end
+
   @doc "Public lid presentation for a loaded chunk; never contains storage contents."
   def chest_lid_snapshot(dimension, chunk) do
     case Directory.lookup(Grid.section(dimension, chunk)) do

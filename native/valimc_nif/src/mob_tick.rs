@@ -40,6 +40,8 @@ use rustler::{Atom, Encoder, Env, LocalPid, NifResult, ResourceArc, Term};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use valimc_core::ColumnStore;
+use valimc_core::cell_count::CONTACT;
 use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::{self, SectionAi};
@@ -52,8 +54,8 @@ use valimc_core::mobs::living::body as living_body;
 use valimc_core::mobs::model::{LeashHolder, NativeMob};
 use valimc_core::mobs::publish;
 use valimc_core::mobs::random::LegacyRandom;
-use valimc_core::mobs::section::MobSection;
 use valimc_core::mobs::section::guests::{Guest, Reach};
+use valimc_core::mobs::section::{MobSection, Owed};
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedMob, SensedPlayer};
 use valimc_core::mobs::teams::{Team, Teams};
 use valimc_core::mobs::tick::{self, Entrant, Tick, TurnWorld};
@@ -1680,8 +1682,8 @@ fn finish_out<'a>(
 // ----------------------------------------------------------------- ageing
 
 /// The timers of the section's native mobs for this game tick
-/// (`Store.age_chunks/4`'s, `tick::age`): `budget` the ticks owed by chunk
-/// `[{{cx, cz}, ticks}]`; `min_y` the dimension's bottom. `[{id, row | nil,
+/// (`Store.age_chunks/5`'s, `tick::age`): `budget` the ticks owed by chunk
+/// `[{{cx, cz}, ticks}]`, or a mask of the chunks that owe one; `min_y` the dimension's bottom. `[{id, row | nil,
 /// events, done}]` for each mob with a new row, events, or whose death
 /// animation ended or that fell 64 below the world (`done`).
 #[rustler::nif]
@@ -1689,13 +1691,24 @@ fn mob_section_age_tick<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
     tick: Option<i64>,
-    budget: Vec<((i32, i32), u32)>,
+    budget: Term<'a>,
     min_y: f64,
 ) -> NifResult<Term<'a>> {
     let rules = ms::rules()?;
     let mut inner = ms::owned(env, &res)?;
-    let budget: HashMap<(i32, i32), u32> = budget.into_iter().collect();
-    let aged = tick::age(&mut inner.section, &budget, tick, min_y - 64.0);
+    let owed = match budget.decode::<u64>() {
+        Ok(mask) => Owed::One {
+            at: inner.section.section,
+            mask,
+        },
+        Err(_) => Owed::Each(
+            budget
+                .decode::<Vec<((i32, i32), u32)>>()?
+                .into_iter()
+                .collect(),
+        ),
+    };
+    let aged = tick::age(&mut inner.section, &owed, tick, min_y - 64.0);
     let mut out = Vec::new();
     for a in aged {
         let slot = inner.section.peek_kept(a.id).ok_or_else(bad)?;
@@ -1733,60 +1746,93 @@ fn mob_section_age_tick<'a>(
     Ok(out.encode(env))
 }
 
-/// The section's mobs as redstone's entity contacts see them
-/// (`Redstone.entity_box/1`: their type's box where their store holds them,
-/// living): `{count, packed}`, each `<<min x, y, z, max x, y, z ::
-/// float-64, 1>>` as the rules' context packs an entity. `chunks`: `:all`,
-/// or the chunks holding a contact block, and only the mobs whose cells
-/// reach one of them are packed (VMC-081j).
-#[rustler::nif]
-fn mob_section_contacts<'a>(
-    env: Env<'a>,
-    res: ResourceArc<MobSectionRes>,
-    chunks: Term<'a>,
-) -> NifResult<(usize, rustler::Binary<'a>)> {
-    let rules = ms::rules()?;
-    let only: Option<std::collections::HashSet<(i32, i32)>> =
-        if chunks.decode::<Atom>().ok() == Some(atoms::all()) {
-            None
-        } else {
-            Some(chunks.decode::<Vec<(i32, i32)>>()?.into_iter().collect())
-        };
-    let inner = ms::read(&res)?;
-    let mut out = Vec::with_capacity(inner.section.len() * 49);
-    let mut n = 0;
-    for (_, slot) in inner.section.slots() {
-        let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
-            continue;
-        };
-        // A mob whose move out waits is where its store still holds it.
-        let [x, y, z] = match (&slot.before, slot.start) {
-            (Some(before), _) if slot.pending => before.0.position,
-            (_, Some(start)) if slot.pending => start,
-            _ => slot.mob.position,
-        };
-        // `isIgnoringBlockTriggers` of a marker.
-        if valimc_core::mobs::ambient::armor_stand::marker(&slot.mob.body) {
-            continue;
-        }
-        let [width, height, _] = living_body::dimensions(&rules, ty, &slot.mob.body);
-        let half = width / 2.0;
-        if let Some(only) = &only {
-            // The chunks of the cells its box, less 1e-5 each way, touches.
-            let chunk = |v: f64| ((v.floor() as i64) >> 4) as i32;
-            let (x0, x1) = (chunk(x - half + 1.0e-5), chunk(x + half - 1.0e-5));
-            let (z0, z1) = (chunk(z - half + 1.0e-5), chunk(z + half - 1.0e-5));
-            if !(x0..=x1).any(|cx| (z0..=z1).any(|cz| only.contains(&(cx, cz)))) {
-                continue;
-            }
-        }
-        for v in [x - half, y, z - half, x + half, y + height, z + half] {
-            out.extend_from_slice(&v.to_be_bytes());
-        }
-        out.push(1);
-        n += 1;
+/// A mob's box as redstone's entity contacts see it (`Redstone.entity_box/1`):
+/// its type's where its store holds it; none for a marker.
+fn contact_box(rules: &Rules, slot: &valimc_core::mobs::section::Slot) -> Option<[f64; 6]> {
+    let ty = rules.of(&slot.mob.body.entity_type)?;
+    // A mob whose move out waits is where its store still holds it.
+    let [x, y, z] = match (&slot.before, slot.start) {
+        (Some(before), _) if slot.pending => before.0.position,
+        (_, Some(start)) if slot.pending => start,
+        _ => slot.mob.position,
+    };
+    // `isIgnoringBlockTriggers` of a marker.
+    if valimc_core::mobs::ambient::armor_stand::marker(&slot.mob.body) {
+        return None;
     }
-    Ok((n, crate::bytes(env, out)))
+    let [width, height, _] = living_body::dimensions(rules, ty, &slot.mob.body);
+    let half = width / 2.0;
+    Some([x - half, y, z - half, x + half, y + height, z + half])
+}
+
+/// Whether a box's cells, less 1e-5 each way, hold a contact block
+/// (`cell_count::CONTACT`) of one of `stores`, or are of one that does not
+/// count them.
+fn touches(stores: &HashMap<(i32, i32), &ColumnStore>, size: i32, b: &[f64; 6]) -> bool {
+    let lo = |v: f64| (v + 1.0e-5).floor() as i32;
+    let hi = |v: f64| (v - 1.0e-5).floor() as i32;
+    let (xs, ys, zs) = (
+        lo(b[0])..=hi(b[3]),
+        lo(b[1])..=hi(b[4]),
+        lo(b[2])..=hi(b[5]),
+    );
+    let chunks = |r: &std::ops::RangeInclusive<i32>| (r.start() >> 4)..=(r.end() >> 4);
+    chunks(&xs).any(|cx| {
+        chunks(&zs).any(|cz| {
+            let region = (cx.div_euclid(size), cz.div_euclid(size));
+            stores.get(&region).is_some_and(|store| {
+                store.may_touch(CONTACT, (cx, cz), xs.clone(), ys.clone(), zs.clone())
+            })
+        })
+    })
+}
+
+/// The mobs of a group's sections (`{its mobs | nil, its region}`) as
+/// redstone's entity contacts see them, those only that touch a contact block
+/// (VMC-100): `[{count, packed}]` by section, each mob `<<min x, y, z, max x,
+/// y, z :: float-64, 1>>` as the rules' context packs an entity.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn mobs_contacts<'a>(
+    env: Env<'a>,
+    sections: Vec<(Option<ResourceArc<MobSectionRes>>, ResourceArc<Region>)>,
+) -> NifResult<Vec<(usize, rustler::Binary<'a>)>> {
+    let rules = ms::rules()?;
+    let guards = sections
+        .iter()
+        .map(|(_, region)| {
+            region
+                .store
+                .lock()
+                .map_err(|_| ms::fail(crate::atoms::poisoned()))
+        })
+        .collect::<NifResult<Vec<_>>>()?;
+    let size = guards.first().map_or(1, |g| g.chunk_size);
+    let stores: HashMap<(i32, i32), &ColumnStore> = guards
+        .iter()
+        .filter(|g| g.cells.may_hold(CONTACT))
+        .map(|g| {
+            let (x, z) = g.chunk_min;
+            ((x.div_euclid(size), z.div_euclid(size)), &**g)
+        })
+        .collect();
+    sections
+        .iter()
+        .map(|(mobs, _)| {
+            let (mut n, mut out) = (0, Vec::new());
+            if let Some(mobs) = mobs.as_ref().filter(|_| !stores.is_empty()) {
+                let inner = ms::read(mobs)?;
+                let boxes = inner.section.slots();
+                for b in boxes.filter_map(|(_, slot)| contact_box(&rules, slot)) {
+                    if touches(&stores, size, &b) {
+                        b.iter().for_each(|v| out.extend(v.to_be_bytes()));
+                        out.push(1);
+                        n += 1;
+                    }
+                }
+            }
+            Ok((n, crate::bytes(env, out)))
+        })
+        .collect()
 }
 
 /// Mob `id`'s row (the store's `NativeBody`) as it is now, on demand.

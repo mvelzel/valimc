@@ -10,9 +10,11 @@ defmodule Valimc.Entity.Tracking do
   store, and a tracker must never go back to what clients already passed.
 
   A native mob's tracker lives on its section's slot (`valimc_core::tracker`,
-  `Native.mob_section_track/5`); this module keeps its Elixir half (`natives`:
-  the base observers were sent, the tracker's incarnation, the last entity
-  event and data shown). Every other entity's is a `Valimc.Entity.Tracker`.
+  `Native.mob_section_track/6`); this module keeps its Elixir half (`natives`:
+  the last entity event and data shown). Every other entity's is a
+  `Valimc.Entity.Tracker`. The section also writes where its mobs are and what
+  an observer spawns each with, a sheet a chunk (`sheets`,
+  `Valimc.Entity.Sheet`): a mob that only moved changes no view and no row here.
 
   Each pass works on what changed: the store's views are compared with the
   last pass's (an untouched store is the same term, so a static section
@@ -28,12 +30,13 @@ defmodule Valimc.Entity.Tracking do
   (`stills`) and tick only once their view changed: a wall of frames costs a
   tick nothing.
   """
-  alias Valimc.Entity.{Hanging, NativeBody, NativeMobs, Tracker, View}
+  alias Valimc.Entity.{Hanging, NativeBody, NativeMobs, Sheet, Tracker, View}
   alias Valimc.Protocol.Packets
 
   defstruct trackers: %{},
             stills: %{},
             natives: %{},
+            sheets: %{},
             spawns: %{},
             departing: %{},
             last: %{},
@@ -56,36 +59,45 @@ defmodule Valimc.Entity.Tracking do
   the section (`players`: `{views, frame}`), with the outgoing handoff
   `outgoing`. `opts`:
 
+  - `native`: the section's native mobs (`NativeMobs`), nil where it has none;
   - `simulated`: the chunks whose entities' trackers tick (a MapSet), or nil
-    for a publication between ticks, where no tracker ticks;
-  - `native` and `mask`: the section's native mobs (`NativeMobs`) and its
-    simulated chunks as their mask (`NativeMobs.simulated_mask/2`, or `:all`).
+    for a publication between ticks, where no tracker ticks, and `mask`, the
+    same as the native mobs' mask (`NativeMobs.simulated_mask/2`, or `:all`).
 
   Returns `{tracking, publication}`: what observers read of the entities that
   changed (`views`, `%{id => view | nil}`), the chunks where one did with all
   they hold (`rows`, `%{chunk => %{id => view}}`, empty for one that holds
-  nothing now), the store views whose source changed (`[{id, view | nil}]`)
-  and the frame.
+  nothing now), the store views whose source changed (`[{id, view | nil}]`),
+  the sheets of the chunks where a native mob did
+  (`[{chunk, sheet, sights}]`, empty for one that holds none now) and the
+  frame.
   """
   def pass(tracking, views, players, outgoing, tick, opts \\ []) do
     {player_views, player_frame} = players
+    native = Keyword.get(opts, :native)
     {changed, removed} = diff(tracking.last, views)
     {tracking, refresh} = sync(tracking, views, changed, removed, outgoing)
 
-    {tracking, frame, respawned} =
+    {tracking, frame, respawned, run, mask} =
       case Keyword.get(opts, :simulated) do
         nil ->
-          {tracking, [], []}
+          {tracking, [], [], [], 0}
 
         simulated ->
-          native = Keyword.get(opts, :native)
           mask = Keyword.get(opts, :mask, 0)
-          tick_trackers(%{tracking | tick: tick}, views, simulated, native, mask)
+          {natives, run} = named(tracking, views, native, simulated)
+          tracking = %{tracking | tick: tick, natives: natives}
+          {tracking, frame, respawned} = tick_trackers(tracking, views, simulated)
+          {tracking, frame, respawned, run, mask}
       end
 
-    {tracking, chunks, seen} = refresh(tracking, views, refresh ++ respawned)
+    {tracking, native_frame, sheets} =
+      if native != nil and (mask != 0 or changed != [] or removed != []),
+        do: follow(tracking, native, mask, run),
+        else: {tracking, [], []}
+
+    {tracking, chunks, seen} = refresh(tracking, views, refresh ++ respawned, native != nil)
     {tracking, chunks, seen} = refresh_players(tracking, player_views, chunks, seen)
-    frame = [frame | encode_frame(player_frame)]
 
     # A body's entity events are its tracker's, not its readers'.
     sources =
@@ -95,7 +107,8 @@ defmodule Valimc.Entity.Tracking do
       views: seen,
       rows: rows(tracking, chunks),
       sources: sources,
-      frame: IO.iodata_to_binary(frame)
+      sheets: sheets,
+      frame: IO.iodata_to_binary([frame, native_frame | encode_frame(player_frame)])
     }
 
     {%{tracking | last: views}, publication}
@@ -162,7 +175,7 @@ defmodule Valimc.Entity.Tracking do
     {tracking, refresh} =
       Enum.reduce(removed, {tracking, []}, fn id, {t, refresh} ->
         if MapSet.member?(leaving, id),
-          do: {%{t | departing: Map.put(t.departing, id, t.last[id])}, [id | refresh]},
+          do: {depart(t, id), [id | refresh]},
           else: {forget(t, id), [id | refresh]}
       end)
 
@@ -180,8 +193,8 @@ defmodule Valimc.Entity.Tracking do
 
       t =
         cond do
-          native and is_map_key(t.natives, id) ->
-            %{t | departing: Map.delete(t.departing, id)}
+          native and is_map_key(t.natives, id) and not is_map_key(t.departing, id) ->
+            t
 
           not native and (is_map_key(t.trackers, id) or is_map_key(t.stills, id)) ->
             %{t | departing: Map.delete(t.departing, id)}
@@ -192,6 +205,31 @@ defmodule Valimc.Entity.Tracking do
 
       {%{t | pending: MapSet.put(t.pending, id)}, [id | refresh]}
     end)
+  end
+
+  # One leaving is published where it last was.
+  defp depart(t, id) do
+    view = t.last[id]
+
+    with %{^id => stub} <- t.natives, entry when entry != nil <- entry(t, view.chunk, id) do
+      %{base: base, spawn: spawn, tracker: tracker} = Sheet.row(t.published[id], entry)
+
+      %{
+        t
+        | departing: Map.put(t.departing, id, Sheet.view(view, entry)),
+          spawns: Map.put(t.spawns, id, spawn),
+          natives: Map.put(t.natives, id, %{stub | base: base, incarnation: tracker})
+      }
+    else
+      _ -> %{t | departing: Map.put(t.departing, id, view)}
+    end
+  end
+
+  defp entry(t, chunk, id) do
+    case t.sheets do
+      %{^chunk => sheet} -> Sheet.find(sheet, id)
+      _ -> nil
+    end
   end
 
   defp forget(t, id),
@@ -209,15 +247,16 @@ defmodule Valimc.Entity.Tracking do
     {x, y, z} = view.at
     {vx, vy, vz} = view.velocity
     angle = &Valimc.Protocol.EntityPackets.angle/1
+    incarnation = System.unique_integer([:positive, :monotonic])
 
     fresh =
       <<id::32-signed, x::float-64, y::float-64, z::float-64, vx::float-64, vy::float-64,
         vz::float-64, if(view.on_ground, do: 1, else: 0), angle.(view.yaw), angle.(view.pitch),
-        angle.(view.head_yaw)>>
+        angle.(view.head_yaw), incarnation::64-signed>>
 
     native = %{
       base: view.at,
-      incarnation: System.unique_integer([:positive, :monotonic]),
+      incarnation: incarnation,
       event_seq: last_event(view),
       shown: view.body.shown,
       kept: view.body.preserved
@@ -260,7 +299,7 @@ defmodule Valimc.Entity.Tracking do
 
   # The trackers of entities in simulated chunks and of those whose view
   # changed since the last tick: `{tracking, frame, respawned ids}`.
-  defp tick_trackers(tracking, views, simulated, native, mask) do
+  defp tick_trackers(tracking, views, simulated) do
     pending = tracking.pending
     {stills, spawns, still_frame, still_respawned} = tick_stills(tracking, views, pending)
     tracking = %{tracking | stills: stills, spawns: spawns}
@@ -286,13 +325,8 @@ defmodule Valimc.Entity.Tracking do
           end
       end)
 
-    tracking = %{tracking | trackers: trackers, spawns: spawns}
-
-    {tracking, native_frame, native_respawned} =
-      tick_natives(tracking, views, native, mask, simulated)
-
-    {%{tracking | pending: MapSet.new()}, [still_frame, frame | native_frame],
-     still_respawned ++ respawned ++ native_respawned}
+    tracking = %{tracking | trackers: trackers, spawns: spawns, pending: MapSet.new()}
+    {tracking, [still_frame | frame], still_respawned ++ respawned}
   end
 
   defp tick_stills(%{stills: stills, spawns: spawns}, _views, _pending) when stills == %{},
@@ -333,63 +367,64 @@ defmodule Valimc.Entity.Tracking do
     {%{next | previous: view.velocity, metadata: view.metadata_revision}, packets}
   end
 
-  defp tick_natives(tracking, _views, nil, _mask, _simulated), do: {tracking, [], []}
+  # The native mobs whose view changed, named to their section with their new
+  # entity events and data changes, unless one stands in a simulated chunk with
+  # neither, where its tracker ticks anyway: `{natives, run}`.
+  defp named(%{natives: natives}, _views, native, _simulated)
+       when native == nil or natives == %{},
+       do: {natives, []}
 
-  defp tick_natives(%{natives: natives} = tracking, _views, _native, _mask, _simulated)
-       when natives == %{},
-       do: {%{tracking | fresh: []}, [], []}
+  defp named(tracking, views, _native, simulated) do
+    Enum.reduce(tracking.pending, {tracking.natives, []}, fn id, {natives, run} = acc ->
+      with %{^id => stub} <- natives, %{^id => view} <- views do
+        seq = last_event(view)
+        events = if seq == stub.event_seq, do: [], else: new_events(view, stub.event_seq)
+        %{shown: shown, preserved: kept} = view.body
 
-  # A native mob whose view changed is named to its section with its new
-  # entity events and data changes, unless it only moved in a simulated
-  # chunk, where its tracker ticks anyway.
-  defp tick_natives(tracking, views, native, mask, simulated) do
-    {natives, run} =
-      Enum.reduce(tracking.pending, {tracking.natives, []}, fn id, {natives, run} = acc ->
-        with %{^id => stub} <- natives, %{^id => view} <- views do
-          seq = last_event(view)
-          events = if seq == stub.event_seq, do: [], else: new_events(view, stub.event_seq)
-          %{shown: shown, preserved: kept} = view.body
-
-          changes =
-            if (shown == stub.shown and kept == stub.kept) or shown == nil or stub.shown == nil do
-              []
-            else
-              old = %NativeBody{shown: stub.shown, preserved: stub.kept}
-              NativeBody.shown_changes(id, old, view.body)
-            end
-
-          natives =
-            if seq == stub.event_seq and shown === stub.shown and kept === stub.kept,
-              do: natives,
-              else: Map.put(natives, id, %{stub | event_seq: seq, shown: shown, kept: kept})
-
-          if events == [] and changes == [] and MapSet.member?(simulated, view.chunk) do
-            {natives, run}
+        changes =
+          if (shown == stub.shown and kept == stub.kept) or shown == nil or stub.shown == nil do
+            []
           else
-            {natives,
-             [
-               {id, IO.iodata_to_binary(encode(id, events)),
-                IO.iodata_to_binary(encode(id, changes))}
-               | run
-             ]}
+            old = %NativeBody{shown: stub.shown, preserved: stub.kept}
+            NativeBody.shown_changes(id, old, view.body)
           end
-        else
-          _ -> acc
-        end
-      end)
 
+        natives =
+          if seq == stub.event_seq and shown === stub.shown and kept === stub.kept,
+            do: natives,
+            else: Map.put(natives, id, %{stub | event_seq: seq, shown: shown, kept: kept})
+
+        if events == [] and changes == [] and MapSet.member?(simulated, view.chunk) do
+          {natives, run}
+        else
+          {natives,
+           [
+             {id, IO.iodata_to_binary(encode(id, events)),
+              IO.iodata_to_binary(encode(id, changes))}
+             | run
+           ]}
+        end
+      else
+        _ -> acc
+      end
+    end)
+  end
+
+  # The section's own pass over its mobs. Without any sheet of it here (a
+  # tracking that starts over) it gives them all.
+  defp follow(tracking, native, mask, run) do
     fresh = tracking.fresh |> Enum.reverse() |> IO.iodata_to_binary()
 
-    if mask == 0 and run == [] and fresh == <<>> do
-      {%{tracking | natives: natives, fresh: []}, [], []}
-    else
-      {frame, spawns} =
-        NativeMobs.track(native, mask, fresh, run, packet_ids_cached())
+    {frame, changed} =
+      NativeMobs.track(native, mask, fresh, run, packet_ids_cached(), tracking.sheets == %{})
 
-      {natives, spawned, respawned} = respawn(spawns, natives, tracking.spawns, [])
+    sheets =
+      Enum.reduce(changed, tracking.sheets, fn
+        {chunk, <<>>, _}, sheets -> Map.delete(sheets, chunk)
+        {chunk, sheet, _}, sheets -> Map.put(sheets, chunk, sheet)
+      end)
 
-      {%{tracking | natives: natives, spawns: spawned, fresh: []}, frame, respawned}
-    end
+    {%{tracking | sheets: sheets, fresh: []}, frame, changed}
   end
 
   defp packet_ids_cached do
@@ -404,40 +439,8 @@ defmodule Valimc.Entity.Tracking do
     end
   end
 
-  @add_entity elem(Packets.packet("add_entity", <<>>), 0)
-
-  # A tracker the section started itself is a new incarnation: observers
-  # resync to it.
-  defp respawn(
-         <<id::32-signed, started, x::float-64, y::float-64, z::float-64, size::32,
-           payload::binary-size(size), rest::binary>>,
-         natives,
-         spawns,
-         respawned
-       ) do
-    case natives do
-      %{^id => stub} ->
-        stub =
-          if started == 1,
-            do: %{stub | incarnation: System.unique_integer([:positive, :monotonic])},
-            else: stub
-
-        respawn(
-          rest,
-          Map.put(natives, id, %{stub | base: {x, y, z}}),
-          Map.put(spawns, id, {@add_entity, payload}),
-          [id | respawned]
-        )
-
-      _ ->
-        respawn(rest, natives, spawns, respawned)
-    end
-  end
-
-  defp respawn(<<>>, natives, spawns, respawned), do: {natives, spawns, respawned}
-
   # Projects `ids` again: `{tracking, changed chunks, changed views}`.
-  defp refresh(tracking, views, ids) do
+  defp refresh(tracking, views, ids, native) do
     Enum.reduce(ids, {tracking, %{}, %{}}, fn id, {t, chunks, seen} ->
       view = Map.get(views, id) || Map.get(t.departing, id)
       old = t.published[id]
@@ -448,7 +451,13 @@ defmodule Valimc.Entity.Tracking do
            Map.put(seen, id, nil)}
 
         view ->
-          observed = observed(view, t.spawns[id], info(t, id), old)
+          {base, incarnation} = info(t, id)
+          observed = project(view, t.spawns[id], base, incarnation)
+
+          observed =
+            if native and is_map_key(t.natives, id),
+              do: sheeted(observed, view, not is_map_key(t.departing, id)),
+              else: observed
 
           cond do
             observed == old ->
@@ -541,10 +550,16 @@ defmodule Valimc.Entity.Tracking do
   end
 
   @doc "What observers read of entity `id` (its row view, without `tick`), or nil."
-  def published(tracking, id), do: tracking.published[id]
+  def published(tracking, id) do
+    case tracking.published[id] do
+      %{sheet: true, chunk: chunk} = row -> Sheet.row(row, entry(tracking, chunk, id))
+      row -> row
+    end
+  end
 
   @doc "Every row view, by id."
-  def published(tracking), do: tracking.published
+  def published(tracking),
+    do: Map.new(tracking.published, fn {id, _} -> {id, published(tracking, id)} end)
 
   @doc "One frame (a map of each entity's packets) as frame entries."
   def encode_frame(frame) when frame == %{}, do: []
@@ -564,54 +579,21 @@ defmodule Valimc.Entity.Tracking do
 
   def decode(<<>>), do: []
 
+  # A native mob's row, read over its entry in its chunk's sheet (`sheet`; one
+  # leaving has none any more), with its box's width and height where that is
+  # all its box is made of.
+  defp sheeted(row, %{type: type, body: body}, sheet) do
+    size =
+      if type not in Valimc.Entity.Store.mirrored(),
+        do: {elem(body.dimensions, 0), elem(body.dimensions, 1)}
+
+    Map.merge(row, %{sheet: sheet, size: size})
+  end
+
   # What observers read: only the fields connections use, with the spawn,
   # the base it is at and the tracker's incarnation (`tracker`). An item's
   # `pickup_delay` is 0 once it can be picked up, else 1, so a delay
-  # counting down does not rewrite its row every tick. A body that only
-  # moved keeps the rest of its projection.
-  defp observed(view, spawn, {base, incarnation}, old) do
-    case old do
-      %{kind: kind, type: type, tracker: ^incarnation}
-      when kind in [:mob, :object] and type == :erlang.map_get(:type, view) ->
-        if moved_only?(view, old),
-          do: moved(old, view, spawn, base),
-          else: project(view, spawn, base, incarnation)
-
-      _ ->
-        project(view, spawn, base, incarnation)
-    end
-  end
-
-  # Only the physical fields of a native mob's row changed (its section
-  # mirrored a move): the rest of the projection stands.
-  defp moved_only?(%{body: %NativeBody{} = body, alive: alive, metadata: metadata} = view, old),
-    do:
-      old.alive == alive and old.metadata === metadata and old.epoch == view.epoch and
-        old.ownership_generation == view.ownership_generation and
-        not Map.has_key?(old, :dragon_parts) and Map.get(old, :collider) == nil and
-        body.type != "minecraft:shulker"
-
-  defp moved_only?(_view, _old), do: false
-
-  defp moved(old, view, spawn, base) do
-    {passengers, vehicle} = Valimc.Entity.Body.riding(view.body)
-
-    %{
-      old
-      | chunk: view.chunk,
-        at: view.at,
-        velocity: view.velocity,
-        on_ground: view.on_ground,
-        yaw: view.yaw,
-        pitch: view.pitch,
-        box: Valimc.Entity.Body.box(view.body, view.at),
-        passengers: passengers,
-        vehicle: vehicle,
-        spawn: spawn,
-        base: base
-    }
-  end
-
+  # counting down does not rewrite its row every tick.
   defp project(view, spawn, base, incarnation) do
     common =
       Map.take(view, [

@@ -55,10 +55,7 @@ defmodule Valimc.World.TickPipeline do
 
   defp still?(resource, :pistons), do: RegionData.machines_still?(resource)
 
-  defp still?(resource, :hoppers),
-    do:
-      map_size(resource.containers.entries) == 0 and
-        resource.entities.store.spatial.vehicles == %{}
+  defp still?(resource, :hoppers), do: RegionData.hoppers_still?(resource)
 
   defp still?(resource, :cooking), do: RegionData.cooking_still?(resource)
   defp still?(_resource, _phase), do: false

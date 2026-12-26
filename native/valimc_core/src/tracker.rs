@@ -44,6 +44,68 @@ pub struct Seen {
     pub precise: bool,
 }
 
+/// A mob its owner's observers follow: its tracker, and what who sees it
+/// next is told of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Followed {
+    pub tracker: Tracker,
+    /// The mob as of the last pass: one whose move out of its section waits
+    /// for its owner stays where it was.
+    pub seen: Seen,
+    /// Its spawn's data (`Entity.getAddEntityPacket`).
+    pub data: i32,
+    /// The tracker's own number: observers that know another start over.
+    pub incarnation: i64,
+    /// How often its ownership was handed on (`ownership_generation`).
+    pub generation: u64,
+}
+
+impl Followed {
+    /// Its entry in its chunk's sheet: `<<id::32, size::16, x, y, z, vx, vy,
+    /// vz, yaw, pitch, head yaw, base x, y, z :: float-64, ground,
+    /// incarnation::64, add_entity payload>>`, `size` counting from `x`.
+    pub fn sheet(&self, id: i32, uuid: &[u8; 16], ty: u16, out: &mut Vec<u8>) {
+        out.extend_from_slice(&id.to_be_bytes());
+        let at = out.len();
+        out.extend_from_slice(&[0; 2]);
+        let Seen {
+            position,
+            velocity,
+            yaw,
+            pitch,
+            head_yaw,
+            on_ground,
+            ..
+        } = self.seen;
+        let angles = [yaw, pitch, head_yaw];
+        for v in [position, velocity, angles, self.tracker.base]
+            .iter()
+            .flatten()
+        {
+            out.extend_from_slice(&v.to_be_bytes());
+        }
+        out.push(u8::from(on_ground));
+        out.extend_from_slice(&self.incarnation.to_be_bytes());
+        self.tracker.spawn(id, uuid, ty, self.data, out);
+        let size = (out.len() - at - 2) as u16;
+        out[at..at + 2].copy_from_slice(&size.to_be_bytes());
+    }
+
+    /// Its entry in its chunk's sights, which decide who observes it
+    /// (`Valimc.Entity.Publication.sights/2`), for a type vanilla tracks
+    /// `range` chunks away.
+    pub fn sight(&self, id: i32, range: u16, out: &mut Vec<u8>) {
+        out.extend_from_slice(&id.to_be_bytes());
+        out.push(0);
+        out.extend_from_slice(&range.to_be_bytes());
+        out.extend_from_slice(&self.generation.to_be_bytes());
+        out.extend_from_slice(&self.seen.position[0].to_be_bytes());
+        out.extend_from_slice(&self.seen.position[2].to_be_bytes());
+        out.extend_from_slice(&self.incarnation.to_be_bytes());
+        out.extend_from_slice(&[0; 4]);
+    }
+}
+
 /// One entity's tracker.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tracker {
@@ -92,9 +154,7 @@ impl Tracker {
 
     /// One tick of the entity `id` seen as `seen`: appends its packets to
     /// `out` (`changes`, the owner's encoded data changes, already frame
-    /// entries, forcing an update when not empty). Returns whether what a
-    /// new observer is spawned with (the base, motion, rotation or head)
-    /// changed.
+    /// entries, forcing an update when not empty).
     pub fn tick(
         &mut self,
         id: i32,
@@ -102,8 +162,7 @@ impl Tracker {
         changes: &[u8],
         ids: &PacketIds,
         out: &mut Vec<u8>,
-    ) -> bool {
-        let before = (self.base, self.movement, self.rotation, self.head);
+    ) {
         if self.tick.is_multiple_of(self.interval) || !changes.is_empty() {
             if seen.passenger {
                 // `ServerEntity` of a passenger: its rotation when it turned,
@@ -139,7 +198,23 @@ impl Tracker {
             self.head = head;
         }
         self.tick += 1;
-        before != (self.base, self.movement, self.rotation, self.head)
+    }
+
+    /// The spawn of the body (`ClientboundAddEntityPacket`,
+    /// `EntityPackets.spawn/2`) of registry type `ty` with the spawn data
+    /// `data` as its observers know it, appended to `out`: the payload.
+    pub fn spawn(&self, id: i32, uuid: &[u8; 16], ty: u16, data: i32, out: &mut Vec<u8>) {
+        varint(out, id as u32);
+        out.extend_from_slice(uuid);
+        varint(out, u32::from(ty));
+        for v in self.base {
+            out.extend_from_slice(&v.to_be_bytes());
+        }
+        packed_velocity(out, self.movement);
+        out.push(self.rotation.1);
+        out.push(self.rotation.0);
+        out.push(self.head);
+        varint(out, data as u32);
     }
 
     fn motion(&mut self, id: i32, velocity: [f64; 3], ids: &PacketIds, out: &mut Vec<u8>) {
@@ -228,33 +303,6 @@ pub fn entry(out: &mut Vec<u8>, id: i32, packet: u16, write: impl FnOnce(&mut Ve
     out[at..at + 4].copy_from_slice(&size.to_be_bytes());
 }
 
-/// The spawn of a body (`ClientboundAddEntityPacket`, `EntityPackets.spawn/2`)
-/// of registry type `ty` at `base` moving at `movement`, facing `seen`'s
-/// rotation, with the spawn data `data`: the payload.
-pub fn spawn_payload(
-    id: i32,
-    uuid: &[u8; 16],
-    ty: u16,
-    base: [f64; 3],
-    movement: [f64; 3],
-    seen: &Seen,
-    data: i32,
-) -> Vec<u8> {
-    let mut p = Vec::with_capacity(64);
-    varint(&mut p, id as u32);
-    p.extend_from_slice(uuid);
-    varint(&mut p, u32::from(ty));
-    for v in base {
-        p.extend_from_slice(&v.to_be_bytes());
-    }
-    packed_velocity(&mut p, movement);
-    p.push(angle(seen.pitch));
-    p.push(angle(seen.yaw));
-    p.push(angle(seen.head_yaw));
-    varint(&mut p, data as u32);
-    p
-}
-
 /// An angle in degrees as vanilla packs it (`Mth.packDegrees`).
 pub fn angle(degrees: f64) -> u8 {
     (((degrees as f32) * 256.0f32 / 360.0f32).floor() as i64 & 255) as u8
@@ -307,6 +355,12 @@ mod tests {
         rotate_head: 7,
     };
 
+    fn spawn(t: &Tracker) -> Vec<u8> {
+        let mut out = Vec::new();
+        t.spawn(9, &[1; 16], 2, 0, &mut out);
+        out
+    }
+
     fn packets(frame: &[u8]) -> Vec<(i32, u16, Vec<u8>)> {
         let mut out = Vec::new();
         let mut rest = frame;
@@ -337,8 +391,9 @@ mod tests {
     fn updates_at_the_interval_and_resends_every_sixty_ticks() {
         let mut t = Tracker::new([0.5, 64.0, 0.5], [0.0; 3], true, (0, 0), 0, 3, true);
         let mut out = Vec::new();
+        let first = spawn(&t);
         // Tick 0 is an update: an unchanged position goes out (tick % 60 == 0).
-        assert!(!t.tick(9, &seen(0.5), &[], &IDS, &mut out));
+        t.tick(9, &seen(0.5), &[], &IDS, &mut out);
         assert_eq!(packets(&out), vec![(9, 4, vec![9, 1, 0, 0, 0, 0, 0, 0])]);
         out.clear();
         for _ in 1..60 {
@@ -348,12 +403,40 @@ mod tests {
         t.tick(9, &seen(0.5), &[], &IDS, &mut out);
         assert_eq!(packets(&out).len(), 1);
         out.clear();
-        // A move between updates waits for the next one.
-        assert!(!t.tick(9, &seen(0.75), &[], &IDS, &mut out));
+        // A move between updates waits for the next one, for who sees it first too.
+        t.tick(9, &seen(0.75), &[], &IDS, &mut out);
         assert!(out.is_empty());
         t.tick(9, &seen(0.75), &[], &IDS, &mut out);
-        assert!(t.tick(9, &seen(0.75), &[], &IDS, &mut out));
+        assert_eq!(spawn(&t), first);
+        t.tick(9, &seen(0.75), &[], &IDS, &mut out);
+        assert_ne!(spawn(&t), first);
         assert_eq!(packets(&out), vec![(9, 4, vec![9, 1, 4, 0, 0, 0, 0, 0])]);
+    }
+
+    #[test]
+    fn a_sheet_names_the_mob_and_what_it_is_spawned_with() {
+        let tracker = Tracker::new([0.5, 64.0, 0.5], [0.0; 3], true, (3, 4), 5, 3, true);
+        let f = Followed {
+            tracker,
+            seen: seen(2.5),
+            data: 0,
+            incarnation: 77,
+            generation: 6,
+        };
+        let mut sheet = Vec::new();
+        f.sheet(9, &[1; 16], 2, &mut sheet);
+        let size = usize::from(u16::from_be_bytes([sheet[4], sheet[5]]));
+        assert_eq!((&sheet[..4], size), (&[0, 0, 0, 9][..], sheet.len() - 6));
+        assert_eq!(sheet[6..14], 2.5f64.to_be_bytes());
+        assert_eq!(sheet[78..86], 0.5f64.to_be_bytes());
+        assert_eq!(sheet[102], 1);
+        assert_eq!(sheet[103..111], 77i64.to_be_bytes());
+        assert_eq!(sheet[111..], spawn(&f.tracker));
+        let mut sight = Vec::new();
+        f.sight(9, 10, &mut sight);
+        assert_eq!(sight.len(), 43);
+        assert_eq!(sight[..15], [0, 0, 0, 9, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 6]);
+        assert_eq!(sight[15..23], 2.5f64.to_be_bytes());
     }
 
     #[test]
@@ -367,7 +450,7 @@ mod tests {
         let mut s = seen(0.5);
         s.head_yaw = 90.0;
         s.velocity = [0.1, 0.0, 0.0];
-        assert!(t.tick(9, &s, &changes, &IDS, &mut out));
+        t.tick(9, &s, &changes, &IDS, &mut out);
         let kinds: Vec<u16> = packets(&out).iter().map(|p| p.1).collect();
         assert_eq!(kinds, vec![2, 40, 7]);
         assert_eq!(t.head, 64);

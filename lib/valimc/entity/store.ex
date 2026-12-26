@@ -170,8 +170,11 @@ defmodule Valimc.Entity.Store do
     {state, expired ++ more}
   end
 
-  @doc "Advance counters only in chunks with an eligible tick budget."
-  def age_chunks(state, chunk_ticks, minimum_y, game_tick) do
+  @doc """
+  Advance counters only in chunks with an eligible tick budget. `mask`: those
+  chunks as a mask (`NativeMobs.simulated_mask/2`) where each owes one tick.
+  """
+  def age_chunks(state, chunk_ticks, minimum_y, game_tick, mask \\ nil) do
     # Every mob is native (VMC-081d) and ages in its section, in one call:
     # only the other kinds' memberships are walked (VMC-081j).
     # Resting items age on their chunk's clock (VMC-081l): only the awake
@@ -211,10 +214,16 @@ defmodule Valimc.Entity.Store do
     expired = resting ++ expired
 
     budget =
-      if state.native == nil,
-        do: [],
-        else:
+      cond do
+        state.native == nil ->
+          []
+
+        mask != nil ->
+          mask
+
+        true ->
           for({chunk, ticks} <- chunk_ticks, is_integer(ticks) and ticks > 0, do: {chunk, ticks})
+      end
 
     {state, more} = age_natives(state, budget, minimum_y, game_tick)
     {state, expired ++ more}
@@ -247,6 +256,9 @@ defmodule Valimc.Entity.Store do
       end
     end)
   end
+
+  defp age_selected(state, ages, _minimum_y, _game_tick) when map_size(ages) == 0,
+    do: {state, []}
 
   defp age_selected(state, ages, minimum_y, game_tick) do
     {state, absorbed} = merge_orbs(state, ages, game_tick)
@@ -612,10 +624,11 @@ defmodule Valimc.Entity.Store do
 
   # A mob from a sibling section of the group comes whole.
   defp build_native(state, id, %{uuid: uuid, native_parcel: parcel} = record) do
-    case Native.mob_section_put(state.native.ref, parcel, id) do
+    hops = Map.get(record, :hops, 0)
+
+    case Native.mob_section_put(state.native.ref, parcel, id, hops) do
       {:ok, {^id, position, row}} ->
-        {:ok, put_native(state, id, uuid, position, row, Map.get(record, :hops, 0)),
-         {state.epoch, id, 1}}
+        {:ok, put_native(state, id, uuid, position, row, hops), {state.epoch, id, 1}}
 
       {:error, _} ->
         build_native(state, id, Map.delete(record, :native_parcel))
@@ -769,10 +782,18 @@ defmodule Valimc.Entity.Store do
     |> then(fn {state, steps} -> {state, Enum.reverse(steps)} end)
   end
 
-  # Whose colliders move with them.
-  @solid_mobs ["minecraft:shulker", "minecraft:happy_ghast"]
+  # Mobs that block others, whose colliders move with them, and the dragon,
+  # whose parts do.
+  @mirrored ["minecraft:shulker", "minecraft:happy_ghast", "minecraft:ender_dragon"]
 
-  @doc "The packed physical states of moved native mobs into their entries and views."
+  @doc "The types of native mobs whose view follows each move (`native_moves/2`)."
+  def mirrored, do: @mirrored
+
+  @doc """
+  The packed physical states of moved native mobs into their entries. A view
+  follows only where it leaves its chunk (or is of a `mirrored/0` type): where
+  a mob is, observers read from its section's sheets (`Valimc.Entity.Sheet`).
+  """
   def native_moves(state, <<>>), do: state
 
   def native_moves(state, moved) do
@@ -816,26 +837,26 @@ defmodule Valimc.Entity.Store do
         old = views[id]
         chunk = Grid.chunk_key(x, z)
 
-        view = %{
-          old
-          | at: {x, y, z},
-            chunk: chunk,
-            velocity: velocity,
-            on_ground: on_ground,
-            yaw: yaw,
-            pitch: pitch,
-            head_yaw: head,
-            body: row,
-            revision: revision,
-            physical_revision: physical
-        }
+        if chunk == old.chunk and row.type not in @mirrored do
+          moves(rest, Map.put(entries, id, entry), views, spatial)
+        else
+          view = %{
+            old
+            | at: {x, y, z},
+              chunk: chunk,
+              velocity: velocity,
+              on_ground: on_ground,
+              yaw: yaw,
+              pitch: pitch,
+              head_yaw: head,
+              body: row,
+              revision: revision,
+              physical_revision: physical
+          }
 
-        spatial =
-          if chunk != old.chunk or row.type in @solid_mobs,
-            do: Spatial.put(spatial, id, old, view),
-            else: spatial
-
-        moves(rest, Map.put(entries, id, entry), Map.put(views, id, view), spatial)
+          spatial = Spatial.put(spatial, id, old, view)
+          moves(rest, Map.put(entries, id, entry), Map.put(views, id, view), spatial)
+        end
 
       _ ->
         moves(rest, entries, views, spatial)
@@ -1631,6 +1652,7 @@ defmodule Valimc.Entity.Store do
           },
           else: motion
 
+      motion = spent(motion, entry, {x, y, z})
       entity = Map.merge(entry.entity, %{x: x, y: y, z: z, velocity: motion.velocity})
       old = state.views[id]
       on_fire = on_fire(step, entry)
@@ -1696,6 +1718,22 @@ defmodule Valimc.Entity.Store do
       error -> error
     end
   end
+
+  # What is left of its slide no longer moves an item that lies still: friction
+  # halves it for a minute more, down to the smallest number there is, and all
+  # of it together would not add up to a step. It keeps what it had.
+  defp spent(%{velocity: {vx, vy, vz}, on_ground: true} = motion, entry, {x, y, z}) do
+    case entry do
+      %{entity: %{x: ^x, y: ^y, z: ^z}, motion: %{velocity: {_, was, _} = velocity}}
+      when was == vy and x + 64 * vx == x and z + 64 * vz == z ->
+        %{motion | velocity: velocity}
+
+      _ ->
+        motion
+    end
+  end
+
+  defp spent(motion, _entry, _at), do: motion
 
   # A body moved: a teleport (with its rotation when the step names one), a
   # mob's tick (its new body and entity events, VMC-015i) or a handoff's step.

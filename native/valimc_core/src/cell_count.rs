@@ -95,6 +95,16 @@ impl CellCounts {
         }
     }
 
+    /// Whether `state` is of `class`.
+    pub fn is(&self, state: u16, class: usize) -> bool {
+        self.class_of(state) & (1 << class) != 0
+    }
+
+    /// The cells of `class` in local chunk `chunk`.
+    pub fn of(&self, chunk: usize, class: usize) -> u32 {
+        self.chunks[chunk][class]
+    }
+
     /// The region's cells of `class`.
     pub fn total(&self, class: usize) -> u64 {
         self.totals[class]

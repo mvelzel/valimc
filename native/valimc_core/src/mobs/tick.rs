@@ -2715,23 +2715,19 @@ fn set_timed(section: &mut MobSection, id: i32, resting: bool) {
 /// the world's floor less 64.
 pub fn age(
     section: &mut MobSection,
-    budget: &std::collections::HashMap<(i32, i32), u32>,
+    owed: &super::section::Owed,
     tick: Option<i64>,
     void: f64,
 ) -> Vec<Aged> {
     let due: Vec<i32> = section
         .timed()
-        .filter(|id| {
-            section
-                .get(*id)
-                .is_some_and(|s| budget.get(&s.chunk).is_some_and(|&t| t > 0))
-        })
+        .filter(|id| section.get(*id).is_some_and(|s| owed.ticks(s.chunk) > 0))
         .collect();
     // Their counts as the clocks stood before this tick's.
     for &id in &due {
         section.peek_kept(id);
     }
-    if section.age_clocks(budget, tick) {
+    if section.age_clocks(owed, tick) {
         section.revision += 1;
     }
     let mut ids = Vec::with_capacity(due.len());
@@ -2748,7 +2744,7 @@ pub fn age(
     for id in ids {
         // Its counts take the clock's advance: `ticks` more, aged now.
         let slot = section.peek_kept(id).expect("slot");
-        let ticks = budget[&slot.chunk];
+        let ticks = owed.ticks(slot.chunk);
         let body = &mut slot.mob.body;
         let before = (
             body.portal_cooldown,

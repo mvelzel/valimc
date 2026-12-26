@@ -75,8 +75,35 @@ defmodule Valimc.World.Section.Carts do
     {state, boarding} =
       Enum.reduce(ticked, {state, []}, &did(&1, &2, met, explodes))
 
-    {ticked |> Enum.reduce(state, &ended/2) |> filled(ticked), boarding}
+    state = ticked |> Enum.reduce(state, &ended/2) |> filled(ticked)
+    {Vehicles.rest(state, for(tick <- ticked, id = still(tick), do: id)), boarding}
   end
+
+  # The minecart whose tick did nothing at all, if it did (`Vehicles.route/2`
+  # keeps what is equal: a -0.0 speed is 0.0).
+  defp still(
+         {:moved, id, %{entity: %{x: x, y: y, z: z}, body: %{passengers: []} = before}, at, body,
+          %{
+            heard: [],
+            fell: nil,
+            activated: nil,
+            lava: false,
+            slid: false,
+            splash: nil,
+            bubbles: [],
+            pushed: [],
+            boarded: []
+          } = outcome}
+       )
+       when at == {x, y, z} and body == before,
+       do: if(Enum.all?(outcome.touched, &untouched?/1), do: id)
+
+  defp still(_ticked), do: nil
+
+  defp untouched?(%{active: false, immediate: [], steps: steps}),
+    do: Enum.all?(steps, &(&1 == []))
+
+  defp untouched?(_touched), do: false
 
   # A comparator that reads a chest minecart on a detector rail opens it, and
   # its loot rolls (`AbstractMinecartContainer.getItem`).
