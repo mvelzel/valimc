@@ -169,7 +169,12 @@ defmodule Valimc.Protocol.Codec do
     Metrics.add(:connections_rejected)
     record_reason(message)
     if state.phase in [:handshake, :status], do: throw({:disconnect, message, state})
+    say_goodbye(state, message)
+    throw({:disconnect, message, state})
+  end
 
+  @doc "Tell the client why its connection ends, after all it was still to get."
+  def say_goodbye(state, message) do
     payload =
       case {state.phase, message} do
         {:login, %Valimc.Protocol.ServerText{tag: tag}} ->
@@ -187,8 +192,6 @@ defmodule Valimc.Protocol.Codec do
 
     send_packets(state, [Packets.packet(name, payload, phase)])
     release(state)
-
-    throw({:disconnect, message, state})
   end
 
   @doc """
