@@ -195,6 +195,8 @@ defmodule Valimc.PlayerRidingConnectionTest do
     assert crossed.entity.entity_id == id
     assert [{_, ^me, :player}, {@cow, ^cow_id, :mob}] = crossed.body.passengers
     TestWait.until(fn -> player(pid).vehicle.key == ctx.east and player(pid).x > bx + 4.0 end)
+    # Its driver moves with it (`getKnownMovement`), as a charge with a spear asks.
+    assert_in_delta elem(player(pid).motion.known_movement, 0), 0.4, 1.0e-6
     TestWait.until(fn -> abs(entry(ctx.east, @cow).entity.x - (bx + 4.0 - 0.4)) < 1.0e-6 end)
     TestPlayer.tick(pid)
     assert Statistics.get(TestConn.state(pid), :boat_one_cm) in 395..405

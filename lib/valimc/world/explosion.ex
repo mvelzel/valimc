@@ -70,8 +70,12 @@ defmodule Valimc.World.Explosion do
   alias Valimc.World.{BoxEdit, ContainerSpills, Dimension, GameRules, Region}
   alias Valimc.World.Scoreboard.Allies
 
-  # A crater's tries, 10 ms apart: an owner is busy while a plan holds its items.
-  @retries 50
+  # An owner is busy while a plan holds its items, and a section on its way to
+  # another group has none for a moment. How long a job (its deadline is 15 s)
+  # goes on trying the craters it has, and how long each waits for a section
+  # before it leaves out those that are gone (ms).
+  @patience 10_000
+  @handover 3_000
 
   defstruct [
     :center,
@@ -710,10 +714,23 @@ defmodule Valimc.World.Explosion do
   """
   def work(dimension, explosions) do
     fn ->
+      until = now() + @patience
+
       {:ok,
-       Enum.count(explosions, fn {e, cells} -> commit(dimension, e, cells, @retries) == :ok end)}
+       Enum.count(explosions, fn {explosion, cells} ->
+         result = commit(dimension, explosion, cells, until, now() + @handover)
+         if result != :ok, do: lost(explosion, result)
+         result == :ok
+       end)}
     end
   end
+
+  defp lost(explosion, reason) do
+    require Logger
+    Logger.warning("Explosion at #{inspect(explosion.center)} broke nothing: #{inspect(reason)}")
+  end
+
+  defp now, do: System.monotonic_time(:millisecond)
 
   @doc """
   `createFire` over a crater's `parts`: each reached cell left air lights,
@@ -767,15 +784,17 @@ defmodule Valimc.World.Explosion do
   end
 
   # A wind burst's triggers, in vanilla's random order within each owner.
-  defp commit(dimension, %__MODULE__{wind: wind}, cells, retries) when wind != false do
+  defp commit(dimension, %__MODULE__{wind: wind}, cells, _until, handover) when wind != false do
     cells
     |> Enum.map(&elem(&1, 0))
     |> Enum.shuffle()
     |> Enum.group_by(&region/1)
-    |> Enum.each(fn {key, positions} -> gust(dimension, key, positions, retries) end)
+    |> Enum.each(fn {key, positions} -> gust(dimension, key, positions, handover) end)
   end
 
-  defp commit(dimension, explosion, cells, retries) do
+  defp commit(_dimension, _explosion, [], _until, _handover), do: :ok
+
+  defp commit(dimension, explosion, cells, until, handover) do
     read = fn position ->
       case BoxEdit.read(dimension, position, position) do
         {:ok, %{^position => state}} -> state
@@ -789,30 +808,54 @@ defmodule Valimc.World.Explosion do
         BoxEdit.commit(dimension, parts)
       end
 
+    time = now()
+
     case result do
       :ok ->
         :ok
 
-      {:error, :stale_revision} when retries > 0 ->
-        commit(dimension, explosion, reread(dimension, cells), retries - 1)
+      {:error, _} = error when time >= until ->
+        error
 
-      {:error, {:retry, _}} when retries > 0 ->
+      {:error, :stale_revision} ->
         Process.sleep(10)
-        commit(dimension, explosion, cells, retries - 1)
+        commit(dimension, explosion, reread(dimension, cells), until, handover)
+
+      {:error, busy}
+      when busy in [:box_edit_pending, :box_edits_busy] or elem(busy, 0) == :retry ->
+        Process.sleep(10)
+        commit(dimension, explosion, cells, until, handover)
+
+      {:error, :unloaded} when time < handover ->
+        Process.sleep(10)
+        commit(dimension, explosion, cells, until, handover)
+
+      {:error, :unloaded} = error ->
+        case Enum.filter(cells, fn {position, _} -> loaded?(dimension, position) end) do
+          ^cells -> error
+          left -> commit(dimension, explosion, left, until, handover)
+        end
 
       error ->
         error
     end
   end
 
-  defp gust(dimension, key, positions, retries) do
+  defp loaded?(dimension, position),
+    do:
+      match?(
+        {:ok, _},
+        Valimc.World.existing_owner(Grid.section(dimension, region(position), :section))
+      )
+
+  defp gust(dimension, key, positions, until) do
     result =
       with {:ok, owner} <- Valimc.World.existing_owner(Grid.section(dimension, key, :section)),
            do: Region.gust(owner, positions)
 
-    with {:error, {:retry, _}} when retries > 0 <- result do
+    with {:error, {:retry, _}} <- result, true <- now() < until do
       Process.sleep(10)
-      gust(dimension, key, positions, retries - 1)
+      gust(dimension, key, positions, until)
     end
   end
 
@@ -827,6 +870,7 @@ defmodule Valimc.World.Explosion do
            {:ok, contents} <- Region.blown_contents(owner, positions, explosion.frees_bees) do
         {:cont, {:ok, Map.merge(acc, contents)}}
       else
+        {:error, {:retry, :region_unavailable}} -> {:halt, {:error, :unloaded}}
         {:error, {:retry, _}} = busy -> {:halt, busy}
         _ -> {:cont, {:ok, acc}}
       end
@@ -835,12 +879,12 @@ defmodule Valimc.World.Explosion do
 
   defp blowable?(state), do: BlockFacts.flag?(state, :block_entity)
 
-  # What stands in the reached cells now (a cell that cannot be read drops out).
+  # What stands in the reached cells now, or stood there while no owner can say.
   defp reread(dimension, cells) do
-    Enum.flat_map(cells, fn {position, _} ->
+    Enum.map(cells, fn {position, _} = cell ->
       case BoxEdit.read(dimension, position, position) do
-        {:ok, %{^position => state}} -> [{position, state}]
-        _ -> []
+        {:ok, %{^position => state}} -> {position, state}
+        _ -> cell
       end
     end)
   end

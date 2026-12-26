@@ -38,6 +38,8 @@ defmodule Valimc.World.BoxEdit do
   alias Valimc.World.Region
 
   @retries 50
+  # How long an edit waits for others that hold its cells or sections (ms).
+  @waits 1_000
 
   @doc """
   The states of the box `{min, max}` in `dimension` as a `position => state`
@@ -83,7 +85,7 @@ defmodule Valimc.World.BoxEdit do
 
     with {:ok, owners} <- owners,
          owners = Enum.reverse(owners),
-         :ok <- prepare(owners, token, []) do
+         :ok <- lock(owners, token, System.monotonic_time(:millisecond) + @waits) do
       if steps == [], do: commit_parts(owners, token), else: run(owners, token, steps, [])
     end
   end
@@ -131,6 +133,16 @@ defmodule Valimc.World.BoxEdit do
   end
 
   defp region({x, _, z}), do: Grid.region_key(Grid.chunk_key(x, z))
+
+  # Nothing stays locked while it waits, so two edits never wait for each other.
+  defp lock(owners, token, until) do
+    with {:error, busy} when busy in [:box_edit_pending, :box_edits_busy] <-
+           prepare(owners, token, []),
+         true <- System.monotonic_time(:millisecond) < until or {:error, busy} do
+      Process.sleep(10)
+      lock(owners, token, until)
+    end
+  end
 
   defp prepare([], _token, _prepared), do: :ok
 
