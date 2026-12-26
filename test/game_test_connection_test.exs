@@ -102,8 +102,12 @@ defmodule Valimc.GameTestConnectionTest do
     ])
 
     client = press(client, at, @set, "t:near")
-    TestWait.until(fn -> match?(%{"data" => _}, data(at)) end)
-    assert {:compound, %{"test" => {:string, "t:near"}, "size" => size}} = data(at)["data"]
+
+    TestWait.until(fn ->
+      match?({:compound, %{"test" => {:string, "t:near"}}}, data(at)["data"])
+    end)
+
+    assert {:compound, %{"size" => size}} = data(at)["data"]
     assert size == {:int_array, <<2::32, 1::32, 1::32>>}
     assert TestBlocks.get(accept) == Blocks.state("test_block", %{"mode" => "accept"})
     assert data(accept)["message"] == {:string, "done"}
