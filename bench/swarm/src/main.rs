@@ -1,4 +1,5 @@
-//! Many scripted clients against one Minecraft 26.3 server, whichever it is (VMC-057b).
+//! Many scripted clients against one Minecraft server of 26.3 or 26.4.1, whichever it is
+//! (VMC-057b).
 //!
 //! `swarm WORKLOAD.json packets.json HOST:PORT` plays the workload and writes what the
 //! clients saw as JSON to the standard output. `bench/swarm.py` starts the server, keeps

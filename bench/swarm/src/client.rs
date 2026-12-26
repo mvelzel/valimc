@@ -65,6 +65,7 @@ pub struct Client<'a> {
     names: &'a [String],
     phase: &'static str,
     compressed: bool,
+    announced: bool,
     inflate: Box<DecompressorOxide>,
     input: Vec<u8>,
     output: Vec<u8>,
@@ -156,6 +157,7 @@ impl<'a> Client<'a> {
             names: shared.protocol.names("login"),
             phase: "login",
             compressed: false,
+            announced: false,
             inflate: Box::default(),
             input: Vec::with_capacity(1 << 16),
             output: Vec::new(),
@@ -277,7 +279,7 @@ impl<'a> Client<'a> {
         let name = format!("{}{}", self.shared.work.name_prefix, self.index);
         let (host, port) = self.shared.address.rsplit_once(':').unwrap();
         let mut body = Vec::new();
-        put_varint(&mut body, 777);
+        put_varint(&mut body, self.shared.protocol.number);
         put_text(&mut body, host);
         body.extend_from_slice(&port.parse::<u16>().unwrap().to_be_bytes());
         body.push(2);
@@ -345,8 +347,11 @@ impl<'a> Client<'a> {
         let mut fields = Fields(body);
         match (self.phase, name) {
             ("login", "login_compression") => self.compressed = fields.varint() >= 0,
+            // Since 26.4 it only names the threshold, and begins after the acknowledgement.
+            ("login", "setup_compression") => self.announced = fields.varint() >= 0,
             ("login", "login_finished") => {
                 self.send("login_acknowledged", &[]);
+                self.compressed |= self.announced;
                 self.enter("configuration");
                 let mut settings = Vec::new();
                 put_text(&mut settings, "en_us");

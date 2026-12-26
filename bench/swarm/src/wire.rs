@@ -65,8 +65,10 @@ impl Fields<'_> {
     }
 }
 
-/// Packet ids by name and names by id, from `priv/protocol/packets.json`.
+/// Packet ids by name and names by id, from `priv/protocol/packets.json` for 26.3 or a
+/// `protocol_*.json` beside this crate, which says its protocol's number.
 pub struct Protocol {
+    pub number: i32,
     serverbound: HashMap<(String, String), i32>,
     clientbound: HashMap<String, Vec<String>>,
 }
@@ -75,7 +77,10 @@ impl Protocol {
     pub fn read(path: &str) -> Protocol {
         let text = std::fs::read_to_string(path).expect("packets.json");
         let all: serde_json::Value = serde_json::from_str(&text).expect("packets.json");
+        let number = all["protocol"].as_i64().unwrap_or(777) as i32;
+        let all = all.get("packets").unwrap_or(&all);
         let mut protocol = Protocol {
+            number,
             serverbound: HashMap::new(),
             clientbound: HashMap::new(),
         };
@@ -83,7 +88,7 @@ impl Protocol {
             for (direction, packets) in directions.as_object().unwrap() {
                 let mut names = vec![String::new(); 256];
                 for (name, facts) in packets.as_object().unwrap() {
-                    let id = facts["protocol_id"].as_i64().unwrap() as i32;
+                    let id = facts.as_i64().or(facts["protocol_id"].as_i64()).unwrap() as i32;
                     let name = name.trim_start_matches("minecraft:").to_string();
                     if direction == "serverbound" {
                         protocol.serverbound.insert((phase.clone(), name), id);
