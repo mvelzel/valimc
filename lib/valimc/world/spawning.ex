@@ -64,8 +64,24 @@ defmodule Valimc.World.Spawning do
     :ok
   end
 
-  @doc "Installs the facts of other `tags`, in force from `Valimc.World.TagSwap.commit/2` on."
-  def install!(tags) do
+  @doc """
+  `Attributes.add/2`, with what the timelines add to what spawns. The kernel has the more
+  turns of the two while the group's ticks go from one to the other.
+  """
+  def add(dimension, added) do
+    tags = Valimc.Data.Tags.complete(Valimc.Data.Tags.current())
+    if is_map_key(added, @spawns), do: install!(tags, %{dimension => added})
+    before = Attributes.added(dimension)
+    Attributes.add(dimension, added)
+    if is_map_key(before, @spawns) and not is_map_key(added, @spawns), do: install!(tags)
+    :ok
+  end
+
+  @doc """
+  Installs the facts of other `tags`, in force from `Valimc.World.TagSwap.commit/2` on, with
+  what is `added` in a dimension (`Attributes.added/1`) if that is to change.
+  """
+  def install!(tags, added \\ %{}) do
     biomes = Data.registries()["minecraft:worldgen/biome"]
     ids = Map.new(biomes, &{&1, Data.registry_id("minecraft:worldgen/biome", &1)})
 
@@ -78,7 +94,9 @@ defmodule Valimc.World.Spawning do
     spawns =
       Map.new(Dimension.ids(), fn dimension ->
         type = Dimension.facts(dimension).type
-        {Dimension.name(dimension), Attributes.turns(type, @spawns, Map.values(ids), tags)}
+        added = Map.get(added, dimension, Attributes.added(dimension))
+        turns = Attributes.turns(type, @spawns, Map.values(ids), tags, added)
+        {Dimension.name(dimension), turns}
       end)
 
     native = SpawnFacts.native(ids, types, spawns, tags)
@@ -176,12 +194,12 @@ defmodule Valimc.World.Spawning do
       thundering: moment.thunder > 0.9,
       difficulty: difficulty.level,
       slime_chance:
-        Attributes.everywhere_in(
-          facts.type,
+        Attributes.everywhere(
+          dimension,
           "minecraft:gameplay/surface_slime_spawn_chance",
           moment
         ),
-      spawns: Attributes.turn(facts.type, @spawns, moment),
+      spawns: Attributes.turn(facts.type, @spawns, moment, Attributes.added(dimension)),
       border: {x0, z0, x1, z1}
     }
   end

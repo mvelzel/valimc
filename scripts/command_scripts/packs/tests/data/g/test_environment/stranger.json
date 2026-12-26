@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:all_of",
+  "definitions": [
+    "g:strange",
+    {
+      "type": "minecraft:timeline_attributes",
+      "timelines": [
+        "minecraft:villager_schedule"
+      ]
+    }
+  ]
+}

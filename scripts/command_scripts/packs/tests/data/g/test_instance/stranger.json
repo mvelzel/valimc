@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:block_based",
+  "environment": "g:stranger",
+  "structure": "g:no_accept",
+  "max_ticks": 8
+}

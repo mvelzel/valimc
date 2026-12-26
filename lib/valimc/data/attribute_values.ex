@@ -310,6 +310,14 @@ defmodule Valimc.Data.AttributeValues do
     within(steps.about, steps.base)
   end
 
+  @doc "The tracks `timelines` move `attribute` by, each with its clock."
+  def tracks(attribute, timelines) do
+    {type, _} = start(attribute)
+
+    for %{"tracks" => %{^attribute => track}} = timeline <- timelines,
+        do: {timeline["clock"], track(type, track, timeline["period_ticks"])}
+  end
+
   @doc """
   What changes `attribute` one after another where the dimension's type is `dimension`:
   the value without a biome (`base`), where one of `biomes` (`[{id, entry}]`) changes it
@@ -332,11 +340,7 @@ defmodule Valimc.Data.AttributeValues do
       about: Environment.attribute(attribute),
       base: base,
       biomes: Map.new(biomes, fn {id, entry} -> {id, changed.(base, %{attribute => entry})} end),
-      tracks:
-        for(
-          %{"tracks" => %{^attribute => track}} = timeline <- timelines,
-          do: {timeline["clock"], track(type, track, timeline["period_ticks"])}
-        ),
+      tracks: tracks(attribute, timelines),
       weather:
         for(
           kind <- ~w(rain thunder),

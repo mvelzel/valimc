@@ -1074,9 +1074,7 @@
 "sound_event": {"all": {"none": "the client's"}},
 "spawn_condition_type": {"all": {"tested": "registry_pack"}},
 "stat_type": {"all": {"none": "counted by what uses it"}},
-"test_environment_definition_type": {"all": {"tested": "command_scripts"}, "entries": {
-"timeline_attributes": {"missing": "a test of a pack that asks for another timeline", "in": "VMC-053"}
-}},
+"test_environment_definition_type": {"all": {"tested": "command_scripts"}},
 "test_function": {"all": {"none": "vanilla's tools for testing itself"}},
 "test_instance_type": {"all": {"tested": "command_scripts"}},
 "ticket_type": {"all": {"none": "counted by what uses it"}},

@@ -20,7 +20,7 @@ defmodule Valimc.Commands.TestRun do
   alias Valimc.Player.PlayerList
   alias Valimc.Text
   alias Valimc.Text.{Error, Render}
-  alias Valimc.World.{Clock, GameRules}
+  alias Valimc.World.{Attributes, Clock, GameRules, Spawning}
 
   @batch 50
   @verified 100
@@ -312,10 +312,10 @@ defmodule Valimc.Commands.TestRun do
       {fn -> function(facts["setup"], dimension) end,
        fn -> function(facts["teardown"], dimension) end}
 
-  # What the world's attributes are by other timelines is settled with the packs.
-  defp part("timeline_attributes", _facts, _dimension) do
-    Logger.warning("Timelines of a test environment are left out")
-    {fn -> :ok end, fn -> :ok end}
+  defp part("timeline_attributes", %{"timelines" => names}, dimension) do
+    before = Attributes.added(dimension)
+    added = Attributes.changed_by(names)
+    {fn -> Spawning.add(dimension, added) end, fn -> Spawning.add(dimension, before) end}
   end
 
   defp configure(operation), do: Clock.configure(operation)

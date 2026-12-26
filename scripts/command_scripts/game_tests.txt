@@ -203,6 +203,43 @@ time query day
 gamerule random_tick_speed
 gamerule keep_inventory
 execute if block 30 100 30 iron_block
+# With timelines of its own, those of an environment in place of the last.
+time set 1000
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:{min:2.99,max:3.2}}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:"#3c5380"}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute in the_end if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+test run g:strange
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:{min:2.99,max:3.2}}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:"#3c5380"}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute in the_end if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+@step 14
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:{min:2.99,max:3.2}}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:"#3c5380"}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute in the_end if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+time set 1000
+test run g:stranger
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:{min:2.99,max:3.2}}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:"#3c5380"}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute in the_end if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+@step 14
+execute if predicate {type:"float_value_check",value:{type:"environment_attribute",attribute:"gameplay/sky_light_level"},test:{min:2.99,max:3.2}}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
+execute if predicate {type:"environment_attribute_check",attribute:"visual/sky_color",value:"#3c5380"}
+execute in the_nether if predicate {type:"environment_attribute_check",attribute:"gameplay/water_evaporates",value:true}
+execute in the_end if predicate {type:"environment_attribute_check",attribute:"gameplay/villager_activity",value:"play"}
 difficulty
 test run g:written
 difficulty
