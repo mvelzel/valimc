@@ -5,6 +5,7 @@ defmodule Valimc.StructureFilesTest do
   is not there. What is in a file is stage `structure_files`'.
   """
   use ExUnit.Case, async: true
+  import ExUnit.CaptureLog, only: [capture_log: 1]
   alias Valimc.Data.{Blocks, NBT}
   alias Valimc.Worldgen.{OwnTemplates, StructureFile}
 
@@ -35,9 +36,20 @@ defmodule Valimc.StructureFilesTest do
     assert OwnTemplates.list(own) == ["minecraft:a/b"]
 
     # Read again, nobody signed it.
-    OwnTemplates.clear(own)
+    OwnTemplates.packs(own, %{})
     assert %{size: {2, 1, 1}, author: "?"} = OwnTemplates.get(own, "minecraft:a/b")
     assert OwnTemplates.get(own, "minecraft:memory") == nil
+  end
+
+  test "a pack's structures are there behind the world's own", %{own: own, dir: dir} do
+    assert OwnTemplates.put(own, "t:both", template(), "Ann", true)
+    bytes = File.read!(Path.join(dir, "generated/t/structure/both.nbt"))
+    OwnTemplates.forget(own, "t:both")
+    OwnTemplates.packs(own, %{"t:both" => "not read", "t:pack" => bytes, "t:bad" => "bad"})
+    assert %{size: {2, 1, 1}} = OwnTemplates.get(own, "t:both")
+    assert %{size: {2, 1, 1}} = OwnTemplates.get(own, "t:pack")
+    assert OwnTemplates.list(own) == ["t:bad", "t:both", "t:pack"]
+    assert capture_log(fn -> assert OwnTemplates.get(own, "t:bad") == nil end) =~ "t:bad"
   end
 
   test "no name leaves the folder", %{own: own, dir: dir} do

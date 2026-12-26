@@ -7,7 +7,7 @@
 # Every message must be the same component: its translation, arguments and
 # style. NBT text must be of the same tag, whatever order its names are in.
 alias Valimc.Commands
-alias Valimc.Commands.{BlockRuns, Datapacks, GameLoop, Source}
+alias Valimc.Commands.{BlockRuns, Datapacks, GameLoop, Source, TestRun, TestRuns}
 alias Valimc.Data.NBT
 alias Valimc.Menus.SlotRanges
 alias Valimc.Text.{Reader, Render, Snbt}
@@ -185,6 +185,8 @@ defmodule Files do
 end
 
 [scripts] = System.argv()
+# Nobody plays here, for longer than a server waits before it stops its ticks.
+Application.put_env(:valimc, :pause_when_empty_seconds, 0)
 
 %{"scripts" => scripts, "slots" => slots, "game_time" => game_time} =
   File.read!(scripts) |> JSON.decode!()
@@ -194,23 +196,29 @@ unless slots == Map.new(SlotRanges.names(:all), &{&1, SlotRanges.slots(&1)}),
 
 source = %{Source.rcon() | name: "Server", position: {8.5, 100.0, 8.5}, dimension: :overworld}
 
-run = fn command ->
+checker = self()
+
+# Runs a command and names what its source hears, which `heard` collects.
+start = fn command ->
   ref = make_ref()
 
-  %{source | sink: {:components, self(), ref}}
-  |> Source.with_callback(fn success, result -> send(self(), {ref, [success, result]}) end)
+  %{source | sink: {:components, checker, ref}}
+  |> Source.with_callback(fn success, result -> send(checker, {ref, [success, result]}) end)
   |> Commands.run(command)
 
-  collect = fn collect, acc ->
-    receive do
-      {^ref, message} -> collect.(collect, [message | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
-  end
-
-  Enum.split_with(collect.(collect, []), &is_list/1)
+  ref
 end
+
+collect = fn collect, ref, acc ->
+  receive do
+    {^ref, message} -> collect.(collect, ref, [message | acc])
+  after
+    0 -> Enum.reverse(acc)
+  end
+end
+
+heard = fn ref -> Enum.split_with(collect.(collect, ref, []), &is_list/1) end
+run = fn command -> command |> start.() |> heard.() end
 
 for command <- [
       "tick freeze",
@@ -238,10 +246,13 @@ end
 
 loaded.(loaded, 600)
 
-# The oracle's world has the packs from its start.
+# The oracle's world has the packs, and what they add to registries, from its start.
 packs = Path.join(Valimc.config(:world_path), "datapacks")
 File.cp_r!("scripts/command_scripts/packs", packs)
-Datapacks.reload()
+tags = Datapacks.tags_at_start!(Valimc.config(:world_path))
+Valimc.Data.Tags.publish(Valimc.Data.Tags.prepare(tags))
+:ok = Supervisor.terminate_child(Valimc.PlayersSupervisor, Datapacks)
+{:ok, _} = Supervisor.restart_child(Valimc.PlayersSupervisor, Datapacks)
 
 # How much later the game time of ValiMC's world is than vanilla's.
 later = GameTick.current() - game_time
@@ -251,6 +262,25 @@ idle = fn idle ->
   if :sys.get_state(GameLoop).task != nil or BlockRuns.busy?() do
     Process.sleep(1)
     idle.(idle)
+  end
+end
+
+# A run of tests (VMC-053r7) places what it tests and looks at it in a process of its own:
+# until it waits for the next tick.
+settled = fn settled ->
+  case :sys.get_state(TestRuns, 60_000).run do
+    nil ->
+      :ok
+
+    %{pid: pid} ->
+      waits? =
+        Process.info(pid, [:current_function, :message_queue_len]) ==
+          [current_function: {TestRun, :next_tick, 0}, message_queue_len: 0]
+
+      unless waits? do
+        Process.sleep(1)
+        settled.(settled)
+      end
   end
 end
 
@@ -287,6 +317,7 @@ step = fn ->
   ran.(ran, before)
   Process.sleep(10)
   idle.(idle)
+  settled.(settled)
 end
 
 # `/schedule` tells and returns the game time.
@@ -302,63 +333,70 @@ end
 
 only = System.get_env("SCRIPT")
 
-{count, failures} =
+# What a command says comes also after it, from a run of tests it began: every command is
+# judged when all are done.
+{said, failures} =
   for {name, rows} <- Enum.sort(scripts),
       only in [nil, "", name],
       row <- rows,
-      reduce: {0, []} do
-    {count, failures} when is_map_key(row, "step") ->
+      reduce: {[], []} do
+    {said, failures} when is_map_key(row, "step") ->
       for _ <- 1..row["step"], do: step.()
-      {count, failures}
+      {said, failures}
 
     # A structure block's button, and a structure's file (VMC-054c): the file
     # an entity's own identity and what is random of it aside.
-    {count, failures} when is_map_key(row, "press") ->
+    {said, failures} when is_map_key(row, "press") ->
       at = List.to_tuple(row["at"])
+      want = row["said"]
 
       case Valimc.Commands.Structures.press(source, String.to_atom(row["press"]), at) do
-        {said, _} when said == :erlang.map_get("said", row) ->
-          {count + 1, failures}
+        {^want, _} ->
+          {[:same | said], failures}
 
         other ->
-          said = "#{name}: #{row["press"]} #{inspect(at)}: #{row["said"]}, not #{inspect(other)}"
-          {count + 1, [said | failures]}
+          failure = "#{name}: #{row["press"]} #{inspect(at)}: #{want}, not #{inspect(other)}"
+          {[:differs | said], [failure | failures]}
       end
 
-    {count, failures} when is_map_key(row, "file") ->
+    {said, failures} when is_map_key(row, "file") ->
       theirs = row["nbt"] && Files.normal(Snbt.parse(Reader.new(row["nbt"])) |> elem(0))
       ours = Files.normal(Files.read(row["file"]))
 
       if ours == theirs,
-        do: {count + 1, failures},
+        do: {[:same | said], failures},
         else:
-          {count + 1,
+          {[:differs | said],
            ["#{name}: file #{row["file"]}\n#{Files.difference(ours, theirs)}" | failures]}
 
-    {count, failures} ->
-      %{"command" => command, "results" => results, "messages" => messages} = row
-      {ours, said} = run.(command)
-      {results, want} = moved.(results, Enum.map(messages, &Json.tag/1))
-      [said, want] = for list <- [said, want], do: Enum.map(list, &Same.timeless/1)
-
-      same =
-        ours == results and length(said) == length(want) and
-          Enum.all?(Enum.zip(said, want), fn {a, b} -> Same.message?(a, b) end)
-
-      if same do
-        {count + 1, failures}
-      else
-        failure = """
-        #{name}: #{command} (command #{count + 1})
-          vanilla #{inspect(results)}
-        #{Enum.map_join(want, "\n", &("    " <> Same.show(&1)))}
-          ValiMC  #{inspect(ours)}
-        #{Enum.map_join(said, "\n", &("    " <> Same.show(&1)))}
-        """
-
-        {count + 1, [failure | failures]}
-      end
+    {said, failures} ->
+      ref = start.(row["command"])
+      settled.(settled)
+      {[{name, row, ref} | said], failures}
   end
+
+failures =
+  for {{name, row, ref}, number} <- said |> Enum.reverse() |> Enum.with_index(1),
+      %{"command" => command, "results" => results, "messages" => messages} = row,
+      {ours, said} = heard.(ref),
+      {results, want} = moved.(results, Enum.map(messages, &Json.tag/1)),
+      [said, want] = for(list <- [said, want], do: Enum.map(list, &Same.timeless/1)),
+      ours != results or length(said) != length(want) or
+        not Enum.all?(Enum.zip(said, want), fn {a, b} -> Same.message?(a, b) end),
+      reduce: failures do
+    failures ->
+      failure = """
+      #{name}: #{command} (command #{number})
+        vanilla #{inspect(results)}
+      #{Enum.map_join(want, "\n", &("    " <> Same.show(&1)))}
+        ValiMC  #{inspect(ours)}
+      #{Enum.map_join(said, "\n", &("    " <> Same.show(&1)))}
+      """
+
+      [failure | failures]
+  end
+
+count = length(said)
 
 if failures != [] do
   failures = Enum.reverse(failures)

@@ -18,7 +18,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Entity.{Cushion, Hanging}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
-  alias Valimc.Blocks.{Jigsaw, StructureBlock}
+  alias Valimc.Blocks.{Jigsaw, StructureBlock, TestBlock, TestInstance}
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
@@ -1134,6 +1134,15 @@ defmodule Valimc.Player.Placement do
 
       compound != nil and Jigsaw.jigsaw?(block) ->
         {:compound, fields} = Jigsaw.write(Jigsaw.read(nil, block), position)
+        {:compound, over(fields, compound)}
+
+      # What `Section.BuilderBlocks` asks its test blocks about is kept from the start.
+      TestBlock.test_block?(block) ->
+        {:compound, fields} = TestBlock.write(TestBlock.read(nil, block), position)
+        {:compound, over(fields, compound)}
+
+      compound != nil and TestInstance.instance?(block) ->
+        {:compound, fields} = TestInstance.write(TestInstance.read(nil, block), position)
         {:compound, over(fields, compound)}
 
       true ->

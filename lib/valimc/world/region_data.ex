@@ -214,7 +214,8 @@ defmodule Valimc.World.RegionData do
     # vanilla keeps per level in memory): `[{position, game tick}]`.
     {:torch_toggles, []},
     # Comparators' outputs (VMC-048a, their block entities'): `position =>
-    # output`, persisted; the block rules keep it.
+    # output`, persisted; the block rules keep it. A test's start block that
+    # gives power is among them (VMC-053r7).
     {:comparators, %{}},
     # Moving pistons' block entities (VMC-048b): `position => {moved,
     # direction, extending?, source?, progress, progress_o, last_ticked,
@@ -252,6 +253,8 @@ defmodule Valimc.World.RegionData do
     {:springs, Valimc.World.Section.Springs.new()},
     # The beehives and nests with their bees (VMC-043j2).
     {:hives, Valimc.World.Section.Hives.new()},
+    # Its test blocks that power triggered (VMC-053r7), in memory as in vanilla.
+    {:triggered, MapSet.new()},
     # How far brushes are with its suspicious blocks (VMC-034t), in memory as
     # in vanilla: `position => %Valimc.Blocks.Brushable{}`.
     {:brushing, %{}},
@@ -1662,6 +1665,26 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # Entities taken away without a death (`Entity.discard`, VMC-053r7).
+  def handle_call({:discard_entities, epoch, uuids}, _from, state) do
+    with true <- epoch == state.epoch or Error.retry(:stale_owner),
+         nil <- write_busy(state) do
+      {store, gone} =
+        Enum.reduce(uuids, {state.entities.store, 0}, fn uuid, {store, gone} ->
+          with {:ok, {_, id, _}} <- Store.find(store, uuid),
+               %{revision: revision} <- store.entries[id],
+               {:ok, next} <- Store.remove(store, store.epoch, id, revision),
+               do: {next, gone + 1},
+               else: (_ -> {store, gone})
+        end)
+
+      {:reply, {:ok, gone}, put_entities(state, store)}
+    else
+      {:retry, _} = busy -> {:reply, {:error, busy}, state}
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
   # `/effect` over this section's mobs (VMC-037p): each mob's section
   # applies `{:add, id, rung}`, `{:remove, id}` or `{:clear}`. The reply
   # holds the uuids it changed.
@@ -2906,12 +2929,21 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # A structure block or jigsaw block, or this section's corners (VMC-054c).
+  # A block of builders or testers, this section's corners (VMC-054c) or its test blocks.
   def handle_call({:builder_blocks, epoch, _request}, _from, state) when epoch != state.epoch,
     do: {:reply, Error.retry(:stale_owner), state}
 
   def handle_call({:builder_blocks, _epoch, {:corners, min, max, name}}, _from, state),
     do: {:reply, {:ok, BuilderBlocks.corners(state, min, max, name)}, state}
+
+  def handle_call({:builder_blocks, _epoch, {:tested, _, tick}}, _from, state)
+      when state.game_tick < tick,
+      do: {:reply, Error.retry(:region_busy), state}
+
+  def handle_call({:builder_blocks, _epoch, {:tested, boxes, _}}, _from, state) do
+    {found, state} = BuilderBlocks.tested(state, boxes)
+    {:reply, {:ok, found}, state}
+  end
 
   def handle_call({:builder_blocks, _epoch, request}, _from, state) do
     position = elem(request, 1)
@@ -2931,6 +2963,10 @@ defmodule Valimc.World.RegionData do
           {:edit, position, kind, fields} ->
             {:ok, record, state} = BuilderBlocks.edit(state, position, kind, fields)
             {:reply, {:ok, record}, state}
+
+          {:start, position} ->
+            {found, state} = BuilderBlocks.start(state, position)
+            {:reply, {:ok, found}, state}
         end
     end
   end

@@ -138,6 +138,8 @@ defmodule Valimc.Application do
       Valimc.Worldgen.OwnTemplates,
       Valimc.Commands.Datapacks,
       Valimc.Commands.GameLoop,
+      # The run of the packs' tests (VMC-053r7).
+      Valimc.Commands.TestRuns,
       # The groups' runners of command blocks (VMC-053r2).
       Valimc.Commands.BlockRuns.supervisor(),
       # What runs without a player waits for the packs: its furnaces cook by

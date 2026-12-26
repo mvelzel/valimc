@@ -31,7 +31,8 @@ import net.minecraft.world.phys.*;
  *     CommandScriptOracle DIR OUT
  *
  * A script is one command per line; `#` lines are comments, and `@step N` lets
- * the game run N ticks. `@press BUTTON X Y Z` presses save, load or detect of the
+ * the game run N ticks. After `@hold` the chunks here are forced again after each
+ * tick, since a run of tests lets go of all there are (VMC-053r7). `@press BUTTON X Y Z` presses save, load or detect of the
  * structure block there, and `@file NAME` gives the structure file NAME as SNBT
  * (VMC-054c). All of them run one after another from the server's own
  * source at (8.5, 100, 8.5), whose chunks stay loaded. The world has the data
@@ -89,15 +90,29 @@ public class CommandScriptOracle {
     try (var list = Files.list(SCRIPTS)) { files = list.filter(p -> p.toString().endsWith(".txt")).sorted().toList(); }
     for (var file : files) {
       var rows = new JsonArray();
+      boolean hold = false;
       for (var line : Files.readAllLines(file)) {
         if (line.isBlank() || line.startsWith("#")) continue;
         if (line.startsWith("@step ")) {
           int ticks = Integer.parseInt(line.substring(6));
-          server.executeBlocking(() -> server.tickRateManager().stepGameIfPaused(ticks));
-          while (server.submit(() -> server.tickRateManager().isSteppingForward()).get()) Thread.sleep(10);
+          for (int left = ticks; left > 0; left -= hold ? 1 : ticks) {
+            int now = hold ? 1 : ticks;
+            server.executeBlocking(() -> server.tickRateManager().stepGameIfPaused(now));
+            while (server.submit(() -> server.tickRateManager().isSteppingForward()).get()) Thread.sleep(hold ? 1 : 10);
+            if (hold) server.executeBlocking(() -> {
+              for (int x = -2; x < 3; x++) for (int z = -2; z < 3; z++) {
+                server.overworld().setChunkForced(x, z, true);
+                server.overworld().getChunk(x, z);
+              }
+            });
+          }
           var row = new JsonObject();
           row.addProperty("step", ticks);
           rows.add(row);
+          continue;
+        }
+        if (line.equals("@hold")) {
+          hold = true;
           continue;
         }
         if (line.startsWith("@press ") || line.startsWith("@file ")) {

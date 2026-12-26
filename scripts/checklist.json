@@ -387,11 +387,11 @@
 "SulfurSpikeBlock.getStalactiteLandingSound": {"tested": "falling_block"},
 "SweetBerryBushBlock.useItemOn": {"tested": "growth"},
 "TargetBlock.onProjectileHit": {"tested": "test/projectile_test.exs"},
-"TestBlock.neighborChanged": {"missing": "an operator's tool for building structures and tests", "in": "VMC-054"},
-"TestBlock.ownSignal": {"missing": "an operator's tool for building structures and tests", "in": "VMC-054"},
-"TestBlock.tick": {"missing": "an operator's tool for building structures and tests", "in": "VMC-054"},
-"TestInstanceBlock.newBlockEntity": {"missing": "an operator's tool for tests", "in": "VMC-054"},
-"TestInstanceBlock.useWithoutItem": {"missing": "an operator's tool for tests", "in": "VMC-054"},
+"TestBlock.neighborChanged": {"tested": "command_scripts"},
+"TestBlock.ownSignal": {"tested": "command_scripts"},
+"TestBlock.tick": {"none": "vanilla schedules no such tick"},
+"TestInstanceBlock.newBlockEntity": {"tested": "command_scripts"},
+"TestInstanceBlock.useWithoutItem": {"tested": "test/game_test_connection_test.exs"},
 "TntBlock.dropFromExplosion": {"tested": "test/explosion_test.exs"},
 "TntBlock.onProjectileHit": {"tested": "fire"},
 "TntBlock.useItemOn": {"tested": "hand_use"},
@@ -802,8 +802,8 @@
 "brushable_block": {"tested": "brushing"},
 "jigsaw": {"tested": "command_scripts"},
 "structure_block": {"tested": "command_scripts"},
-"test_block": {"missing": "an operator's screen", "in": "VMC-054"},
-"test_instance_block": {"missing": "an operator's screen", "in": "VMC-054"}
+"test_block": {"tested": "command_scripts"},
+"test_instance_block": {"tested": "command_scripts"}
 }},
 "block_predicate_type": {"all": {"none": "counted by what uses it"}},
 "chunk_status": {"all": {"none": "counted by what uses it"}},
@@ -811,7 +811,7 @@
 "recipe": {"tested": "test/recipe_book_connection_test.exs"},
 "waypoint": {"tested": "test/locator_bar_connection_test.exs"},
 "fetchprofile": {"tested": "test/fetch_profile_test.exs"},
-"test": {"missing": "an operator's command", "in": "VMC-053"},
+"test": {"tested": "command_scripts"},
 "debug": {"none": "vanilla's profilers; ValiMC has /spark"},
 "perf": {"none": "vanilla's profilers; ValiMC has /spark"},
 "jfr": {"none": "vanilla's profilers; ValiMC has /spark"},
@@ -821,7 +821,7 @@
 "dialog": {"tested": "dialogs"}
 }},
 "command_argument_type": {"all": {"tested": "commands"}, "entries": {
-"resource_selector": {"missing": "/test", "in": "VMC-053"}
+"resource_selector": {"tested": "command_scripts"}
 }},
 "consume_effect_type": {"all": {"tested": "item_use"}},
 "context_float_provider_type": {"all": {"tested": "command_scripts"}, "entries": {
@@ -977,8 +977,8 @@
 "jigsaw_generate": {"tested": "test/builder_block_connection_test.exs"},
 "set_jigsaw_block": {"tested": "test/builder_block_connection_test.exs"},
 "set_structure_block": {"tested": "test/builder_block_connection_test.exs"},
-"set_test_block": {"missing": "an operator's screen for building", "in": "VMC-054"},
-"test_instance_block_action": {"missing": "an operator's screen for building", "in": "VMC-054"},
+"set_test_block": {"tested": "test/game_test_connection_test.exs"},
+"test_instance_block_action": {"tested": "test/game_test_connection_test.exs"},
 "chat": {"tested": "signed_chat"},
 "chat_ack": {"tested": "signed_chat"},
 "chat_session_update": {"tested": "signed_chat"},
@@ -1000,8 +1000,8 @@
 "debug/entity_value": {"none": "vanilla's tools for testing itself"},
 "debug/event": {"none": "vanilla's tools for testing itself"},
 "debug_sample": {"none": "vanilla's tools for testing itself"},
-"game_test_highlight_pos": {"none": "vanilla's tools for testing itself"},
-"test_instance_block_status": {"none": "vanilla's tools for testing itself"},
+"game_test_highlight_pos": {"tested": "test/game_test_connection_test.exs"},
+"test_instance_block_status": {"tested": "test/game_test_connection_test.exs"},
 "cookie_request": {"none": "for plugins and panels; vanilla sends none by itself"},
 "store_cookie": {"none": "for plugins and panels; vanilla sends none by itself"},
 "custom_chat_completions": {"none": "for plugins and panels; vanilla sends none by itself"},
@@ -1036,7 +1036,7 @@
 "permission_check_type": {"all": {"none": "counted by what uses it"}},
 "permission_type": {"all": {"none": "counted by what uses it"}},
 "point_of_interest_type": {"all": {"tested": "test/portal_test.exs"}, "entries": {
-"test_instance": {"none": "vanilla's tools for testing itself"}
+"test_instance": {"tested": "command_scripts"}
 }},
 "pos_rule_test": {"all": {"none": "counted by what uses it"}},
 "position_source_type": {"all": {"none": "counted by what uses it"}},
@@ -1074,9 +1074,11 @@
 "sound_event": {"all": {"none": "the client's"}},
 "spawn_condition_type": {"all": {"tested": "registry_pack"}},
 "stat_type": {"all": {"none": "counted by what uses it"}},
-"test_environment_definition_type": {"all": {"none": "vanilla's tools for testing itself"}},
+"test_environment_definition_type": {"all": {"tested": "command_scripts"}, "entries": {
+"timeline_attributes": {"missing": "a test of a pack that asks for another timeline", "in": "VMC-053"}
+}},
 "test_function": {"all": {"none": "vanilla's tools for testing itself"}},
-"test_instance_type": {"all": {"none": "vanilla's tools for testing itself"}},
+"test_instance_type": {"all": {"tested": "command_scripts"}},
 "ticket_type": {"all": {"none": "counted by what uses it"}},
 "trigger_type": {"all": {"tested": "advancements"}, "entries": {
 "any_block_use": {"none": "no vanilla advancement has it"},

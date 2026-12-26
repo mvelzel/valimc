@@ -339,8 +339,10 @@ impl<'r, W: World> Engine<'r, W> {
         let block = table.block_of(new);
         // A comparator's block entity goes with its block, before the
         // removal's updates (`LevelChunk.setBlockState`).
+        // A test block's power goes the same way.
         let comparator = self.rules.redstone.comparator;
-        if table.block_of(old) != block && table.block_of(old) == comparator {
+        let holds = [comparator, self.rules.redstone.test];
+        if table.block_of(old) != block && holds.contains(&table.block_of(old)) {
             self.world.set_comparator_output(pos, None);
         }
         // So does a moving piston's (`preRemoveSideEffects`' `finalTick`

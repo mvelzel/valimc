@@ -485,28 +485,28 @@ defmodule Valimc.Commands.World do
   # At most this many blocks are destroyed in one run of an owner's rules.
   @destroyed 1024
 
-  # `Level.destroyBlock` with drops of the blocks at `positions`: those destroyed.
-  defp destroy!(source, positions) do
+  @doc "`Level.destroyBlock` of the blocks at `positions`, with what they drop or without: those destroyed."
+  def destroy!(source, positions, drops? \\ true) do
     positions
     |> Enum.group_by(fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end)
     |> Enum.flat_map(fn {key, positions} ->
       positions
       |> Enum.chunk_every(@destroyed)
-      |> Enum.flat_map(&destroy_run!(source, key, &1, 50))
+      |> Enum.flat_map(&destroy_run!(source, key, &1, if(drops?, do: [:drops], else: []), 50))
     end)
   end
 
-  defp destroy_run!(source, key, positions, retries) do
+  defp destroy_run!(source, key, positions, how, retries) do
     with {:ok, owner} <- Source.owner(source, key),
          {:ok, %{blocks: blocks}} <- Region.observe_blocks(owner, positions),
          edits =
-           for(p <- positions, not air?(blocks[p]), do: {:edit, p, blocks[p], nil, nil, [:drops]}),
+           for(p <- positions, not air?(blocks[p]), do: {:edit, p, blocks[p], nil, nil, how}),
          {:ok, results} <- if(edits == [], do: {:ok, []}, else: Region.edit_blocks(owner, edits)) do
       for {edit, 1} <- Enum.zip(edits, results), do: elem(edit, 1)
     else
       {:error, {:retry, :region_busy}} when retries > 0 ->
         Process.sleep(5)
-        destroy_run!(source, key, positions, retries - 1)
+        destroy_run!(source, key, positions, how, retries - 1)
 
       {:error, {:retry, :region_busy}} ->
         unsupported!(:region_busy)

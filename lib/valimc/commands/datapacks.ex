@@ -96,14 +96,11 @@ defmodule Valimc.Commands.Datapacks do
   end
 
   def handle_call({:select, ids}, _from, state) do
-    OwnTemplates.clear()
     {:reply, :ok, load(%{look(state) | selected: ids})}
   end
 
   def handle_call(:reload, _from, state) do
     state = look(state)
-    # `StructureTemplateManager.onResourceManagerReload`.
-    OwnTemplates.clear()
     {:reply, :ok, load(%{state | selected: state.selected ++ found(state)})}
   end
 
@@ -150,6 +147,8 @@ defmodule Valimc.Commands.Datapacks do
     # What a pack names is asked of the tags that come with it.
     tags = PackTags.load(chosen, state.tags, Map.get(Tags.in_force(), :registries, %{}))
     Tags.reading(tags, fn -> publish(chosen, tags) end)
+    # `StructureTemplateManager.onResourceManagerReload`.
+    :ok = OwnTemplates.packs(DataPack.highest(chosen, "structure", ".nbt"))
     GameLoop.reloaded()
     %{state | tags: tags}
   end

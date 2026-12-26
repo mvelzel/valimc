@@ -10,8 +10,8 @@ defmodule Valimc.Commands.Place do
   blocks and block entities that changed are written back through the region
   owners, fenced at the revision the images were read at.
 
-  The structures the world saved itself (`Valimc.Worldgen.OwnTemplates`,
-  VMC-054c) go ahead of those of the packs here, and structure blocks and jigsaw
+  The structures the world saved itself and those of its packs
+  (`Valimc.Worldgen.OwnTemplates`, VMC-054c) go ahead of vanilla's here, and structure blocks and jigsaw
   blocks place through the same code (`put_template!/3`, `put_jigsaw!/3`).
   """
   alias Valimc.Data.Grid

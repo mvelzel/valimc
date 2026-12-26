@@ -89,6 +89,8 @@ pub enum Kind {
     /// `CommandBlock` (VMC-053r2) and `StructureBlock` (VMC-054c): its block entity keeps whether it is
     /// powered, so the owner hears the signal.
     Command,
+    /// `TestBlock` (VMC-053r7), whose owner hears the signal too.
+    Test,
 }
 
 /// An analog output's value for a state (`getAnalogOutputSignal`).
@@ -203,6 +205,7 @@ impl PowerFacts {
                 "powered_rail" => Kind::PoweredRail,
                 "detector_rail" => Kind::DetectorRail,
                 "command" | "structure" => Kind::Command,
+                "test" => Kind::Test,
                 other => return Err(format!("redstone facts: kind {other}")),
             };
             let mut sounds = [0; 4];
@@ -463,6 +466,16 @@ impl super::Rules {
     }
 }
 
+/// `TestBlock.ownSignal`: what a start block gives since its test began,
+/// which the owner keeps as a comparator's output (VMC-053r7).
+fn started(access: &mut dyn BlockAccess, pos: [i32; 3], mode: Option<&str>) -> i32 {
+    if mode == Some("start") {
+        access.comparator_output(pos).clamp(0, 15)
+    } else {
+        0
+    }
+}
+
 /// `TrappedChestBlock.ownSignal`: how many have it open, which the owner
 /// gives as a comparator's output (VMC-032c7).
 fn opened(access: &mut dyn BlockAccess, pos: [i32; 3]) -> i32 {
@@ -529,6 +542,8 @@ impl super::Rules {
             self.comparator_signal(access, pos, state, d)
         } else if block == self.redstone.trapped_chest {
             opened(access, pos)
+        } else if block == self.redstone.test {
+            started(access, pos, self.table.value(state, "mode"))
         } else {
             self.table.signal(state, d)
         }
