@@ -1,4 +1,5 @@
 # Environment attributes (VMC-053r8), in predicates and numbers.
+time set 0
 execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn",value:true}
 execute if predicate {type:"environment_attribute_check",attribute:"gameplay/monsters_burn",value:false}
 execute if predicate {type:"environment_attribute_check",attribute:"minecraft:gameplay/bees_stay_in_hive",value:false}

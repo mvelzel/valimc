@@ -5,7 +5,7 @@ defmodule Valimc.Commands.Parser.Arguments do
   `supported/0` lists the parsers ValiMC parses; `Valimc.Commands` refuses to
   compile a handler whose path needs any other.
   """
-  alias Valimc.Data.Float32
+  alias Valimc.Data.{Float32, Tags}
   alias Valimc.Commands.Parser.{BlockInput, Coordinates, ItemInput}
   alias Valimc.Text.{Dialog, Identifier, Selector}
   alias Valimc.Text.{Error, Reader}
@@ -18,7 +18,8 @@ defmodule Valimc.Commands.Parser.Arguments do
     brigadier:string minecraft:entity minecraft:gamemode minecraft:vec3 minecraft:vec2 minecraft:block_pos
     minecraft:rotation minecraft:entity_anchor minecraft:time minecraft:message
     minecraft:item_stack minecraft:item_predicate minecraft:block_state minecraft:block_predicate
-    minecraft:resource minecraft:resource_or_tag minecraft:resource_location
+    minecraft:resource minecraft:resource_selector minecraft:resource_or_tag
+    minecraft:resource_location
     minecraft:nbt_compound_tag minecraft:nbt_tag minecraft:component minecraft:particle
     minecraft:dialog minecraft:column_pos minecraft:dimension minecraft:game_profile minecraft:resource_or_tag_key
     minecraft:feature minecraft:resource_key minecraft:template_rotation minecraft:template_mirror
@@ -171,6 +172,26 @@ defmodule Valimc.Commands.Parser.Arguments do
     if Registries.entry?(registry, id),
       do: {id, reader},
       else: Error.fail_at!("argument.resource.not_found", [id, registry], reader)
+  end
+
+  # `ResourceSelectorArgument`: the names a pattern with `*` and `?` fits.
+  def parse("minecraft:resource_selector", %{"registry" => registry}, reader, _source) do
+    {pattern, reader} =
+      Reader.take_while(reader, &(Identifier.allowed?(&1) or &1 in [?*, ??]))
+
+    pattern = if String.contains?(pattern, ":"), do: pattern, else: "minecraft:" <> pattern
+
+    fits =
+      pattern
+      |> Regex.escape()
+      |> String.replace("\\*", ".*")
+      |> String.replace("\\?", ".")
+      |> then(&Regex.compile!("\\A" <> &1 <> "\\z"))
+
+    case Enum.filter(Valimc.Data.Registries.names(Tags.current(), registry), &(&1 =~ fits)) do
+      [] -> Error.fail_at!("argument.resource_selector.not_found", [pattern, registry], reader)
+      names -> {names, reader}
+    end
   end
 
   def parse("minecraft:resource_or_tag", %{"registry" => registry}, reader, _source) do

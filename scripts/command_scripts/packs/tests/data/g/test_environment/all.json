@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:all_of",
+  "definitions": [
+    "g:night",
+    {
+      "type": "minecraft:weather",
+      "weather": "thunder"
+    },
+    {
+      "type": "minecraft:game_rules",
+      "rules": {
+        "minecraft:random_tick_speed": 7,
+        "minecraft:keep_inventory": true
+      }
+    },
+    {
+      "type": "minecraft:function",
+      "setup": "g:setup",
+      "teardown": "g:teardown"
+    }
+  ]
+}

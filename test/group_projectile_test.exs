@@ -9,9 +9,10 @@ defmodule Valimc.GroupProjectileTest do
     nonce = System.unique_integer([:positive])
     a = {119_000 + rem(nonce, 3333) * 3, 2400}
     b = {elem(a, 0) + 1, elem(a, 1)}
+    far = {elem(a, 0) + 2, elem(a, 1)}
     base = Path.join(System.tmp_dir!(), "valimc-group-shots-#{nonce}")
 
-    TestScope.isolate([a, b],
+    TestScope.isolate([a, b, far],
       world_path: base,
       region_ticks: :manual,
       region_commit_ms: 600_000,
@@ -20,7 +21,10 @@ defmodule Valimc.GroupProjectileTest do
     )
 
     on_exit(fn ->
-      for key <- [a, b], {pid, _} <- Valimc.TestWorld.registered(key), do: TestScope.kill(pid)
+      for key <- [a, b, far],
+          {pid, _} <- Valimc.TestWorld.registered(key),
+          do: TestScope.kill(pid)
+
       File.rm_rf(base)
     end)
 
@@ -33,6 +37,7 @@ defmodule Valimc.GroupProjectileTest do
     %{
       a: a,
       b: b,
+      far: far,
       base: base,
       pa: pa,
       ea: ea,
@@ -99,6 +104,37 @@ defmodule Valimc.GroupProjectileTest do
     assert entry(owner, <<1::128>>).body.mob.living.health.value == 7.0
     assert entry(owner, <<2::128>>).body.mob.living.health.value == 10.0
     assert entry(owner, <<3::128>>).body.mob.living.health.value == 10.0
+  end
+
+  # VMC-060a: the uuid of a file or a command, `Projectile.getOwner`.
+  test "an arrow finds the owner its file names far away in the group", c do
+    # Two sections on, past those whose entities a projectile can meet.
+    {:ok, {pid, epoch}} = Valimc.TestWorld.owner(c.far)
+    {:ok, [_]} = Region.hand_over(pid, c.pa)
+    pa = c.pa
+    Valimc.TestWait.until(fn -> match?({^pa, _, _}, Valimc.TestWorld.lookup(c.far)) end)
+    :ok = TestScope.simulate({pa, epoch}, c.far)
+    [a, far] = [{pa, c.ea}, {pa, epoch}]
+    owner = %{uuid: <<531::128>>, id: 0, player: false}
+    arrow = Projectile.new("minecraft:arrow", owner)
+    arrow = %{arrow | no_gravity: true, velocity: {0.0, 0.1, 0.0}}
+    stranger = put_in(arrow.data.owner.uuid, <<539::128>>)
+    cow = %{body("minecraft:cow") | no_gravity: true}
+    :ok = Region.drop_items(far, [record(cow, 531, {c.edge + 140.5, 80.0, c.z + 20.5})])
+
+    :ok =
+      Region.drop_items(a, [
+        record(arrow, 532, {c.edge - 100.5, 80.0, c.z + 20.5}),
+        record(stranger, 533, {c.edge - 90.5, 80.0, c.z + 20.5})
+      ])
+
+    {:ok, _} = Region.step(a, 1)
+    id = entry(far, <<531::128>>).entity.entity_id
+
+    assert %{id: ^id, player: false, type: "minecraft:cow"} =
+             entry(a, <<532::128>>).body.data.owner
+
+    assert %{id: 0} = entry(a, <<533::128>>).body.data.owner
   end
 
   # VMC-097i, `AbstractThrownPotion.affectEntitiesAround`.

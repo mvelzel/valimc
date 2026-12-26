@@ -291,9 +291,7 @@ defmodule Valimc.World.Section.Springs do
     end
   end
 
-  # A mob, or the Ender Dragon, whom its magic does not hurt.
   defp living?(%{body: %NativeBody{alive: alive}}), do: alive
-  defp living?(%{body: %{type: @dragon} = body}), do: Body.alive?(body)
   defp living?(_entry), do: false
 
   # `isInWaterOrRain`.
@@ -341,9 +339,6 @@ defmodule Valimc.World.Section.Springs do
     Valimc.World.publish(key, {:sound, at, 16.0, packet})
 
     case group_entry(state, id) do
-      {_, _, %{body: %{type: @dragon}}} ->
-        state
-
       {key, store, entry} ->
         change = Explosion.change(entry, {:hurt, 4.0, nil, :magic})
         change_group_entry(state, key, store, id, change)

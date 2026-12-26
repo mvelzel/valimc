@@ -125,6 +125,12 @@ even = fn even, term ->
   end
 end
 
+# A colour in parts, as vanilla writes it: in whole 255ths, how solid first.
+hex = fn parts ->
+  {rgb, solid} = Enum.split(parts, 3)
+  "#" <> Base.encode16(for(p <- solid ++ rgb, into: <<>>, do: <<floor(p * 255)>>), case: :lower)
+end
+
 # Where two terms differ, as `{path, vanilla, ours}`.
 differ = fn
   _differ, same, same, _path ->
@@ -139,6 +145,9 @@ differ = fn
     [theirs, ours, 0..(length(ours) - 1)]
     |> Enum.zip()
     |> Enum.flat_map(fn {a, b, i} -> differ.(differ, a, b, [i | path]) end)
+
+  _differ, "#" <> _ = theirs, [_, _, _ | _] = ours, path ->
+    if theirs == hex.(ours), do: [], else: [{Enum.reverse(path), theirs, ours}]
 
   _differ, theirs, ours, path ->
     [{Enum.reverse(path), theirs, ours}]

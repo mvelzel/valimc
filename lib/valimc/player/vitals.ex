@@ -263,13 +263,15 @@ defmodule Valimc.Player.Vitals do
     result =
       Damage.resolve(player.living, equipment, selected, source,
         effects: effects,
-        parties: parties || %{this: Valimc.Player.Enchantments.view(player, equipment)},
+        parties:
+          parties ||
+            %{this: Valimc.Player.Enchantments.view(%{player: player, inventory: inventory})},
         invulnerable: player.abilities.invulnerable,
         immune:
           (source in [:fall, :stalagmite] and player.abilities.may_fly) or
             not Input.loaded?(player.input) or rule_immune?(source),
         infinite: player.abilities.infinite_materials,
-        own: player.living.attributes
+        own: Valimc.Living.attributes(player.living)
       )
 
     case result do
@@ -794,9 +796,16 @@ defmodule Valimc.Player.Vitals do
         dose = if id == @absorption and incoming != :remove, do: elem(hd(incoming), 1)
 
         absorption =
-          Health.reconcile_absorption(living.absorption, effects, dose, living.attributes)
+          Health.reconcile_absorption(
+            living.absorption,
+            effects,
+            dose,
+            Valimc.Living.attributes(living)
+          )
 
-        player = %{state.player | living: %{living | effects: effects, absorption: absorption}}
+        living = %{living | effects: effects, absorption: absorption}
+        living = if changed, do: Valimc.Living.renewed(living, id), else: living
+        player = %{state.player | living: living}
         next = %{state | player: player}
 
         if changed do
@@ -910,8 +919,8 @@ defmodule Valimc.Player.Vitals do
   # (`onAttributeUpdated`). They follow from the effects' levels and the
   # player's own attributes, looked at anew only once those change.
   defp publish_effect_attributes_only(state) do
-    %{effects: effects, attributes: own} = state.player.living
-    from = {for({id, [{_, amplifier, _, _, _} | _]} <- effects, do: {id, amplifier}), own}
+    %{effects: effects, attributes: own, worn: worn} = state.player.living
+    from = {for({id, [{_, amplifier, _, _, _} | _]} <- effects, do: {id, amplifier}), own, worn}
 
     if state.effect_attributes_view != nil and state.effect_attributes_view.from == from,
       do: state,
@@ -919,7 +928,7 @@ defmodule Valimc.Player.Vitals do
   end
 
   defp derive_effect_attributes(state, from) do
-    %{effects: effects, attributes: own} = state.player.living
+    living = state.player.living
 
     derived =
       Map.new(@effect_only, fn {name, _base} -> {name, OwnAttributes.attribute(state, name)} end)
@@ -940,7 +949,13 @@ defmodule Valimc.Player.Vitals do
             do: Packets.attribute(state.player.entity_id, derived[name])
 
       send_packets(state, packets)
-      state = put_max_health(state, Attributes.max_health(effects, own))
+
+      state =
+        put_max_health(
+          state,
+          Attributes.max_health(living.effects, Valimc.Living.attributes(living))
+        )
+
       %{state | effect_attributes_view: %{from: from, view: view}}
     end
   end
@@ -1044,10 +1059,16 @@ defmodule Valimc.Player.Vitals do
                  living.absorption,
                  living.effects,
                  nil,
-                 living.attributes
+                 Valimc.Living.attributes(living)
                )
            ),
          else: next
+
+    next =
+      Enum.reduce(events, next, fn
+        {:update, _, _, false}, next -> next
+        event, next -> renewed(next, elem(event, 1))
+      end)
 
     packets =
       Enum.map(events, fn
@@ -1345,9 +1366,18 @@ defmodule Valimc.Player.Vitals do
     end
   end
 
+  defp renewed(%{player: %{living: living} = player} = state, id),
+    do: %{state | player: %{player | living: Valimc.Living.renewed(living, id)}}
+
   def observe_air(state, submerged) do
     previous = state.player.living.air_supply
-    oxygen = Armor.oxygen_bonus(Armor.equipment(state.inventory), state.player.living.attributes)
+
+    oxygen =
+      Armor.oxygen_bonus(
+        Armor.equipment(state.inventory),
+        Valimc.Living.attributes(state.player.living)
+      )
+
     spend = submerged and not state.player.abilities.invulnerable and state.air_policy == :none
     draw = if oxygen > 0 and spend, do: :rand.uniform_real(), else: 0.0
 

@@ -15,7 +15,6 @@ defmodule Valimc.Commands.Structures do
   alias Valimc.Data.{Blocks, Grid, NBT}
   alias Valimc.Text
   alias Valimc.Text.Error
-  alias Valimc.World
   alias Valimc.World.{BoxEdit, Region}
   alias Valimc.Worldgen.{OwnTemplates, StructureFile}
 
@@ -142,7 +141,7 @@ defmodule Valimc.Commands.Structures do
 
   # ---- Loading ----
 
-  # The world's own structure `name`, else the packs', which nobody signed.
+  # The structure `name` of the world or a pack, else vanilla's, which nobody signed.
   defp template(dimension, name) do
     with nil <- OwnTemplates.get(name),
          size when size != nil <- Place.pack_size(dimension, name),
@@ -171,30 +170,42 @@ defmodule Valimc.Commands.Structures do
 
   # ---- Saving ----
 
-  defp save(dimension, position, %{size: {w, h, d} = size} = block, file) do
-    {x0, y0, z0} = min = moved(position, block.offset)
+  defp save(dimension, position, %{size: size} = block, file) do
+    how = %{ignore_entities: block.ignore_entities, author: block.author, file: file}
+    save(dimension, block.name, moved(position, block.offset), size, how)
+  end
 
+  @doc """
+  Saves the box of `size` from `min` on as the structure `name` (`saveStructure`): whether
+  it could. `ignore_entities` leaves entities out and `without` blocks, by their IDs.
+  """
+  def save(dimension, name, {x0, y0, z0} = min, {w, h, d} = size, how) do
     # A box of nothing leaves the structure as it was, or an empty one.
     template =
       if w < 1 or h < 1 or d < 1,
-        do: {:ok, if(template(dimension, block.name) == nil, do: StructureFile.empty())},
-        else: filled(dimension, min, {x0 + w - 1, y0 + h - 1, z0 + d - 1}, size, block)
+        do: {:ok, if(template(dimension, name) == nil, do: StructureFile.empty())},
+        else: filled(dimension, min, {x0 + w - 1, y0 + h - 1, z0 + d - 1}, size, how)
 
     case template do
       {:ok, nil} -> true
-      {:ok, template} -> OwnTemplates.put(block.name, template, block.author, file)
+      {:ok, template} -> OwnTemplates.put(name, template, how[:author] || "", how[:file] != false)
       _ -> false
     end
   end
 
+  @doc "The size of the structure `id`, or nil where there is none."
+  def size(dimension, id), do: with(%{size: size} <- template(dimension, id), do: size)
+
   # `StructureTemplate.fillFromWorld`.
-  defp filled(dimension, min, max, size, block) do
+  defp filled(dimension, min, max, size, how) do
+    left = [@void | Map.get(how, :without, [])]
+
     with {:ok, states} <- read(dimension, min, max),
-         kept = Map.reject(states, fn {_, state} -> Blocks.block_id(state) == @void end),
+         kept = Map.reject(states, fn {_, state} -> Blocks.block_id(state) in left end),
          with_data = for({at, state} <- kept, Types.native?(state), do: at),
          {:ok, data} <- BoxEdit.data(dimension, with_data) do
       blocks = for {at, state} <- kept, do: {from(at, min), state, saved(data[at])}
-      entities = if block.ignore_entities, do: [], else: entities(dimension, min, max)
+      entities = if how.ignore_entities, do: [], else: entities(dimension, min, max)
       {:ok, StructureFile.new(size, blocks, entities)}
     end
   end
@@ -222,15 +233,7 @@ defmodule Valimc.Commands.Structures do
   # `fillEntityList`: whatever touches the box but players. One that rides
   # another saves nothing of its own, its vehicle has it.
   defp entities(dimension, {x0, y0, z0} = min, {x1, y1, z1}) do
-    found =
-      for {section, view} <- World.entities(dimension),
-          entity = Targets.body(section, view),
-          half = entity.width / 2,
-          entity.x + half > x0 and entity.x - half < x1 + 1,
-          entity.y + entity.height > y0 and entity.y < y1 + 1,
-          entity.z + half > z0 and entity.z - half < z1 + 1,
-          do: entity
-
+    found = Targets.touching(dimension, min, {x1 + 1, y1 + 1, z1 + 1})
     read = found |> Enum.uniq_by(& &1.uuid) |> EntityData.read()
 
     riding =

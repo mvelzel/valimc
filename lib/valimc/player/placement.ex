@@ -18,7 +18,7 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Entity.{Cushion, Hanging}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
-  alias Valimc.Blocks.{Jigsaw, StructureBlock}
+  alias Valimc.Blocks.{Jigsaw, StructureBlock, TestBlock, TestInstance}
   alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
@@ -394,7 +394,7 @@ defmodule Valimc.Player.Placement do
          {uuid, %{session: %{player: peer}}} <- group.players,
          uuid != own and peer.dimension == dimension,
          (abs(peer.x - x) < 5 and abs(peer.y - y) < 5 and abs(peer.z - z) < 5) or
-           peer.living.attributes != %{},
+           Valimc.Living.PlayerBody.scale(peer) != 1.0,
          peer.game_mode.current != :spectator and peer.living.health.value > 0,
          do: box(peer)
        ), group}
@@ -1134,6 +1134,15 @@ defmodule Valimc.Player.Placement do
 
       compound != nil and Jigsaw.jigsaw?(block) ->
         {:compound, fields} = Jigsaw.write(Jigsaw.read(nil, block), position)
+        {:compound, over(fields, compound)}
+
+      # What `Section.BuilderBlocks` asks its test blocks about is kept from the start.
+      TestBlock.test_block?(block) ->
+        {:compound, fields} = TestBlock.write(TestBlock.read(nil, block), position)
+        {:compound, over(fields, compound)}
+
+      compound != nil and TestInstance.instance?(block) ->
+        {:compound, fields} = TestInstance.write(TestInstance.read(nil, block), position)
         {:compound, over(fields, compound)}
 
       true ->

@@ -1534,6 +1534,7 @@ defmodule Valimc.World.Section.Rules do
       %{state | block_entities: entities}
       |> Sculk.stopped(proposal.changes, previous)
       |> Springs.changed(proposal.changes, previous)
+      |> BuilderBlocks.changed(proposal.changes)
 
     state = %{
       state

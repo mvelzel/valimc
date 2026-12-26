@@ -2,7 +2,8 @@ defmodule Valimc.Data.EnchantmentParts do
   @moduledoc """
   The parts of enchantments' effects that are not the enchantment engine's: what they do with
   blocks, which the block rules know, and particles, which only clients know. The engine names
-  each by its number.
+  each by its number. So are the requirements, those of which it does not read are questions
+  that `Valimc.Commands.LootData.Requirements` answers (VMC-008c7).
   """
   alias Valimc.Data.TagFacts
 
@@ -11,17 +12,19 @@ defmodule Valimc.Data.EnchantmentParts do
   @doc """
   With `tags` in force: `enchantments`, the definitions (`registry/enchantments.json`) with a
   number for each such part, and the parts in order: `placers`, the effects on blocks,
-  `explosions`, those that explode, and `particles`.
+  `explosions`, those that explode, `particles`, and `requirements`, each condition of those.
   """
   def read!(tags) do
     enchantments = TagFacts.read!("registry/enchantments.json", tags)["enchantments"]
-    {enchantments, parts} = numbered(enchantments, %{placers: [], explosions: [], particles: []})
+    parts = %{placers: [], explosions: [], particles: [], requirements: []}
+    {enchantments, parts} = numbered(enchantments, parts)
 
     %{
       enchantments: enchantments,
       placers: Enum.reverse(parts.placers),
       explosions: Enum.reverse(parts.explosions),
-      particles: Enum.reverse(parts.particles)
+      particles: Enum.reverse(parts.particles),
+      requirements: Enum.reverse(parts.requirements)
     }
   end
 
@@ -42,9 +45,14 @@ defmodule Valimc.Data.EnchantmentParts do
 
   defp numbered(%{} = map, parts) do
     {pairs, parts} =
-      Enum.map_reduce(map, parts, fn {key, value}, parts ->
-        {value, parts} = numbered(value, parts)
-        {{key, value}, parts}
+      Enum.map_reduce(map, parts, fn
+        {"requirements", condition}, parts ->
+          {condition, parts} = condition(condition, parts)
+          {{"requirements", condition}, parts}
+
+        {key, value}, parts ->
+          {value, parts} = numbered(value, parts)
+          {{key, value}, parts}
       end)
 
     {Map.new(pairs), parts}
@@ -52,6 +60,26 @@ defmodule Valimc.Data.EnchantmentParts do
 
   defp numbered(list, parts) when is_list(list), do: Enum.map_reduce(list, parts, &numbered/2)
   defp numbered(value, parts), do: {value, parts}
+
+  # A condition and those in it.
+  defp condition(%{} = condition, parts) do
+    {number, parts} = part(parts, :requirements, condition)
+
+    {pairs, parts} =
+      Enum.map_reduce(condition, parts, fn
+        {key, value}, parts when key in ["term", "terms"] ->
+          {value, parts} = condition(value, parts)
+          {{key, value}, parts}
+
+        pair, parts ->
+          {pair, parts}
+      end)
+
+    {pairs |> Map.new() |> Map.put("asked", number), parts}
+  end
+
+  defp condition(list, parts) when is_list(list), do: Enum.map_reduce(list, parts, &condition/2)
+  defp condition(value, parts), do: {value, parts}
 
   defp part(parts, kind, part), do: {length(parts[kind]), Map.update!(parts, kind, &[part | &1])}
 end

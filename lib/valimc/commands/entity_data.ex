@@ -32,6 +32,16 @@ defmodule Valimc.Commands.EntityData do
     owned(section, fun, tries - 1)
   end
 
+  @doc "Takes the bodies among `entities` out of the world, without a death (`Entity.discard`)."
+  def discard(entities) do
+    entities
+    |> Enum.filter(&body?/1)
+    |> Enum.group_by(& &1.section, & &1.uuid)
+    |> Enum.each(fn {section, uuids} ->
+      owned(section, &Region.discard_entities(&1, uuids))
+    end)
+  end
+
   @doc "`{entity, compound}` of each of `entities` still there, in order."
   def read(entities) do
     bodies =

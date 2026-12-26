@@ -334,12 +334,7 @@ defmodule Valimc.Player.Projectiles do
         mainhand: spin.item
       }
 
-      ctx = %{
-        this: Enchant.entity(type_id: Valimc.Data.EntityTypes.id(view.type)),
-        attacker: Valimc.Player.Enchantments.view(state),
-        direct: Valimc.Player.Enchantments.view(state),
-        damage: {Valimc.Protocol.DamageTypes.id(:player_attack), true}
-      }
+      ctx = Valimc.Player.Enchantments.blow(state, view, :player_attack)
 
       hit = %{
         source: DamageSource.new(:player_attack),
@@ -347,7 +342,8 @@ defmodule Valimc.Player.Projectiles do
         attacker: me,
         direct: me,
         position: {player.x, player.y, player.z},
-        post_attack: true
+        post_attack: true,
+        seen: Enchant.seen(ctx, levels)
       }
 
       # A player's session takes it (VMC-097i).
@@ -436,7 +432,7 @@ defmodule Valimc.Player.Projectiles do
     state = %{state | inventory: inventory}
 
     body =
-      Projectile.trident(owner(player), %{worn | count: 1})
+      Projectile.trident(owner(player), %{worn | count: 1}, launch_point(player))
       |> then(fn body ->
         if infinite, do: %{body | data: %{body.data | pickup: :creative_only}}, else: body
       end)
@@ -658,7 +654,7 @@ defmodule Valimc.Player.Projectiles do
       |> Projectile.new(owner(player), arrow)
       |> creative_only(arrow)
       |> crit(crit)
-      |> Projectile.arm(weapon, arrow)
+      |> Projectile.arm(weapon, arrow, launch_point(player))
 
     if sound, do: %{body | data: %{body.data | sound: sound}}, else: body
   end
@@ -770,7 +766,15 @@ defmodule Valimc.Player.Projectiles do
             used =
               if infinite,
                 do: 0,
-                else: trunc(Enchant.value(:ammo_use, levels, %{tool: projectile.item_id}, 1))
+                else:
+                  trunc(
+                    Enchant.value(
+                      :ammo_use,
+                      levels,
+                      %{tool: projectile.item_id, stack: projectile},
+                      1
+                    )
+                  )
 
             cond do
               used > projectile.count ->
@@ -821,7 +825,11 @@ defmodule Valimc.Player.Projectiles do
       player: true,
       creative: player.game_mode.current == :creative,
       may_build: player.game_mode.current in [:survival, :creative],
-      luck: Valimc.Living.Attributes.luck(player.living.effects, player.living.attributes)
+      luck:
+        Valimc.Living.Attributes.luck(
+          player.living.effects,
+          Valimc.Living.attributes(player.living)
+        )
     }
 
   # `getEyeY() - 0.1F` above the feet.

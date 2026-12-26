@@ -9,8 +9,8 @@ of it without saying so there. This ticket goes through all of those lists and t
 again, against today's code: what a player or operator can notice and is of a sensible size is
 closed, and what stays is named here once, with its reason.
 
-The checklist itself has nothing missing but `/test`, test blocks and `resource_selector`
-(053r7).
+The checklist itself has nothing missing: its last entries, `/test`, test blocks and
+`resource_selector`, are closed by [VMC-053r7](VMC-053r7.md).
 
 ## Closed
 
@@ -56,8 +56,7 @@ golem weathers (18).
 | `/ride` seats only what lives on what lives, and boats in minecarts | Any entity on any other needs passengers in every kind of body: about 800 lines, for a scene only commands make |
 | Experimental features (`minecart_improvements`, `redstone_experiments`, `trade_rebalance`) | Off in vanilla; each is a system of its own, well over 500 lines |
 | Dimensions of packs, and dimension types outside -64 to 320 | The heights are part of the storage format: thousands of lines |
-| Attributes of a dimension type or timeline that name spawns change none | Vanilla's own data has none; about 150 lines in the spawner's hot path |
-| Requirements of a pack's enchantment on NBT, scores, teams, places, time and rain | The Rust engine does not hold them; about 600 lines |
+| Requirements of a pack's enchantment on another entity's NBT or inventory, on a structure, the light or a block entity's data hold for nobody; a mob that strikes does not know its victim when it asks | The entity's owner does not have them ([VMC-008c7](VMC-008c7.md)); time, rain, places, scores and teams are asked |
 | In play, predicates of packs know of NBT, equipment and the place only what the owner holds | Asking other owners from a tick would block it |
 | One bad file of a pack keeps only itself out, not the whole pack | Kinder to a server's owner, and logged |
 | Messages for data that is not right are in ValiMC's words, at vanilla's place | They are texts of a library vanilla uses |
@@ -75,8 +74,9 @@ golem weathers (18).
 `scripts/command_scripts/last_differences.txt` runs jigsaw pieces, fuels, composters, brewing
 and smelting by a pack, teleports and falling blocks on vanilla's server and on ours.
 `test/named_differences_test.exs` has locks, dyes, loot and the advancement; fishing, riding,
-spectating, geysers, double chests and the player's file are in the tests of those features. The
-Ender Dragon at a conduit, a far owner and the warden have no test of their own.
+spectating, geysers, double chests and the player's file are in the tests of those features, as
+are the Ender Dragon at a conduit (`springs_region_test.exs`), a far owner
+(`group_projectile_test.exs`) and the struck warden (`warden_region_test.exs`).
 
 ## For the client
 

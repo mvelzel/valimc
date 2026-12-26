@@ -1,14 +1,16 @@
 # VMC-053r8: the values of environment attributes against `EnvironmentOracle values`: every one
 # that something changes, in the dimension types, biomes and timelines of a random pack, at random
-# times of its clocks in random weather.
+# times of its clocks in random weather. What spawns naturally is there for every turn that a
+# type's timelines take, and the spawner reads it (VMC-008c7).
 #
 #   mix run --no-start scripts/check_attributes.exs VALUES WORLD
-alias Valimc.Data.{AttributeValues, Environment, Facts, Registries, Tags}
+alias Valimc.Data.{AttributeValues, Environment, Facts, Registries, TagFacts, Tags}
 alias Valimc.World.Attributes
 
 [values, world] = System.argv()
 :ok = Application.ensure_loaded(:valimc)
-Tags.publish(Tags.prepare(Valimc.Commands.Datapacks.tags_at_start!(world)))
+tags = Valimc.Commands.Datapacks.tags_at_start!(world)
+Tags.publish(Tags.prepare(tags))
 
 # Colours as a list, and all floats as Java's.
 even = fn
@@ -18,6 +20,18 @@ even = fn
   _even, number when is_number(number) -> Valimc.Data.Float32.round(number * 1.0)
   _even, other -> other
 end
+
+spawns = "minecraft:gameplay/natural_mob_spawns"
+biomes = Registries.names(tags, "minecraft:worldgen/biome")
+ids = Map.new(biomes, &{&1, Registries.id(tags, "minecraft:worldgen/biome", &1)})
+types = Map.keys(TagFacts.read!("registry/environment.json", tags)["dimension_types"])
+turns = Map.new(types, &{&1, Attributes.turns(&1, spawns, Map.values(ids), tags)})
+kinds = Map.new(types, &{&1, Environment.dimension_type(&1)})
+
+{:ok, _} =
+  ids
+  |> Valimc.Data.SpawnFacts.native(kinds, turns, Tags.complete(tags))
+  |> Valimc.Native.spawn_facts_install()
 
 names = Map.keys(Facts.read!("registry/environment.json")["attributes"])
 rows = values |> File.read!() |> JSON.decode!()
@@ -32,7 +46,9 @@ wrong =
       {base, others} = Attributes.everywhere_in(type, name, moment),
       ours = Map.get(Map.new(others), biome, base),
       even.(even, ours) != vanilla or
-        ours != Attributes.value_in(type, name, biome, moment),
+        ours != Attributes.value_in(type, name, biome, moment) or
+        (name == spawns and biome != nil and
+           ours != turns[type] |> Enum.at(Attributes.turn(type, name, moment)) |> Map.get(biome)),
       do: {name, kind, Map.delete(row, "values"), vanilla, ours}
 
 for {name, kind, row, vanilla, ours} <- Enum.take(wrong, 6) do
@@ -45,4 +61,5 @@ wrong |> Enum.frequencies_by(&elem(&1, 0)) |> then(&if(&1 != %{}, do: IO.inspect
 if wrong != [], do: raise("#{length(wrong)} values differ from vanilla's")
 Tags.publish(Tags.prepare(Tags.vanilla()))
 
-IO.puts("PASS: #{length(names)} attributes at #{length(rows)} moments")
+most = turns |> Map.values() |> Enum.map(&length/1) |> Enum.max()
+IO.puts("PASS: #{length(names)} attributes at #{length(rows)} moments, up to #{most} turns")

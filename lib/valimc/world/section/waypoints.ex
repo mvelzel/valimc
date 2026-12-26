@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Waypoints do
   import Valimc.World.Section
   alias Valimc.Data.{EffectTypes, HostileFacts, UUID}
   alias Valimc.Entity.{Body, NativeBody, Tags}
-  alias Valimc.Living.{Attributes, Weapons}
+  alias Valimc.Living.{Armor, Attributes}
   alias Valimc.Native
   alias Valimc.World.Waypoints
 
@@ -64,7 +64,7 @@ defmodule Valimc.World.Section.Waypoints do
   defp range(base, own, effects, body) do
     worn =
       for {slot, stack} <- NativeBody.equipment(body),
-          {@range, id, amount, op} <- Weapons.modifiers(stack, slot),
+          {@range, id, amount, op} <- Armor.modifiers(stack, slot),
           do: {id, amount, op}
 
     under =

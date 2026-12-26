@@ -6,7 +6,7 @@
 use rustler::types::atom::Atom;
 use rustler::{Encoder, Env, NifMap, NifResult, Term};
 use valimc_core::mobs::living::enchant::{
-    self, Action, Context, EntityHook, EntityView, Legacy, Target, Unconditioned, ValueHook,
+    self, Action, Answer, Context, EntityHook, EntityView, Legacy, Target, Unconditioned, ValueHook,
 };
 use valimc_core::mobs::living::enchantments::wear;
 use valimc_core::mobs::living::facts::LivingFacts;
@@ -31,6 +31,7 @@ pub struct Entity {
     effects: Vec<(i32, i32)>,
     equipment: Vec<(u8, i32)>,
     player: Option<(String, i32)>,
+    answers: Vec<Answer>,
 }
 
 impl Entity {
@@ -51,6 +52,7 @@ impl Entity {
             effects: self.effects.clone(),
             equipment: self.equipment.clone(),
             player: self.player.clone(),
+            answers: self.answers.clone(),
         }
     }
 }
@@ -65,6 +67,7 @@ pub struct Ctx {
     tool: Option<i32>,
     thundering: bool,
     block: Option<(u16, bool)>,
+    answers: Vec<Answer>,
 }
 
 struct Views {
@@ -82,7 +85,7 @@ impl Ctx {
         }
     }
 
-    fn context<'a>(&self, views: &'a Views) -> Context<'a> {
+    fn context<'a>(&'a self, views: &'a Views) -> Context<'a> {
         Context {
             this: views.this.as_ref(),
             attacker: views.attacker.as_ref(),
@@ -92,6 +95,7 @@ impl Ctx {
             active: None,
             thundering: self.thundering,
             block: self.block,
+            answers: &self.answers,
         }
     }
 }
@@ -198,6 +202,29 @@ impl Encoder for Around {
 /// An action as `Valimc.Living.Enchant` reads it.
 fn action<'a>(env: Env<'a>, action: &Action) -> Term<'a> {
     crate::mob_term::encode(env, &action.value()).expect("an action is made of plain terms")
+}
+
+/// The questions the enchantments have in effect component `component`, or in any that
+/// strikes another where it is nil: `[{number, level}]`.
+#[rustler::nif]
+fn enchant_questions(
+    component: Option<String>,
+    enchantments: Vec<(String, i32)>,
+) -> NifResult<(Atom, Vec<(usize, i32)>)> {
+    let facts = crate::mob_living::facts()?;
+    let levels = levels(&enchantments);
+    let questions = facts.enchant.questions(&levels).filter(|(q, _)| {
+        let named = component.as_ref();
+        named.map_or(q.strikes, |component| q.component == *component)
+    });
+    let out = questions.map(|(q, level)| (q.number, level)).collect();
+    Ok((crate::atoms::ok(), out))
+}
+
+/// Whether any enchantment has questions.
+#[rustler::nif]
+fn enchant_asks() -> NifResult<bool> {
+    Ok(crate::mob_living::facts()?.enchant.asks)
 }
 
 /// A value hook: `{:ok, {value, random}}`.
@@ -338,13 +365,21 @@ fn enchant_wear(
     enchantments: Vec<(String, i32)>,
     item: i32,
     cost: i32,
+    answers: Vec<Answer>,
     state: u64,
 ) -> NifResult<(Atom, i32)> {
     let facts = crate::mob_living::facts()?;
     let mob = crate::mob_facts::facts()?;
     let mut r = random(state)?;
     let levels = levels(&enchantments);
-    let left = wear(facts, mob, &levels, item, cost, &mut legacy(&mut r));
+    let left = wear(
+        facts,
+        mob,
+        &levels,
+        (item, &answers),
+        cost,
+        &mut legacy(&mut r),
+    );
     Ok((crate::atoms::ok(), left))
 }
 
@@ -377,7 +412,14 @@ fn enchant_wear_drawn(
     let facts = crate::mob_living::facts()?;
     let mob = crate::mob_facts::facts()?;
     let (count, mut draws) = (floats.len(), Given(floats.into_iter()));
-    let left = wear(facts, mob, &levels(&enchantments), item, cost, &mut draws);
+    let left = wear(
+        facts,
+        mob,
+        &levels(&enchantments),
+        (item, &[]),
+        cost,
+        &mut draws,
+    );
     Ok((crate::atoms::ok(), (left, count - draws.0.len())))
 }
 

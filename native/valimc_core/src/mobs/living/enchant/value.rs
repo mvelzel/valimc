@@ -44,6 +44,23 @@ fn particles(p: &Particles) -> Value {
     ]))
 }
 
+fn answers(answers: &[Answer]) -> Value {
+    let answer = |(number, level, holds): &Answer| {
+        Value::tuple([int(*number as i64), int(*level), Value::bool(*holds)])
+    };
+    Value::List(answers.iter().map(answer).collect())
+}
+
+/// Answers as `Valimc.Living.Enchant.answers/3` gives them; None for anything else.
+pub fn read_answers(value: &Value) -> Option<Vec<Answer>> {
+    let answer = |value: &Value| {
+        let [number, level, holds] = value.as_tuple_n::<3>()?;
+        let number = usize::try_from(number.as_int()?).ok()?;
+        Some((number, level.as_int()? as i32, holds.as_bool()?))
+    };
+    value.as_list()?.iter().map(answer).collect()
+}
+
 impl EntityView {
     /// As `Valimc.Living.Enchant.entity/1` gives it.
     pub fn value(&self) -> Value {
@@ -77,6 +94,7 @@ impl EntityView {
                     Value::tuple([text(mode), int(*food)])
                 }),
             ),
+            ("answers", answers(&self.answers)),
         ]))
     }
 
@@ -122,6 +140,9 @@ impl EntityView {
                 }
                 None => None,
             },
+            answers: map
+                .get_atom("answers")
+                .map_or(Some(Vec::new()), read_answers)?,
         })
     }
 }

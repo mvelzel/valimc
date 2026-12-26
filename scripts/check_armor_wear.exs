@@ -65,7 +65,10 @@ for c <- cases do
   # Unbreaking draws the case's number for each point.
   wear = fn enchantments, item, cost ->
     floats = List.duplicate(c["random"] * 1.0, cost)
-    {:ok, {left, draws}} = Valimc.Native.enchant_wear_drawn(enchantments, item, cost, floats)
+
+    {:ok, {left, draws}} =
+      Valimc.Native.enchant_wear_drawn(enchantments, item.item_id, cost, floats)
+
     Process.put(:wear_draws, draws)
     left
   end

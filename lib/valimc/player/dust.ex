@@ -24,7 +24,10 @@ defmodule Valimc.Player.Dust do
   def land(state, {block, _distance, cell}, fall) when fall > 0.0 do
     state = smashed(state, block, cell, fall)
     %{player: %{x: x, y: y, z: z, living: living}} = state
-    {:ok, %{safe_distance: safe}} = Attributes.jump_boost(living.effects, living.attributes)
+
+    {:ok, %{safe_distance: safe}} =
+      Attributes.jump_boost(living.effects, Valimc.Living.attributes(living))
+
     power = floor(fall + 1.0e-6 - safe)
 
     if power > 0 and not BlockFacts.air?(block) do

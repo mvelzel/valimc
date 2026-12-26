@@ -148,6 +148,7 @@ fn mob(n: u8, position: [f64; 3]) -> NativeMob {
                 calls: Vec::new(),
                 enchanted: Vec::new(),
                 looked: None,
+                asked: Default::default(),
                 persistent: false,
                 left_handed: false,
                 can_pick_up_loot: false,

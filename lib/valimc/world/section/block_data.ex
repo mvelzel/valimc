@@ -17,7 +17,8 @@ defmodule Valimc.World.Section.BlockData do
   # Blocks that hold no data ValiMC reads (a bell, a comparator) take none.
   @holding ~w(minecraft:beehive minecraft:banner minecraft:skull minecraft:enchanting_table
               minecraft:beacon minecraft:command_block minecraft:copper_golem_statue
-              minecraft:ender_chest minecraft:structure_block minecraft:jigsaw)
+              minecraft:ender_chest minecraft:structure_block minecraft:jigsaw
+              minecraft:test_block minecraft:test_instance_block)
 
   @doc "The compound of the block at `position`, or nil: an owned container's or a preserved one."
   def tag(state, position) do
@@ -50,6 +51,8 @@ defmodule Valimc.World.Section.BlockData do
                     &("minecraft:" <> &1)
                   )
 
+  @comparator Types.type_named("minecraft:comparator")
+
   # What a chunk's save adds to a compound (`LevelChunk.getBlockEntityNbtForSaving`).
   @chunk_fields ~w(keepPacked)
 
@@ -70,8 +73,11 @@ defmodule Valimc.World.Section.BlockData do
 
       kept =
         case state.comparators do
-          %{^position => output} -> Map.put(kept, "OutputSignal", {:int, output})
-          _ -> kept
+          %{^position => output} when name == "minecraft:comparator" ->
+            Map.put(kept, "OutputSignal", {:int, output})
+
+          _ ->
+            kept
         end
 
       fields =
@@ -231,7 +237,13 @@ defmodule Valimc.World.Section.BlockData do
   end
 
   # A comparator's compound is its output.
-  defp load(%{comparators: comparators} = state, position, _block, _type, {:compound, fields})
+  defp load(
+         %{comparators: comparators} = state,
+         position,
+         _block,
+         @comparator,
+         {:compound, fields}
+       )
        when is_map_key(comparators, position) do
     output = NBT.to_integer(fields["OutputSignal"] || {:int, 0}, 32)
     {:ok, %{state | comparators: Map.put(comparators, position, output)}}

@@ -46,7 +46,7 @@ mod atoms {
         ok, error, not_owner, poisoned, invalid, unsupported, duplicate, outside, missing,
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, extinguish, witnessed, witnesses, hurt, all, record_facts_missing, no_tick, remove, clear,
-        blocked_by_item, push, knock, hit_taken, provoke, thunder, raise, geyser,
+        blocked_by_item, push, answers, knock, hit_taken, provoke, thunder, raise, geyser,
         douse, rehydrate,
     }
 }
@@ -1997,6 +1997,13 @@ fn mob_section_effect<'a>(
         act(env, &res, id, |_, mob, _| {
             let v = &mut mob.body.velocity;
             *v = [v[0] + x, v[1] + y, v[2] + z];
+            true
+        })
+    } else if tag == atoms::answers() {
+        let answers = t.get(1).ok_or(rustler::Error::BadArg)?.decode()?;
+        act(env, &res, id, |_, mob, _| {
+            mob.body.mob.asked.answers = answers;
+            mob.body.mob.asked.age = 0;
             true
         })
     } else if tag == atoms::knock() {

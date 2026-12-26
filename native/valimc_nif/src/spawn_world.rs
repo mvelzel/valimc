@@ -516,19 +516,6 @@ fn from_bucket(slot: &Slot) -> bool {
         == Some(true)
 }
 
-/// The types with a spawn cost in some biome: only their mobs carry
-/// potential charges.
-fn charged(facts: &Facts) -> &'static HashSet<u16> {
-    static CHARGED: OnceLock<HashSet<u16>> = OnceLock::new();
-    CHARGED.get_or_init(|| {
-        facts
-            .biomes
-            .iter()
-            .flat_map(|b| b.costs.keys().copied())
-            .collect()
-    })
-}
-
 /// The widest half-width of any type: a body farther than it from a box's
 /// chunks cannot overlap it.
 fn reach(rules: &Rules) -> f64 {
@@ -779,13 +766,13 @@ fn spawns(
         }
     }
     let charges = || -> Charges {
-        let charged = charged(facts);
+        let charged = &facts.charged;
         let mut out = Charges::new();
         let mut charge = |kind: u16, at: [i32; 3]| {
             if !charged.contains(&kind) || !level.holds((at[0] >> 4, at[2] >> 4)) {
                 return;
             }
-            if let Some(&(_, c)) = facts.biome(level.biome(at)).costs.get(&kind) {
+            if let Some(&(_, c)) = world.mobs(at).costs.get(&kind) {
                 if c != 0.0 {
                     out.push((at, c));
                 }

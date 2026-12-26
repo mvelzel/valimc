@@ -51,7 +51,7 @@ defmodule Valimc.Player.Brushing do
 
     with true <- Brushable.brushable?(block),
          {:ok, owner} <- World.existing_owner(key),
-         luck = Attributes.luck(player.living.effects, player.living.attributes),
+         luck = Attributes.luck(player.living.effects, Valimc.Living.attributes(player.living)),
          {:ok, %{done: done, table: table}} <- Region.brush(owner, position, face, luck) do
       if table,
         do:

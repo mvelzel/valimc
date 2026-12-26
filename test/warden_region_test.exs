@@ -7,6 +7,7 @@ defmodule Valimc.WardenRegionTest do
   use ExUnit.Case, async: true
   alias Valimc.Data.Blocks
   alias Valimc.Entity.{Body, EntityTag, Store}
+  alias Valimc.Native
   alias Valimc.TestScope
   alias Valimc.World.{GameEvents, Region}
 
@@ -141,6 +142,37 @@ defmodule Valimc.WardenRegionTest do
     assert %{current: nil} = data(ctx).listener
     assert [{@cow, more}] = data(ctx).suspects
     assert more > 60
+  end
+
+  test "a mob's blow angers it, also one while it is still red from the last", ctx do
+    spawn_mob(ctx, "cow", @cow, 6, &still/1)
+    spawn_mob(ctx, "warden", @warden, 0)
+    me = %{uuid: @cow, player: false, type: "minecraft:cow", mainhand: nil}
+    me = Map.put(me, :entity_id, entry(ctx, @cow).entity.entity_id)
+    {x, z} = ctx.at
+
+    hit = %{
+      source: Valimc.Living.DamageSource.new(:mob_attack),
+      amount: 2.0,
+      attacker: me,
+      direct: me,
+      position: {x + 6.5, 64.0, z + 0.5}
+    }
+
+    blow = fn ->
+      %{native: ref, entity: %{entity_id: id}} = entry(ctx, @warden)
+
+      {:ok, {{hurt, true}, _, _}} =
+        within(ctx, fn -> Native.mob_section_hit(ref, id, hit, nil) end)
+
+      step(ctx, 1)
+      [{@cow, anger}] = data(ctx).suspects
+      {hurt, anger}
+    end
+
+    assert {true, first} = blow.()
+    assert {false, second} = blow.()
+    assert second > first
   end
 
   test "`/data` reads and sets whom it is angry at" do

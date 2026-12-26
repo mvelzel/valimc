@@ -91,6 +91,39 @@ defmodule Valimc.EndCrystalTest do
     {:ok, %{blocks: blocks}} = Region.observe_blocks(ending, [{x, y + 1, z}])
     assert blocks[{x, y + 1, z}] == Blocks.default_state("fire")
   end
+
+  test "a click waits for the plan that holds the section's items" do
+    nonce = System.unique_integer([:positive])
+    key = {96_000 + rem(nonce, 3_333) * 3, 2104}
+    Valimc.TestScope.isolate(key, region_ticks: :manual, item_simulation: true)
+
+    on_exit(fn ->
+      for {pid, _} <- Valimc.TestWorld.registered({:overworld, key}),
+          do: Valimc.TestScope.kill(pid)
+    end)
+
+    {:ok, {_, epoch} = owner} = Valimc.TestWorld.owner(key)
+    {sx, sz} = key
+    at = {sx * 128 + 40, 80, sz * 128 + 40}
+    {:ok, observed} = Region.observe_blocks(owner, [at])
+    {:ok, _} = Region.set_blocks(owner, observed.fence, %{at => Blocks.default_state("obsidian")})
+    work = fn -> Process.sleep(5) && {:error, :nothing_to_merge} end
+    pending = %{kind: :item_merge, from: nil, acceptance_deadline: nil}
+    wrap = &{:resource, epoch, &1}
+
+    Valimc.TestRegion.replace_section(owner, fn section ->
+      {:ok, jobs, _job} =
+        Valimc.World.Jobs.start(section.jobs, :plan, work,
+          supervisor: Valimc.ItemWorkers,
+          wrap: wrap,
+          data: pending
+        )
+
+      %{section | jobs: jobs}
+    end)
+
+    assert Region.place_crystal(owner, at, []) == :ok
+  end
 end
 
 defmodule Valimc.EndCrystalConnectionTest do
@@ -134,7 +167,8 @@ defmodule Valimc.EndCrystalConnectionTest do
     end
 
     use.(1)
-    {_, client} = Client.await(client, :play, "block_changed_ack")
+    # The crystal is shown with the next tick, before or after the click is answered.
+    {_, client} = Client.await_all(client, :play, ["block_changed_ack", "add_entity"])
     assert TestPlayer.state(pid).inventory.slots[36].count == 1
     use.(2)
     {_, client} = Client.await(client, :play, "block_changed_ack")
@@ -146,7 +180,6 @@ defmodule Valimc.EndCrystalConnectionTest do
         e[:body] && e.body.type == "minecraft:end_crystal"
       end)
 
-    {_, client} = Client.await(client, :play, "add_entity")
     Client.send_packet(client, :play, "attack", Wire.varint(id))
 
     Valimc.TestWait.until(fn ->

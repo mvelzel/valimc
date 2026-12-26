@@ -10,6 +10,7 @@ defmodule Valimc.SpringsRegionTest do
   alias Valimc.Blocks.PotentSulfur
   alias Valimc.Data.{Blocks, EffectTypes, NBT}
   alias Valimc.Entity.{Body, Store}
+  alias Valimc.TestBodies
   alias Valimc.TestScope
   alias Valimc.World.Region
 
@@ -182,6 +183,33 @@ defmodule Valimc.SpringsRegionTest do
     set(ctx.other, Map.new(Map.keys(east), &{&1, b("water")}))
     step(ctx, 40)
     refute Valimc.Blocks.Conduit.active?(section(ctx, ctx.east).springs.conduits[at].size)
+  end
+
+  test "the Ender Dragon in water is a conduit's target, and is not hurt", ctx do
+    at = {ctx.edge, 63, ctx.z}
+    {west, east} = Map.split_with(frame(at, [:x, :y, :z]), fn {{x, _, _}, _} -> x < ctx.edge end)
+    set(ctx.owner, west)
+    set(ctx.other, Map.put(east, at, b("conduit", %{"waterlogged" => "true"})))
+    step(ctx, 41)
+    assert section(ctx, ctx.east).springs.conduits[at].size == 42
+
+    # Beside the basin: only the edge of its box is in the water, so that it
+    # breaks nothing of the frame.
+    place = {ctx.edge + 13.0, 62.0, ctx.z + 0.5}
+    {:ok, body} = Body.new("minecraft:ender_dragon")
+    {phases, _} = TestBodies.dragon_phases(10, place, 0.0)
+    brain = TestBodies.dragon_actor(phases)
+    dragon = :crypto.strong_rand_bytes(16)
+    body = %{body | data: %{body.data | phase: 10, brain: brain}}
+    :ok = Region.drop_items(ctx.other, [Store.body_record(body, dragon, place)])
+
+    assert Enum.any?(1..41, fn _ ->
+             step(ctx, 1)
+             tag(ctx, ctx.east, at) == %{"Target" => {:int_array, dragon}}
+           end)
+
+    step(ctx, 1)
+    assert health(ctx, dragon) == 200.0
   end
 
   test "a geyser without rest throws up what is in its column, over the border too", ctx do

@@ -28,6 +28,9 @@ defmodule Valimc.Data.AttributeValues do
     List.to_tuple([red, green, blue | solid])
   end
 
+  def read(type, parts) when type in @colours,
+    do: parts |> Enum.map(&round(&1 * 1.0)) |> List.to_tuple()
+
   def read("ambient_particles", value),
     do: for(%{"probability" => p} = one <- value, do: %{one | "probability" => round(p * 1.0)})
 
@@ -275,6 +278,14 @@ defmodule Valimc.Data.AttributeValues do
       end
 
     {modifier, argument}
+  end
+
+  @doc "Every change a track of a type without anything in between makes."
+  @spec changes(map()) :: [change()]
+  def changes(%{modifier: modifier, segments: segments}) do
+    for({_, start, _, finish} <- segments, argument <- [start, finish], do: argument)
+    |> Enum.uniq()
+    |> Enum.map(&{modifier, &1})
   end
 
   defp eased({"constant", _}, _alpha), do: 0.0

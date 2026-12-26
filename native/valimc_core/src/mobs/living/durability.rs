@@ -5,7 +5,7 @@
 
 use super::super::facts::MobFacts;
 use super::super::term::Value;
-use super::enchant::Draws;
+use super::enchant::{Answer, Draws};
 use super::facts::LivingFacts;
 use super::{enchantments, items};
 
@@ -18,11 +18,12 @@ pub enum Wear {
     Broken(Value),
 }
 
-/// `Durability.hurt_and_break(stack, cost, false)`.
+/// `Durability.hurt_and_break(stack, cost, false)`, with the answers to the questions of the
+/// stack's enchantments.
 pub fn hurt_and_break(
     facts: &LivingFacts,
     mob: &MobFacts,
-    stack: &Value,
+    (stack, answers): (&Value, &[Answer]),
     cost: i64,
     draws: &mut dyn Draws,
 ) -> Wear {
@@ -46,7 +47,7 @@ pub fn hurt_and_break(
     }
     let levels = enchantments::levels(stack);
     let cost = cost.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    let wear = enchantments::wear(facts, mob, &levels, id, cost, draws) as i64;
+    let wear = enchantments::wear(facts, mob, &levels, (id, answers), cost, draws) as i64;
     if wear == 0 {
         return Wear::Unchanged;
     }

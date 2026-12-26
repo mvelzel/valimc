@@ -56,8 +56,10 @@ defmodule Valimc.Player.Attack do
   @doc "Publish the player's attack-speed attribute only when its derived modifiers change."
   def publish_speed(%{phase: :play} = state) do
     mainhand = Inventory.held(state.inventory, :main)
-    %{effects: effects, attributes: own} = state.player.living
-    {:ok, derived} = Attributes.attack_speed(mainhand, effects, own)
+    living = state.player.living
+
+    {:ok, derived} =
+      Attributes.attack_speed(mainhand, living.effects, Valimc.Living.attributes(living))
 
     if derived.attribute == Map.get(state, :attack_speed_view) do
       state
@@ -335,7 +337,10 @@ defmodule Valimc.Player.Attack do
     damage = attack_damage(mainhand, player.living)
     sprinting = Attributes.sprinting?(player.input.shared_flags)
     motion = player.motion
-    {:ok, movement} = Attributes.movement_speed(effects, sprinting, player.living.attributes)
+
+    {:ok, movement} =
+      Attributes.movement_speed(effects, sprinting, Valimc.Living.attributes(player.living))
+
     smash = smash?(state, mainhand)
 
     source =
@@ -343,7 +348,7 @@ defmodule Valimc.Player.Attack do
         if(smash, do: :mace_smash, else: Weapons.damage_type(mainhand, :player_attack))
       )
 
-    met = Enchantments.blow(state, view.type, source)
+    met = Enchantments.blow(state, view, source)
 
     case Melee.attack(%{
            bonus: if(smash, do: smash_bonus(state, mainhand, view), else: 0.0),
@@ -388,7 +393,7 @@ defmodule Valimc.Player.Attack do
           position: {player.x, player.y, player.z},
           extra_knockback: {knockback, facing},
           post_attack: true,
-          seen: Enchantments.view(state)
+          seen: Enchant.seen(met, enchantments)
         }
 
         request =
@@ -485,7 +490,7 @@ defmodule Valimc.Player.Attack do
         true -> 22.0 + fall - 8.0
       end
 
-    met = Enchantments.blow(state, view.type, :mace_smash)
+    met = Enchantments.blow(state, view, :mace_smash)
     per_block = Enchant.value(:smash_damage_per_fallen_block, Enchant.levels(mainhand), met, 0.0)
     Float32.round(damage + per_block * fall)
   end
@@ -554,7 +559,7 @@ defmodule Valimc.Player.Attack do
             Enchant.modifiers(enchantments, :mainhand),
           do: {id, amount, op}
 
-    own = player.living.attributes
+    own = Valimc.Living.attributes(player.living)
     {base, modifiers} = OwnAttributes.merge(own, name, Weapons.player_base(name), enchanted)
     ratio = Attributes.value(name, base, modifiers)
     base = Melee.sweep_damage(ratio, hit.base)
@@ -578,7 +583,7 @@ defmodule Valimc.Player.Attack do
           Enchant.value(
             :damage,
             enchantments,
-            Enchantments.blow(state, nearby.type, source),
+            Enchantments.blow(state, nearby, source),
             base
           ) * strength
         )
@@ -758,7 +763,11 @@ defmodule Valimc.Player.Attack do
       may_build: state.player.game_mode.current in [:survival, :creative],
       type: "minecraft:player",
       mainhand: mainhand,
-      luck: Attributes.luck(state.player.living.effects, state.player.living.attributes),
+      luck:
+        Attributes.luck(
+          state.player.living.effects,
+          Valimc.Living.attributes(state.player.living)
+        ),
       # Where it looks, which a sulfur cube flies by (VMC-043m6).
       aim: aim(state.player)
     }
@@ -772,8 +781,11 @@ defmodule Valimc.Player.Attack do
 
   @doc false
   def attack_speed(state, mainhand) do
-    %{effects: effects, attributes: own} = state.player.living
-    {:ok, derived} = Attributes.attack_speed(mainhand, effects, own)
+    living = state.player.living
+
+    {:ok, derived} =
+      Attributes.attack_speed(mainhand, living.effects, Valimc.Living.attributes(living))
+
     derived.value
   end
 
@@ -799,7 +811,7 @@ defmodule Valimc.Player.Attack do
 
     {base, modifiers} =
       OwnAttributes.merge(
-        living.attributes,
+        Valimc.Living.attributes(living),
         name,
         Weapons.player_base(name),
         modifiers ++ from_effects

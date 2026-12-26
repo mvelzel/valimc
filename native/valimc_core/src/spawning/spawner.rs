@@ -6,6 +6,7 @@
 use super::facts::{Category, Spawner, TypeFacts, CATEGORIES};
 use super::level::WORLD_SURFACE;
 use super::rules::{Player, World};
+use crate::attribute::Attribute;
 use crate::column::MIN_Y;
 use crate::worldgen::providers::IntProvider;
 use crate::worldgen::random::Random;
@@ -119,12 +120,7 @@ impl<'l> SpawnState<'l> {
             if kind.category == Category::Misc {
                 continue;
             }
-            if let Some(&(_, charge)) = world
-                .facts
-                .biome(world.level.biome(mob.block))
-                .costs
-                .get(&mob.kind)
-            {
+            if let Some(&(_, charge)) = world.mobs(mob.block).costs.get(&mob.kind) {
                 state.add_charge(mob.block, charge);
             }
             state.add_local(world, mob.block, kind.category);
@@ -185,7 +181,7 @@ impl<'l> SpawnState<'l> {
 
     /// `canSpawn`: the potential's energy change within the type's budget.
     fn potential(&mut self, world: &World, kind: u16, pos: [i32; 3]) -> (bool, f64) {
-        match world.facts.biome(world.level.biome(pos)).costs.get(&kind) {
+        match world.mobs(pos).costs.get(&kind) {
             None => (true, 0.0),
             Some(&(budget, charge)) => {
                 let mut change = 0.0f64;
@@ -511,10 +507,10 @@ fn list_at<'w>(
     if let Some(list) = super::structures::mobs_at(world, structures, category, pos) {
         return list;
     }
-    let biome = world.facts.biome(world.level.biome(pos));
+    let mobs = world.mobs(pos);
     (
-        &biome.spawns[category.index()],
-        biome.totals[category.index()],
+        &mobs.spawns[category.index()],
+        mobs.totals[category.index()],
     )
 }
 
@@ -540,22 +536,25 @@ fn ceil(v: f32) -> i32 {
 
 /// `spawnMobsForChunkGeneration` for chunk `(cx, cz)`, drawing from
 /// `random` (decoration-seeded by the caller); the rules' own draws, which
-/// vanilla takes from the region's random, use `rules`.
+/// vanilla takes from the region's random, use `rules`. How likely each pack is is
+/// `probability`.
 pub fn generate(
     world: &World,
     chunk: (i32, i32),
+    probability: &Attribute<f32>,
     random: &mut Random,
     rules: &mut Random,
 ) -> Vec<Spawned> {
     let mut out = Vec::new();
     let (xo, zo) = (chunk.0 * 16, chunk.1 * 16);
-    let biome = world.facts.biome(world.level.biome([xo, world.max_y, zo]));
+    let source = [xo, world.max_y, zo];
+    let mobs = world.mobs(source);
     let c = Category::Creature.index();
-    let (list, total) = (&biome.spawns[c], biome.totals[c]);
+    let (list, total) = (&mobs.spawns[c], mobs.totals[c]);
     if list.is_empty() {
         return out;
     }
-    let probability = biome.creature_probability;
+    let probability = *probability.at(|| Some(world.level.noise_biome(source)));
     while random.next_float() < probability {
         let pack = out.len();
         let Some(spawner) = pick(list, total, random) else {

@@ -53,7 +53,15 @@ defmodule Valimc.Player.Consumption do
   defp consume(transition, {:remove, policy}, _) do
     living = transition.player.living
     {:ok, effects, removed} = Effects.apply_removal(living.effects, policy)
-    absorption = Health.reconcile_absorption(living.absorption, effects, nil, living.attributes)
+
+    absorption =
+      Health.reconcile_absorption(
+        living.absorption,
+        effects,
+        nil,
+        Valimc.Living.attributes(living)
+      )
+
     living = %{living | effects: effects, absorption: absorption}
 
     %{
@@ -94,11 +102,12 @@ defmodule Valimc.Player.Consumption do
                 living.absorption,
                 effects,
                 elem(head, 1),
-                living.attributes
+                Valimc.Living.attributes(living)
               ),
             else: living.absorption
 
         living = %{living | effects: effects, absorption: absorption}
+        living = if changed, do: Valimc.Living.renewed(living, id), else: living
         %{current | player: %{current.player | living: living}, effects: events}
       end
     end)

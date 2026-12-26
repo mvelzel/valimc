@@ -12,7 +12,7 @@ defmodule Valimc.World.Section.Enchanted do
   """
   import Valimc.World.Section
   alias Valimc.Data.{EffectTypes, Float32}
-  alias Valimc.Entity.{Body, Creation, Store, Tags}
+  alias Valimc.Entity.{Body, Creation, EntityData, Store, Tags}
   alias Valimc.Living.{Enchant, Spear}
   alias Valimc.Protocol.{CombatPackets, DamageTypes}
   alias Valimc.World.{Clock, Explosion, GameEvents, Lightning, View}
@@ -216,6 +216,27 @@ defmodule Valimc.World.Section.Enchanted do
     # Past the workers' limit it does nothing.
     Task.Supervisor.start_child(Valimc.CommandWorkers, fn -> runner.function(request) end)
     state
+  end
+
+  # The questions of a mob's own enchantments (`living::enchanted::asks`): whom it strikes with
+  # them is not known yet, so those that ask for that one hold for nobody.
+  def act(state, %{player: false} = who, at, {:ask, questions}, _by) do
+    with sid when sid != nil <- group_id(state, who.uuid),
+         {_, _, %{entity: e} = entry} <- group_entry(state, sid) do
+      data = fn -> EntityData.of(Store.record(entry)) end
+      view = %{who: Enchant.known(who.type, {e.x, e.y, e.z}, uuid: who.uuid, data: data)}
+      own = Enchant.context(origin: at, this: view)
+      strikes = Enchant.context(origin: at, attacker: view, direct: view)
+
+      answers =
+        for {number, level, struck} <- questions,
+            answer <- Enchant.answers([{number, level}], if(struck, do: strikes, else: own)),
+            do: answer
+
+      Shots.native_effect(state, sid, {:answers, answers}) || state
+    else
+      _ -> state
+    end
   end
 
   def act(state, _who, _at, _action, _by), do: state

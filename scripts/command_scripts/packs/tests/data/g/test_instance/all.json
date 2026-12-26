@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:block_based",
+  "environment": "g:all",
+  "structure": "g:near",
+  "max_ticks": 3
+}

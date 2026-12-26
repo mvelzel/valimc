@@ -31,35 +31,36 @@ defmodule Valimc.StorageJournalTest do
     %{base: base, key: key, owner: owner, origin: {rx * 128, rz * 128}}
   end
 
-  # Items made, restacked and taken, water placed and flowing: each change
-  # one call, and the live records after each.
+  # Items made, restacked and taken, water placed and flowing: the live records
+  # after each call that changes them.
   defp changes(ctx, rounds, seed) do
     :rand.seed(:exsss, {seed, seed, seed})
     {ox, oz} = ctx.origin
     water = BlockRegistry.default_state("water")
 
     Enum.reduce(1..rounds, {[], [live(ctx)]}, fn n, {handles, states} ->
-      handles =
+      {handles, states} =
         case {:rand.uniform(5), handles} do
           {k, _} when k <= 2 or handles == [] ->
             position = {ox + :rand.uniform(120) + 0.5, 64.5, oz + :rand.uniform(120) + 0.5}
             {:ok, handle} = Region.create_item(ctx.owner, ItemStack.new("stone", n), position)
-            [handle | handles]
+            {[handle | handles], states}
 
           {3, [handle | rest]} ->
             {:ok, next} = Region.replace_item(handle, ItemStack.new("dirt", rem(n, 60) + 1))
-            [next | rest]
+            {[next | rest], states}
 
           {4, [handle | rest]} ->
             :ok = Region.remove_item(handle)
-            rest
+            {rest, states}
 
           {5, _} ->
             at = {ox + :rand.uniform(120), 64, oz + :rand.uniform(120)}
             {:ok, observed} = Region.observe_blocks(ctx.owner, [at])
             {:ok, _} = Region.set_blocks(ctx.owner, observed.fence, %{at => water})
+            placed = live(ctx)
             {:ok, _} = Region.step(ctx.owner, 3)
-            handles
+            {handles, [placed | states]}
         end
 
       {handles, [live(ctx) | states]}

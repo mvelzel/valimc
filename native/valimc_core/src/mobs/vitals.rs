@@ -787,7 +787,7 @@ pub fn daylight(
             let wear = durability::hurt_and_break(
                 rules.living,
                 rules.facts,
-                &helmet,
+                (&helmet, &mob.body.mob.asked.answers),
                 n as i64,
                 &mut draws,
             );

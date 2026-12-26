@@ -31,7 +31,7 @@ defmodule Valimc.Entity.Mob do
   """
   alias Valimc.Data.EntityTypes
   alias Valimc.Living
-  alias Valimc.Living.{Attributes, Health, OwnAttributes, Weapons}
+  alias Valimc.Living.{Armor, Attributes, Health, OwnAttributes}
   alias Valimc.Protocol.ItemStack
 
   alias Valimc.Entity.MobMotion
@@ -180,13 +180,13 @@ defmodule Valimc.Entity.Mob do
 
   @doc """
   The value of attribute `name` (`getAttributeValue`): the base, its
-  overrides' modifiers and the stock modifiers of the equipment in its slots.
+  overrides' modifiers and those of the equipment in its slots and its enchantments.
   """
   def value(type, %__MODULE__{} = mob, name) do
     modifiers =
       (get_in(mob.attributes, [name, :modifiers]) || []) ++
         for {slot, stack} <- mob.equipment,
-            {^name, id, amount, operation} <- Weapons.modifiers(stack, slot),
+            {^name, id, amount, operation} <- Armor.modifiers(stack, slot),
             do: {id, amount, operation}
 
     Attributes.value(name, base(type, mob.attributes, name), modifiers)
@@ -212,7 +212,7 @@ defmodule Valimc.Entity.Mob do
   def attribute(%{type: type, mob: %{attributes: own} = mob}, name, op) do
     equipment =
       for {slot, stack} <- mob.equipment,
-          {^name, id, amount, operation} <- Weapons.modifiers(stack, slot),
+          {^name, id, amount, operation} <- Armor.modifiers(stack, slot),
           do: {id, amount, operation}
 
     with {:ok, base} <- Map.fetch(EntityTypes.fetch(type).attributes || %{}, name),

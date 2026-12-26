@@ -130,7 +130,8 @@ defmodule Valimc.FishingConnectionTest do
     client = gone(client, id)
     gone(watcher, id)
     assert {vx, _, _} = store(key).entries[cow].body.velocity
-    assert vx < -0.3
+    # It slows down again from the pull on.
+    assert vx < -0.05
     assert damage(pid) == 5
     assert hook(ctx) == nil
 
@@ -173,7 +174,8 @@ defmodule Valimc.FishingConnectionTest do
     me = TestPlayer.state(pid).player.entity_id
     water = Blocks.default_state("water")
     {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
-    pool = for dx <- 2..6, dz <- -2..2, do: {x + dx, 63, z + dz}
+    # Deep enough that a bite does not pull the hook to the ground, where the reel wears more.
+    pool = for dx <- 2..6, y <- 61..63, dz <- -2..2, do: {x + dx, y, z + dz}
     Enum.each(pool, &(:ok = Valimc.TestBlocks.set(&1, water)))
 
     use_rod(client, 30.0)

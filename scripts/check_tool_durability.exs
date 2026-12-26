@@ -50,7 +50,10 @@ for row <- facts["cases"] do
   # Unbreaking draws the case's numbers.
   wear = fn enchantments, item, cost ->
     floats = Enum.map(row["random"], &(&1 * 1.0))
-    {:ok, {left, draws}} = Valimc.Native.enchant_wear_drawn(enchantments, item, cost, floats)
+
+    {:ok, {left, draws}} =
+      Valimc.Native.enchant_wear_drawn(enchantments, item.item_id, cost, floats)
+
     Process.put(:durability_draws, Enum.drop(row["random"], draws))
     left
   end

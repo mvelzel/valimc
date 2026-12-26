@@ -9,6 +9,9 @@ defmodule Valimc.Living.Durability do
   alias Valimc.Living.Enchant
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
+  @doc "Whether nothing of `stack` is left to wear (`ItemStack.isBroken`)."
+  def broken?(%ItemStack{} = stack), do: worn_to?(stack, 0)
+
   @doc "Wear `stack` by `cost`: `{remaining stack or nil, broken stack or nil}`."
   def hurt_and_break(stack, cost, infinite, wear \\ &Enchant.wear/3)
 
@@ -21,17 +24,19 @@ defmodule Valimc.Living.Durability do
         {stack, nil}
 
       {maximum, damage} ->
-        left = wear.(Enchant.levels(stack), stack.item_id, cost)
+        left = wear.(Enchant.levels(stack), stack, cost)
         apply_wear(stack, maximum, damage, left)
     end
   end
 
   @doc "`ItemStack.nextDamageWillBreak`: whether one more point of wear breaks `stack`."
-  def breaks_next?(%ItemStack{} = stack) do
+  def breaks_next?(%ItemStack{} = stack), do: worn_to?(stack, 1)
+
+  defp worn_to?(stack, left) do
     case {ItemStack.component(stack, "minecraft:max_damage"),
           ItemStack.component(stack, "minecraft:damage")} do
       {max, damage} when is_integer(max) and is_integer(damage) ->
-        ItemStack.component(stack, "minecraft:unbreakable") == nil and damage >= max - 1
+        ItemStack.component(stack, "minecraft:unbreakable") == nil and damage >= max - left
 
       _ ->
         false

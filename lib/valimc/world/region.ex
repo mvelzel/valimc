@@ -776,6 +776,18 @@ defmodule Valimc.World.Region do
   def structure_corners({pid, epoch}, min, max, name),
     do: call(pid, {:builder_blocks, epoch, {:corners, min, max, name}}, budget(pid, 1000))
 
+  @doc """
+  What the test blocks in `boxes` (`[{key, {min, max}}]`) say: `{:ok, [{key, position, mode,
+  triggered?, message}]}` (VMC-053r7), or a retry before the end of `tick` there. Those
+  that log may be triggered again after it.
+  """
+  def test_blocks({pid, epoch}, boxes, tick),
+    do: call(pid, {:builder_blocks, epoch, {:tested, boxes, tick}}, budget(pid, 1000))
+
+  @doc "The start block at `position` begins its test: `{:ok, whether there is one}`."
+  def start_test({pid, epoch}, position),
+    do: call(pid, {:builder_blocks, epoch, {:start, position}}, budget(pid, 1000))
+
   @doc "The book on a lectern resolved (VMC-051b), while `book` is still the one there."
   def lectern_book({pid, epoch}, position, book, resolved),
     do: call(pid, {:lectern_book, epoch, position, book, resolved}, budget(pid, 1000))
@@ -1009,6 +1021,10 @@ defmodule Valimc.World.Region do
   @doc "`/kill` of the entities `uuids` of a section: `{:ok, killed}` (VMC-043a)."
   def kill_entities({pid, epoch}, uuids),
     do: call(pid, {:kill_entities, epoch, uuids}, budget(pid, 1000))
+
+  @doc "The entities `uuids` of its section are gone, without a death: `{:ok, how many}`."
+  def discard_entities({pid, epoch}, uuids),
+    do: call(pid, {:discard_entities, epoch, uuids}, budget(pid, 1000))
 
   @doc """
   `/effect` on the mobs `uuids` of a section: `{:add, id, rung}`,

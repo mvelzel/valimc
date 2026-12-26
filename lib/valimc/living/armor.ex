@@ -17,14 +17,6 @@ defmodule Valimc.Living.Armor do
   alias Valimc.Living.{Attributes, DamageSource, Enchant, OwnAttributes, Weapons}
   alias Valimc.Protocol.ItemStack
 
-  use Valimc.Data.Facts, file: "protocol/item_armor.json", as: :armor_facts
-
-  @defaults Map.new(@armor_facts["defaults"], fn {id, slots} ->
-              {String.to_integer(id),
-               Map.new(slots, fn {slot, values} ->
-                 {String.to_integer(slot), List.to_tuple(values)}
-               end)}
-            end)
   @armor_id Attributes.fetch("armor")["id"]
   @toughness_id Attributes.fetch("armor_toughness")["id"]
   @hurt MapSet.new(@facts["damage_on_hurt"])
@@ -34,9 +26,8 @@ defmodule Valimc.Living.Armor do
                 end)
   tagged(freeze_immune(tags), do: MapSet.new(ids(tags, "item", "freeze_immune_wearables")))
 
-  # Inventory slots of the equipment, and the slots of the default attribute facts.
+  # Inventory slots of the equipment.
   @armor_slots [head: 5, chest: 6, legs: 7, feet: 8]
-  @fact_slots [head: 5, chest: 6, legs: 7, feet: 8, mainhand: 36, offhand: 45]
 
   @doc "A player's equipment: its worn armor, selected hotbar slot and offhand."
   def equipment(%Inventory{slots: slots, selected: selected}) do
@@ -63,44 +54,17 @@ defmodule Valimc.Living.Armor do
   def break_event(slot), do: Map.fetch!(@break_events, slot)
 
   @doc """
-  The equipment's attributes: armor and toughness from its stock modifiers,
-  and `enchanted`, the modifiers its enchantments add by attribute
-  (`EnchantmentHelper.forEachModifier` per slot, VMC-037q) with the values
-  they give a player (burning time, oxygen bonus, mining efficiency, water
-  movement efficiency...); `burning_time` is one of them. `own` is what a
-  player has of its own of each.
+  What `stack` adds to attributes while in `slot`, itself and by its enchantments, as
+  `{attribute, id, amount, operation}` (`ItemStack.forEachModifier`).
   """
-  def attributes(equipment, own \\ %{}) do
-    {armor, toughness} =
-      Enum.reduce(@fact_slots, {0.0, 0.0}, fn {slot, fact_slot}, {armor, toughness} ->
-        case equipment[slot] do
-          nil ->
-            {armor, toughness}
+  def modifiers(nil, _slot), do: []
 
-          stack ->
-            {a, t} =
-              if MapSet.member?(stack.removed, "minecraft:attribute_modifiers"),
-                do: {0.0, 0.0},
-                else: @defaults |> Map.get(stack.item_id, %{}) |> Map.get(fact_slot, {0.0, 0.0})
-
-            {armor + a, toughness + t}
-        end
-      end)
-
-    enchanted = enchanted(equipment, own)
-
-    %{
-      armor: floor(worn("minecraft:armor", armor, own)),
-      toughness: worn("minecraft:armor_toughness", toughness, own),
-      burning_time: enchanted_value(enchanted, "minecraft:burning_time"),
-      enchanted: enchanted
-    }
-  end
-
-  # What pieces add in all (`amount`) as one modifier.
-  defp worn(name, amount, own) do
-    {base, modifiers} = OwnAttributes.merge(own, name, 0.0, [{"", amount, 0}])
-    Attributes.value(name, base, modifiers)
+  def modifiers(%ItemStack{} = stack, slot) do
+    # A stored level of zero is no enchantment here, as the oracles' stacks hold it.
+    case for({_, level} = entry <- Enchant.levels(stack), level > 0, do: entry) do
+      [] -> Weapons.modifiers(stack, slot)
+      levels -> Weapons.modifiers(stack, slot) ++ Enchant.modifiers(levels, slot)
+    end
   end
 
   # The attributes enchantments modify on a player's equipment.
@@ -109,24 +73,43 @@ defmodule Valimc.Living.Armor do
                 water_movement_efficiency)
              |> Enum.map(&("minecraft:" <> &1))
 
+  @doc """
+  The equipment's attributes: armor and toughness, and `enchanted`, those vanilla's
+  enchantments change (VMC-037q) as `{base, modifiers}` with the values they give a player
+  (burning time, oxygen bonus, mining efficiency, water movement efficiency...);
+  `burning_time` is one of them. `own` is what a player has of its own of each
+  (`Valimc.Living.attributes/1`).
+  """
+  def attributes(equipment, own \\ %{}) do
+    given = given(equipment)
+    enchanted = Map.new(@enchanted, &{&1, merged(&1, given, own)})
+
+    %{
+      armor: floor(total("minecraft:armor", given, own)),
+      toughness: total("minecraft:armor_toughness", given, own),
+      burning_time: enchanted_value(enchanted, "minecraft:burning_time"),
+      enchanted: enchanted
+    }
+  end
+
   @doc "The attributes `protocol_attributes/1` holds."
   def attribute_names, do: ["minecraft:armor", "minecraft:armor_toughness" | @enchanted]
 
-  # `{base, modifiers}` of each.
-  defp enchanted(equipment, own) do
-    modifiers =
-      for slot <- [:mainhand, :offhand, :feet, :legs, :chest, :head],
-          %ItemStack{} = stack <- [equipment[slot]],
-          # A stored level of zero is no enchantment here, as the
-          # oracles' stacks hold it.
-          levels = for({_, level} = entry <- Enchant.levels(stack), level > 0, do: entry),
-          {attribute, id, amount, op} <- Enchant.modifiers(levels, slot),
-          do: {attribute, {id, amount, op}}
+  defp given(equipment) do
+    for slot <- [:mainhand, :offhand, :feet, :legs, :chest, :head],
+        {name, id, amount, op} <- modifiers(equipment[slot], slot),
+        do: {name, {id, amount, op}}
+  end
 
-    Map.new(@enchanted, fn name ->
-      worn = for {^name, modifier} <- modifiers, do: modifier
-      {name, OwnAttributes.merge(own, name, Weapons.player_base(name), worn)}
-    end)
+  # `{base, modifiers}`.
+  defp merged(name, given, own) do
+    worn = for {^name, modifier} <- given, do: modifier
+    OwnAttributes.merge(own, name, Weapons.player_base(name), worn)
+  end
+
+  defp total(name, given, own) do
+    {base, modifiers} = merged(name, given, own)
+    Attributes.value(name, base, modifiers)
   end
 
   @doc "A player's value of attribute `name` under the equipment's enchantments (`attributes/1`)."
@@ -156,7 +139,7 @@ defmodule Valimc.Living.Armor do
 
   @doc "The `oxygen_bonus` attribute the equipment's enchantments give (Respiration), and `own`."
   def oxygen_bonus(equipment, own \\ %{}),
-    do: enchanted_value(enchanted(equipment, own), "minecraft:oxygen_bonus")
+    do: total("minecraft:oxygen_bonus", given(equipment), own)
 
   @doc "Whether worn armor includes a freeze-immune wearable."
   def freeze_immune?(equipment),

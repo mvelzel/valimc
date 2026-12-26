@@ -14,7 +14,8 @@ defmodule Valimc.Session.Play do
     ClientInformation,
     ClientTick,
     Data,
-    Packets
+    Packets,
+    TestBlocks
   }
 
   alias Valimc.Protocol.{SignedChat, Wire}
@@ -380,6 +381,19 @@ defmodule Valimc.Session.Play do
         case BuilderBlocks.generate(payload) do
           {:ok, request} -> built(Valimc.Player.BuilderBlocks.generate(state, request))
           {:error, _} -> reject(state, "Malformed jigsaw block")
+        end
+
+      # The screens of test blocks and test instance blocks (VMC-053r7).
+      "set_test_block" ->
+        case TestBlocks.test(payload) do
+          {:ok, update} -> Valimc.Player.BuilderBlocks.test(state, update)
+          {:error, _} -> reject(state, "Malformed test block")
+        end
+
+      "test_instance_block_action" ->
+        case TestBlocks.instance(payload) do
+          {:ok, request} -> built(Valimc.Player.BuilderBlocks.test_instance(state, request))
+          {:error, _} -> reject(state, "Malformed test instance block")
         end
 
       # A book written in or signed (VMC-051b).

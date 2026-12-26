@@ -19,6 +19,12 @@ defmodule Valimc.Commands.Feedback do
     :ok
   end
 
+  @doc "Tells whoever asked, whatever they want to hear (`sendSystemMessage`)."
+  def system(%Source{} = source, component) do
+    show(source, component)
+    :ok
+  end
+
   def failure(%Source{} = source, component) do
     show(source, Error.failure(component))
     :ok
