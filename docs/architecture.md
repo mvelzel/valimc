@@ -63,7 +63,7 @@ root: infrastructure, storage, world, players, network.
 A module with a `receive` of its own says `@compile :no_recv_opt`; the audit checks it.
 Erlang otherwise marks where in the mailbox a fresh reference was made, and in OTP up to
 29.2.1 a process that holds one such reference while it makes eight others can lose its
-messages or take the whole VM down ([VMC-057b](tickets/VMC-057b.md)). `GenServer.call` is
+messages or take the whole VM down ([VMC-057b](tickets/done/VMC-057b.md)). `GenServer.call` is
 safe: it holds one at a time.
 
 Errors are `{:error, {:retry | :reject | :conflict | :invalid, detail}}`, classified

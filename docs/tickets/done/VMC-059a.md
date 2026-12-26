@@ -1,8 +1,8 @@
 # VMC-059a — The same work on six servers
 
-Status: In progress
+Status: Done
 Milestone: M7
-Depends on: [VMC-057b](VMC-057b.md). Slice 059a of [VMC-098](VMC-098.md).
+Depends on: [VMC-057b](VMC-057b.md). Slice 059a of [VMC-098](../VMC-098.md).
 
 What the same players doing the same things cost ValiMC, vanilla 26.3, Paper, Folia, SteelMC and
 Pumpkin on one computer, and what each of them does not do.
@@ -26,3 +26,18 @@ that makes its number mean less.
   SteelMC and Pumpkin as published then.
 - Minecraft's EULA was accepted by the owner of the computer for these servers, which only answer on
   the computer itself.
+
+## Result
+
+The tables, where each server falls behind and what each lacks are in
+[measurements](../../performance.md#compared-with-other-servers). In short:
+
+- ValiMC answers soonest where many stand together (200 walking: 5 ms in the median, 30 at the 99th
+  percentile; Folia 51 and 127, vanilla 172 and 983) and where players are far apart (1 ms; Folia
+  59, Paper 82).
+- Paper is ahead with 20 players 400 blocks apart (49 against 94 ms) or flying there into new terrain
+  (78 against 111), and uses the least processor time of the four in most shapes.
+- SteelMC and Pumpkin did not hold every shape, so their numbers are not the same work.
+
+Each server ran each shape once, vanilla, Paper and Folia the crowds twice, a day apart, with the
+same order between them.

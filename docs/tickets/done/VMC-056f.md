@@ -1,8 +1,8 @@
 # VMC-056f — Where time goes, and workloads that run again
 
-Status: In progress
+Status: Done
 Milestone: M7
-Depends on: VMC-056a. Slice 056f of [VMC-098](VMC-098.md); the last of [VMC-056](VMC-056.md).
+Depends on: VMC-056a. Slice 056f of [VMC-098](../VMC-098.md); the last of [VMC-056](VMC-056.md).
 
 Before many players are measured ([057b](VMC-057b.md)), the server has to say which part of an
 answer's time is its own, and a run has to hold all that is needed to run it again.
@@ -10,7 +10,7 @@ answer's time is its own, and a run has to hold all that is needed to run it aga
 - **`Data.Latency`**: a histogram without locks for each stage between a packet and what the player
   sees of it: `handled` (waiting for the group, and its work), `answered`, `written`, and `view`,
   the connection's work every 50 ms. The mark that already follows every 32nd packet
-  ([057a](done/VMC-057a.md)) carries the time, so nothing is sent for it. `/spark ping` prints the last
+  ([057a](VMC-057a.md)) carries the time, so nothing is sent for it. `/spark ping` prints the last
   minute, exports have it as `latency_ms`.
 - **`bench/swarm`**: clients in Rust, one thread each, in a process of their own. They join, answer
   what a client must, move and act twenty times a second as the real one does, and time what comes

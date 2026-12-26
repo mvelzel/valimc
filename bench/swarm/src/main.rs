@@ -234,6 +234,7 @@ fn summary(shared: &Shared, reports: &[Report], timing: Value) -> Value {
         "joined": merged(|r| &r.joined),
         "view_complete": merged(|r| &r.view),
         "partial_views": sum(|r| r.partial_views.into()),
+        "unplaced": sum(|r| r.unplaced.into()),
         "sees": sees,
         "answer": merged(|r| &r.answer),
         "answer_of_others": if slow > 0 { answer_of_others.json() } else { Value::Null },

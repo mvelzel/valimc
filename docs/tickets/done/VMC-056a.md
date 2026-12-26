@@ -72,4 +72,4 @@ tabs or server dependency remained. The temporary server was stopped afterward.
 The first fixture used an incorrect operator wildcard, correctly denying access;
 the reused dataset then reported invalid checkpoints, so run-03 used a whole
 fresh dataset. No checkpoint, journal or receipt side was individually reset.
-Remaining operations work is tracked by [VMC-056](../VMC-056.md).
+Remaining operations work is tracked by [VMC-056](VMC-056.md).

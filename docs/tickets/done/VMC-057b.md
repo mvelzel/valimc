@@ -1,8 +1,8 @@
 # VMC-057b — Many clients
 
-Status: In progress
+Status: Done
 Milestone: M7
-Depends on: [VMC-056f](VMC-056f.md). Slice 057b of [VMC-098](VMC-098.md).
+Depends on: [VMC-056f](VMC-056f.md). Slice 057b of [VMC-098](../VMC-098.md).
 
 How many players the server carries, by the shape of what they do, what breaks first, and that
 repaired. The shapes are those of `bench/swarm.py`: everyone joining at once, together, building,
@@ -79,7 +79,41 @@ seconds after everyone has their view.
     told to wake a sleeping core at once (`+swt very_low`); by default two pieces of work of 0.3 ms ran
     one after another on an idle machine. The other shapes are as fast as before with it.
 
-Two findings about measuring:
+## How many players
+
+Players inside 50 ms at the 99th percentile, from a block action to its answer, with the release of
+03ef9cfe5. Counts were tried in steps, so the limit lies between the two numbers.
+
+| Shape | All ten cores | Two cores | What gives way first |
+|---|---|---|---|
+| Joining at once, standing | 400 (31 ms), no more tried | 200 (12 ms), no more tried | – |
+| Walking together | 200 (30 ms); 250 at 53 ms, 300 at 1.8 s | 100 (15 ms); 200 at 2.4 s | the one process of the group, which reads every player's packets |
+| Building side by side | 250 (39 ms); 300 at 1.2 s | 100 (17 ms); 200 at 55 ms | the same |
+| 400 blocks apart, with 150 mobs each | 10 (8 ms); 15 at 115 ms | 10 (10 ms); 15 at 111 ms | the tick of the one group they all make |
+| 2,000 blocks apart, with 150 mobs each | 40 (6 ms); 50 at 147 ms | 10 (5 ms), no more tried | the machine: 9.5 of its 10 cores |
+| Flying into new terrain, 400 apart | 10 (39 ms); 15 at 106 ms | 10 (49 ms); 15 at 102 ms | the tick of their group |
+
+- 200 players walking together and 200 builders are one group in one process, so more cores do not
+  help the group itself; they carry the 200 connections.
+- **Past the limit nobody is lost.** At 300 players, walking or building, all 300 stayed, the tick
+  kept 20 a second and answers took one to two seconds. After a stop, and after the server was
+  killed, all came back with what they held, their blocks as they were and, but for 1.5 blocks
+  after the kill, where they had stood.
+- **Slow readers.** Of 200 players 20 read 20 kB a second, a tenth of what they are sent. The other 180
+  kept answers in 27 ms; the 20 were let go, as what waits for a client is bounded and they never
+  caught up.
+- **Clients that break off** after 5 to 8 seconds and join again, 200 at a time: answers in 94 ms at the
+  99th percentile, 39 in the median.
+- **What stays the weakest** is players a few hundred blocks apart: their loaded sections touch, so
+  they are one group. Twenty explorers so make 7,700 simulated chunks and a tick of 57 ms, 15 to 17
+  a second. Its time is spread: 18 ms entities, 17 block rules, 8 spawning, 7 mobs side by side. To
+  cut a group where nobody interacts would be a change of ownership, and is not part of M7.
+
+Three findings about measuring:
+
+- **A place in the sea is no place.** `/spreadplayers` refuses it, as vanilla does, and the player stays
+  at the spawn. Seven of twenty did so in one shape. The bench now looks further around and counts who
+  was never placed.
 
 - **Another program can take the fast cores.** One run of 200 builders answered after 2 s and looked like
   a regression; the same release answered in 9 ms an hour later. The bench now counts what others use

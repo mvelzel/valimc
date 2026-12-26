@@ -24,6 +24,8 @@ pub struct Report {
     pub view: Histogram,
     /// Sessions whose view never became whole.
     pub partial_views: u32,
+    /// Sessions with their whole view that a command never moved.
+    pub unplaced: u32,
     /// The entities it was shown and not told to forget as it left, by type.
     pub sees: BTreeMap<i32, u32>,
     /// A block action until its acknowledgement: the answer of the game itself.
@@ -587,6 +589,8 @@ impl<'a> Client<'a> {
                     self.report
                         .view
                         .add(micros(last.max(self.placed_at) - self.started));
+                } else if self.whole_view() {
+                    self.report.unplaced += 1;
                 } else {
                     self.report.partial_views += 1;
                     if std::env::var_os("SWARM_TRACE").is_some() {

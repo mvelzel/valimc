@@ -37,7 +37,12 @@ NO_NETWORK = ('(version 1)(allow default)(deny network-outbound)'
 FLAT = {'level-type': 'minecraft:flat'}
 SAFE = 'effect give @s minecraft:resistance infinite 4 true'
 GROUND = [SAFE, 'tp @s {x} -60 {z}']
-SURFACE = [SAFE, 'spreadplayers {x} {z} 0 8 false @s']
+
+
+def land(within):
+    return [SAFE, f'spreadplayers {{x}} {{z}} 0 {within} false @s']
+
+
 
 WORKLOADS = {
     'join': {
@@ -55,10 +60,10 @@ WORKLOADS = {
     'apart': {
         'about': 'Everyone alone in a generated world at night, 400 blocks from the next, with the mobs that come.',
         'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'warm_seconds': 30,
-        'first_commands': ['time set midnight'], 'commands': SURFACE, 'properties': {}},
+        'first_commands': ['time set midnight'], 'commands': land(100), 'properties': {}},
     'far': {
         'about': 'As `apart`, 2,000 blocks from the next: far enough to have nothing to do with each other.',
-        'like': 'apart', 'spacing': 2000},
+        'like': 'apart', 'spacing': 2000, 'commands': land(500)},
     'explore': {
         'about': 'Everyone flies straight on at 10 blocks a second into terrain nobody has seen.',
         'join_per_second': 5, 'spacing': 400, 'join_seconds': 600, 'motion': 'fly', 'speed': 10,
@@ -593,6 +598,8 @@ def show(path):
           f"{clients['held_share']:.1%} of the time without terrain, {clients['late_client_ticks']} late client ticks")
     if partial := clients.get('partial_views'):
         print(f'  {partial} views never became whole')
+    if unplaced := clients.get('unplaced'):
+        print(f'  {unplaced} stayed at the spawn: only water where their place would be')
     if sees := clients.get('sees'):
         most = ', '.join(f'{count} {name}' for name, count in list(sees.items())[:8])
         print(f"  shown to them at the end: {sum(sees.values())} entities ({most})")
