@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: VMC-010h. Slice 010i of [VMC-098](../VMC-098.md).
+Depends on: VMC-010h. Slice 010i of [VMC-098](VMC-098.md).
 
 `hardcore=true` makes a new world hardcore. It stays what it was made, as in vanilla: the setting
 says nothing about a world that is there.

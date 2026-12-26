@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: VMC-053q5. Slice 054d of [VMC-098](../VMC-098.md).
+Depends on: VMC-053q5. Slice 054d of [VMC-098](VMC-098.md).
 
 Two tools of an operator did nothing: the debug stick, and copying the data of a block or an
 entity with F3+I.

@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: VMC-010h. Slice 054a of [VMC-098](../VMC-098.md).
+Depends on: VMC-010h. Slice 054a of [VMC-098](VMC-098.md).
 
 `Net.Welcome` holds vanilla's configuration tasks: the server's name for the F3 screen, the link of
 the pause screen (`bug-report-link`), the code of conduct and the resource pack, read once at the start.

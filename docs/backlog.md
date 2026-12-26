@@ -10,7 +10,7 @@ reference scenarios. In every slice:
 - Mobs belong to the group that owns their section; effects across groups go
   through the shared transaction primitives.
 
-M7 takes every row that vanilla has: [VMC-098](tickets/VMC-098.md) holds its slices. What
+M7 takes every row that vanilla has: [VMC-098](tickets/done/VMC-098.md) holds its slices. What
 stays here comes after it.
 
 | ID | Slice | Acceptance gate |

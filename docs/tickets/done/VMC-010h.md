@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: VMC-010, VMC-009. Slice 010h of [VMC-098](../VMC-098.md).
+Depends on: VMC-010, VMC-009. Slice 010h of [VMC-098](VMC-098.md).
 
 An operator who comes from vanilla brings a `server.properties`. ValiMC read none, had
 variables for a third of it, and showed a server list without names or an icon.
@@ -48,7 +48,7 @@ Decided: with every player an operator (`VALIMC_OPERATORS=*`, the development se
 
 ## Without effect, with the reason
 
-- `management-server-*`, `text-filtering-*`, `enable-jmx-monitoring`: see [VMC-098](../VMC-098.md).
+- `management-server-*`, `text-filtering-*`, `enable-jmx-monitoring`: see [VMC-098](VMC-098.md).
 - `max-tick-time`: vanilla ends itself when a tick takes a minute. Here a stuck owner is
   restarted by its supervisor and the rest plays on.
 - `sync-chunk-writes`, `region-file-compression`, `use-native-transport`, `status-heartbeat-interval`:

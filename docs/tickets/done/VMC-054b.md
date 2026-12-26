@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: [VMC-054a](VMC-054a.md). Slice 054b of [VMC-098](../VMC-098.md).
+Depends on: [VMC-054a](VMC-054a.md). Slice 054b of [VMC-098](VMC-098.md).
 
 A dialog is a screen with text, inputs and buttons that the server describes and the client draws.
 ValiMC shows vanilla's three; what a command writes in place was refused, and in the text of an

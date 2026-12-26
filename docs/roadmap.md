@@ -75,13 +75,13 @@ is an operator's or M7's. The recipe book and the special recipes, fishing, tria
 and vaults, the last work blocks, brushes, cushions and spectators work, and two real
 clients played together. The slices and the gate are in [VMC-097](tickets/done/VMC-097.md).
 
-## M7 — A public server (in progress)
+## M7 — A public server (complete)
 
 Strangers can join and an operator can trust it: signed chat, the settings of
 `server.properties`, resource packs and dialogs, packs that change any part of the game, the
 last commands and screens, hardcore worlds, many players, a matched comparison of speed, a
 path to the next version, and a last pass over the checklist. That meets the vanilla goal.
-The slices and the gate are in [VMC-098](tickets/VMC-098.md).
+The slices and the gate are in [VMC-098](tickets/done/VMC-098.md).
 
 ## M8 — Beyond vanilla
 

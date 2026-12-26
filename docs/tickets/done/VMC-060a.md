@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: the slices of [VMC-098](../VMC-098.md) before it.
+Depends on: the slices of [VMC-098](VMC-098.md) before it.
 
 Tickets name what stayed different from vanilla when they were closed. Later slices closed much
 of it without saying so there. This ticket goes through all of those lists and the checklist

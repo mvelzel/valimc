@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: VMC-056a. Slice 056f of [VMC-098](../VMC-098.md); the last of [VMC-056](VMC-056.md).
+Depends on: VMC-056a. Slice 056f of [VMC-098](VMC-098.md); the last of [VMC-056](VMC-056.md).
 
 Before many players are measured ([057b](VMC-057b.md)), the server has to say which part of an
 answer's time is its own, and a run has to hold all that is needed to run it again.

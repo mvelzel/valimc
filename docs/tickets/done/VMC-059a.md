@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: [VMC-057b](VMC-057b.md). Slice 059a of [VMC-098](../VMC-098.md).
+Depends on: [VMC-057b](VMC-057b.md). Slice 059a of [VMC-098](VMC-098.md).
 
 What the same players doing the same things cost ValiMC, vanilla 26.3, Paper, Folia, SteelMC and
 Pumpkin on one computer, and what each of them does not do.

@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: [VMC-056f](VMC-056f.md). Slice 057b of [VMC-098](../VMC-098.md).
+Depends on: [VMC-056f](VMC-056f.md). Slice 057b of [VMC-098](VMC-098.md).
 
 How many players the server carries, by the shape of what they do, what breaks first, and that
 repaired. The shapes are those of `bench/swarm.py`: everyone joining at once, together, building,

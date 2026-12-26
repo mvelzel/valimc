@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: [VMC-055c](VMC-055c.md). Slice 055d of [VMC-098](../VMC-098.md).
+Depends on: [VMC-055c](VMC-055c.md). Slice 055d of [VMC-098](VMC-098.md).
 
 ValiMC's records name blocks, items and entities by the ids of one version, so a world of another
 one is refused at the start ([055a](VMC-055a.md)). This settles how a world gets across, and

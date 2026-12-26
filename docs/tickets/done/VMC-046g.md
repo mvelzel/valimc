@@ -2,7 +2,7 @@
 
 Status: Done
 Milestone: M7
-Depends on: VMC-046a2, VMC-046b2. Slice 046g of [VMC-098](../VMC-098.md).
+Depends on: VMC-046a2, VMC-046b2. Slice 046g of [VMC-098](VMC-098.md).
 
 A minecart pushed a boat out of its way. In vanilla an empty one that moves takes the boat in, with
 whoever sits in it, as it takes in a mob. This was the difference VMC-046b2 named.
