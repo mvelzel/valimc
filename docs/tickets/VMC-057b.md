@@ -66,3 +66,8 @@ seconds after everyone has their view.
 13. **The bench took a pause for a whole view.** A client called its view complete after 1.5 s
     without a chunk, so a server that generates slowly looked quick. It counts its chunks now, and
     the entities it was shown, which tells whether two servers did the same.
+14. **A chunk that changes all the time did not reach who joined there.** What its group answered was
+    dropped at the next change and asked for again, and the nearest chunks, which wait, held up the
+    rest: of 300 builders 68 never had their whole view. The chunk now goes out before its change.
+15. **A command did nothing to a player whose group was a second behind**, and said that it failed.
+    `/tp` was lost on half of 400 players who joined at once. It now waits ten seconds.

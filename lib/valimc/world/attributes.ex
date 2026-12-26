@@ -268,13 +268,17 @@ defmodule Valimc.World.Attributes do
     rule = at(dimension, attribute, position)
 
     %{
-      can_sleep: String.to_existing_atom(rule["can_sleep"]),
-      can_set_spawn: String.to_existing_atom(rule["can_set_spawn"]),
+      can_sleep: allowed(rule["can_sleep"]),
+      can_set_spawn: allowed(rule["can_set_spawn"]),
       destroy_on_use: rule["destroy_on_use"] == true,
       destroy_on_leave: rule["destroy_on_leave"] == true,
       error: rule["error_message"] && Valimc.Text.from_json(rule["error_message"])
     }
   end
+
+  defp allowed("always"), do: :always
+  defp allowed("when_dark"), do: :when_dark
+  defp allowed("never"), do: :never
 
   @doc "Whether respawn anchors work at `position` of `dimension`."
   def anchor_works?(dimension, position),

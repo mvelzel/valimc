@@ -318,6 +318,30 @@ defmodule Valimc.Session.Replication do
   def stream_chunks(state), do: state
 
   @doc """
+  Send what replies brought of `chunks`, which are about to change, whatever the
+  quota says. Dropped and asked for again instead, a chunk that changes all the
+  time would never reach a player who joins there.
+  """
+  def send_ready(%{chunk_sender: %{ready: ready}} = state, _) when map_size(ready) == 0, do: state
+
+  def send_ready(%{phase: :play, teleport_pending: false} = state, chunks) do
+    {ready, sender} =
+      Enum.reduce(Enum.uniq(chunks), {[], state.chunk_sender}, fn chunk, {ready, sender} ->
+        case ChunkSender.take(sender, chunk) do
+          {:ok, frame, sender} -> {[{chunk, frame} | ready], sender}
+          :error -> {ready, sender}
+        end
+      end)
+
+    state = %{state | chunk_sender: sender}
+    ready = Enum.filter(ready, fn {chunk, _} -> PendingChunks.member?(state.pending, chunk) end)
+    if ready == [], do: state, else: send_batch(state, ready)
+  end
+
+  def send_ready(state, chunks),
+    do: %{state | chunk_sender: ChunkSender.forget(state.chunk_sender, chunks)}
+
+  @doc """
   A message that may answer a chunk request: `{:ok, state}` (streaming what is
   now ready) or `:error` when it is not one.
   """

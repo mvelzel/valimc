@@ -51,6 +51,41 @@ defmodule Valimc.ChunkViewTest do
     assert ChunkSender.batch_size(ChunkSender.tick(slow)) == 1
   end
 
+  test "a chunk that is about to change goes out first, past the quota" do
+    alias Valimc.Protocol.Codec
+    alias Valimc.Session.{Events, PendingChunks, Replication}
+
+    # Without quota both would wait: the change of {0, 0} came first.
+    state = %{
+      phase: :play,
+      teleport_pending: false,
+      socket: nil,
+      threshold: nil,
+      player: %{dimension: :overworld},
+      chunks: MapSet.new(),
+      chest_lids: %Valimc.World.ChestLidReplication{},
+      pending: PendingChunks.put(PendingChunks.new(), [{0, 0}, {1, 0}]),
+      chunk_sender: %ChunkSender{ready: %{{0, 0} => "first", {1, 0} => "second", {9, 9} => "out"}}
+    }
+
+    Codec.open_outbox()
+    after_change = Events.view(state, {:block_batch, [{{0, 0}, "change"}]})
+    written = Codec.take_outbox() |> Enum.reverse() |> Enum.map(&IO.iodata_to_binary(elem(&1, 1)))
+
+    assert [batch, "change"] = written
+    assert batch =~ "first"
+    assert after_change.chunks == MapSet.new([{0, 0}])
+    assert PendingChunks.size(after_change.pending) == 1
+    assert Map.keys(after_change.chunk_sender.ready) == [{1, 0}, {9, 9}]
+
+    # One out of the view is only forgotten, and before the player stands nothing is sent.
+    Codec.open_outbox()
+    assert Replication.send_ready(state, [{9, 9}]).chunks == MapSet.new()
+    waiting = Replication.send_ready(%{state | teleport_pending: true}, [{0, 0}])
+    assert waiting.chunks == MapSet.new() and not is_map_key(waiting.chunk_sender.ready, {0, 0})
+    assert Codec.take_outbox() == []
+  end
+
   test "client information decodes vanilla's layout and rejects malformed settings" do
     payload = fn language, distance, tail ->
       IO.iodata_to_binary([Valimc.Protocol.Wire.string(language), <<distance::signed-8>>, tail])

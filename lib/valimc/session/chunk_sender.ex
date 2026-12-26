@@ -11,7 +11,8 @@ defmodule Valimc.Session.ChunkSender do
 
   The connection never waits for a chunk (VMC-077e): a packet its owner did not
   publish is requested (at most 64 at a time) and its reply kept in `ready`
-  until a batch takes it; a block or light change of that chunk drops it.
+  until a batch takes it, at the latest one sent before that chunk changes
+  (`Replication.send_ready/2`).
   """
 
   @min_rate 0.01

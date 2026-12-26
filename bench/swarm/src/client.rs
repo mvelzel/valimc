@@ -529,15 +529,18 @@ impl<'a> Client<'a> {
     /// Whether every chunk within the view distance of where it stands is there
     /// (`ChunkTrackingView.isInViewDistance`).
     fn whole_view(&self) -> bool {
+        self.lacking().next().is_none()
+    }
+
+    fn lacking(&self) -> impl Iterator<Item = [i32; 2]> + '_ {
         let [x, z] = [self.position[0], self.position[2]].map(|at| at.floor() as i32 >> 4);
         let view = self.shared.work.view as i32;
         let beyond = |d: i32| (d.abs() - 1).max(0);
-        (-view..=view).all(|dx| {
-            (-view..=view).all(|dz| {
-                beyond(dx).pow(2) + beyond(dz).pow(2) >= view * view
-                    || self.chunks.contains(&[x + dx, z + dz])
-            })
-        })
+        (-view..=view)
+            .flat_map(move |dx| (-view..=view).map(move |dz| [dx, dz]))
+            .filter(move |[dx, dz]| beyond(*dx).pow(2) + beyond(*dz).pow(2) < view * view)
+            .map(move |[dx, dz]| [x + dx, z + dz])
+            .filter(|at| !self.chunks.contains(at))
     }
 
     /// `{x}` and `{z}` in a command: this client's place on a square of `spacing`, or its own
@@ -586,6 +589,16 @@ impl<'a> Client<'a> {
                         .add(micros(last.max(self.placed_at) - self.started));
                 } else {
                     self.report.partial_views += 1;
+                    if std::env::var_os("SWARM_TRACE").is_some() {
+                        eprintln!(
+                            "client {} at {:?} has {} chunks, the last {:.1} s after joining, and lacks {:?}",
+                            self.index,
+                            self.position,
+                            self.chunks.len(),
+                            (last - self.started).as_secs_f64(),
+                            self.lacking().collect::<Vec<_>>()
+                        );
+                    }
                 }
                 if self.report.sessions == 1 {
                     self.shared
