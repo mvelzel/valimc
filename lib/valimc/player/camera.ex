@@ -12,6 +12,7 @@ defmodule Valimc.Player.Camera do
   alias Valimc.Data.Grid
   alias Valimc.Entity.Publication
   alias Valimc.Player.{PlayerList, Teleports}
+  alias Valimc.World
   alias Valimc.World.Directory
 
   # Ticks an entity may be in no section, on its way to another one.
@@ -73,15 +74,48 @@ defmodule Valimc.Player.Camera do
         state = %{state | player: player}
         if (player.input.shared_flags &&& 2) != 0, do: set(state, nil), else: state
 
+      {:elsewhere, pose} ->
+        # `teleportSpectators`: along, with its own eyes.
+        Teleports.apply(state, pose)
+
       :absent when camera.absent < @absence ->
         %{state | player: %{player | camera: %{camera | absent: camera.absent + 1}}}
 
-      _gone ->
+      :absent ->
+        case whereabouts(camera.uuid) do
+          %{dimension: dimension} = pose when dimension != player.dimension ->
+            Teleports.apply(state, pose)
+
+          _ ->
+            set(state, nil)
+        end
+
+      :gone ->
         set(state, nil)
     end
   end
 
   def tick(state), do: state
+
+  @doc "Where the entity with that UUID is and looks, in any dimension, or nil."
+  def whereabouts(uuid) do
+    case PlayerList.find(uuid) do
+      {_, player} ->
+        pose(player)
+
+      nil ->
+        Enum.find_value(World.entities(), fn
+          {{dimension, _, _}, %{uuid: ^uuid, at: {x, y, z}} = view} ->
+            {yaw, pitch} = {Map.get(view, :yaw, 0.0), Map.get(view, :pitch, 0.0)}
+            %{dimension: dimension, x: x, y: y, z: z, yaw: yaw, pitch: pitch}
+
+          _ ->
+            nil
+        end)
+    end
+  end
+
+  defp pose(player), do: Map.take(player, [:dimension, :x, :y, :z, :yaw, :pitch])
 
   # The entity that is published for the one looked through: a dragon's parts
   # have the ids after its own.
@@ -101,6 +135,10 @@ defmodule Valimc.Player.Camera do
     case PlayerList.get(pid) do
       {:ok, %{dimension: ^dimension} = player} when player.living.health.value > 0 ->
         {:ok, camera, {player.x, player.y, player.z}, player.yaw, player.pitch}
+
+      {:ok, %{dimension: other} = player}
+      when other != dimension and player.living.health.value > 0 ->
+        {:elsewhere, pose(player)}
 
       _ ->
         :gone

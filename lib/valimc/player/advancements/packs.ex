@@ -19,7 +19,7 @@ defmodule Valimc.Player.Advancements.Packs do
   # Whose events tell all that `known?/2` lets a criterion ask.
   @triggers ~w(bee_nest_destroyed bred_animals brewed_potion changed_dimension consume_item cured_zombie_villager
     effects_changed enchanted_item entity_hurt_player entity_killed_player fall_from_height
-    filled_bucket hero_of_the_village impossible inventory_changed item_used_on_block levitation
+    filled_bucket fishing_rod_hooked hero_of_the_village impossible inventory_changed item_used_on_block levitation
     location placed_block player_hurt_entity player_interacted_with_entity player_killed_entity
     recipe_crafted recipe_unlocked shot_crossbow slept_in_bed slide_down_block tame_animal tick used_totem
     villager_trade)

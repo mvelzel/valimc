@@ -1144,8 +1144,11 @@ defmodule Valimc.World.Section.Mobs do
     if level != [],
       do: publish_level_events(state, for({:level_event, n} <- level, do: {cell, n, 0}))
 
-    thrower = state.entities.store.entries[id].entity.uuid
     store = state.entities.store
+    before = store.entries[id]
+    thrower = before.entity.uuid
+    # The entity's that takes its place, if one does.
+    uuid = :crypto.strong_rand_bytes(16)
 
     {state, store} =
       if Map.get(outcome, :discard, false) do
@@ -1162,8 +1165,6 @@ defmodule Valimc.World.Section.Mobs do
              Store.change_body(store, id, body, outcome.events)
 
            {new, _} ->
-             uuid = :crypto.strong_rand_bytes(16)
-
              # A native mob becomes the record its section made.
              record =
                case new do
@@ -1188,6 +1189,12 @@ defmodule Valimc.World.Section.Mobs do
       end
 
     state = publish_item_views(%{state | entities: %{state.entities | store: store}})
+
+    # Who rode a mooshroom rides the cow (VMC-060a).
+    state =
+      if Map.has_key?(store.uuids, uuid),
+        do: remount(state, before, %{uuid: uuid, x: x, y: y, z: z}),
+        else: state
 
     drops =
       for {stack, {dx, dy, dz}, launch} <- outcome.drops do

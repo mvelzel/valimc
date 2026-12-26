@@ -2081,7 +2081,7 @@ defmodule Valimc.World.RegionData do
 
   # A teleported entity (VMC-043a): it moves here, to a sibling section in
   # the same group commit, or to another group by the durable handoff.
-  def handle_call({:move_entity, epoch, uuid, position, rotation}, _from, state) do
+  def handle_call({:move_entity, epoch, uuid, position, rotation, kept}, _from, state) do
     store = state.entities.store
 
     with true <- epoch == state.epoch or Error.retry(:stale_owner),
@@ -2093,7 +2093,7 @@ defmodule Valimc.World.RegionData do
          position = position || {x, y, z},
          true <- Store.valid_position?(position) or {:error, :invalid_item_position} do
       {reply, state} =
-        Plans.teleport(state, Store.teleport_step(store, id, revision, position, rotation))
+        Plans.teleport(state, Store.teleport_step(store, id, revision, position, rotation, kept))
 
       {:reply, reply, state}
     else
@@ -2731,7 +2731,7 @@ defmodule Valimc.World.RegionData do
             next =
               if grant.batch.edits == %{},
                 do: state,
-                else: publish_spilling(state, grant.batch, proposal, plan, not grant.strict)
+                else: publish_spilling(state, grant.batch, proposal, plan, updates(grant.strict))
 
             next = adopt_box_records(next, grant)
 
@@ -4719,6 +4719,9 @@ defmodule Valimc.World.RegionData do
   # A block change with its containers' spill (`block_container_metadata/3`).
   # The spill's store first: the change's block rules add the drops of the
   # blocks they destroy (a door's other half, a torch) to it.
+  defp updates(:known), do: :known
+  defp updates(strict), do: not strict
+
   defp publish_spilling(state, batch, proposal, %{removed: _} = plan, updates) do
     state = %{state | entities: %{state.entities | store: plan.items}}
     state = Rules.publish_blocks(state, batch, proposal, false, updates)

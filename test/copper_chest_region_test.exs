@@ -162,7 +162,7 @@ defmodule Valimc.CopperChestRegionTest do
       Region.menu(ctx.oa, self(), left, grant(:subscribe, left, %{menu: :chest, view_ref: ref}))
 
     assert {:ok, [_, _]} = Region.wax(ctx.oa, left)
-    refute_receive {:container_closed, _, ^ref}
+    refute_receive {:event, {:container_closed, _, ^ref}}
     assert Valimc.TestRegion.section(ctx.oa).container_viewers.views[self()].ref == ref
 
     # Contents survive a restart.

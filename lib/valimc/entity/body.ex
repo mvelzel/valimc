@@ -297,7 +297,8 @@ defmodule Valimc.Entity.Body do
   def falling_block(state, {_, _, _} = start) do
     {:ok, body} = new(@falling)
     anvil = Blocks.class(state) == "AnvilBlock"
-    %{body | data: %{body.data | block_state: state, start: start, hurts: anvil}}
+    data = %{body.data | block_state: state, start: start, hurts: anvil}
+    %{body | data: if(anvil, do: %{data | hurt_by: 2.0}, else: data)}
   end
 
   @doc """
@@ -311,7 +312,7 @@ defmodule Valimc.Entity.Body do
     case damage do
       0 -> body
       255 -> %{body | data: %{body.data | cancel_drop: true}}
-      _ -> %{body | data: %{body.data | hurts: damage}}
+      _ -> %{body | data: %{body.data | hurts: true, hurt_by: damage * 1.0}}
     end
   end
 
@@ -334,8 +335,8 @@ defmodule Valimc.Entity.Body do
 
   # A type's own data and its defaults (`PrimedTnt.defineSynchedData`,
   # `FallingBlockEntity`'s fields: its state, ticks fallen, fall distance,
-  # start cell, whether it hurts what it lands on (true: an anvil's 2 a block
-  # fallen, or how much a block), drops an item where it
+  # start cell, whether it hurts what it lands on, by how much a block fallen
+  # and how much at most, whether it drops an item where it
   # cannot land, or breaks without one). Both keep whether they were in water
   # and what slows their next move (`Loose`, VMC-097k).
   defp data(@tnt),
@@ -356,6 +357,8 @@ defmodule Valimc.Entity.Body do
       fall_distance: 0.0,
       start: {0, 0, 0},
       hurts: false,
+      hurt_by: 0.0,
+      hurt_most: 40,
       drops: true,
       cancel_drop: false,
       wet: false,

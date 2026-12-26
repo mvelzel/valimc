@@ -22,6 +22,7 @@ defmodule Valimc.World.Section.Shots do
 
   alias Valimc.Player.Advancements
   alias Valimc.Player.Advancements.Events
+  alias Valimc.Player.PlayerList
   alias Valimc.Player.Statistics
 
   alias Valimc.World.{
@@ -129,7 +130,7 @@ defmodule Valimc.World.Section.Shots do
     targets = projectile_targets(state)
     part_targets = projectile_targets(state, :shots) ++ Hangings.targets(state, projectiles)
     living = living_targets(targets)
-    projectiles = Enum.map(projectiles, &owned(&1, targets))
+    projectiles = Enum.map(projectiles, &owned(&1, targets, state))
     state = Enum.reduce(Enum.sort(clouds), state, &tick_cloud(&2, &1, living))
 
     steps =
@@ -212,19 +213,37 @@ defmodule Valimc.World.Section.Shots do
     Plans.route_bodies(state, Enum.reverse(moves))
   end
 
-  # Whom a uuid from a save or a command names, once they are near.
-  defp owned({id, %{body: %{data: %{owner: %{id: 0, uuid: uuid} = owner}} = body} = entry}, near) do
-    case Enum.find(near, &(&1.uuid == uuid)) do
-      nil ->
-        {id, entry}
-
-      %{id: known, ref: {kind, _}, type: type} ->
-        owner = Map.merge(owner, %{id: known, player: kind == :player, type: type})
-        {id, %{entry | body: %{body | data: %{body.data | owner: owner}}}}
+  # Whom a uuid from a save or a command names, once they are near, in the
+  # group or a player anywhere.
+  defp owned(
+         {id, %{body: %{data: %{owner: %{id: 0, uuid: uuid} = owner}} = body} = entry},
+         near,
+         state
+       ) do
+    case near_owner(near, uuid) || group_owner(state, uuid) || player_owner(uuid) do
+      nil -> {id, entry}
+      who -> {id, %{entry | body: %{body | data: %{body.data | owner: Map.merge(owner, who)}}}}
     end
   end
 
-  defp owned(projectile, _near), do: projectile
+  defp owned(projectile, _near, _state), do: projectile
+
+  defp near_owner(near, uuid) do
+    with %{id: id, ref: {kind, _}, type: type} <- Enum.find(near, &(&1.uuid == uuid)),
+         do: %{id: id, player: kind == :player, type: type}
+  end
+
+  defp group_owner(state, uuid) do
+    with id when id != nil <- group_id(state, uuid),
+         {_, _, %{body: %{type: type}, entity: e}} <- group_entry(state, id, true),
+         do: %{id: e.entity_id, player: false, type: type},
+         else: (_ -> nil)
+  end
+
+  defp player_owner(uuid) do
+    with {_, player} <- PlayerList.find(uuid),
+         do: %{id: player.entity_id, player: true, type: "minecraft:player"}
+  end
 
   # `Projectile.onRedirectProjectile`: what `entry` hit flies on along the look
   # of whoever sent it, theirs from now on. One of this tick's steps already
@@ -261,6 +280,16 @@ defmodule Valimc.World.Section.Shots do
   end
 
   # `getLookAngle` of whoever sent a projectile, or nil when they are gone.
+  @doc "The projectile `target` flies on along the look of `owner`, theirs from now on."
+  def redirect(state, %{ref: {:mob, id}}, owner) do
+    with {key, store, %{body: %Body{} = body}} <- group_entry(state, id),
+         %Body{} = body <- Projectile.turned(body, look(state, owner), owner) do
+      change_group_entry(state, key, store, id, {:body, body, []})
+    else
+      _ -> state
+    end
+  end
+
   defp look(_state, nil), do: nil
 
   defp look(state, %{uuid: uuid}) do

@@ -315,6 +315,31 @@ defmodule Valimc.MobRiderConnectionTest do
     Client.close(client)
   end
 
+  test "who rides a mooshroom rides the cow it is sheared to (VMC-060a)", ctx do
+    {:ok, owner} = TestWorld.owner(ctx.key)
+    at = {ctx.pose.x + 2.0, 64.0, ctx.pose.z}
+    {:ok, zombie} = Body.new("minecraft:zombie")
+    {:ok, mooshroom} = Body.new("minecraft:mooshroom")
+    zombie = %{zombie | mob: %{zombie.mob | vehicle: @horse}}
+    rider = <<48::128>>
+
+    records =
+      for {body, uuid} <- [{mooshroom, @horse}, {zombie, rider}],
+          do: Store.body_record(body, uuid, at)
+
+    :ok = Region.drop_items(owner, records)
+    TestWait.until(fn -> entry(ctx.key) end)
+    request = %{item: ItemStack.new("shears"), infinite: false, player: <<9::128>>}
+    assert {:ok, _} = Region.interact_entity(owner, @horse, request)
+
+    TestWait.until(fn ->
+      entries = Map.values(Valimc.TestRegion.section(owner).entities.store.entries)
+      cow = Enum.find(entries, &match?(%{body: %{type: "minecraft:cow"}}, &1))
+      zombie = Enum.find(entries, &(&1.entity.uuid == rider))
+      cow != nil and Store.record(zombie).mob.vehicle == cow.entity.uuid
+    end)
+  end
+
   test "a zombie on its horse charges a rider off a pig with its spear", ctx do
     {client, pid} = TestPlayer.login(ctx)
     {x, z} = {ctx.pose.x - 2.0, ctx.pose.z}

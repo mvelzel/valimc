@@ -139,6 +139,32 @@ defmodule Valimc.SpectatingConnectionTest do
     TestPlayer.tick(ctx.pid)
     assert player(ctx.pid).x == ctx.pose.x + 4.0
 
+    # Who it looks through changes dimension, and it comes along (VMC-060a).
+    there = %{ctx.pose | y: 70.0} |> Map.put(:dimension, :the_nether)
+    deadline = System.monotonic_time(:millisecond) + 5_000
+    {:ok, :ok} = GenServer.call(ctx.hero_pid, {:command_op, {:teleport, there}, deadline}, 6_000)
+
+    TestWait.until(fn ->
+      TestPlayer.tick(ctx.pid)
+      match?(%{dimension: :the_nether, y: 70.0}, player(ctx.pid))
+    end)
+
+    refute is_map_key(player(ctx.pid), :camera)
+    client = until(client, fn name, _ -> name == "respawn" end)
+    back = Map.put(ctx.pose, :dimension, :overworld)
+
+    for pid <- [ctx.hero_pid, ctx.pid] do
+      deadline = System.monotonic_time(:millisecond) + 5_000
+      {:ok, :ok} = GenServer.call(pid, {:command_op, {:teleport, back}, deadline}, 6_000)
+    end
+
+    client = until(client, fn name, _ -> name == "respawn" end)
+    watcher = until(watcher, entity("add_entity", me))
+    client = until(client, entity("add_entity", hero))
+    Client.send_packet(client, :play, "spectator_action", Wire.varint(hero + 1))
+    client = until(client, camera(hero))
+    until(watcher, entity("remove_entities", me))
+
     # The menu's teleport gives it its own eyes back, beside who it names.
     :ok = TestConn.teleport(ctx.hero_pid, %{ctx.pose | x: ctx.pose.x + 30.0, yaw: 90.0})
     Client.send_packet(ctx.hero, :play, "teleport_to_entity", player(ctx.pid).uuid)

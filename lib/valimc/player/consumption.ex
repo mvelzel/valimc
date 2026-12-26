@@ -12,6 +12,8 @@ defmodule Valimc.Player.Consumption do
   @doc "Negative signed healing's zero-health lifecycle remains unsupported; refuse the whole drink."
   def admitted_effects?({kind, _}) when kind in [:remove, :lasting], do: true
 
+  def admitted_effects?({:each, parts}), do: Enum.all?(parts, &admitted_effects?/1)
+
   def admitted_effects?(effects) when is_list(effects) do
     Enum.all?(effects, fn
       {@heal, [{_, amp, _, _, _} | _]} ->
@@ -25,7 +27,7 @@ defmodule Valimc.Player.Consumption do
 
   def plan(player, inventory, hand, props, incoming) do
     with true <- admitted_effects?(incoming),
-         {:ok, next, []} <- Inventory.consume_hand(inventory, hand, props.remainder) do
+         {:ok, next, rest} <- Inventory.consume_hand(inventory, hand, props.remainder) do
       food =
         if props.food,
           do: Food.eat(player.food, props.food.nutrition, props.food.saturation),
@@ -34,6 +36,8 @@ defmodule Valimc.Player.Consumption do
       transition = %{
         player: %{player | food: food},
         inventory: next,
+        # What it leaves and finds no room (`handleExtraItemsCreatedOnUse`).
+        rest: rest,
         effects: [],
         damage: [],
         death: nil
@@ -58,6 +62,9 @@ defmodule Valimc.Player.Consumption do
         effects: Enum.map(removed, &{:remove, &1})
     }
   end
+
+  defp consume(transition, {:each, parts}, hand),
+    do: Enum.reduce(parts, transition, &consume(&2, &1, hand))
 
   defp consume(transition, {:lasting, additions}, hand), do: add(transition, additions, [], hand)
 

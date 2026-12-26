@@ -93,6 +93,28 @@ defmodule Valimc.Protocol.Packets do
     ])
   end
 
+  @doc """
+  `player_position` that takes the client from `from` to `player`'s pose, the
+  axes and turns of `relative` as differences (`Relative`): on those axes the
+  client keeps its motion, and stops on the others.
+  """
+  def teleport_by(player, from, teleport_id, %{axes: {rx, ry, rz}, turns: {yaw?, pitch?}}) do
+    by = fn
+      true, field -> Map.fetch!(player, field) - Map.fetch!(from, field)
+      false, field -> Map.fetch!(player, field)
+    end
+
+    turn = &Valimc.Data.Mth.wrap(Valimc.Data.Float32.round(by.(&1, &2) * 1.0))
+    bits = [rx, ry, rz, yaw?, pitch?, rx, ry, rz]
+    flags = for {true, bit} <- Enum.with_index(bits), reduce: 0, do: (all -> all ||| 1 <<< bit)
+
+    packet("player_position", [
+      Wire.varint(teleport_id),
+      <<by.(rx, :x)::float-64, by.(ry, :y)::float-64, by.(rz, :z)::float-64, 0::size(3)-unit(64),
+        turn.(yaw?, :yaw)::float-32, turn.(pitch?, :pitch)::float-32, flags::32>>
+    ])
+  end
+
   @doc "`player_position` to `player`'s place, turning it no way (`Relative.ROTATION`)."
   def move_player(%{x: x, y: y, z: z}, teleport_id) do
     packet("player_position", [

@@ -189,7 +189,14 @@ defmodule Valimc.SpringsRegionTest do
     assert PotentSulfur.kind(get(owner, at)) == :continuous
     inside = put(ctx.owner, "pig", {x - 0.3, 64.0, z + 0.5})
     outside = put(ctx.owner, "pig", {x - 4.5, 64.0, z + 0.5})
+    # Gravel it holds has not fallen the twenty blocks it came down (VMC-060a).
+    gravel = Body.falling_block(b("gravel"), {x, 90, z})
+    gravel = put_in(gravel.data.fall_distance, 20.0)
+    fallen = :crypto.strong_rand_bytes(16)
+    record = Store.body_record(gravel, fallen, {x + 0.5, 64.0, z + 0.5})
+    :ok = Region.drop_items(ctx.other, [record])
     step(ctx, 12)
+    assert entry(ctx, fallen).body.data.fall_distance < 3.0
     assert entry(ctx, inside).entity.y > 67.0
     assert entry(ctx, outside).entity.y < 66.5
   end

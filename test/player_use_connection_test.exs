@@ -448,7 +448,7 @@ defmodule Valimc.PlayerUseConnectionTest do
              state(pid).inventory.slots[36] == unsupported
   end
 
-  test "unsupported bottle overflow rejects potion effects and consumption together", ctx do
+  test "a bottle that finds no room falls before the player that drank it", ctx do
     food = %Food{}
     drink = potion("fire_resistance")
 
@@ -464,8 +464,14 @@ defmodule Valimc.PlayerUseConnectionTest do
     {client, pid} = login(ctx, 20.0, food)
     _client = use_hand(client, pid)
     ticks(pid, 32)
-    assert living(pid).effects == %{} and state(pid).inventory.slots == slots
-    assert state(pid).active_use == nil
+
+    assert Map.has_key?(
+             living(pid).effects,
+             Valimc.Data.EffectTypes.id("minecraft:fire_resistance")
+           )
+
+    assert state(pid).inventory.slots == Map.put(slots, 36, %{stacked | count: 1})
+    assert [_bottle] = ctx.key |> Valimc.TestWorld.item_snapshot() |> Map.values()
   end
 
   test "fatal harming dies with its bottle and one death drop, which a reconnect keeps",

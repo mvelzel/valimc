@@ -184,7 +184,8 @@ defmodule Valimc.Commands.Entities do
              EntityData.relocate(
                body,
                {pose.x * 1.0, pose.y * 1.0, pose.z * 1.0},
-               {pose.yaw * 1.0, pose.pitch * 1.0}
+               facing(pose),
+               axes(pose)
              ) do
         [{body, 1}]
       else
@@ -192,4 +193,11 @@ defmodule Valimc.Commands.Entities do
       end
     end)
   end
+
+  defp facing(%{look: %{rotation: {yaw, pitch}}}), do: {yaw * 1.0, pitch * 1.0}
+  defp facing(%{yaw: yaw, pitch: pitch}), do: {yaw * 1.0, pitch * 1.0}
+
+  # The axes along which it moves on.
+  defp axes(%{relative: %{axes: axes}}), do: axes
+  defp axes(_pose), do: {false, false, false}
 end

@@ -195,7 +195,7 @@ defmodule Valimc.World.BlockBodies do
 
   # `causeFallDamage` of a block that hurts, `fell` where it lands: the living entities in its box
   # take its damage (an anvil's 2) per block fallen past the first, at most
-  # 40, and one of `#anvil` wears with a chance of 5% plus 5% per block
+  # 40 or what its data says, and one of `#anvil` wears with a chance of 5% plus 5% per block
   # (gone after its last stage, which any other block is at).
   defp fall_damage(data, fell, _position) when fell == nil or data.hurts == false,
     do: {[], data}
@@ -210,9 +210,7 @@ defmodule Valimc.World.BlockBodies do
 
   defp hits(data, distance, {x, y, z}) do
     blocks = trunc(Float.ceil(distance - 1.0))
-    per_block = if data.hurts == true, do: 2, else: data.hurts
-    damage = min(blocks * per_block, 40) * 1.0
-    anvil = anvil?(data.block_state)
+    damage = min(floor(blocks * data.hurt_by), data.hurt_most) * 1.0
     block = Blocks.block_id(data.block_state)
 
     if blocks < 0 or damage <= 0.0 do
@@ -230,8 +228,16 @@ defmodule Valimc.World.BlockBodies do
           data
         end
 
-      source = if anvil, do: :falling_anvil, else: :falling_stalactite
-      {[{:hurt, box, damage, source}], data}
+      {[{:hurt, box, damage, source(data.block_state)}], data}
+    end
+  end
+
+  # `Fallable.getFallDamageSource`.
+  defp source(state) do
+    cond do
+      anvil?(state) -> :falling_anvil
+      Blocks.class(state) == "SpeleothemBlock" -> :falling_stalactite
+      true -> :falling_block
     end
   end
 

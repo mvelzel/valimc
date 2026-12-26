@@ -14,7 +14,18 @@ defmodule Valimc.Player.ItemUse do
 
   alias Valimc.Living.FoodItems
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Eating, Equipment, Input, Noise, PlayerList, Spyglass, Statistics, Use}
+
+  alias Valimc.Player.{
+    ConsumeEffects,
+    Eating,
+    Equipment,
+    Input,
+    Noise,
+    PlayerList,
+    Spyglass,
+    Statistics,
+    Use
+  }
 
   def use_item(state, payload) do
     case UseItem.decode(payload) do
@@ -171,72 +182,85 @@ defmodule Valimc.Player.ItemUse do
   @stew "minecraft:suspicious_stew_effects"
   @amplifier "minecraft:ominous_bottle_amplifier"
 
+  @doc """
+  What consuming `stack` does: what each of its contents does
+  (`ConsumableListener`), then a stock item's consume effects.
+  """
+  def item_use_effects(_stack, %{consumable: nil}), do: :unsupported
+
   def item_use_effects(stack, props) do
+    parts = Enum.map(props.other_listeners, &listener(&1, stack))
+
+    case parts ++ stock_effects(stack, %{props | other_listeners: []}) do
+      [] -> {:ok, []}
+      [one] -> one
+      parts -> if :unsupported in parts, do: :unsupported, else: {:ok, {:each, each(parts)}}
+    end
+  end
+
+  defp each(parts), do: Enum.map(parts, fn {:ok, part} -> part end)
+
+  # A chorus fruit's teleport and an ominous bottle's sound follow the meal.
+  defp stock_effects(stack, props) do
     cond do
-      FoodItems.plain?(props) ->
-        {:ok, []}
+      FoodItems.plain?(props) or chorus?(stack, props) or ominous?(stack, props) ->
+        []
 
-      # `OminousBottleAmplifier.onConsume` (VMC-044d6): Bad Omen at the
-      # bottle's amplifier for 120000 ticks, hidden particles, shown icon.
-      ominous?(stack, props) ->
-        {:ok, [{@bad_omen, [{120_000, ominous_amplifier(stack), false, false, true}]}]}
-
-      chorus?(stack, props) ->
-        {:ok, []}
-
-      # `SuspiciousStewEffects.onConsume`: its flower's effects, which last,
-      # an instant one too: it works every tick of them.
-      props.other_listeners == [@stew] and FoodItems.plain?(%{props | other_listeners: []}) ->
-        effects =
-          for {effect, duration} <- Map.get(stack.components, @stew, []),
-              do: {Valimc.Data.EffectTypes.id(effect), [{duration, 0, false, true, true}]}
-
-        {:ok, {:lasting, effects}}
-
-      props.other_listeners == ["minecraft:potion_contents"] and
-          FoodItems.plain?(%{props | other_listeners: []}) ->
-        contents =
-          case Map.fetch(stack.components, "minecraft:potion_contents") do
-            {:ok, value} ->
-              value
-
-            :error ->
-              bytes = ItemTypes.defaults(stack.item_id).values["minecraft:potion_contents"]
-              {value, <<>>} = PotionContents.take(bytes)
-              value
-          end
-
-        effects = PotionContents.effects(contents)
-
-        if Valimc.Player.Consumption.admitted_effects?(effects),
-          do: {:ok, effects},
-          else: :unsupported
+      match?({:ok, _}, Effects.removal_policy(stack, props)) ->
+        {:ok, policy} = Effects.removal_policy(stack, props)
+        [{:ok, {:remove, policy}}]
 
       true ->
-        case Effects.removal_policy(stack, props) do
-          {:ok, policy} ->
-            {:ok, {:remove, policy}}
-
-          :unsupported ->
-            case Effects.food_policy(stack, props) do
-              {:ok, callbacks} -> {:ok, {:chance, callbacks}}
-              :unsupported -> :unsupported
-            end
+        case Effects.food_policy(stack, props) do
+          {:ok, callbacks} -> [{:ok, {:chance, callbacks}}]
+          :unsupported -> [:unsupported]
         end
     end
   end
 
-  defp chorus?(%{item_id: @chorus}, %{consumable: %{} = consumable, other_listeners: []}),
+  # `OminousBottleAmplifier.onConsume` (VMC-044d6): Bad Omen at the bottle's
+  # amplifier for 120000 ticks, hidden particles, shown icon.
+  defp listener(@amplifier, stack),
+    do: {:ok, [{@bad_omen, [{120_000, ominous_amplifier(stack), false, false, true}]}]}
+
+  # `SuspiciousStewEffects.onConsume`: its flower's effects, which last, an
+  # instant one too: it works every tick of them.
+  defp listener(@stew, stack) do
+    effects =
+      for {effect, duration} <- Map.get(stack.components, @stew, []),
+          do: {Valimc.Data.EffectTypes.id(effect), [{duration, 0, false, true, true}]}
+
+    {:ok, {:lasting, effects}}
+  end
+
+  defp listener("minecraft:potion_contents", stack) do
+    contents =
+      case Map.fetch(stack.components, "minecraft:potion_contents") do
+        {:ok, value} ->
+          value
+
+        :error ->
+          bytes = ItemTypes.defaults(stack.item_id).values["minecraft:potion_contents"]
+          {value, <<>>} = PotionContents.take(bytes)
+          value
+      end
+
+    effects = PotionContents.effects(contents)
+
+    if Valimc.Player.Consumption.admitted_effects?(effects),
+      do: {:ok, effects},
+      else: :unsupported
+  end
+
+  defp chorus?(%{item_id: @chorus}, %{consumable: consumable}),
     do: consumable == FoodItems.defaults(@chorus).consumable
 
   defp chorus?(_stack, _props), do: false
 
-  # An ominous bottle with its amplifier and its stock consumable (whose one
-  # consume effect is the dispose sound); other items given the amplifier
-  # stay unsupported.
+  # An ominous bottle whose one consume effect is the dispose sound.
   defp ominous?(stack, props) do
-    stack.item_id == ominous_bottle() and props.other_listeners == [@amplifier] and
-      props.food == nil and props.consumable == FoodItems.defaults(stack.item_id).consumable
+    stack.item_id == ominous_bottle() and
+      props.consumable == FoodItems.defaults(stack.item_id).consumable
   end
 
   defp ominous_amplifier(stack) do
@@ -252,6 +276,9 @@ defmodule Valimc.Player.ItemUse do
   end
 
   defp ominous_bottle, do: ItemTypes.id("minecraft:ominous_bottle")
+
+  def resolve_item_use_effects({:each, parts}),
+    do: {:each, Enum.map(parts, &resolve_item_use_effects/1)}
 
   def resolve_item_use_effects({:chance, callbacks}) do
     # One unbiased 24-bit native-float draw per group, in this socket owner's RNG.
@@ -379,24 +406,16 @@ defmodule Valimc.Player.ItemUse do
 
   def tick_item_use(state), do: state
 
-  defp dispose_sound(state) do
-    %{x: x, y: y, z: z} = state.player
-    at = {floor(x) + 0.5, floor(y) + 0.5, floor(z) + 0.5}
-    <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-
-    packet =
-      Valimc.Protocol.CombatPackets.sound(
-        "minecraft:item.ominous_bottle.dispose",
-        "player",
-        at,
-        1.0,
-        1.0,
-        seed
-      )
-
-    Valimc.Player.Movement.broadcast_player_packet(state, packet)
-    send_packets(state, [packet])
+  # What the meal leaves and finds no room falls before the player, or there is
+  # no meal.
+  defp dropping({:ok, %{rest: rest} = transition}, state) do
+    case Valimc.Player.Items.drop(state, transition.inventory, rest) do
+      {:ok, state} -> {:ok, transition, state}
+      :error -> :refused
+    end
   end
+
+  defp dropping(refused, _state), do: refused
 
   def complete_item_use(state, notify) do
     use = state.active_use
@@ -412,8 +431,9 @@ defmodule Valimc.Player.ItemUse do
              use.hand,
              props,
              incoming
-           ) do
-        {:ok, transition} ->
+           )
+           |> dropping(state) do
+        {:ok, transition, state} ->
           state = %{state | player: transition.player, inventory: transition.inventory}
           state = Valimc.Player.Cooldowns.used(state, stack)
 
@@ -449,7 +469,8 @@ defmodule Valimc.Player.ItemUse do
 
           # The ominous bottle's consume effect: its dispose sound at the
           # player's block.
-          if ominous?(stack, props), do: dispose_sound(state)
+          if ominous?(stack, props),
+            do: ConsumeEffects.sound(state, "minecraft:item.ominous_bottle.dispose")
 
           for {:self_magic, _} <- transition.damage do
             packet = Packets.self_magic_damage(state.player.entity_id)
@@ -493,12 +514,10 @@ defmodule Valimc.Player.ItemUse do
               Eating.teleport(state)
 
             true ->
-              state
+              ConsumeEffects.apply(state, props.consumable["after"] || [])
           end
 
         _ ->
-          # Patched stackable containers need an explicit conversion outbox before
-          # overflowing into the world. Reject the whole meal until that exists.
           state |> stop_item_use() |> Valimc.Player.CreativeInventory.resync_inventory()
       end
     else

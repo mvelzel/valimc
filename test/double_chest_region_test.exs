@@ -113,6 +113,24 @@ defmodule Valimc.DoubleChestRegionTest do
     end
   end
 
+  test "who has a chest open keeps it as another joins; a turned half closes a double one", ctx do
+    {rx, rz} = ctx.a
+    left = {rx * 128 + 40, 64, rz * 128 + 40}
+    set(ctx.oa, left, Registry.default_state("chest"))
+    single = make_ref()
+    open = &grant(:subscribe, left, %{menu: :chest, view_ref: &1})
+    assert {:chest, _, %{rows: 3}} = Region.menu(ctx.oa, self(), left, open.(single))
+    pair(ctx, false)
+    refute_receive {:event, {:container_closed, _, ^single}}
+    assert Valimc.TestRegion.section(ctx.oa).container_viewers.views[self()].ref == single
+
+    double = make_ref()
+    assert {:chest, _, %{rows: 6}} = Region.menu(ctx.oa, self(), left, open.(double))
+    turned = Registry.state("chest", %{"type" => "single", "facing" => "south"})
+    set(ctx.oa, left, turned)
+    assert_receive {:event, {:container_closed, _, ^double}}
+  end
+
   test "a busy half defers a session refresh without closing; removal still closes", ctx do
     {_left, right, owner} = pair(ctx, true)
     ref = make_ref()

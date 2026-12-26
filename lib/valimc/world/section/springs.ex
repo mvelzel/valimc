@@ -17,7 +17,7 @@ defmodule Valimc.World.Section.Springs do
   import Valimc.Blocks.PotentSulfur, only: [sulfur?: 1]
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Blocks.{Conduit, PotentSulfur}
-  alias Valimc.Data.{Box, EntityTypes, Grid}
+  alias Valimc.Data.{BlockFacts, Box, EntityTypes, Grid}
   alias Valimc.Entity.{Attached, Body, Display, NativeBody}
 
   alias Valimc.World.{
@@ -37,6 +37,7 @@ defmodule Valimc.World.Section.Springs do
   @conduit Types.type_named("minecraft:conduit")
   @sulfur Types.type_named("minecraft:potent_sulfur")
   @types [@conduit, @sulfur]
+  @dragon "minecraft:ender_dragon"
   @first Enum.min(Conduit.states())
   @last Enum.max(Conduit.states())
   @look 40
@@ -277,8 +278,9 @@ defmodule Valimc.World.Section.Springs do
     state
     |> around(box)
     |> Enum.filter(fn
-      {_, %{body: %NativeBody{alive: true, type: type}} = entry} ->
-        EntityTypes.fetch(type).enemy and Explosion.box_hit?(entry, box) and wet?(entry, view)
+      {_, %{body: %{type: type}} = entry} ->
+        living?(entry) and EntityTypes.fetch(type).enemy and Explosion.box_hit?(entry, box) and
+          wet?(entry, view)
 
       _ ->
         false
@@ -289,15 +291,38 @@ defmodule Valimc.World.Section.Springs do
     end
   end
 
+  # A mob, or the Ender Dragon, whom its magic does not hurt.
+  defp living?(%{body: %NativeBody{alive: alive}}), do: alive
+  defp living?(%{body: %{type: @dragon} = body}), do: Body.alive?(body)
+  defp living?(_entry), do: false
+
   # `isInWaterOrRain`.
   defp wet?(%{body: %{in_water: true}}, _view), do: true
 
-  defp wet?(%{entity: %{x: x, y: y, z: z}, body: %{dimensions: {_, height, _}}}, view),
-    do: RainQuery.sample({x, y, z}, y + height, view) == {:ok, true}
+  # The dragon's body does not keep whether it is in water.
+  defp wet?(%{body: %{type: @dragon}, entity: e} = entry, view) do
+    {x0, y0, z0, x1, y1, z1} = Explosion.box(entry)
+
+    cells =
+      for x <- floor(x0)..floor(x1),
+          y <- floor(y0)..floor(y1),
+          z <- floor(z0)..floor(z1),
+          do: {x, y, z}
+
+    view
+    |> View.blocks(cells)
+    |> Enum.any?(&(is_integer(&1) and BlockFacts.fluid(&1).kind == :water)) or
+      RainQuery.sample({e.x, e.y, e.z}, y1, view) == {:ok, true}
+  end
+
+  defp wet?(%{entity: %{x: x, y: y, z: z}, body: body}, view) do
+    {_, height, _} = Body.dimensions(body)
+    RainQuery.sample({x, y, z}, y + height, view) == {:ok, true}
+  end
 
   defp held(state, position, uuid) do
     Enum.find(group_entries(state), fn {_, entry} ->
-      match?(%{entity: %{uuid: ^uuid}, body: %NativeBody{alive: true}}, entry)
+      match?(%{entity: %{uuid: ^uuid}}, entry) and living?(entry)
     end)
     |> case do
       {_, %{entity: %{x: x, y: y, z: z}}} = found ->
@@ -316,6 +341,9 @@ defmodule Valimc.World.Section.Springs do
     Valimc.World.publish(key, {:sound, at, 16.0, packet})
 
     case group_entry(state, id) do
+      {_, _, %{body: %{type: @dragon}}} ->
+        state
+
       {key, store, entry} ->
         change = Explosion.change(entry, {:hurt, 4.0, nil, :magic})
         change_group_entry(state, key, store, id, change)
@@ -441,8 +469,10 @@ defmodule Valimc.World.Section.Springs do
 
       {key, store, entry} ->
         {_, vy, _} = velocity(entry)
+        state = if vy > -0.5, do: cushion(state, key, store, id, entry), else: state
 
         if vy < limit do
+          {key, store, entry} = group_entry(state, id)
           change = Explosion.change(entry, {:push, {0.0, PotentSulfur.force(), 0.0}})
           change_group_entry(state, key, store, id, change)
         else
@@ -453,6 +483,21 @@ defmodule Valimc.World.Section.Springs do
         state
     end
   end
+
+  # `checkFallDistanceAccumulation`: a falling block it holds has fallen no
+  # further than one block (VMC-060a).
+  defp cushion(state, key, store, id, %{body: %Body{data: %{fall_distance: fallen}} = body})
+       when fallen > 1.0,
+       do:
+         change_group_entry(
+           state,
+           key,
+           store,
+           id,
+           {:body, %{body | data: %{body.data | fall_distance: 1.0}}, []}
+         )
+
+  defp cushion(state, _key, _store, _id, _entry), do: state
 
   defp velocity(%{kind: kind} = entry) when kind in [:item, :orb],
     do: (Map.get(entry, :motion) || %Valimc.Entity.ItemMotionState{}).velocity

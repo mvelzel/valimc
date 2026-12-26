@@ -49,7 +49,7 @@ defmodule Valimc.Player.PlayerTag do
            playerGameType previousPlayerGameType seenCredits Dimension
            spawn_extra_particles_on_fall recipeBook entered_nether_pos raid_omen_position
            LastDeathLocation respawn warden_spawn_tracker Tags Inventory SelectedItemSlot
-           equipment locator_bar_icon)
+           equipment locator_bar_icon post_effects)
 
   @doc "The names of a player file that ValiMC holds itself."
   def held, do: @held
@@ -213,6 +213,9 @@ defmodule Valimc.Player.PlayerTag do
     end)
     |> put("respawn", state.respawn, nil, &respawn/1)
     |> put("locator_bar_icon", Waypoints.write_icon(state.waypoint_icon), nil, & &1)
+    |> put("post_effects", state.post_effects, [], fn ids ->
+      NBT.list(Enum.map(ids, &{:string, &1}))
+    end)
   end
 
   defp items(%State{inventory: inventory}) do
@@ -352,7 +355,8 @@ defmodule Valimc.Player.PlayerTag do
           since: int(warnings["ticks_since_last_warning"], 0, 0..@int),
           cooldown: int(warnings["cooldown_ticks"], 0, 0..@int)
         },
-        waypoint_icon: Waypoints.read_icon(fields["locator_bar_icon"])
+        waypoint_icon: Waypoints.read_icon(fields["locator_bar_icon"]),
+        post_effects: Valimc.Player.PostEffects.read(fields["post_effects"])
       })
     )
   end

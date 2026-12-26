@@ -637,7 +637,7 @@ defmodule Valimc.World.Region do
   @doc """
   Reel in the fishing hook `uuid` (VMC-034q, `Section.Fishing.reel/3`) of an
   angler at `position` with `luck`: `{:ok, %{wear, items,
-  hooked, caught}}`, `:missing` when it is gone, or a retryable error.
+  hooked, caught, entity}}`, `:missing` when it is gone, or a retryable error.
   """
   def reel({pid, epoch}, uuid, %{position: _, luck: _} = angler) when is_pid(pid) do
     call(pid, {:reel, epoch, uuid, angler}, budget(pid, 1000))
@@ -1023,8 +1023,8 @@ defmodule Valimc.World.Region do
   `rotation` (`{yaw, pitch}`) or as it faced (nil): `:ok` once it moved or its
   handoff left (VMC-043a).
   """
-  def move_entity({pid, epoch}, uuid, position, rotation),
-    do: call(pid, {:move_entity, epoch, uuid, position, rotation}, budget(pid, 1000))
+  def move_entity({pid, epoch}, uuid, position, rotation, kept \\ nil),
+    do: call(pid, {:move_entity, epoch, uuid, position, rotation, kept}, budget(pid, 1000))
 
   @doc "Trusted same-owner pairs; reply follows one durable replacement/removal commit."
   def merge_items({pid, epoch}, pairs),

@@ -239,6 +239,8 @@ defmodule Valimc.Entity.EntityTag do
       {"DropItem", :drops, :bool},
       {"CancelDrop", :cancel_drop, :bool},
       {"HurtEntities", :hurts, :bool},
+      {"FallHurtAmount", :hurt_by, :float},
+      {"FallHurtMax", :hurt_most, :int},
       {"fall_distance", :fall_distance, :double}
     ],
     "area_effect_cloud" => [

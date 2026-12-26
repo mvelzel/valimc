@@ -321,16 +321,19 @@ defmodule Valimc.Player.Movement do
   @doc """
   Put the player at `player`'s place and nothing more, with a teleport its
   client confirms, which hands it `delta` as its movement or, `:keep`,
-  leaves it its rotation and stops it (VMC-046a2: getting on and off).
+  leaves it its rotation and stops it (VMC-046a2: getting on and off);
+  `{:by, from, relative}` moves it from the pose `from` by `relative`
+  (`Packets.teleport_by/4`).
   """
   def place(state, player, delta) do
     teleport = if state.teleport == 2_147_483_647, do: 0, else: state.teleport + 1
 
     send_packets(state, [
-      if(delta == :keep,
-        do: Packets.move_player(player, teleport),
-        else: Packets.teleport(player, teleport, delta)
-      )
+      case delta do
+        :keep -> Packets.move_player(player, teleport)
+        {:by, from, relative} -> Packets.teleport_by(player, from, teleport, relative)
+        delta -> Packets.teleport(player, teleport, delta)
+      end
     ])
 
     PlayerList.update(state.connection, player)

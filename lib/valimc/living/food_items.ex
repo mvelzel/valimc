@@ -3,6 +3,8 @@ defmodule Valimc.Living.FoodItems do
   alias Valimc.Data.Float32
   alias Valimc.Protocol.ItemStack
   @empty %{food: nil, consumable: nil, remainder: nil, other_listeners: []}
+  @listeners ~w(minecraft:potion_contents minecraft:suspicious_stew_effects
+                minecraft:ominous_bottle_amplifier)
   @float_max 3.4028234663852886e38
   use Valimc.Data.Facts, "protocol/food_items.json"
 
@@ -35,28 +37,40 @@ defmodule Valimc.Living.FoodItems do
     defaults = defaults(stack.item_id)
     listeners = Enum.reject(defaults.other_listeners, &MapSet.member?(stack.removed, &1))
 
-    # A supported patch can introduce a native listener on an ordinary food item.
-    # Until the owned consumer handles it, it must not silently become a plain meal.
-    listeners =
-      if Map.has_key?(stack.components, "minecraft:potion_contents") and
-           "minecraft:potion_contents" not in listeners,
-         do: ["minecraft:potion_contents" | listeners],
-         else: listeners
+    # What any other item is given of them works as well.
+    given = Enum.filter(@listeners, &Map.has_key?(stack.components, &1))
+    listeners = Enum.uniq(given ++ listeners)
 
     %{
       defaults
       | food: effective(stack, "minecraft:food", defaults.food),
-        consumable: effective(stack, "minecraft:consumable", defaults.consumable),
+        consumable: consumable(effective(stack, "minecraft:consumable", defaults.consumable)),
         remainder: effective(stack, "minecraft:use_remainder", defaults.remainder),
         other_listeners: listeners
     }
   end
 
-  # Specialized listeners/effects are deliberately explicit pending their owners.
+  # One a command gave, as the stock facts have them; its own consume effects
+  # are its list `after`.
+  defp consumable(%{"consume_seconds" => seconds} = given) do
+    %{
+      "seconds" => seconds,
+      "ticks" => duration(seconds),
+      "animation" => given["animation"],
+      "sound" => given["sound"],
+      "particles" => given["has_consume_particles"],
+      "effects" => 0,
+      "after" => given["on_consume_effects"]
+    }
+  end
+
+  defp consumable(stock), do: stock
+
+  @doc "Whether a meal does nothing by stock consume effects or by its contents."
   def plain?(%{consumable: nil}), do: false
 
   def plain?(%{consumable: c, other_listeners: listeners}),
-    do: c["effects"] == 0 and listeners == [] and c["animation"] in ["eat", "drink"]
+    do: c["effects"] == 0 and listeners == []
 
   def eligible?(%{food: nil}, _food, _abilities), do: true
 

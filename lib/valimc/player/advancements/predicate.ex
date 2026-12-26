@@ -59,7 +59,7 @@ defmodule Valimc.Player.Advancements.Predicate do
     "fall_after_explosion" => %{"cause" => :entity, "distance" => :distance},
     "fall_from_height" => %{"distance" => :distance, "start_position" => :location},
     "filled_bucket" => %{"item" => :item},
-    "fishing_rod_hooked" => %{"item" => :item_among},
+    "fishing_rod_hooked" => %{"entity" => :entity, "item" => :item_among, "rod" => :item},
     "hero_of_the_village" => %{},
     "impossible" => %{},
     "inventory_changed" => %{"items" => :held, "slots" => :slots},

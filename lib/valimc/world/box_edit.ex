@@ -21,7 +21,8 @@ defmodule Valimc.World.BoxEdit do
   leaves their contents behind, and may carry `data`, the compounds block
   entities are loaded from once the blocks are set, and `read`, the compounds
   its plan was made from (VMC-053q2). A `strict: true` part (`/fill … strict`)
-  starts no updates around what it sets.
+  starts no updates around what it sets, a `strict: :known` one (a jigsaw's pieces)
+  only what its blocks do as they are placed.
 
   The commits of several owners are separate durable frames: a crash between
   them can keep some (one frame per owner per tick and a shared log are

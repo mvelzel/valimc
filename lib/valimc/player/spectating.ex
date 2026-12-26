@@ -9,9 +9,8 @@ defmodule Valimc.Player.Spectating do
   alias Valimc.Data.{EntityTypes, Grid}
   alias Valimc.Entity.Projectile
   alias Valimc.Living.Interaction
-  alias Valimc.Player.{Attack, Camera, Input, Menus, PlayerList, Portals, Teleports}
+  alias Valimc.Player.{Attack, Camera, Input, Menus, Portals, Teleports}
   alias Valimc.Protocol.{Packets, Wire}
-  alias Valimc.World
   alias Valimc.World.{Border, Clock, View}
 
   import Valimc.Protocol.Codec, only: [send_packets: 2]
@@ -76,26 +75,9 @@ defmodule Valimc.Player.Spectating do
   @doc "`teleport_to_entity`: to the entity with that UUID, wherever it is."
   def teleport(state, <<uuid::binary-size(16)>>) do
     with true <- spectator?(state),
-         %{} = pose <- find(uuid),
+         %{} = pose <- Camera.whereabouts(uuid),
          do: Teleports.apply(state, pose),
          else: (_ -> state)
-  end
-
-  defp find(uuid) do
-    case PlayerList.find(uuid) do
-      {_, player} ->
-        Map.take(player, [:dimension, :x, :y, :z, :yaw, :pitch])
-
-      nil ->
-        Enum.find_value(World.entities(), fn
-          {{dimension, _, _}, %{uuid: ^uuid, at: {x, y, z}} = view} ->
-            {yaw, pitch} = {Map.get(view, :yaw, 0.0), Map.get(view, :pitch, 0.0)}
-            %{dimension: dimension, x: x, y: y, z: z, yaw: yaw, pitch: pitch}
-
-          _ ->
-            nil
-        end)
-    end
   end
 
   @doc "A use of a block without a menu: through a portal, or nothing."

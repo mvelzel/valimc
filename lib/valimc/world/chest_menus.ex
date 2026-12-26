@@ -14,18 +14,31 @@ defmodule Valimc.World.ChestMenus do
   alias Valimc.World.Section.Menus
 
   def handle(sections, key, {:menu, epoch, viewer, position, grant}) when is_map(grant) do
-    with {:ok, positions} <- joined(sections, key, epoch, position) do
+    with false <- grant.kind != :open and alone?(sections, key, viewer, grant[:view_ref]),
+         {:ok, positions} <- joined(sections, key, epoch, position) do
       menu(sections, key, viewer, position, positions, grant)
+    else
+      true -> :pass
+      result -> result
     end
   end
 
   def handle(sections, key, {:container_click, epoch, viewer, ref, position, actor, click}) do
-    with {:ok, positions} <- joined(sections, key, epoch, position) do
+    with false <- alone?(sections, key, viewer, ref),
+         {:ok, positions} <- joined(sections, key, epoch, position) do
       click(sections, viewer, ref, position, positions, actor, click)
+    else
+      true -> :pass
+      result -> result
     end
   end
 
   def handle(_, _, _), do: :pass
+
+  # A chest that was single as it was opened shows its own slots, though it
+  # was joined since (VMC-060a).
+  defp alone?(sections, key, viewer, ref),
+    do: ContainerViewers.alone?(sections[key].container_viewers, viewer, ref)
 
   defp joined(sections, key, epoch, position) do
     resource = sections[key]

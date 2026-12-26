@@ -95,9 +95,35 @@ defmodule Valimc.World.ContainerViewers do
     end
   end
 
-  def invalidate(%__MODULE__{} = state, positions) do
+  @doc "The view `ref` of `pid` if it is of one container and not of a joined chest."
+  def alone?(%__MODULE__{} = state, pid, ref) do
+    case state.views[pid] do
+      %{ref: ^ref, revision: revision} -> is_integer(revision)
+      _ -> false
+    end
+  end
+
+  @doc """
+  Without the views of the containers at `positions`, nor the joined chests'
+  of those at `reshaped`, whose halves are no longer as they were seen.
+  """
+  def invalidate(%__MODULE__{} = state, positions, reshaped \\ []) do
+    joined =
+      for at <- reshaped,
+          {members, _} <- [Map.get(state.positions, at, {[], 0})],
+          pid <- members,
+          is_map(state.views[pid].revision),
+          uniq: true,
+          do: pid
+
+    parted =
+      Enum.reduce(joined, {state, []}, fn pid, {current, parted} ->
+        {current, removed} = drop(current, pid)
+        {current, removed ++ parted}
+      end)
+
     {next, retired} =
-      Enum.reduce(Enum.uniq(positions), {state, []}, fn position, {current, retired} ->
+      Enum.reduce(Enum.uniq(positions), parted, fn position, {current, retired} ->
         {members, _} = Map.get(current.positions, position, {MapSet.new(), 0})
 
         Enum.reduce(members, {current, retired}, fn pid, {current, retired} ->

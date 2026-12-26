@@ -218,9 +218,20 @@ defmodule Valimc.LocatorBarConnectionTest do
     assert TestWait.until(fn -> shown() == nil end)
 
     # A player's own icon is in its file.
-    command(ann, "waypoint modify @s color red", "commands.waypoint.modify.color")
+    ann = command(ann, "waypoint modify @s color red", "commands.waypoint.modify.color")
     icon = %{style: @plain, color: 0xFF5555}
     assert TestPlayer.saved(ctx, ann_pid, &(&1.waypoint_icon == icon))
+
+    # And what `/posteffect` gave it, which it sees again when it comes back.
+    send = &Client.send_packet(ann, :play, "chat_command", Wire.string(&1))
+    send.("posteffect add @s minecraft:invert")
+    assert TestPlayer.saved(ctx, ann_pid, &(&1.post_effects == ["minecraft:invert"]))
+    Client.close(ann)
+    assert TestWait.until(fn -> Registry.lookup(Valimc.PlayerRegistry, ctx.uuid) == [] end)
+    {_, ann} = Client.login(ctx.name)
+    {body, ann} = Client.await(ann, :play, "post_effects")
+    assert :binary.match(body, "minecraft:invert") != :nomatch
+    Client.close(ann)
   end
 
   test "only the living are waypoints" do

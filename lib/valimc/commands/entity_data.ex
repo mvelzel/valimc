@@ -105,10 +105,13 @@ defmodule Valimc.Commands.EntityData do
   @doc """
   Moves the body `entity` to `position`, facing `rotation` or as it did (nil).
   In another section it is there, and gone from its own, when this returns, so
-  that the next command finds it once: `:ok` or an error.
+  that the next command finds it once: `:ok` or an error. `kept` is as in
+  `Store.teleport_step/6`.
   """
-  def relocate(entity, {x, _, z} = position, rotation) do
-    with :ok <- owned(entity.section, &Region.move_entity(&1, entity.uuid, position, rotation)) do
+  def relocate(entity, {x, _, z} = position, rotation, kept \\ nil) do
+    move = &Region.move_entity(&1, entity.uuid, position, rotation, kept)
+
+    with :ok <- owned(entity.section, move) do
       to = Grid.section(entity.dimension, Grid.chunk_key(x, z))
       if to != entity.section, do: arrived(entity, to, @tries)
       :ok

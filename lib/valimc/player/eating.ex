@@ -72,23 +72,27 @@ defmodule Valimc.Player.Eating do
   defp triangle(mode, spread), do: mode + spread * (:rand.uniform() - :rand.uniform())
   defp between(low, high), do: low + :rand.uniform() * (high - low)
 
-  @doc "Chorus fruit takes the player to a place up to eight blocks away, if sixteen tries find one."
-  def teleport(state) do
+  @doc """
+  Chorus fruit takes the player to a place up to eight blocks away, if
+  sixteen tries find one; another item up to half its own `diameter`, and
+  perhaps without the `trail`.
+  """
+  def teleport(state, diameter \\ @diameter, trail? \\ true) do
     # Every try is made on foot (`stopRiding`).
     state = Riding.get_off(state)
     player = state.player
     view = View.new(player.dimension)
 
-    case Enum.find_value(1..@tries, fn _ -> landing(view, player, somewhere(player)) end) do
+    case Enum.find_value(1..@tries, fn _ -> landing(view, player, somewhere(player, diameter)) end) do
       nil -> state
-      to -> arrive(state, player, to)
+      to -> arrive(state, player, to, trail?)
     end
   end
 
-  defp somewhere(%{x: x, y: y, z: z, dimension: dimension}) do
+  defp somewhere(%{x: x, y: y, z: z, dimension: dimension}, diameter) do
     # `getLogicalHeight`: nothing takes anybody over the Nether's roof.
     %{min_y: min_y, logical_height: height} = Dimension.facts(dimension)
-    away = fn -> (:rand.uniform() - 0.5) * @diameter end
+    away = fn -> (:rand.uniform() - 0.5) * diameter end
     {x + away.(), (y + away.()) |> max(min_y * 1.0) |> min(min_y + height - 1.0), z + away.()}
   end
 
@@ -153,16 +157,22 @@ defmodule Valimc.Player.Eating do
         do: {x, y, z}
   end
 
-  defp arrive(state, from, {x, y, z}) do
+  defp arrive(state, from, {x, y, z}, trail?) do
     state = Teleports.apply(state, %{from | x: x, y: y, z: z})
     old = {from.x, from.y, from.z}
     GameEvents.emit(:teleport, old, fn -> Noise.source(from) end)
     portal = EntityPackets.entity_event(from.entity_id, 46)
     sound = packet(state.player, "minecraft:item.chorus_fruit.teleport", :player, 1.0, 1.0)
     origin = cell(old)
-    trail = Packets.level_event(2017, origin, difference(origin, cell({x, y, z})))
-    for each <- [portal, sound, trail], do: Movement.broadcast_player_packet(state, each)
-    send_packets(state, [portal, sound, trail])
+
+    trail =
+      if trail?,
+        do: [Packets.level_event(2017, origin, difference(origin, cell({x, y, z})))],
+        else: []
+
+    packets = [portal, sound | trail]
+    for each <- packets, do: Movement.broadcast_player_packet(state, each)
+    send_packets(state, packets)
     state
   end
 

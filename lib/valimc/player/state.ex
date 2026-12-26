@@ -84,7 +84,9 @@ defmodule Valimc.Player.State do
             # VMC-051e: how often shriekers warned it (`Valimc.Player.Warnings`).
             warnings: %{level: 0, since: 0, cooldown: 0},
             # VMC-097g: its icon on the locator bar (`locator_bar_icon`).
-            waypoint_icon: %{style: "minecraft:default", color: nil}
+            waypoint_icon: %{style: "minecraft:default", color: nil},
+            # VMC-060a: what `/posteffect` gave it (`post_effects`).
+            post_effects: []
 
   @type t :: %__MODULE__{}
 
@@ -145,7 +147,8 @@ defmodule Valimc.Player.State do
         tags: Map.get(player, :tags, []),
         gliding: Valimc.Player.Gliding.gliding?(player),
         warnings: Valimc.Player.Warnings.of(player),
-        waypoint_icon: Valimc.Player.Waypoint.icon(player)
+        waypoint_icon: Valimc.Player.Waypoint.icon(player),
+        post_effects: Map.get(player, :post_effects, [])
       })
     )
   end
@@ -178,6 +181,7 @@ defmodule Valimc.Player.State do
       |> Map.drop(@keyed)
       |> then(&if(state.root_vehicle, do: &1, else: Map.delete(&1, :root_vehicle)))
       |> then(&if(state.pearls != %{}, do: &1, else: Map.delete(&1, :pearls)))
+      |> then(&if(state.post_effects != [], do: &1, else: Map.delete(&1, :post_effects)))
       |> then(&if(state.warnings.level > 0, do: &1, else: Map.delete(&1, :warnings)))
       |> then(
         &if(state.waypoint_icon == Waypoints.default_icon(),
@@ -239,6 +243,7 @@ defmodule Valimc.Player.State do
       |> Map.put_new(:recipe_book, Valimc.Player.RecipeBook.empty())
       |> Map.put_new(:warnings, Valimc.Player.Warnings.none())
       |> Map.put_new(:waypoint_icon, Waypoints.default_icon())
+      |> Map.put_new(:post_effects, [])
 
     keys = Map.keys(Map.from_struct(%__MODULE__{})) -- @keyed
 
@@ -346,7 +351,8 @@ defmodule Valimc.Player.State do
       invalid_attributes: Valimc.Living.OwnAttributes.valid?(state.attributes),
       invalid_tags: length(state.tags) <= 1024 and Enum.all?(state.tags, &is_binary/1),
       invalid_warnings: Valimc.Player.Warnings.valid?(state.warnings),
-      invalid_waypoint_icon: Waypoints.valid_icon?(state.waypoint_icon)
+      invalid_waypoint_icon: Waypoints.valid_icon?(state.waypoint_icon),
+      invalid_post_effects: Valimc.Player.PostEffects.valid?(state.post_effects)
     ]
 
     case Enum.find(checks, fn {_, valid} -> valid != true end) do

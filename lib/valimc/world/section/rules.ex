@@ -292,6 +292,13 @@ defmodule Valimc.World.Section.Rules do
   # `previous` holds the changed cells' old states.
   def shape_updates(state, previous), do: rule_updates(state, previous, [])
 
+  # What the changed blocks do as they are placed, with no word to those around
+  # (`UPDATE_KNOWN_SHAPE`): a jigsaw's pieces.
+  defp known_updates(state, previous) when map_size(previous) == 0, do: state
+
+  defp known_updates(state, previous),
+    do: elem(rule_run(state, %{changes: previous, known: true}), 0)
+
   # The block rules after `previous` (cell => old state) changed and at
   # dependent blocks' due `ticks`, across the group's sections (VMC-077j):
   # the run stops only at the group's edge. Each section's writes commit as
@@ -382,7 +389,7 @@ defmodule Valimc.World.Section.Rules do
   # with nothing to do).
   def rule_run(state, input) do
     {lit_by, input} = Map.pop(input, :lit_by)
-    work = Map.drop(input, [:redstone, :actor, :handling_tick])
+    work = Map.drop(input, [:redstone, :actor, :handling_tick, :known])
 
     if Enum.all?(work, fn {_, value} -> value == [] or value == %{} end) do
       {state, nil}
@@ -393,7 +400,7 @@ defmodule Valimc.World.Section.Rules do
 
       input =
         input
-        |> Map.put(:options, fluid_options(state))
+        |> Map.put(:options, fluid_options(state) ||| if(input[:known], do: 16, else: 0))
         |> Map.put(:level, level(state))
         |> Map.put_new_lazy(:redstone, fn ->
           redstone_context(state, Map.get(input, :actions, []), [])
@@ -1502,7 +1509,8 @@ defmodule Valimc.World.Section.Rules do
   end
 
   # A block commit: adopted, logged in the next frame and sent to clients now.
-  # `updates: false` (the block rules' own writes) starts no shape updates.
+  # `updates: false` (the block rules' own writes) starts no shape updates, `:known`
+  # only what the blocks do themselves.
   def publish_blocks(state, batch, proposal, cooking \\ false, updates \\ true) do
     {state, effects} = apply_blocks(state, batch, proposal, cooking, updates)
     release_blocks(state, effects)
@@ -1563,6 +1571,7 @@ defmodule Valimc.World.Section.Rules do
     state =
       cond do
         cooking -> state
+        updates == :known -> known_updates(state, previous)
         updates -> shape_updates(state, previous)
         true -> forget_replaced(state, proposal.changes)
       end
@@ -1753,9 +1762,10 @@ defmodule Valimc.World.Section.Rules do
   end
 
   # `previous` holds the blocks before `edits`; storage may already hold `edits`.
-  # A copper chest that weathered, was waxed or scraped keeps its views
-  # (VMC-032c4, `CopperChestBlock.shouldChangedStateKeepBlockEntity`); an open
-  # one's lid is published again for its new block. A lectern keeps its
+  # A chest that is turned or joined to another keeps its views, as does a
+  # copper one that weathered, was waxed or scraped (VMC-032c4, VMC-060a,
+  # `shouldChangedStateKeepBlockEntity`); an open one's lid is published again
+  # for its new block. Those of a joined chest hold while its halves stay so. A lectern keeps its
   # readers through its `powered` and `has_book` (VMC-032c6c).
   defp retire_container_changes(state, edits, previous) do
     changed =
@@ -1777,28 +1787,40 @@ defmodule Valimc.World.Section.Rules do
            else: state
       end)
 
-    {kept, positions} =
+    {kept, gone} =
       changed
       |> Enum.reject(fn {position, block} ->
         Valimc.Blocks.Lectern.lectern?(Map.fetch!(previous, position)) and
           Valimc.Blocks.Lectern.lectern?(block)
       end)
       |> Enum.split_with(fn {position, block} ->
-        Valimc.Blocks.Chest.same_shape?(Map.fetch!(previous, position), block)
+        Valimc.Blocks.Chest.same_entity?(Map.fetch!(previous, position), block)
       end)
 
     reopened =
       for {position, _} <- kept,
           ContainerViewers.open_count(state.container_viewers, position) > 0,
-          do: {position, true}
+          do: position
 
-    close_views(state, Enum.map(positions, &elem(&1, 0)), reopened)
+    reshaped =
+      for {position, block} <- kept,
+          not Valimc.Blocks.Chest.same_shape?(Map.fetch!(previous, position), block),
+          do: position
+
+    close_views(state, Enum.map(gone, &elem(&1, 0)), reopened, reshaped)
   end
 
   @doc "The containers at `positions` no longer shown to those who have them open."
-  def close_views(state, positions, reopened \\ []) do
-    {viewers, retired, lids} = ContainerViewers.invalidate(state.container_viewers, positions)
-    lids = lids ++ reopened
+  def close_views(state, positions, reopened \\ [], reshaped \\ []) do
+    {viewers, retired, lids} =
+      ContainerViewers.invalidate(state.container_viewers, positions, reshaped)
+
+    lids =
+      lids ++
+        for at <- reopened,
+            not List.keymember?(lids, at, 0),
+            ContainerViewers.open_count(viewers, at) > 0,
+            do: {at, true}
 
     for view <- retired,
         do:

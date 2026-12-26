@@ -1729,6 +1729,8 @@ defmodule Valimc.Entity.Store do
   defp advance_body(state, key, %{id: id, revision: revision, position: {x, y, z}} = step) do
     with {:ok, entry} <- current(state, state.epoch, id, revision),
          true <- valid_position?({x, y, z}) and Grid.region_key(Grid.chunk_key(x, z)) == key do
+      own = arrived(entry.body, step[:kept])
+
       body =
         case step do
           %{body: %Body{} = body} ->
@@ -1743,20 +1745,20 @@ defmodule Valimc.Entity.Store do
 
           %{rotation: {yaw, pitch}} when is_map_key(entry, :native) ->
             native_sync(entry, id, {x, y, z}, %{
-              entry.body
+              own
               | yaw: yaw,
                 pitch: pitch,
                 head_yaw: yaw
             })
 
           %{rotation: {yaw, pitch}} ->
-            %{entry.body | yaw: yaw, pitch: pitch, head_yaw: yaw}
+            %{own | yaw: yaw, pitch: pitch, head_yaw: yaw}
 
           _ when is_map_key(entry, :native) ->
-            native_sync(entry, id, {x, y, z}, entry.body)
+            native_sync(entry, id, {x, y, z}, own)
 
           _ ->
-            entry.body
+            own
         end
 
       moved = {x, y, z} != {entry.entity.x, entry.entity.y, entry.entity.z}
@@ -1788,19 +1790,23 @@ defmodule Valimc.Entity.Store do
   The `advance/4` step teleporting entity `id` at `revision` to `position`
   (VMC-043a): a body faces `rotation` (`{yaw, pitch}`, or as it faced when
   nil); an item or an orb (VMC-043a1) stops and lands, as `TeleportCommand`
-  leaves an absolute teleport's target.
+  leaves an absolute teleport's target. `kept` says along which axes a
+  command's teleport leaves a body its motion, never up or down
+  (`TeleportCommand.performTeleport`); nil leaves it all.
   """
-  def teleport_step(state, id, revision, position, rotation) do
-    step = %{id: id, revision: revision, position: position}
+  def teleport_step(state, id, revision, position, rotation, kept \\ nil) do
+    step = %{id: id, revision: revision, position: position, kept: kept}
 
     case state.entries[id] do
       %{kind: kind} = entry when kind in [:item, :orb] ->
         motion = Map.get(entry, :motion) || %ItemMotionState{no_gravity: entry.no_gravity}
-        Map.put(step, :motion, %{motion | velocity: {0.0, 0.0, 0.0}, on_ground: true})
+        velocity = along(motion.velocity, kept || {false, false, false})
+        Map.put(step, :motion, %{motion | velocity: velocity, on_ground: true})
 
       # A boat in a minecart gets out of it (`Entity.teleport`, VMC-046g).
       %{body: %Body{mount: {_, _}} = body} ->
         {yaw, pitch} = rotation || {body.yaw, body.pitch}
+        body = arrived(body, kept)
         Map.put(step, :body, %{Body.alight(body) | yaw: yaw, pitch: pitch, head_yaw: yaw})
 
       # What hangs moves to the cell there and faces as it did (VMC-051c1).
@@ -1817,6 +1823,14 @@ defmodule Valimc.Entity.Store do
         Map.put(step, :rotation, rotation)
     end
   end
+
+  defp arrived(body, nil), do: body
+
+  defp arrived(body, kept),
+    do: %{body | velocity: along(body.velocity, kept), on_ground: true}
+
+  defp along({x, _, z}, {kx, _, kz}),
+    do: {if(kx, do: x, else: 0.0), 0.0, if(kz, do: z, else: 0.0)}
 
   @doc """
   A body's own tick moved it (VMC-050a): entity `id` at `revision` is now at

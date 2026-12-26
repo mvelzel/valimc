@@ -11,7 +11,7 @@ use super::components::{EntityBox, Used};
 use super::fluid::{Emptied, Options};
 use super::growth::GROW_TREE;
 use super::piston::Event;
-use super::updater::{Engine, Report, World, ALL, UPDATE_LIMIT};
+use super::updater::{Engine, Report, World, ALL, CLIENTS, KNOWN_SHAPE, UPDATE_LIMIT};
 use super::weather::Level;
 use super::{BlockAccess, Rules};
 use crate::column::{ColumnStore, HEIGHT, MIN_Y};
@@ -704,8 +704,13 @@ pub fn run_ticking(
         engine.pistons.min_y = min_y;
         engine.pistons.max_y = max_y;
     }
+    let flags = if input.options.known_shapes {
+        CLIENTS | KNOWN_SHAPE
+    } else {
+        ALL
+    };
     for &(pos, old) in input.changes {
-        engine.changed(pos, old, ALL, UPDATE_LIMIT);
+        engine.changed(pos, old, flags, UPDATE_LIMIT);
     }
     let fluids = rules.fluids.is_some();
     let mut results = Vec::with_capacity(input.actions.len());

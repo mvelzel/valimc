@@ -12,7 +12,7 @@ defmodule Valimc.Entity.EntityData do
   field holds is kept as text if vanilla knows it, else dropped. Pure, over
   the store of the group that owns the entity.
   """
-  alias Valimc.Data.NBT
+  alias Valimc.Data.{BlockStateTag, Blocks, NBT}
 
   alias Valimc.Entity.{
     Attached,
@@ -28,6 +28,7 @@ defmodule Valimc.Entity.EntityData do
   }
 
   alias Valimc.Native
+  alias Valimc.Protocol.Registries
   alias Valimc.Text.SavedData
 
   # The state of the moment, which only the entity's own ticks give.
@@ -205,7 +206,7 @@ defmodule Valimc.Entity.EntityData do
       fields =
         if Valimc.Entity.Cart.cart?(type),
           do: fields |> Map.put_new("HasTicked", {:byte, 0}) |> potentials(type),
-          else: fields
+          else: anvil(fields, type)
 
       {patch, _} = patch(type, nil, of(record), fields)
       {:ok, Store.body_record(EntityTag.apply(body, patch), base.uuid, at)}
@@ -213,6 +214,17 @@ defmodule Valimc.Entity.EntityData do
       {:error, :unmodelled_type} -> {:error, {:unmodelled_type, type}}
     end
   end
+
+  # An anvil hurts what it lands on unless its data says otherwise.
+  defp anvil(%{"BlockState" => tag} = fields, "minecraft:falling_block") do
+    with {:ok, state} <- BlockStateTag.read(tag),
+         true <-
+           Blocks.block_id(state) in Registries.members("minecraft:block", "minecraft:anvil"),
+         do: Map.put_new(fields, "HurtEntities", {:byte, 1}),
+         else: (_ -> fields)
+  end
+
+  defp anvil(fields, _type), do: fields
 
   # `BaseSpawner.load`: without potentials its next spawn is the only one.
   defp potentials(fields, "minecraft:spawner_minecart")

@@ -142,6 +142,32 @@ defmodule Valimc.FishingConnectionTest do
     TestWait.until(fn -> hook(ctx) == nil end)
   end
 
+  test "a hook turns a fireball and stays on it (VMC-060a)", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    me = TestPlayer.state(pid).player
+    {:ok, owner} = TestWorld.owner(beside(ctx))
+    {:ok, ball} = Body.new("minecraft:fireball")
+    at = {ctx.pose.x + 5.0, 64.3, ctx.pose.z}
+    :ok = Region.drop_items(owner, [Store.body_record(ball, @cow, at)])
+    find = fn -> store(beside(ctx)).uuids[@cow] end
+    client = Client.await_spawn(client, TestWait.until(find))
+
+    use_rod(client, 10.0)
+
+    TestWait.until(fn ->
+      ball =
+        Enum.find_value([ctx.key, beside(ctx)], fn key ->
+          Enum.find(Map.values(store(key).entries), &(&1.entity.uuid == @cow))
+        end)
+
+      match?(
+        %{body: %{velocity: {vx, _, _}, data: %{owner: %{uuid: uuid}}}}
+        when vx > 0.05 and uuid == me.uuid,
+        ball
+      )
+    end)
+  end
+
   test "a hook in water waits for a bite, and the reel lands the catch", ctx do
     {client, pid} = TestPlayer.login(ctx)
     me = TestPlayer.state(pid).player.entity_id

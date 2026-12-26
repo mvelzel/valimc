@@ -191,6 +191,10 @@ defmodule Valimc.Commands.Parser.Coordinates do
 
   def rotation_of({:local, _, _, _}, _), do: {0.0, 0.0}
 
+  @doc "Whether x, y and z are relative (`isXRelative` and so on)."
+  def relative({:world, [x, y, z]}), do: {elem(x, 0), elem(y, 0), elem(z, 0)}
+  def relative({:local, _, _, _}), do: {true, true, true}
+
   @doc "Whether the pitch and the yaw are relative (`isXRelative`, `isYRelative`)."
   def relative_rotation({:world, [x, y | _]}), do: {elem(x, 0), elem(y, 0)}
   def relative_rotation({:local, _, _, _}), do: {true, true}

@@ -50,17 +50,21 @@ pub struct Options {
     pub lava_conversion: bool,
     /// The `tnt_explodes` game rule (VMC-047a: TNT that power primes).
     pub tnt_explodes: bool,
+    /// The run's changes were written with their shapes known: they start nothing
+    /// but their own `onPlace` (VMC-060a, a jigsaw's pieces).
+    pub known_shapes: bool,
 }
 
 impl Options {
     /// From the NIF's flag bits: fast lava, water and lava source conversion, TNT
-    /// exploding.
+    /// exploding, changes of known shape.
     pub fn from_bits(bits: u32) -> Options {
         Options {
             fast_lava: bits & 1 != 0,
             water_conversion: bits & 2 != 0,
             lava_conversion: bits & 4 != 0,
             tnt_explodes: bits & 8 != 0,
+            known_shapes: bits & 16 != 0,
         }
     }
 }

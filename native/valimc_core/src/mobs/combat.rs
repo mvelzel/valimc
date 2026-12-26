@@ -1156,6 +1156,7 @@ pub fn hit_body(rules: &Rules, mob: &mut NativeMob, hit: &Hit) -> (Vec<Event>, b
     match hurt_body(rules, mob, Some(position), hit) {
         None => {
             stir(rules, mob, hit);
+            repelled(rules, mob, hit);
             (Vec::new(), false)
         }
         Some((events, outcome)) => (events, !outcome.turned),

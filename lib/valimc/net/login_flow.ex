@@ -122,6 +122,7 @@ defmodule Valimc.Net.LoginFlow do
       tags: [],
       warnings: Valimc.Player.Warnings.none(),
       waypoint_icon: Valimc.World.Waypoints.default_icon(),
+      post_effects: [],
       # Its client's settings others see (`Avatar`), and its chat session (VMC-009).
       skin_parts: 0,
       left_handed: false,
@@ -211,6 +212,7 @@ defmodule Valimc.Net.LoginFlow do
               input: Valimc.Player.Gliding.set(player.input, snapshot.gliding),
               warnings: snapshot.warnings,
               waypoint_icon: snapshot.waypoint_icon,
+              post_effects: snapshot.post_effects,
               motion:
                 Motion.flight(
                   %Motion{
@@ -325,7 +327,12 @@ defmodule Valimc.Net.LoginFlow do
       Valimc.Player.Packets.player_model(state.player)
     ])
 
-    send_packets(state, level.weather ++ Valimc.Player.Level.effects(state.player))
+    send_packets(
+      state,
+      level.weather ++
+        Valimc.Player.Level.effects(state.player) ++
+        Valimc.Player.PostEffects.shown(state.player)
+    )
 
     state =
       state

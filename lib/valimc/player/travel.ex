@@ -13,7 +13,7 @@ defmodule Valimc.Player.Travel do
   """
 
   alias Valimc.Player.PlayerList
-  alias Valimc.Player.{Jobs, Riding}
+  alias Valimc.Player.{Jobs, PostEffects, Riding}
 
   @typedoc "Where a travel ends: a dimension and a pose, with the arrival velocity."
   @type target :: %{
@@ -96,15 +96,8 @@ defmodule Valimc.Player.Travel do
     Valimc.Player.Level.respawn(state, player, state.inventory,
       keep: keep,
       portal: portal,
-      post_effects: post_effects(player)
+      post_effects: PostEffects.shown(player)
     )
-  end
-
-  defp post_effects(player) do
-    case Map.get(player, :post_effects, []) do
-      [] -> []
-      ids -> [Valimc.Player.PostEffects.packet(ids)]
-    end
   end
 
   @doc """

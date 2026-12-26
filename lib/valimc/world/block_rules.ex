@@ -175,8 +175,9 @@ defmodule Valimc.World.BlockRules do
     `%{speed:, mask:}`: `speed` draws in each section with randomly ticking
     cells of this section's chunks in `mask` (bit `z * 8 + x`);
   - `level`: the level around the run (`level/1`);
-  - `options`: the level settings' bits (`Valimc.Blocks.Fluids.options/3`, and 8
-    for the `tnt_explodes` game rule);
+  - `options`: the level settings' bits (`Valimc.Blocks.Fluids.options/3`, 8 for the
+    `tnt_explodes` game rule, and 16 for changes whose shapes are known, which only
+    act for themselves);
   - `redstone`: `%{time:, day: {ticks, rain, thunder}, toggles: [{position,
     when}], entities: [{min, max, kind}], pending: [{position, block}],
     outputs: [{position, output}], containers: [{position, signal}],

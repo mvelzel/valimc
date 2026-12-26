@@ -208,12 +208,18 @@ defmodule Valimc.Commands.Place do
             Error.fail!(failed)
 
           {:ok, {blocks, entities, mobs}} ->
-            write!(source, blocks, entities, match?({_, _, _, _, true}, spec))
+            write!(source, blocks, entities, strict(spec))
             add!(source, mobs)
             source
         end
     end
   end
+
+  # A jigsaw's pieces come with their shapes known; a template updates what is around
+  # it unless it is strict.
+  defp strict({"jigsaw", _, _, _, _keep}), do: :known
+  defp strict({"template", _, _, _, strict}), do: strict
+  defp strict(_spec), do: false
 
   # The generator's calls run as generation jobs (VMC-077b's pool), never in
   # the command's own process.

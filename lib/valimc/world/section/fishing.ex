@@ -8,8 +8,9 @@ defmodule Valimc.World.Section.Fishing do
   (`reel/3`) pulls what it holds or lands the fish that bites.
   """
   import Valimc.World.Section
-  alias Valimc.Entity.{Body, ExperienceOrbs, FishingHook, ItemMotionState, Store}
+  alias Valimc.Entity.{Body, ExperienceOrbs, FishingHook, ItemMotionState, Projectile, Store}
   alias Valimc.Physics.Kernel
+  alias Valimc.Player.Advancements.Events
   alias Valimc.Protocol.{Data, Particles}
   alias Valimc.World.{Attributes, Clock, Explosion, GameEvents, Lightning, View}
   alias Valimc.World.Section.{Hangings, Plans, Shots, Vehicles}
@@ -107,7 +108,7 @@ defmodule Valimc.World.Section.Fishing do
           if Body.alive?(body), do: {at, height(Body.box(body, at))}
 
         nil ->
-          case Enum.find(Shots.projectile_targets(state, true), &(&1.id == id)) do
+          case Enum.find(Shots.projectile_targets(state, :shots), &(&1.id == id)) do
             nil ->
               nil
 
@@ -147,7 +148,7 @@ defmodule Valimc.World.Section.Fishing do
             box: Explosion.box(entry)
           }
 
-    Shots.projectile_targets(state, true) ++ Hangings.targets(state, flying) ++ loose
+    Shots.projectile_targets(state, :shots) ++ Hangings.targets(state, flying) ++ loose
   end
 
   defp stepped(state, id, entry, {:ok, hook, outcome}, targets, moves) do
@@ -199,7 +200,14 @@ defmodule Valimc.World.Section.Fishing do
 
   defp met(state, _entry, _hit, true, _targets, _at), do: state
 
+  # A fireball it meets flies off along its angler's look (`onRedirectProjectile`),
+  # with the hook on it.
   defp met(state, entry, {:entity, id, _}, false, targets, _at) do
+    state =
+      if Projectile.redirectable?(targets[id].type),
+        do: Shots.redirect(state, targets[id], entry.body.data.owner),
+        else: state
+
     GameEvents.emit(:projectile_land, targets[id].position, fn -> GameEvents.source(entry) end)
     state
   end
@@ -248,7 +256,7 @@ defmodule Valimc.World.Section.Fishing do
   @doc """
   `FishingHook.retrieve` of the hook `uuid` by its angler, `%{uuid,
   position, luck}`: `{result, state}`, `result` `{:ok, %{wear, items,
-  hooked, caught}}` (what the rod wears by; what was `caught`, or the item it
+  hooked, caught, entity}}` (what the rod wears by; what was `caught`, or the item it
   held; whether it held anything), or `:missing` when there is no such hook
   any more.
   """
@@ -268,21 +276,31 @@ defmodule Valimc.World.Section.Fishing do
 
     cond do
       far?(owner, at) ->
-        {%{wear: 0, items: [], hooked: false, caught: false}, state}
+        {%{wear: 0, items: [], hooked: false, caught: false, entity: nil}, state}
 
       held != nil ->
         state = Shots.projectile_effect(state, entry, {:event, 31, at})
         items = with {:item, stack} <- held, do: [stack], else: (_ -> [])
         kind = if items == [], do: :entity, else: :item
+        entity = hooked(state, data.hooked)
         state = pull(state, data.hooked, FishingHook.pull(owner, at))
-        {%{wear: FishingHook.wear(body, kind), items: items, hooked: true, caught: false}, state}
+        wear = FishingHook.wear(body, kind)
+        {%{wear: wear, items: items, hooked: true, caught: false, entity: entity}, state}
 
       data.nibble > 0 ->
         {items, state} = land(state, body, owner, at, luck)
-        {%{wear: FishingHook.wear(body, nil), items: items, hooked: false, caught: true}, state}
+        wear = FishingHook.wear(body, nil)
+        hook = Events.mob(entry, state.dimension)
+        {%{wear: wear, items: items, hooked: false, caught: true, entity: hook}, state}
 
       true ->
-        {%{wear: FishingHook.wear(body, nil), items: [], hooked: false, caught: false}, state}
+        {%{
+           wear: FishingHook.wear(body, nil),
+           items: [],
+           hooked: false,
+           caught: false,
+           entity: nil
+         }, state}
     end
   end
 
@@ -295,6 +313,20 @@ defmodule Valimc.World.Section.Fishing do
     case group_entry(state, id, true) do
       {_, _, %{kind: :item, stack: stack}} -> {:item, stack}
       _ -> :entity
+    end
+  end
+
+  # What the hook holds, for the advancements.
+  defp hooked(state, id) do
+    case group_entry(state, id, true) do
+      {_, _, %{kind: :item, entity: e}} ->
+        %{type: "minecraft:item", position: {e.x, e.y, e.z}, dimension: state.dimension}
+
+      {_, _, entry} ->
+        Events.mob(entry, state.dimension)
+
+      _ ->
+        nil
     end
   end
 

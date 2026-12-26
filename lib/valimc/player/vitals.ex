@@ -10,6 +10,7 @@ defmodule Valimc.Player.Vitals do
   alias Valimc.Menus.Inventory
 
   alias Valimc.Player.{
+    ConsumeEffects,
     PlayerList,
     Food,
     Input,
@@ -524,54 +525,14 @@ defmodule Valimc.Player.Vitals do
 
   @doc """
   A death protection's effects (`DeathProtection.applyEffects`): its death
-  effects in order (clearing, adding at their probability, removing), then
-  entity event 35 for the totem's animation and sound.
+  effects in order, then entity event 35 for the totem's animation and sound.
   """
   def protection_effects(state, {_hand, _stack, protection}) do
-    state =
-      Enum.reduce(protection["death_effects"] || [], state, fn effect, state ->
-        case effect do
-          %{"type" => "minecraft:clear_all_effects"} ->
-            remove_effects(state, Map.keys(state.player.living.effects))
-
-          %{"type" => "minecraft:apply_effects", "effects" => effects} = apply ->
-            if :rand.uniform() < Map.get(apply, "probability", 1.0) do
-              Enum.reduce(effects, state, fn effect, state ->
-                rung =
-                  {effect["duration"], effect["amplifier"], effect["ambient"],
-                   effect["show_particles"], effect["show_icon"]}
-
-                case apply_effect(state, EffectTypes.id(effect["id"]), [rung]) do
-                  {:ok, _, state} -> state
-                  _ -> state
-                end
-              end)
-            else
-              state
-            end
-
-          %{"type" => "minecraft:remove_effects", "effects" => ids} when is_list(ids) ->
-            remove_effects(state, Enum.map(ids, &EffectTypes.id/1))
-
-          # A random teleport and a played sound are not modelled.
-          _ ->
-            state
-        end
-      end)
-
+    state = ConsumeEffects.apply(state, protection["death_effects"] || [])
     packet = Valimc.Protocol.EntityPackets.entity_event(state.player.entity_id, 35)
     send_packets(state, [packet])
     Valimc.Player.Movement.broadcast_player_packet(state, packet)
     state
-  end
-
-  defp remove_effects(state, ids) do
-    Enum.reduce(ids, state, fn id, state ->
-      case apply_effect(state, id, :remove) do
-        {:ok, _, state} -> state
-        _ -> state
-      end
-    end)
   end
 
   # What hurt the player, for its death message (VMC-097i).

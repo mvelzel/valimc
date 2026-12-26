@@ -119,7 +119,8 @@ defmodule Valimc.Commands.Players do
           z: destination.z,
           yaw: wrap(destination.yaw),
           pitch: wrap(destination.pitch),
-          dimension: Map.get(destination, :dimension, :overworld)
+          dimension: Map.get(destination, :dimension, :overworld),
+          relative: %{axes: {false, false, false}, turns: {false, false}}
         }
 
         tracked = move(targets, fn _ -> pose end)
@@ -162,10 +163,21 @@ defmodule Valimc.Commands.Players do
                    rotate(arguments["rotation"], 0, target.pitch, pitch)}
               end
 
-            pose = %{x: x, y: y, z: z, yaw: yaw, pitch: clamp_pitch(pitch)}
-            pose = if(facing, do: look_at(pose, facing, source, target), else: pose)
             # A location is in the source's dimension.
-            Map.put(pose, :dimension, source.dimension)
+            pose = %{
+              x: x,
+              y: y,
+              z: z,
+              yaw: yaw,
+              pitch: clamp_pitch(pitch),
+              dimension: source.dimension,
+              relative: %{
+                axes: Coordinates.relative(location),
+                turns: turns(arguments["rotation"])
+              }
+            }
+
+            if facing, do: look_at(pose, facing, source, target), else: pose
           end)
 
         coordinates = Enum.map([x, y, z], &Valimc.Text.Number.fixed(&1 * 1.0, 6))
@@ -187,27 +199,39 @@ defmodule Valimc.Commands.Players do
     end
   end
 
+  # The yaw's and the pitch's `~` (`getRelatives`); both without a rotation.
+  defp turns(nil), do: {true, true}
+
+  defp turns(rotation) do
+    {pitch, yaw} = Coordinates.relative_rotation(rotation)
+    {yaw, pitch}
+  end
+
   # Players teleport in their own connections, bodies through their owners.
   defp move(targets, pose_of) do
     {bodies, players} = Enum.split_with(targets, &Entities.body?/1)
     on_targets(players, &{:teleport, pose_of.(&1)}) ++ Entities.teleport(bodies, pose_of)
   end
 
-  defp facing(%{"facingLocation" => location}, source), do: Source.position(source, location)
+  # Where a target then looks: the place, and the entity if it is one's.
+  defp facing(%{"facingLocation" => location}, source),
+    do: {Source.position(source, location), nil}
 
   defp facing(%{"facingEntity" => selector} = arguments, source) do
     entity = Targets.single_any(source, selector)
     anchor = Map.get(arguments, "facingAnchor", :feet)
-    Source.anchored({entity.x, entity.y, entity.z}, entity, anchor)
+
+    {Source.anchored({entity.x, entity.y, entity.z}, entity, anchor), {entity.entity_id, anchor}}
   end
 
   defp facing(_arguments, _source), do: nil
 
   # `Entity.lookAt` of `target` from where it goes, by the source's anchor.
-  defp look_at(pose, to, source, target) do
+  defp look_at(pose, {to, at}, source, target) do
     from = Source.anchored({pose.x, pose.y, pose.z}, target, source.anchor)
     {yaw, pitch} = Source.facing(from, to)
-    %{pose | yaw: yaw, pitch: clamp_pitch(pitch)}
+    rotation = {yaw, clamp_pitch(pitch)}
+    Map.put(pose, :look, %{rotation: rotation, shown: {:look_at, source.anchor, to, at}})
   end
 
   # A relative rotation component turns the target by the wrapped delta.

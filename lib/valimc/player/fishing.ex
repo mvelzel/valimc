@@ -89,7 +89,12 @@ defmodule Valimc.Player.Fishing do
     player = state.player
 
     if reeled.hooked or reeled.caught,
-      do: Advancements.trigger(player.uuid, :fishing_rod_hooked, %{item: items})
+      do:
+        Advancements.trigger(player.uuid, :fishing_rod_hooked, %{
+          rod: stack,
+          entity: reeled.entity,
+          item: items
+        })
 
     if reeled.caught do
       for %{item_id: id} <- items, id in fishes(), do: Statistics.award(player.uuid, :fish_caught)
