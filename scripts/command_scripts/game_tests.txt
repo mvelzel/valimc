@@ -112,6 +112,8 @@ test run g:over
 @step 14
 data get block 8 111 11 data
 test run g:fails
+# The floor of what stood here before goes from under its repeater, which flies off.
+kill @e[type=item]
 @step 2
 data get block 8 111 11 data
 @step 1
@@ -241,6 +243,7 @@ test clearall 3
 # One that is made.
 setblock 8 112 12 stone
 test create g:new 4 3 5
+kill @e[type=item]
 data get block 8 111 11
 execute if block 8 112 12 bedrock
 execute if block 11 112 16 bedrock
@@ -255,4 +258,4 @@ gamerule random_tick_speed 3
 gamerule keep_inventory false
 difficulty normal
 kill @e[type=marker]
-fill 0 110 0 47 120 47 air strict
+fill 0 110 0 47 120 47 air

@@ -97,6 +97,30 @@ defmodule Valimc.CommandBoxEditTest do
         do: assert(state == if(shell?.(position), do: block("stone"), else: block("air")))
   end
 
+  test "a fill runs in vanilla's order in each group it spans: what loses its support drops",
+       %{owners: owners} do
+    {min, max} = {{-511_874, @y, 940}, {-511_871, @y + 1, 940}}
+    run("fill -511874 #{@y} 940 -511871 #{@y} 940 stone strict")
+    run("fill -511874 #{@y + 1} 940 -511871 #{@y + 1} 940 torch strict")
+
+    # The torches are gone at their turn, so only the stone counts.
+    assert run("fill -511874 #{@y} 940 -511871 #{@y + 1} 940 air") =~
+             "Successfully filled 4 block"
+
+    {:ok, states} = World.BoxEdit.read(:overworld, min, max)
+    assert Enum.all?(states, fn {_, state} -> state == block("air") end)
+
+    torch = Valimc.Protocol.ItemStack.new("torch").item_id
+
+    for {_, owner} <- owners do
+      entries = Map.values(Valimc.TestRegion.section(owner).entities.store.entries)
+      assert Enum.count(entries, &match?(%{stack: %{item_id: ^torch}}, &1)) == 2
+    end
+
+    # Both groups let go of the cells.
+    assert run("fill -511874 #{@y} 940 -511871 #{@y} 940 stone") =~ "Successfully filled 4 block"
+  end
+
   test "clone … move keeps its source when the destination is refused", %{owners: owners} do
     assert run("setblock -511875 #{@y} 910 gold_block") =~ "Changed the block"
     lock(owners, {-511_871, @y, 910})

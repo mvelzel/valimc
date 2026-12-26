@@ -134,9 +134,12 @@ defmodule Valimc.Commands.TestWorld do
       |> Enum.filter(fn {_, y, _} -> y in Grid.min_y()..Grid.max_y() end)
       |> Enum.group_by(fn {x, y, z} -> {part(x), part(y), part(z)} end)
       |> Enum.each(fn {_, cells} ->
-        World.edit!(source(dimension), [around(cells)], fn now ->
-          {for(cell <- cells, change?.(now[cell]), into: %{}, do: {cell, state}), :ok}
-        end)
+        set(
+          dimension,
+          around(cells),
+          &Enum.filter(cells, fn cell -> change?.(&1[cell]) end),
+          state
+        )
       end)
     end
 
@@ -158,9 +161,7 @@ defmodule Valimc.Commands.TestWorld do
     {y0, y1} = {max(y0, Grid.min_y()), min(y1, Grid.max_y())}
 
     for {ax, bx} <- parts(x0, x1), {az, bz} <- parts(z0, z1), {ay, by} <- parts(y0, y1) do
-      World.edit!(source(dimension), [{{ax, ay, az}, {bx, by, bz}}], fn now ->
-        {for({cell, state} <- now, state != @air, into: %{}, do: {cell, @air}), :ok}
-      end)
+      set(dimension, {{ax, ay, az}, {bx, by, bz}}, &Map.keys/1, @air, [:silent, :told])
     end
 
     discard(dimension, box, 0)
@@ -199,8 +200,17 @@ defmodule Valimc.Commands.TestWorld do
   def floor(dimension, position, record) do
     {{x0, y, z0}, {x1, _, z1}} = TestInstance.structure_box(position, record, nil)
 
-    World.edit!(source(dimension), [{{x0, y, z0}, {x1, y, z1}}], fn now ->
-      {Map.new(now, fn {cell, _} -> {cell, @bedrock} end), :ok}
+    set(dimension, {{x0, y, z0}, {x1, y, z1}}, &Map.keys/1, @bedrock)
+  end
+
+  # `state` in the cells of `box` that `choose` names of what they hold now, one after
+  # another as `setBlockAndUpdate` does, or `how` else (`Valimc.World.BlockRules`' `:step`).
+  defp set(dimension, box, choose, state, how \\ [:updates]) do
+    World.edit!(source(dimension), [box], fn now ->
+      cells = now |> choose.() |> Enum.sort_by(fn {x, y, z} -> {z, y, x} end)
+      edits = for cell <- cells, now[cell] != state, into: %{}, do: {cell, state}
+      steps = for cell <- cells, do: {:step, cell, state, now[cell], 0, how}
+      {edits, %{data: %{}, read: %{}, steps: steps}, fn _ -> :ok end}
     end)
   end
 

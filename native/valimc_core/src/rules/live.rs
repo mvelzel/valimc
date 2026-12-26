@@ -11,6 +11,7 @@ use super::components::{EntityBox, Used};
 use super::fluid::{Emptied, Options};
 use super::growth::GROW_TREE;
 use super::piston::Event;
+use super::steps::{Step, Touched};
 use super::updater::{Engine, Report, World, ALL, UPDATE_LIMIT};
 use super::weather::Level;
 use super::{BlockAccess, Rules};
@@ -294,6 +295,14 @@ pub enum Action {
     /// The moving piston's block entity at `pos` ticks (VMC-048b).
     Moving {
         pos: [i32; 3],
+    },
+    /// A command sets a block (`steps.rs`).
+    Step(Step),
+    /// The neighbours of a cell the run's steps changed, or (`always`) of
+    /// any, hear of it.
+    Settle {
+        pos: [i32; 3],
+        always: bool,
     },
 }
 
@@ -710,6 +719,7 @@ pub fn run_ticking(
     let fluids = rules.fluids.is_some();
     let mut results = Vec::with_capacity(input.actions.len());
     let (mut cursors, mut cursors_left) = (Vec::new(), Vec::new());
+    let mut touched = Touched::default();
     for action in input.actions {
         results.push(match *action {
             Action::Use {
@@ -782,6 +792,8 @@ pub fn run_ticking(
                 }
                 edited
             }
+            Action::Step(ref step) => i32::from(engine.step(step, &mut touched)),
+            Action::Settle { pos, always } => i32::from(engine.settle(pos, always, &touched)),
             Action::Shear { pos, facing } => engine.shear(pos, facing),
             Action::Signal { pos, side } => engine.signal_at(pos, side),
             Action::Sense {

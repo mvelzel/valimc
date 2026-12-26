@@ -29,6 +29,7 @@ pub mod redstone;
 pub mod sculk;
 pub mod shapes;
 mod shelf;
+pub mod steps;
 pub mod storm;
 pub mod support;
 pub mod transform;

@@ -413,6 +413,28 @@ defmodule Valimc.World.Region do
     :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
   end
 
+  @doc """
+  Run the `steps` of a prepared box edit (`Valimc.World.BlockRules`' `:step`
+  and `:settle`) in this owner's group, which ends the prepared parts there:
+  `{:ok, keys, results, positions}`, the group's sections, a result for each
+  step (0 for one elsewhere) and where this owner's part changed the data of a
+  block entity. `:retry`, with nothing changed, while a write is in flight.
+  """
+  def run_box({pid, epoch}, token, steps) when is_pid(pid) do
+    call(pid, {:run_box, epoch, token, steps}, budget(pid, 7000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
+  @doc "The block entities of a part whose steps ran in another section of its group."
+  def load_box({pid, epoch}, edited, data) when is_pid(pid) do
+    call(pid, {:load_box, epoch, edited, data}, budget(pid, 7000))
+  catch
+    :exit, {:timeout, _} -> Valimc.Data.Error.retry(:block_commit_uncertain)
+    :exit, _ -> Valimc.Data.Error.retry(:region_unavailable)
+  end
+
   @doc "Release a prepared box edit part."
   def abort_box({pid, epoch}, token) when is_pid(pid) do
     call(pid, {:abort_box, epoch, token}, budget(pid, 1000))

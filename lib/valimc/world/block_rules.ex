@@ -167,7 +167,17 @@ defmodule Valimc.World.BlockRules do
     result), `{:sense, position, power, frequency}` (a sensor's vibration),
     `{:shriek, position}`, `{:bloom, position}`, and `{:spread, position}` (a
     catalyst's tick, spreading the charges of the `{:cursor, cursor}` actions
-    just before it; its result how many of the run's `cursors` are its);
+    just before it; its result how many of the run's `cursors` are its), and
+    a command's (`steps.rs`): `{:step, position, state, planned, defined, how}`
+    sets a block (1 when that changed the cell) with the command's flags:
+    `planned` what the cell held when the command was planned, bit `i` of
+    `defined` whether the command names the block's `i`-th property, and `how`
+    a list of `:silent` (nothing hears of it), `:updates` (`UPDATE_ALL`),
+    `:shaped` (the state takes its shape from its neighbours), `:not_planned`
+    and `:not_emptied` (not where the cell is as planned, or where the planned
+    block is gone by now), `:told` (the neighbours hear of the cell right
+    after); and `{:settle, position, always?}` tells the
+    neighbours of a cell a step changed, or of any;
   - `ticks`: due block ticks, `[{position, state}]` (a tick runs while the
     cell holds that state's block);
   - `fluid_ticks`: due fluid ticks, `[{position, fluid}]`;
@@ -487,6 +497,12 @@ defmodule Valimc.World.BlockRules do
   defp pack_action({:gust, position}),
     do: <<34, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
+  defp pack_action({:step, position, state, planned, defined, how}),
+    do: <<36, pos(position)::binary, defined::16, state::16, planned::16, step_flags(how), 0::56>>
+
+  defp pack_action({:settle, position, always}),
+    do: <<37, pos(position)::binary, if(always, do: 1, else: 0), 0, pos({0, 0, 0})::binary>>
+
   defp pack_action({:moving, position}),
     do: <<17, pos(position)::binary, 0, 0, pos({0, 0, 0})::binary>>
 
@@ -507,6 +523,18 @@ defmodule Valimc.World.BlockRules do
 
   defp pack_action({:cursor, {position, faces, charge, update, decay}}),
     do: <<29, pos(position)::binary, faces || 255, 0, pos({charge, update, decay})::binary>>
+
+  # As `steps.rs` numbers them.
+  defp step_flags(how),
+    do:
+      Enum.reduce(how, 0, fn
+        :silent, flags -> flags ||| 1
+        :updates, flags -> flags ||| 2
+        :shaped, flags -> flags ||| 4
+        :not_planned, flags -> flags ||| 8
+        :not_emptied, flags -> flags ||| 16
+        :told, flags -> flags ||| 32
+      end)
 
   defp pos({x, y, z}), do: <<x::32-signed, y::32-signed, z::32-signed>>
 

@@ -378,7 +378,7 @@ defmodule Valimc.Commands.World do
     keep = arguments.literals == ["keep"]
     if arguments.literals == ["destroy"], do: destroy!(source, [position])
 
-    options = [strict: arguments.literals == ["strict"]]
+    strict = arguments.literals == ["strict"]
 
     placed =
       edit!(
@@ -386,13 +386,13 @@ defmodule Valimc.Commands.World do
         [{position, position}],
         fn current ->
           if keep and not air?(current[position]), do: Error.fail!("commands.setblock.failed")
-          place(%{position => block}, current)
+          place([{position, block, []}], current, strict)
         end,
-        options
+        strict: strict
       )
 
     # Destroying a block for air places nothing.
-    if placed == 0 and not (arguments.literals == ["destroy"] and air?(state)),
+    if placed == [] and not (arguments.literals == ["destroy"] and air?(state)),
       do: Error.fail!("commands.setblock.failed")
 
     Feedback.success(source, Text.translatable("commands.setblock.success", [x, y, z]))
@@ -407,8 +407,10 @@ defmodule Valimc.Commands.World do
 
   A plan with block entity data is `{edits, %{data: %{position => tag}, read:
   %{position => tag}}, result}` (`Valimc.World.BoxEdit`'s part), whose result
-  is a function of the positions the data changed. With `strict: true` in
-  `options` the edits start no updates.
+  is a function of the positions the data changed. With `steps` beside `data`
+  the edits (which are then only checked and locked) are made by those, in
+  their order, and the positions include those whose block they changed. With
+  `strict: true` in `options` the edits start no updates.
   """
   def edit!(source, boxes, plan, options \\ []) do
     attempts = Keyword.get(options, :attempts, 3)
@@ -420,16 +422,24 @@ defmodule Valimc.Commands.World do
         Map.merge(current, states)
       end)
 
-    {edits, %{data: data, read: read}, result} =
+    {edits, %{data: data, read: read} = more, result} =
       case plan.(current) do
         {edits, result} -> {edits, %{data: %{}, read: %{}}, fn _ -> result end}
         planned -> planned
       end
 
+    steps = Map.get(more, :steps, [])
     [cells, data, read] = Enum.map([edits, data, read], &BoxEdit.by_region/1)
 
+    stepped =
+      for step <- steps, uniq: true do
+        {x, _, z} = elem(step, 1)
+        Grid.region_key(Grid.chunk_key(x, z))
+      end
+
     parts =
-      for key <- Enum.uniq(Map.keys(cells) ++ Map.keys(data) ++ Map.keys(read)), into: %{} do
+      for key <- Enum.uniq(Map.keys(cells) ++ Map.keys(data) ++ Map.keys(read) ++ stepped),
+          into: %{} do
         edits = Map.get(cells, key, %{})
 
         {key,
@@ -443,7 +453,7 @@ defmodule Valimc.Commands.World do
          }}
       end
 
-    case BoxEdit.load(source.dimension, parts) do
+    case BoxEdit.load(source.dimension, parts, steps) do
       {:ok, loaded} ->
         result.(loaded)
 
@@ -535,25 +545,51 @@ defmodule Valimc.Commands.World do
     end
   end
 
-  # `BlockInput.place` of `inputs` (`position => %BlockInput{}`) over the
-  # `current` states, as `edit!/4` plans it: the result is how many places
-  # changed, their block or their block entity's data.
-  defp place(inputs, current) do
+  # `BlockInput.place` of `inputs` (`{position, %BlockInput{}, unless}`, in
+  # vanilla's order) over the `current` states, as `edit!/4` plans it: the
+  # result is the positions that changed, their block or their block entity's
+  # data. `unless`: a cell of the box is left alone as it is (`:not_planned`)
+  # or once its block lost its support (`:not_emptied`).
+  defp place(inputs, current, strict) do
+    planned = for {_, _, unless} = input <- inputs, :not_planned not in unless, do: input
+
     edits =
-      for {position, %{state: state}} <- inputs,
+      for {position, %{state: state}, _} <- planned,
           current[position] != state,
           into: %{},
           do: {position, state}
 
     data =
-      for {position, %{nbt: nbt, state: state}} <- inputs,
+      for {position, %{nbt: nbt, state: state}, _} <- planned,
           nbt != nil,
           Valimc.Blocks.BlockEntityTypes.type_id(state) != nil,
           into: %{},
           do: {position, nbt}
 
-    {edits, %{data: data, read: %{}},
-     fn loaded -> map_size(edits) + Enum.count(loaded, &(not is_map_key(edits, &1))) end}
+    set = if strict, do: Map.keys(edits), else: []
+
+    {edits, %{data: data, read: %{}, steps: if(strict, do: [], else: steps(inputs, current))},
+     fn changed -> Enum.uniq(set ++ changed) end}
+  end
+
+  # The blocks one after another, each in the shape its neighbours give it;
+  # then the neighbours of each hear of it.
+  defp steps(inputs, current) do
+    set =
+      for {position, input, unless} <- inputs,
+          do: {:step, position, input.state, current[position], named(input), [:shaped | unless]}
+
+    set ++ for({position, input, _} <- inputs, do: {:settle, position, input.nbt != nil})
+  end
+
+  # The properties the command names, as bits in the block's order.
+  defp named(%{properties: none}) when none == %{}, do: 0
+
+  defp named(%{block: block, properties: properties}) do
+    for {{name, _}, i} <- Enum.with_index(Valimc.Data.Blocks.definitions(block)),
+        is_map_key(properties, name),
+        reduce: 0,
+        do: (bits -> bits + Bitwise.bsl(1, i))
   end
 
   @air ~w(air cave_air void_air)
@@ -588,7 +624,7 @@ defmodule Valimc.Commands.World do
       end)
 
     filter = arguments["filter"]
-    air = %BlockInput{state: Valimc.Data.Blocks.default_state("air")}
+    air = %BlockInput{block: "air", state: Valimc.Data.Blocks.default_state("air")}
 
     # The block each cell gets (`Mode.filter`), nil for an outline's interior.
     target = fn {x, y, z} ->
@@ -609,34 +645,42 @@ defmodule Valimc.Commands.World do
       matching(source, filter, cells, current)
     end
 
+    # Vanilla's order: x first, then y, then z.
+    ordered = &Enum.sort_by(&1, fn {x, y, z} -> {z, y, x} end)
+
+    # Each cell is asked at its turn: one emptied by then passes as air does.
+    empty = filter == nil or (filter.nbt == nil and BlockInput.matches?(filter, air.state))
+
+    # What each cell of the box gets, less those left alone in any case.
+    inputs = fn current ->
+      chosen = MapSet.new(chosen.(current))
+
+      for cell <- ordered.(Map.keys(current)),
+          planned <- [MapSet.member?(chosen, cell)],
+          planned or (empty and not air?(current[cell])),
+          input = target.(cell),
+          unless = if(planned, do: [], else: [:not_planned]),
+          do: {cell, input, if(empty, do: unless, else: [:not_emptied | unless])}
+    end
+
+    strict = "strict" in arguments.literals
+
     count =
       if mode == :destroy do
         {:ok, current} = read!(source, box)
-        cells = chosen.(current)
+        cells = ordered.(chosen.(current))
         destroyed = MapSet.new(destroy!(source, cells))
 
-        edit!(source, [box], fn current ->
-          {edits, data, _} = place(Map.new(cells, &{&1, block}), current)
+        # Those another's fall emptied are asked again.
+        cells =
+          Enum.filter(cells, &(empty or air?(current[&1]) or MapSet.member?(destroyed, &1)))
 
-          {edits, data,
-           fn loaded ->
-             Enum.reduce(Map.keys(edits) ++ loaded, destroyed, &MapSet.put(&2, &1))
-             |> MapSet.size()
-           end}
-        end)
+        changed =
+          edit!(source, [box], &place(for(cell <- cells, do: {cell, block, []}), &1, false))
+
+        MapSet.size(MapSet.union(destroyed, MapSet.new(changed)))
       else
-        options = [strict: "strict" in arguments.literals]
-
-        edit!(
-          source,
-          [box],
-          fn current ->
-            for(cell <- chosen.(current), input = target.(cell), do: {cell, input})
-            |> Map.new()
-            |> place(current)
-          end,
-          options
-        )
+        length(edit!(source, [box], &place(inputs.(&1), &1, strict), strict: strict))
       end
 
     if count == 0, do: Error.fail!("commands.fill.failed")

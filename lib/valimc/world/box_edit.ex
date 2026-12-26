@@ -23,6 +23,11 @@ defmodule Valimc.World.BoxEdit do
   its plan was made from (VMC-053q2). A `strict: true` part (`/fill … strict`)
   starts no updates around what it sets.
 
+  A command's edit also has `steps`: its blocks set one after another in
+  vanilla's order (`Valimc.World.BlockRules`' `:step` and `:settle`), in which
+  blocks that lose their support meanwhile drop. The parts then only check and
+  lock, and each group runs the steps of its sections in one rule run.
+
   The commits of several owners are separate durable frames: a crash between
   them can keep some (one frame per owner per tick and a shared log are
   VMC-077f's).
@@ -60,14 +65,17 @@ defmodule Valimc.World.BoxEdit do
   """
   def commit(dimension, parts), do: with({:ok, _loaded} <- load(dimension, parts), do: :ok)
 
-  @doc "`commit/2` that returns `{:ok, positions}`, those whose compound the parts' data changed."
-  def load(dimension, parts) do
+  @doc """
+  `commit/2` that returns `{:ok, positions}`: those whose compound the parts'
+  data changed, and with `steps` those whose block a step changed.
+  """
+  def load(dimension, parts, steps \\ []) do
     token = :crypto.strong_rand_bytes(16)
 
     owners =
       Enum.reduce_while(Enum.sort(parts), {:ok, []}, fn {key, part}, {:ok, acc} ->
         case World.existing_owner(Grid.section(dimension, key, :section)) do
-          {:ok, owner} -> {:cont, {:ok, [{owner, part} | acc]}}
+          {:ok, owner} -> {:cont, {:ok, [{key, owner, part} | acc]}}
           _ -> {:halt, {:error, :unloaded}}
         end
       end)
@@ -75,20 +83,57 @@ defmodule Valimc.World.BoxEdit do
     with {:ok, owners} <- owners,
          owners = Enum.reverse(owners),
          :ok <- prepare(owners, token, []) do
-      Enum.reduce(owners, {:ok, []}, fn {owner, part}, result ->
-        case {result, commit_part(owner, token, Map.get(part, :entries, %{}), @retries)} do
-          {{:ok, all}, {:ok, loaded}} when is_list(loaded) -> {:ok, loaded ++ all}
-          {{:ok, _}, {:ok, _}} -> result
-          {{:ok, _}, error} -> error
-          _ -> result
-        end
-      end)
+      if steps == [], do: commit_parts(owners, token), else: run(owners, token, steps, [])
     end
   end
 
+  defp commit_parts(owners, token) do
+    Enum.reduce(owners, {:ok, []}, fn {_, owner, part}, result ->
+      entries = Map.get(part, :entries, %{})
+
+      case {result, retrying(fn -> Region.commit_box(owner, token, entries) end)} do
+        {{:ok, all}, {:ok, loaded}} when is_list(loaded) -> {:ok, loaded ++ all}
+        {{:ok, _}, {:ok, _}} -> result
+        {{:ok, _}, error} -> error
+        _ -> result
+      end
+    end)
+  end
+
+  # The steps of the first owner's group, then of the groups of the others.
+  defp run([], _token, _steps, changed), do: {:ok, changed}
+
+  defp run([{_, owner, _} | rest] = owners, token, steps, changed) do
+    with {:ok, keys, results, loaded} <-
+           retrying(fn -> Region.run_box(owner, token, steps) end),
+         {ran, left} = Enum.split_with(rest, fn {key, _, _} -> key in keys end),
+         {:ok, more} <- load_parts(ran) do
+      set = for {{:step, position, _, _, _, _}, 1} <- Enum.zip(steps, results), do: position
+      steps = if left == [], do: [], else: Enum.reject(steps, &(region(elem(&1, 1)) in keys))
+      run(left, token, steps, set ++ loaded ++ more ++ changed)
+    else
+      error ->
+        for {_, owner, _} <- owners, do: Region.abort_box(owner, token)
+        error
+    end
+  end
+
+  defp load_parts(parts) do
+    Enum.reduce_while(parts, {:ok, []}, fn {_, owner, part}, {:ok, all} ->
+      edited = Map.keys(part.edits)
+
+      case retrying(fn -> Region.load_box(owner, edited, Map.get(part, :data, %{})) end) do
+        {:ok, loaded} -> {:cont, {:ok, loaded ++ all}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp region({x, _, z}), do: Grid.region_key(Grid.chunk_key(x, z))
+
   defp prepare([], _token, _prepared), do: :ok
 
-  defp prepare([{owner, part} | rest], token, prepared) do
+  defp prepare([{_, owner, part} | rest], token, prepared) do
     edits = part.edits
     expected = Map.get(part, :expected, %{})
     entries = Map.get(part, :entries, %{})
@@ -107,11 +152,11 @@ defmodule Valimc.World.BoxEdit do
     end
   end
 
-  defp commit_part(owner, token, entries, retries) do
-    case Region.commit_box(owner, token, entries) do
+  defp retrying(call, retries \\ @retries) do
+    case call.() do
       {:error, {:retry, :box_edit_busy}} when retries > 0 ->
         Process.sleep(5)
-        commit_part(owner, token, entries, retries - 1)
+        retrying(call, retries - 1)
 
       result ->
         result
@@ -127,7 +172,7 @@ defmodule Valimc.World.BoxEdit do
   """
   def data(dimension, positions) do
     positions
-    |> Enum.group_by(fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end)
+    |> Enum.group_by(&region/1)
     |> Enum.reduce_while({:ok, %{}}, fn {key, positions}, {:ok, acc} ->
       with {:ok, owner} <- World.existing_owner(Grid.section(dimension, key, :section)),
            {:ok, data} <- Region.block_data(owner, positions) do
@@ -140,9 +185,7 @@ defmodule Valimc.World.BoxEdit do
 
   @doc "Group `edits` (`position => state`) by region key."
   def by_region(edits) do
-    Enum.group_by(edits, fn {{x, _, z}, _} ->
-      Grid.region_key(Grid.chunk_key(x, z))
-    end)
+    Enum.group_by(edits, fn {position, _} -> region(position) end)
     |> Map.new(fn {key, cells} -> {key, Map.new(cells)} end)
   end
 

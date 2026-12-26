@@ -9,7 +9,8 @@ defmodule Valimc.Commands.Blocks do
   alias Valimc.Text.Error
   alias Valimc.Commands.{Feedback, Source, World}
   alias Valimc.Text
-  alias Valimc.Data.Blocks
+  alias Valimc.Blocks.BlockEntityTypes
+  alias Valimc.Data.{BlockFacts, Blocks}
   alias Valimc.World.ForcedChunks
 
   # The source's dimension, as forceload messages name it.
@@ -28,7 +29,8 @@ defmodule Valimc.Commands.Blocks do
     {dx, dy, dz} = sub(destination, min)
     {to_min, to_max} = {destination, add(max, {dx, dy, dz})}
     mode = Enum.find_value(arguments.literals, :normal, &mode/1)
-    strict = [strict: "strict" in arguments.literals]
+    strict? = "strict" in arguments.literals
+    strict = [strict: strict?]
 
     if mode == :normal and from.dimension == to.dimension and
          intersects?({min, max}, {to_min, to_max}),
@@ -61,14 +63,15 @@ defmodule Valimc.Commands.Blocks do
       data =
         World.block_data!(
           from,
-          Enum.filter(cells, &(Valimc.Blocks.BlockEntityTypes.type_id(current[&1]) != nil))
+          Enum.filter(cells, &(BlockEntityTypes.type_id(current[&1]) != nil))
         )
 
       {Map.new(cells, &{&1, current[&1]}), data}
     end
 
-    # The edit that puts them at their destinations and clears `cleared`.
-    place = fn {entries, data}, cleared, read, current ->
+    # The edit that puts them at their destinations and clears `cleared`, after
+    # the steps `clearing` does that by.
+    place = fn {entries, data}, cleared, clearing, read, current ->
       placed =
         for {position, state} <- entries,
             {_, y, _} = destination = add(position, {dx, dy, dz}),
@@ -92,10 +95,12 @@ defmodule Valimc.Commands.Blocks do
             into: %{},
             do: {destination, tag}
 
-      {edits, %{data: data, read: read}, fn _ -> count end}
+      steps = if strict?, do: [], else: clearing ++ placing(entries, placed, {dx, dy, dz})
+      {edits, %{data: data, read: read, steps: steps}, fn _ -> count end}
     end
 
     clear = fn {entries, _} -> Map.new(entries, fn {position, _} -> {position, air} end) end
+    clearing = fn {entries, _} -> if strict?, do: [], else: clearing(entries) end
 
     count =
       if from.dimension == to.dimension do
@@ -105,8 +110,10 @@ defmodule Valimc.Commands.Blocks do
           [{min, max} | destinations],
           fn current ->
             {_, data} = chosen = chosen.(current)
-            cleared = if mode == :move, do: clear.(chosen), else: %{}
-            place.(chosen, cleared, data, current)
+
+            if mode == :move,
+              do: place.(chosen, clear.(chosen), clearing.(chosen), data, current),
+              else: place.(chosen, %{}, [], data, current)
           end,
           strict
         )
@@ -114,7 +121,7 @@ defmodule Valimc.Commands.Blocks do
         # One in each dimension: the destination first, so nothing is lost.
         {:ok, current} = World.read!(from, {min, max})
         {_, data} = chosen = chosen.(current)
-        count = World.edit!(to, destinations, &place.(chosen, %{}, %{}, &1), strict)
+        count = World.edit!(to, destinations, &place.(chosen, %{}, [], %{}, &1), strict)
 
         if mode == :move do
           World.edit!(
@@ -122,7 +129,7 @@ defmodule Valimc.Commands.Blocks do
             [{min, max}],
             fn current ->
               {Map.reject(clear.(chosen), fn {position, state} -> current[position] == state end),
-               %{data: %{}, read: data}, fn _ -> count end}
+               %{data: %{}, read: data, steps: clearing.(chosen)}, fn _ -> count end}
             end,
             strict
           )
@@ -133,6 +140,62 @@ defmodule Valimc.Commands.Blocks do
 
     Feedback.success(source, Text.translatable("commands.clone.success", [count]))
     count
+  end
+
+  # `CloneCommands.clone` sorts the blocks: solid ones first, then those with a
+  # block entity, then the others, which may stand on them.
+  defp sorted(entries) do
+    kinds =
+      entries
+      |> Enum.sort_by(fn {{x, y, z}, _} -> {z, y, x} end)
+      |> Enum.group_by(fn {_, state} ->
+        cond do
+          BlockEntityTypes.type_id(state) != nil -> :entities
+          BlockFacts.flag?(state, :solid_render) -> :solid
+          BlockFacts.flag?(state, :full_collision) -> :solid
+          true -> :others
+        end
+      end)
+
+    for kind <- [:solid, :entities, :others], do: Map.get(kinds, kind, [])
+  end
+
+  # What moved is cleared behind barriers, so that nothing in it falls apart;
+  # the blocks beside it hear of the air.
+  defp clearing(entries) do
+    [_, _, others] = sorted(entries)
+    loose = MapSet.new(others, &elem(&1, 0))
+
+    {last, first} =
+      entries
+      |> Map.keys()
+      |> Enum.sort_by(fn {x, y, z} -> {z, y, x} end)
+      |> Enum.split_with(&(not MapSet.member?(loose, &1)))
+
+    cells = Enum.reverse(first) ++ last
+    [barrier, air] = for name <- ~w(barrier air), do: Blocks.default_state(name)
+
+    for(cell <- cells, do: {:step, cell, barrier, entries[cell], 0, [:silent]}) ++
+      for cell <- cells, do: {:step, cell, air, barrier, 0, [:updates]}
+  end
+
+  # The blocks at their destinations, in place of barriers.
+  defp placing(entries, placed, offset) do
+    [solid, entities, others] =
+      for kind <- sorted(entries) do
+        for {position, state} <- kind,
+            destination = add(position, offset),
+            is_map_key(placed, destination),
+            do: {destination, state}
+      end
+
+    blocks = solid ++ entities ++ others
+    reverse = Enum.reverse(blocks)
+    barrier = Blocks.default_state("barrier")
+
+    for({cell, state} <- reverse, do: {:step, cell, barrier, state, 0, [:silent]}) ++
+      for({cell, state} <- blocks ++ entities, do: {:step, cell, state, barrier, 0, []}) ++
+      for {cell, _} <- reverse, do: {:settle, cell, true}
   end
 
   defp mode("force"), do: :force
