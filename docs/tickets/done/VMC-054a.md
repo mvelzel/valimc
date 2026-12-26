@@ -1,8 +1,8 @@
 # VMC-054a — What a client is asked before it plays
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
-Depends on: VMC-010h. Slice 054a of [VMC-098](VMC-098.md).
+Depends on: VMC-010h. Slice 054a of [VMC-098](../VMC-098.md).
 
 `Net.Welcome` holds vanilla's configuration tasks: the server's name for the F3 screen, the link of
 the pause screen (`bug-report-link`), the code of conduct and the resource pack, read once at the start.
@@ -19,3 +19,6 @@ Decided: a client is not asked again for a code of conduct it accepted; it remem
 
 Result: 300 offers of a pack and 200 codes of conduct, with the settings and files written in
 random ways, are vanilla's packet for packet (stage `server_settings`).
+
+Client runs of M7 (2026-12-26), all passed: the code of conduct, the resource pack and the links
+are asked and shown.

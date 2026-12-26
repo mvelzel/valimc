@@ -1,8 +1,8 @@
 # VMC-060a — Every named difference, once more
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
-Depends on: the slices of [VMC-098](VMC-098.md) before it.
+Depends on: the slices of [VMC-098](../VMC-098.md) before it.
 
 Tickets name what stayed different from vanilla when they were closed. Later slices closed much
 of it without saying so there. This ticket goes through all of those lists and the checklist
@@ -93,3 +93,6 @@ In creative, with commands allowed, unless said otherwise:
    still sees 27 slots, and what they move stays.
 6. With two players: a spectator clicks the other, who then walks through a Nether portal. The
    spectator arrives in the Nether too, with their own eyes.
+
+Client runs of M7 (2026-12-26), all passed: a chest that grows while open keeps what is moved, a
+spectator follows through a portal, and mobs of two players far apart move evenly.

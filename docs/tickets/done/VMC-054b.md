@@ -1,8 +1,8 @@
 # VMC-054b — Dialogs
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
-Depends on: [VMC-054a](VMC-054a.md). Slice 054b of [VMC-098](VMC-098.md).
+Depends on: [VMC-054a](VMC-054a.md). Slice 054b of [VMC-098](../VMC-098.md).
 
 A dialog is a screen with text, inputs and buttons that the server describes and the client draws.
 ValiMC shows vanilla's three; what a command writes in place was refused, and in the text of an
@@ -28,3 +28,6 @@ Client scenarios:
 1. `/dialog show @s {type:"multi_action",title:"Pick",inputs:[{key:"name",type:"text",label:"Name"}],actions:[{label:"Say",action:{type:"dynamic/run_command",template:"say $(name)"}},{label:"Link",action:{type:"open_url",url:"https://example.com"}}]}`:
    the field takes text, "Say" sends it as chat, "Link" asks before it opens.
 2. A waxed sign, placed by an operator, whose line has a `show_dialog` opens that dialog on a click.
+
+Client runs of M7 (2026-12-26), all passed: a dialog takes text, says it, asks before a link, and
+opens from a waxed sign.

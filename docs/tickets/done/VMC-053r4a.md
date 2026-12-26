@@ -1,6 +1,6 @@
 # VMC-053r4a — Tables and modifiers written as data, and `/item modify`
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
 Depends on: VMC-053q5 (`/loot`, `/item`), VMC-053r3 (predicates and tables of packs).
 
@@ -82,3 +82,6 @@ evaluators side by side, a pack's table in play, a reload, and what is stopped o
    nothing.
 3. A pack whose `minecraft:blocks/stone` has a `set_lore` function: broken stone gives an
    item with that lore, and another line after the file is changed and `/reload` is run.
+
+Client runs of M7 (2026-12-26), all passed: broken stone has the lore of a pack's table, and the
+new line after `/reload`.

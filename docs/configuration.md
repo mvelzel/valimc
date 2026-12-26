@@ -22,7 +22,7 @@ which goes before the file: `spawn-protection` is `VALIMC_SPAWN_PROTECTION`, `rc
 A new world beside such a file is vanilla's terrain, without one it is flat. `hardcore` counts only
 when the world is made. The server
 list shows the `server-icon.png` (64 × 64) beside the file. Which settings do nothing, and why, is in
-[VMC-010h](tickets/VMC-010h.md).
+[VMC-010h](tickets/done/VMC-010h.md).
 
 `/whitelist on` and `/setidletimeout` save their choice in the world, which goes before both.
 `gamemode` and `difficulty` work the other way round, as in vanilla: given, they are the world's at

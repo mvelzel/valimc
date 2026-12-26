@@ -11,7 +11,7 @@ the slices behind these rows.
 
 | Area | Missing |
 |---|---|
-| Small differences | What still differs in play, commands and data packs is named with its reason in [VMC-060a](tickets/VMC-060a.md), [VMC-008b3](tickets/VMC-008b3.md) and [VMC-008b4](tickets/done/VMC-008b4.md) |
+| Small differences | What still differs in play, commands and data packs is named with its reason in [VMC-060a](tickets/done/VMC-060a.md), [VMC-008b3](tickets/done/VMC-008b3.md) and [VMC-008b4](tickets/done/VMC-008b4.md) |
 | Not planned | Reconfiguration in play, deleted chat messages and cookies, which vanilla itself never sends; the management protocol, text filtering and JMX ([VMC-098](tickets/VMC-098.md)) |
 | Extensions | An extension API (M8); Java plugins and Bedrock are out of scope |
 

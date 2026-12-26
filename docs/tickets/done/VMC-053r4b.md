@@ -1,6 +1,6 @@
 # VMC-053r4b — Every loot condition, number and predicate part of packs
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
 Depends on: VMC-053r4a.
 
@@ -65,3 +65,6 @@ but those under "Not answered". `test/loot_data_test.exs` has a condition in pla
    `pig` and a count from a score: a killed pig drops as many as the score says.
 2. `/execute if predicate {type:"entity_properties",entity:"this",predicate:{"type_specific/player":{input:{sneak:true}}}}`
    run by a function each tick with a `say`: it speaks only while the player sneaks.
+
+Client runs of M7 (2026-12-26), all passed: a pig drops as many diamonds as a score says, and a
+predicate speaks only while the player sneaks.

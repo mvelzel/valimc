@@ -1,8 +1,8 @@
 # VMC-046g — A boat in a minecart
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
-Depends on: VMC-046a2, VMC-046b2. Slice 046g of [VMC-098](VMC-098.md).
+Depends on: VMC-046a2, VMC-046b2. Slice 046g of [VMC-098](../VMC-098.md).
 
 A minecart pushed a boat out of its way. In vanilla an empty one that moves takes the boat in, with
 whoever sits in it, as it takes in a mob. This was the difference VMC-046b2 named.
@@ -65,3 +65,6 @@ and back; `test/anvil_entity_test.exs` goes to and from a vanilla world.
 2. Sit in the boat yourself and let another minecart come: the view goes along, the keys turn
    the paddles only, and sneaking gets out of the boat, which stays in the minecart.
 3. A second player who comes near while the minecart runs sees the boat in it, not beside it.
+
+Client runs of M7 (2026-12-26), all passed: a boat with a cow, and one with the player, ride in a
+minecart and come out at the activator rail; a second player saw the same.

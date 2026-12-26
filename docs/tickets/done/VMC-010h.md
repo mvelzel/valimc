@@ -1,8 +1,8 @@
 # VMC-010h — The settings of `server.properties`
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
-Depends on: VMC-010, VMC-009. Slice 010h of [VMC-098](VMC-098.md).
+Depends on: VMC-010, VMC-009. Slice 010h of [VMC-098](../VMC-098.md).
 
 An operator who comes from vanilla brings a `server.properties`. ValiMC read none, had
 variables for a third of it, and showed a server list without names or an icon.
@@ -48,10 +48,13 @@ Decided: with every player an operator (`VALIMC_OPERATORS=*`, the development se
 
 ## Without effect, with the reason
 
-- `management-server-*`, `text-filtering-*`, `enable-jmx-monitoring`: see [VMC-098](VMC-098.md).
+- `management-server-*`, `text-filtering-*`, `enable-jmx-monitoring`: see [VMC-098](../VMC-098.md).
 - `max-tick-time`: vanilla ends itself when a tick takes a minute. Here a stuck owner is
   restarted by its supervisor and the rest plays on.
 - `sync-chunk-writes`, `region-file-compression`, `use-native-transport`, `status-heartbeat-interval`:
   about vanilla's own files, sockets and management port.
 
 `hardcore` is [010i](VMC-010i.md); the resource pack, code of conduct and report link are [054a](VMC-054a.md).
+
+Client runs of M7 (2026-12-26), all passed: near the world's spawn a block broken or placed comes
+back under a red line, and 25 blocks away it does not.

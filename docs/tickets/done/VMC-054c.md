@@ -1,6 +1,6 @@
 # VMC-054c — Structure blocks and jigsaw blocks
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
 Depends on: VMC-053r2, VMC-053r5.
 
@@ -69,3 +69,6 @@ placements. `test/builder_block_connection_test.exs` has the packets.
 4. A jigsaw block with pool `minecraft:village/plains/town_centers`, target
    `minecraft:bottom`, levels 3, GENERATE: a small village stands there. With "keep
    jigsaws" the jigsaw blocks stay.
+
+Client runs of M7 (2026-12-26), all passed: structure blocks save, show, load and detect, and a
+jigsaw block grows a village.

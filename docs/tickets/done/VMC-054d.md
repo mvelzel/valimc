@@ -1,8 +1,8 @@
 # VMC-054d — The debug stick, and data asked for with F3+I
 
-Status: Awaiting client
+Status: Done
 Milestone: M7
-Depends on: VMC-053q5. Slice 054d of [VMC-098](VMC-098.md).
+Depends on: VMC-053q5. Slice 054d of [VMC-098](../VMC-098.md).
 
 Two tools of an operator did nothing: the debug stick, and copying the data of a block or an
 entity with F3+I.
@@ -48,3 +48,6 @@ questions, also from a player who may not ask.
 2. The same in survival: nothing changes, and the block cannot be mined.
 3. Look at a filled chest and press F3+I: the chat says that server-side block data was
    copied, and the clipboard holds a `/setblock` with the chest's items. The same at a cow.
+
+Client runs of M7 (2026-12-26), all passed: the debug stick turns properties, and F3+I copies a
+block's and an entity's data.
