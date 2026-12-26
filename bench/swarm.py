@@ -22,7 +22,7 @@ The record holds the workload, the settings, the revision and the host with the 
 in `bench/results/swarm/`, so `again` needs nothing else. Nothing here names a winner: read
 [measurements](../docs/performance.md) before comparing.
 """
-import argparse, datetime, gzip, hashlib, json, os, pathlib, platform, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time
+import argparse, ctypes, datetime, gzip, hashlib, json, os, pathlib, platform, re, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / 'bench/results/swarm'
@@ -287,6 +287,22 @@ def used(pid):
     return sum(row[1] for row in mine), sum(row[2] for row in mine) / 1024
 
 
+def host_seconds():
+    """The processor time everything on this host has used."""
+    if sys.platform == 'darwin':
+        libc, ticks, count = ctypes.CDLL(None), (ctypes.c_uint32 * 4)(), ctypes.c_uint32(4)
+        libc.host_statistics(libc.mach_host_self(), 3, ticks, ctypes.byref(count))
+        user, system, _idle, nice = ticks
+    else:
+        user, nice, system = map(int, pathlib.Path('/proc/stat').read_text().split()[1:4])
+    return (user + system + nice) / os.sysconf('SC_CLK_TCK')
+
+
+def since(before):
+    # macOS counts in 32 bits.
+    return (host_seconds() - before) % (2 ** 32 / os.sysconf('SC_CLK_TCK'))
+
+
 def family(pid):
     return list(processes(pid))
 
@@ -364,6 +380,15 @@ def census(clients):
                                   key=lambda row: -row[1]))
 
 
+def pause(pid, seconds):
+    """The host gives the server nothing for a while; does it catch up afterwards?"""
+    for signalled in (signal.SIGSTOP, signal.SIGCONT):
+        for each in family(pid):
+            os.kill(each, signalled)
+        if signalled == signal.SIGSTOP:
+            time.sleep(seconds)
+
+
 def play(work, kind, target, options):
     folder = pathlib.Path(tempfile.mkdtemp(prefix='swarm-'))
     port, rcon_port = free_ports(2)
@@ -404,9 +429,13 @@ def play(work, kind, target, options):
             line = line.strip()
             print(f'  {line}', flush=True)
             word = line.split()[0]
-            at[word] = (time.time(), used(server.pid), used(swarm.pid))
+            if word == 'over':
+                others = since(at['measuring'][3])
+            at[word] = (time.time(), used(server.pid), used(swarm.pid), host_seconds())
             if word == 'measuring' and kind == 'valimc' and options.profile:
                 console(f"spark profiler start --timeout {work['seconds'] + 30} --interval 10")
+            if word == 'measuring' and options.pause:
+                threading.Timer(5, pause, (server.pid, options.pause)).start()
             if word == 'over':
                 if kind == 'valimc' and options.profile:
                     console('spark profiler stop')
@@ -419,16 +448,21 @@ def play(work, kind, target, options):
         census(clients)
         begin, end = at['measuring'], at['over']
         wall = end[0] - begin[0]
+        ours = sum(end[which][0] - begin[which][0] for which in (1, 2))
         result = {
             'clients': clients,
             'server': {
                 'cores_used': round((end[1][0] - begin[1][0]) / wall, 2),
                 'cores_used_by_clients': round((end[2][0] - begin[2][0]) / wall, 2),
+                # What ran beside the measurement and took its processors.
+                'cores_used_by_others': round((others - ours) / wall, 2),
                 'memory_mib': round(end[1][1]),
                 'said': samples,
             },
             'load_average': os.getloadavg(),
         }
+        if options.pause:
+            result['paused_s'] = options.pause
         if options.restart == 'crash':
             # What a crash may lose is what the last second did.
             time.sleep(2)
@@ -513,7 +547,7 @@ def file_digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
-def record(work, kind, target, options):
+def record(work, kind, target, options, attempt=1):
     RESULTS.mkdir(parents=True, exist_ok=True)
     print(f"{kind}: {work['name']}, {work['players']} players", flush=True)
     settings, result, folder = play(work, kind, target, options)
@@ -530,6 +564,14 @@ def record(work, kind, target, options):
                    'java': None if kind == 'valimc' else options.java, 'cores': options.cores},
         'revision': revision(), 'host': host(), 'result': result,
     }
+    others = result['server']['cores_used_by_others']
+    if others > options.quiet and attempt < 5:
+        print(f'  disturbed: something else used {others} cores; again when it is quiet', flush=True)
+        while others > options.quiet:
+            before = host_seconds()
+            time.sleep(20)
+            others = since(before) / 20
+        return record(work, kind, target, options, attempt + 1)
     path = RESULTS / f"{now:%Y%m%d-%H%M%S}-{kind}-{work['name']}-{work['players']}.json"
     path.write_text(json.dumps(whole, indent=1) + '\n')
     show(path)
@@ -545,7 +587,8 @@ def show(path):
     for label, key in [('joined', 'joined'), ('view complete', 'view_complete'), ('answer to a block action', 'answer'),
                        ('swing seen by others', 'swing_seen'), ('ping', 'ping'), ('twenty ticks', 'twenty_ticks')]:
         print(f'  {label:26} {times(key)} ms (p50 / p99 / max)')
-    print(f"  cores {server['cores_used']} (clients {server['cores_used_by_clients']}), {server['memory_mib']} MiB, "
+    print(f"  cores {server['cores_used']} (clients {server['cores_used_by_clients']}, "
+          f"others {server.get('cores_used_by_others', '?')}), {server['memory_mib']} MiB, "
           f"{clients['bytes'] / 1e6:.0f} MB received, {clients['corrections']} corrections, {clients['deaths']} deaths, "
           f"{clients['held_share']:.1%} of the time without terrain, {clients['late_client_ticks']} late client ticks")
     if partial := clients.get('partial_views'):
@@ -582,6 +625,10 @@ def main():
         each.add_argument('--java', default='java -Xms4G -Xmx4G', help='what starts a jar')
         each.add_argument('--cores', type=int, help='tell the server that the host has this many')
         each.add_argument('--accept-eula', action='store_true', help="you accept Minecraft's EULA for these servers")
+        each.add_argument('--pause', type=float, metavar='SECONDS',
+                          help='freeze the server so long, five seconds into the measurement')
+        each.add_argument('--quiet', type=float, default=1.5, metavar='CORES',
+                          help='repeat a run during which other programs used more than this')
         each.add_argument('--profile', action='store_true', help="record ValiMC's own profile (docs/profiling.md)")
         each.add_argument('--restart', choices=['stop', 'crash'], help='see what a stop or a crash leaves (it needs RCON)')
         each.add_argument('--keep', action='store_true', help='keep the world and the log')
