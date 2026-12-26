@@ -3191,8 +3191,14 @@ defmodule Valimc.World.RegionData do
         {:reply, {:error, :invalid_or_expired_placement}, state}
 
       not container_metadata_affected?(state.containers, expected, batch.edits) ->
-        case handle_call({:set_blocks, epoch, revision, batch}, from, state) do
+        # A spawner or creaking heart begins with the record of a fresh one.
+        placed = Map.keys(batch.edits)
+        set = {:set_blocks, epoch, revision, batch, MapSet.new(placed)}
+
+        case handle_call(set, from, state) do
           {:reply, {:ok, _} = reply, next} ->
+            {next, []} = BlockData.load_all(next, placed, [])
+
             {:reply, reply,
              next
              |> BlockData.put(data)

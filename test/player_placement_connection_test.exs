@@ -310,10 +310,8 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     assert Valimc.TestBlocks.get(head) == 0
   end
 
-  test "unsupported block entities are corrected without a shell or item loss", c do
-    # Default states the 26.3 client sends for a spawner and a jigsaw; the owner
-    # refuses them too (placement_owner_test).
-    held = %{36 => ItemStack.new("spawner", 2), 45 => ItemStack.new("jigsaw", 3)}
+  test "a jigsaw in survival is corrected without a shell or item loss", c do
+    held = %{36 => ItemStack.new("jigsaw", 3)}
     seed(c, :survival, held)
     {x, y, z} = c.target
     floor = {x, y - 1, z}
@@ -321,16 +319,37 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     {client, pid} = login(c)
 
     # Click the solid floor's top face, as the client did, so the item targets the air above it.
-    Enum.reduce([{0, 1}, {1, 2}], client, fn {hand, seq}, client ->
-      send_place(client, floor, 1, 0.5, hand, seq)
-      # The corrections precede the acknowledgement, as vanilla sends them.
-      client |> corrected(c.target) |> ack(seq)
-    end)
+    send_place(client, floor, 1, 0.5, 0, 1)
+    # The corrections precede the acknowledgement, as vanilla sends them.
+    client |> corrected(c.target) |> ack(1)
 
     assert Valimc.TestBlocks.get(c.target) == 0
-    assert Map.take(Valimc.TestConn.state(pid).inventory.slots, [36, 45]) == held
+    assert Map.take(Valimc.TestConn.state(pid).inventory.slots, [36]) == held
     {:ok, owner} = Valimc.TestWorld.existing_owner(c.key)
     assert Valimc.TestRegion.section(owner).containers.entries == %{}
+  end
+
+  test "a spawner and a creaking heart begin with the record of a fresh one", c do
+    seed(c, :survival, %{36 => ItemStack.new("spawner", 2), 45 => ItemStack.new("creaking_heart")})
+
+    {x, y, z} = c.target
+
+    for dy <- [-1, 1, 2],
+        do: :ok = Valimc.TestBlocks.set({x, y + dy, z}, if(dy == -1, do: 1, else: 0))
+
+    {client, pid} = login(c)
+    client = client |> send_place({x, y - 1, z}, 1) |> ack()
+    client |> send_place(c.target, 1, 0.5, 1, 2) |> ack(2)
+
+    name = &Valimc.Data.Blocks.name(Valimc.Data.Blocks.block_id(Valimc.TestBlocks.get(&1)))
+    assert name.(c.target) == "spawner"
+    assert name.({x, y + 1, z}) == "creaking_heart"
+    slots = Valimc.TestConn.state(pid).inventory.slots
+    assert slots[36].count == 1 and slots[45] == nil
+    {:ok, owner} = Valimc.TestWorld.existing_owner(c.key)
+
+    for at <- [c.target, {x, y + 1, z}],
+        do: assert(is_map_key(Valimc.TestRegion.section(owner).block_entities.entries, at))
   end
 
   test "a lily pad places by use on the water looked at, not by a click on a block", c do

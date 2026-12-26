@@ -28,7 +28,7 @@ defmodule Valimc.Commands.Tests do
 
   @doc "The tests there are, as `suggestTestInstanceIds` names them."
   def suggest(_path, _arguments, _source),
-    do: {:resources, Enum.map(GameTests.names(), &String.replace_prefix(&1, "minecraft:", ""))}
+    do: {:resources, GameTests.names()}
 
   # ---- Running ----
 

@@ -156,6 +156,36 @@ defmodule Valimc.BuilderBlockConnectionTest do
     assert TestBlocks.get({x, y, z + 1}) == Blocks.state("structure_block", %{"mode" => "corner"})
   end
 
+  test "test blocks are placed by hand in the mode of their item" do
+    accept = %{
+      Valimc.Protocol.ItemStack.new("test_block")
+      | components: %{"minecraft:block_state" => %{"mode" => "accept"}}
+    }
+
+    instance = Valimc.Protocol.ItemStack.new("test_instance_block")
+    %{client: client, at: {x, y, z}} = enter(:creative, %{36 => accept, 45 => instance})
+    for dz <- 0..1, do: :ok = TestBlocks.set({x, y - 1, z + dz}, Blocks.default_state("stone"))
+
+    client = place(client, {x, y - 1, z}, 0)
+    {"minecraft:test_block", _fields, client} = shown(client, {x, y, z})
+    assert TestBlocks.get({x, y, z}) == Blocks.state("test_block", %{"mode" => "accept"})
+
+    client = place(client, {x, y - 1, z + 1}, 1)
+
+    TestWait.until(fn ->
+      TestBlocks.get({x, y, z + 1}) == Blocks.default_state("test_instance_block")
+    end)
+
+    # The names `/test run` offers.
+    Client.send_packet(client, :play, "command_suggestion", [
+      Wire.varint(7),
+      Wire.string("/test run always")
+    ])
+
+    {body, _client} = Client.await(client, :play, "command_suggestions")
+    assert :binary.match(body, "minecraft:always_pass") != :nomatch
+  end
+
   # The item of `hand` on top of the block at `at`.
   defp place(client, at, hand) do
     Client.send_packet(client, :play, "use_item_on", [
