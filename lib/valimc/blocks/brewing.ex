@@ -13,9 +13,10 @@ defmodule Valimc.Blocks.Brewing do
   """
   use Valimc.Data.Facts, "crafting/brewing.json"
   use Valimc.Data.Tags
+  alias Valimc.Blocks.ItemNumber
   alias Valimc.Menus.Recipes
   alias Valimc.Menus.Recipes.Assembly
-  alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents}
+  alias Valimc.Protocol.{ItemPredicate, ItemStack, ItemTypes, PotionContents}
 
   # A placed stand's totals start at 0; a saved one without them reads 400
   # and 20 (`loadAdditional`).
@@ -74,8 +75,23 @@ defmodule Valimc.Blocks.Brewing do
   @doc "Whether `stack` fuels a stand (its `brewing_fuel` component)."
   def fuel?(stack), do: fuel(stack) != nil
 
-  defp fuel(%ItemStack{item_id: id, removed: removed}) do
-    if MapSet.member?(removed, "minecraft:brewing_fuel"), do: nil, else: @fuels[id]
+  # `{uses, speed}`; fewer than no uses are none.
+  defp fuel(%ItemStack{item_id: id, removed: removed, components: components} = stack) do
+    of = fn field, at, default ->
+      stock = &elem(@fuels[&1], at)
+      ItemNumber.resolve(stack, "minecraft:brewing_fuel", field, Map.keys(@fuels), stock, default)
+    end
+
+    cond do
+      MapSet.member?(removed, "minecraft:brewing_fuel") ->
+        nil
+
+      Map.has_key?(components, "minecraft:brewing_fuel") ->
+        {max(of.("uses", 0, 0), 0), of.("speed_multiplier", 1, 1.0)}
+
+      true ->
+        @fuels[id]
+    end
   end
 
   defp fuel(_), do: nil
@@ -92,9 +108,16 @@ defmodule Valimc.Blocks.Brewing do
 
   def brew(_, _), do: nil
 
-  # `PotionsPredicate`: no demand, any contents or one of these potions.
+  # `PotionsPredicate`: no demand, any contents or one of these potions, and what
+  # is asked of the effects.
   defp holds?(nil, _stack), do: true
   defp holds?(:any, stack), do: ItemStack.has_component?(stack, "minecraft:potion_contents")
+
+  defp holds?({potions, effects}, stack) do
+    holds?(potions, stack) and
+      ItemPredicate.matches?(effects, &ItemPredicate.component(stack, &1))
+  end
+
   defp holds?(potions, stack), do: MapSet.member?(potions, potion(stack))
 
   # The potion of a stack's contents, its own or its item's default.
@@ -157,7 +180,9 @@ defmodule Valimc.Blocks.Brewing do
 
         brewable and stand.fuel > 0 ->
           speed = if stand.speed > 0.0, do: stand.speed, else: 1.0
-          time = ceil(Valimc.Data.Float32.round(400.0 / speed))
+
+          time =
+            ceil(Valimc.Data.Float32.round(min(400.0 / speed, @int_max * 1.0))) |> min(@int_max)
 
           stand = %{
             stand

@@ -1,4 +1,4 @@
-defmodule Valimc.Commands.LootData.Fields do
+defmodule Valimc.Protocol.DataFields do
   @moduledoc """
   Reading loot data: a file's JSON or a command's SNBT, both as a tag.
 
@@ -6,7 +6,8 @@ defmodule Valimc.Commands.LootData.Fields do
   `Valimc.Commands.LootData.read/2` turns into an error. A name of another
   element stays one, `{:ref, registry, id}`.
   """
-  alias Valimc.Commands.LootData.{Floats, Registries}
+  alias Valimc.Text.JavaFloat, as: Floats
+  alias Valimc.Protocol.DataRegistries, as: Registries
   alias Valimc.Data.NBT
   alias Valimc.Protocol.ItemData
   alias Valimc.Text.Identifier

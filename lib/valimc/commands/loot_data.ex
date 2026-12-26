@@ -16,7 +16,8 @@ defmodule Valimc.Commands.LootData do
   """
   alias Valimc.Blocks.Loot
   alias Valimc.Commands.LootData.{Conditions, Context, Draws, Modifiers, Numbers}
-  alias Valimc.Commands.LootData.{Registries, SlotSources, Tables}
+  alias Valimc.Commands.LootData.{SlotSources, Tables}
+  alias Valimc.Protocol.DataRegistries, as: Registries
   alias Valimc.Data.{Facts, Tags}
   alias Valimc.Native
   alias Valimc.Player.PlayerList

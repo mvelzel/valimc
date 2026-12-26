@@ -13,12 +13,32 @@ defmodule Valimc.Blocks.CookingRecipes do
 
   @doc """
   Smelting (furnace) results by input item name (`furnace_smelt` in loot
-  tables): `[name, count]` of what a furnace makes of each item it takes.
+  tables): `[name, count, patched]` of what a furnace makes of each item it
+  takes, `patched` where that has components of its own (`patched/2`).
   """
   def smelting(table \\ Recipes.table()) do
     for {item, %{result: %ItemStack{} = result}} <- table.cooking.smelting,
         into: %{},
-        do: {ItemTypes.item(item)["name"], [ItemTypes.item(result.item_id)["name"], result.count]}
+        do:
+          {ItemTypes.item(item)["name"],
+           [ItemTypes.item(result.item_id)["name"], result.count, patched?(result)]}
+  end
+
+  defp patched?(%ItemStack{components: components, removed: removed}),
+    do: components != %{} or MapSet.size(removed) > 0
+
+  @doc "`stack`, loot smelted from `item`, with the components its recipe gives."
+  def smelted(%ItemStack{} = stack, item) do
+    case Recipes.cooking(:smelting, ItemTypes.id(item)) do
+      %{result: %ItemStack{} = made} ->
+        components = Map.merge(made.components, stack.components)
+        own = MapSet.new(Map.keys(stack.components))
+        removed = made.removed |> MapSet.difference(own) |> MapSet.union(stack.removed)
+        %{stack | components: components, removed: removed}
+
+      _ ->
+        stack
+    end
   end
 
   @doc "The experience of the cooking recipe `name`, a furnace's credit; `:error` once it is gone."
@@ -32,7 +52,7 @@ defmodule Valimc.Blocks.CookingRecipes do
   @doc "The recipe for `stack` in the furnace block `state`, with its time at the fuel's `speed`."
   def find(stack, state, speed \\ 1.0) do
     with {:ok, kind} <- Map.fetch(@contexts, state),
-         true <- speed in [0.0, 1.0, 2.0] do
+         true <- is_float(speed) do
       lookup(stack, elem(@types, kind), speed)
     else
       :error -> {:error, :unsupported_furnace_context}
@@ -69,7 +89,7 @@ defmodule Valimc.Blocks.CookingRecipes do
 
   # `getTotalCookTime`.
   defp ticks(time, speed) when speed > 0.0,
-    do: ceil(Float32.round(Float32.round(time) / speed))
+    do: ceil(Float32.round(min(Float32.round(time) / speed, 2_147_483_520.0)))
 
   defp ticks(time, _speed), do: time
 end

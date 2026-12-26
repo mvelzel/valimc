@@ -164,7 +164,7 @@ defmodule Valimc.Commands.Datapacks do
     # A loot table smelts as the recipes say.
     {use_loot, bad} = loot(chosen, tags, CookingRecipes.smelting(recipes))
     refused("loot table", bad)
-    changed = TagSwap.prepare(tags)
+    changed = TagSwap.prepare(tags, recipes)
 
     TagSwap.commit(changed, fn ->
       :ok = Recipes.use_table(recipes)

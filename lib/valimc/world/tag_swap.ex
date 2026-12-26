@@ -22,6 +22,7 @@ defmodule Valimc.World.TagSwap do
   require Logger
   alias Valimc.Data.{BlockFacts, Tags}
   alias Valimc.Entity.MobFacts
+  alias Valimc.Menus.Recipes
   alias Valimc.Native
   alias Valimc.Protocol.Data
   alias Valimc.World.{BlockRules, Spawning}
@@ -30,14 +31,19 @@ defmodule Valimc.World.TagSwap do
   @tries 5
   @retire_ms 61_000
 
-  @doc "What `commit/2` swaps in for `tags`, or nil when they are in force already."
-  def prepare(tags) do
-    if tags != Tags.in_force() do
+  @doc """
+  What `commit/2` swaps in for `tags` and the `recipes` that come with them, or
+  nil when nothing of it changes: the recipes say what lambs dyed sheep have.
+  """
+  def prepare(tags, recipes \\ Recipes.table()) do
+    mixes = MobFacts.sheep_mixes(recipes)
+
+    if tags != Tags.in_force() or mixes != MobFacts.sheep_mixes() do
       # Every name vanilla has: a rule asks for an empty tag, not for a missing one.
       facts = Tags.complete(tags)
       BlockFacts.install!(facts)
       Spawning.install!(facts)
-      MobFacts.install!(facts)
+      MobFacts.install!(facts, mixes)
 
       %{
         values: Tags.prepare(tags),

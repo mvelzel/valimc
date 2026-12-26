@@ -15,7 +15,7 @@ defmodule Valimc.Menus.Recipes.Parser do
   """
   alias Valimc.Data.{Float32, PotionTypes}
   alias Valimc.Menus.Recipes.Display
-  alias Valimc.Protocol.{Data, ItemData, ItemStack, ItemTypes, Wire}
+  alias Valimc.Protocol.{Data, ItemData, ItemPredicate, ItemStack, ItemTypes, Wire}
   alias Valimc.Text
   alias Valimc.Text.Identifier
 
@@ -404,7 +404,8 @@ defmodule Valimc.Menus.Recipes.Parser do
   end
 
   # `PotionIngredient`: an ingredient, and the potions it asks for by number, or
-  # `:any` for one of a potion's items whatever it holds.
+  # `:any` for one of a potion's items whatever it holds; with what it asks of the
+  # effects, both and a test of `Valimc.Protocol.ItemPredicate`.
   defp potion_ingredient(form, key) do
     case form[key] do
       %{"item" => item} = given ->
@@ -417,7 +418,18 @@ defmodule Valimc.Menus.Recipes.Parser do
 
   defp potions(nil), do: nil
 
-  defp potions(%{"potions" => "#" <> tag} = given) when not is_map_key(given, "effects") do
+  # The effects a potion has beside, as a test of its contents.
+  defp potions(%{"effects" => _} = given) do
+    {effects, given} = Map.split(given, ["effects"])
+    tag = Text.from_json(%{"minecraft:potion_contents" => effects})
+
+    case ItemPredicate.catching(fn -> ItemPredicate.partial!(tag) end) do
+      {:ok, tests} -> {potions(given), tests}
+      {:error, reason} -> refuse(reason)
+    end
+  end
+
+  defp potions(%{"potions" => "#" <> tag}) do
     tag = identifier(tag, "tag")
     MapSet.new(Data.tags()["minecraft:potion"][tag] || refuse("no potion tag #{tag}"))
   end
@@ -425,15 +437,13 @@ defmodule Valimc.Menus.Recipes.Parser do
   defp potions(%{"potions" => name} = given) when is_binary(name),
     do: potions(%{given | "potions" => [name]})
 
-  defp potions(%{"potions" => names} = given)
-       when is_list(names) and not is_map_key(given, "effects") do
+  defp potions(%{"potions" => names}) when is_list(names) do
     MapSet.new(names, fn name ->
       name = identifier(name, "potion")
       PotionTypes.find(name) || refuse("no potion #{name}")
     end)
   end
 
-  defp potions(%{"effects" => _}), do: refuse("potion contents by their effects")
   defp potions(%{}), do: :any
   defp potions(_), do: refuse("bad potion contents")
 

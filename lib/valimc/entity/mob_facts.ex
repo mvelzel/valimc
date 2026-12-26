@@ -50,10 +50,13 @@ defmodule Valimc.Entity.MobFacts do
     :ok
   end
 
-  @doc "Installs what depends on `tags`, in force from `Valimc.World.TagSwap.commit/2` on."
-  def install!(tags) do
+  @doc """
+  Installs what depends on `tags` and on the dyes the recipes mix (`mixes`), in
+  force from `Valimc.World.TagSwap.commit/2` on.
+  """
+  def install!(tags, mixes \\ sheep_mixes()) do
     {:ok, _} =
-      Native.mob_facts_init(ai_facts(tags), %{
+      Native.mob_facts_init(ai_facts(tags, mixes), %{
         ominous_banner: Raiders.ominous_banner(),
         death_protection: death_protection()
       })
@@ -77,7 +80,7 @@ defmodule Valimc.Entity.MobFacts do
   end
 
   @doc "The AI facts' installer map: each file's decoded JSON, or the part the AI reads."
-  def ai_facts(tags) do
+  def ai_facts(tags, mixes \\ sheep_mixes()) do
     ai = TagFacts.read!("registry/ai_facts.json", tags)
     entities = Facts.read!("registry/entity_facts.json")
     combat = TagFacts.read!("registry/combat_facts.json", tags)
@@ -104,7 +107,7 @@ defmodule Valimc.Entity.MobFacts do
       "hostile" => TagFacts.read!("registry/hostile_facts.json", tags),
       "animal" =>
         Map.merge(TagFacts.read!("registry/animal_facts.json", tags), %{
-          "sheep_mixes" => sheep_mixes(),
+          "sheep_mixes" => mixes,
           "goat_horns" => Valimc.Protocol.Instruments.goats(tags)
         }),
       "village" => TagFacts.read!("registry/village_facts.json", tags),
@@ -137,16 +140,19 @@ defmodule Valimc.Entity.MobFacts do
   @colors ~w(white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue
              brown green red black)
 
-  # `findColorMixInRecipes`: the dye a crafting grid of two dyes makes, for
-  # each pair of colours (nil: none), as `[a, b, mixed]` by colour id.
-  defp sheep_mixes do
+  @doc """
+  `findColorMixInRecipes`: the dye a crafting grid of two dyes makes by the
+  recipes of `table`, for each pair of colours (nil: none), as `[a, b, mixed]`
+  by colour id.
+  """
+  def sheep_mixes(table \\ Valimc.Menus.Recipes.table()) do
     dyes = Enum.map(@colors, &ItemTypes.id("minecraft:#{&1}_dye"))
 
     for {a, i} <- Enum.with_index(dyes), {b, j} <- Enum.with_index(dyes) do
       grid = [%ItemStack{item_id: a}, %ItemStack{item_id: b}, nil, nil]
 
       mixed =
-        case Valimc.Menus.Crafting.result(grid) do
+        case Valimc.Menus.Crafting.result(grid, table) do
           {:ok, %ItemStack{item_id: id}} -> Enum.find_index(dyes, &(&1 == id))
           _ -> nil
         end

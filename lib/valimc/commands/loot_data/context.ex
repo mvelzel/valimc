@@ -14,7 +14,7 @@ defmodule Valimc.Commands.LootData.Context do
   """
   alias Valimc.Blocks.BlockData
   alias Valimc.Commands.{EntityData, Slots, Targets}
-  alias Valimc.Commands.LootData.Fields
+  alias Valimc.Protocol.DataFields, as: Fields
   alias Valimc.Data.{ComponentTypes, EntityTypes, NBT, UUID}
   alias Valimc.Protocol.{ItemData, ItemStack}
 

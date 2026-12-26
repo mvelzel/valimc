@@ -44,6 +44,9 @@ pub struct Stack {
     pub additional_trade_cost: Option<i32>,
     /// What `set_components` set that no field above holds (a trim).
     pub components: Vec<(String, Json)>,
+    /// What it was smelted from, where the recipe's result has components of
+    /// its own, which its owner adds (VMC-060a).
+    pub smelted: Option<String>,
 }
 
 /// The components a `Stack` holds in fields of their own.
@@ -95,6 +98,7 @@ impl Stack {
             dyed_color: None,
             additional_trade_cost: None,
             components: Vec::new(),
+            smelted: None,
         }
     }
 
@@ -682,8 +686,9 @@ pub struct Loot {
     instantaneous: HashSet<String>,
     /// Per registry, per tag, its members in order.
     tags: HashMap<String, HashMap<String, Vec<String>>>,
-    /// Furnace (smelting) results and how many, by input item, for `furnace_smelt`.
-    smelting: HashMap<String, (String, i32)>,
+    /// Furnace (smelting) results, how many and whether they have components of
+    /// their own, by input item, for `furnace_smelt`.
+    smelting: HashMap<String, (String, i32, bool)>,
     /// The named predicates (`minecraft:tool/can_silk_touch`...) conditions
     /// refer to.
     predicates: HashMap<String, Json>,
@@ -842,12 +847,16 @@ impl Loot {
         }
         if let Some(smelting) = registries.get("smelting") {
             for (input, made) in smelting.entries()? {
-                let [result, count] = made.as_array()? else {
+                let [result, count, patched] = made.as_array()? else {
                     return Err(format!("what {input} smelts into"));
                 };
                 loot.smelting.insert(
                     input.clone(),
-                    (result.as_str()?.to_string(), count.as_i32()?),
+                    (
+                        result.as_str()?.to_string(),
+                        count.as_i32()?,
+                        patched.as_bool()?,
+                    ),
                 );
             }
         }
@@ -1889,10 +1898,11 @@ impl Loot {
                     return Ok(stack);
                 }
                 match self.smelting.get(&stack.item) {
-                    Some((result, made)) => {
+                    Some((result, made, patched)) => {
                         let count = made * if *use_input_count { stack.count } else { 1 };
                         let mut smelted = Stack::new(result);
                         smelted.count = count.min(self.max_stack(result));
+                        smelted.smelted = patched.then(|| stack.item.clone());
                         smelted
                     }
                     None => stack,

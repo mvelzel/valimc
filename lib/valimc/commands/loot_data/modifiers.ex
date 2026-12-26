@@ -6,19 +6,12 @@ defmodule Valimc.Commands.LootData.Modifiers do
   A stack goes through empty or not (`Valimc.Commands.LootData.Stacks`), as
   what is asked of the random does not depend on it.
   """
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
   alias Valimc.Commands.{ComponentResolver, LootData, Source}
 
-  alias Valimc.Commands.LootData.{
-    Conditions,
-    Context,
-    Draws,
-    Items,
-    Numbers,
-    Registries,
-    Stacks,
-    Tables
-  }
+  alias Valimc.Commands.LootData.{Conditions, Context, Draws, Numbers, Stacks, Tables}
+  alias Valimc.Protocol.ItemPredicate, as: Items
+  alias Valimc.Protocol.DataRegistries, as: Registries
 
   alias Valimc.Data.{Blocks, ComponentTypes, Float32, NBT}
   alias Valimc.Menus.Recipes

@@ -26,7 +26,15 @@ defmodule Valimc.CookingBoundsTest do
     coal = ItemStack.new("coal", 4)
 
     assert CookingFuel.resolve(%{coal | components: %{"minecraft:cooking_fuel" => 1}}, block) ==
-             {:error, :unsupported_cooking_fuel}
+             {:error, :invalid_cooking_fuel}
+
+    # A number of its own, and one of the stock fuels' (VMC-060a).
+    own = %{"burn_time" => {:left, 40}, "speed_multiplier" => {:left, 0.5}}
+
+    assert CookingFuel.resolve(
+             %{ItemStack.new("stone") | components: %{"minecraft:cooking_fuel" => own}},
+             block
+           ) == {:ok, %{burn_ticks: 40, speed_multiplier: 0.5}}
 
     assert CookingFuel.resolve(coal, Data.block("stone")) ==
              {:error, :unsupported_furnace_context}

@@ -1,10 +1,10 @@
-defmodule Valimc.Commands.LootData.Registries do
+defmodule Valimc.Protocol.DataRegistries do
   @moduledoc """
   The names loot data takes from vanilla's registries, and the members of their
   tags in the order vanilla keeps them, which a random choice goes by.
   """
   use Valimc.Data.Tags
-  alias Valimc.Commands.LootData.Fields
+  alias Valimc.Protocol.DataFields, as: Fields
   alias Valimc.Data.{Blocks, BuiltinRegistries, EffectTypes, EntityTypes, PotionTypes, TagFacts}
   alias Valimc.Protocol.Data, as: Registry
   alias Valimc.Protocol.Registries, as: TagRegistries

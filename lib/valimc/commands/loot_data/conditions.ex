@@ -5,19 +5,12 @@ defmodule Valimc.Commands.LootData.Conditions do
 
   What the context does not know makes a condition false, as in vanilla.
   """
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
   alias Valimc.Commands.LootData
 
-  alias Valimc.Commands.LootData.{
-    Attributes,
-    Context,
-    Draws,
-    Entities,
-    Items,
-    Numbers,
-    Places,
-    Registries
-  }
+  alias Valimc.Commands.LootData.{Attributes, Context, Draws, Entities, Numbers, Places}
+  alias Valimc.Protocol.ItemPredicate, as: Items
+  alias Valimc.Protocol.DataRegistries, as: Registries
 
   alias Valimc.Data.{Float32, NBT}
   alias Valimc.World.{Clock, Scoreboard}

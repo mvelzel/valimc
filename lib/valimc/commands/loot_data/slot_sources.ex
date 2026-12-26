@@ -12,9 +12,10 @@ defmodule Valimc.Commands.LootData.SlotSources do
   The counters of limits (`SlotSelector`) go along with the slots in a `state`,
   since one limit counts over several targets.
   """
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
   alias Valimc.Commands.LootData
-  alias Valimc.Commands.LootData.{Context, Draws, Items, Modifiers, Stacks}
+  alias Valimc.Commands.LootData.{Context, Draws, Modifiers, Stacks}
+  alias Valimc.Protocol.ItemPredicate, as: Items
   alias Valimc.Menus.{Bundle, SlotRanges}
   alias Valimc.Protocol.ItemStack
 

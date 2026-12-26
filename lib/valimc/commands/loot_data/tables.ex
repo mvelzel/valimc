@@ -8,18 +8,11 @@ defmodule Valimc.Commands.LootData.Tables do
   table before the next is made, as each may ask for random numbers; `out`
   is the function that takes it.
   """
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
   alias Valimc.Commands.LootData
 
-  alias Valimc.Commands.LootData.{
-    Conditions,
-    Draws,
-    Items,
-    Modifiers,
-    Numbers,
-    SlotSources,
-    Stacks
-  }
+  alias Valimc.Commands.LootData.{Conditions, Draws, Modifiers, Numbers, SlotSources, Stacks}
+  alias Valimc.Protocol.ItemPredicate, as: Items
 
   alias Valimc.Protocol.ItemStack
 

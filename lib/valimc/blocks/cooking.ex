@@ -5,6 +5,8 @@ defmodule Valimc.Blocks.Cooking do
   alias Valimc.Protocol.ItemStack
   alias Valimc.Blocks.CookingFuel
   alias Valimc.Blocks.CookingItems
+
+  @int_max 2_147_483_647
   defstruct slots: {nil, nil, nil}, burn_left: 0, burn_total: 0, progress: 0, total: 0, speed: 1.0
 
   @doc "Apply externally changed slots before joint admission; no ticking, recipe-use or award effects."
@@ -158,7 +160,7 @@ defmodule Valimc.Blocks.Cooking do
     do: {:ok, state, %{lit: state.burn_left > 0, drops: drops, completed: completed}}
 
   # A recipe of a data pack may take any time.
-  defp integer?(value), do: is_integer(value) and value in -2_147_483_648..2_147_483_647
+  defp integer?(value), do: is_integer(value) and value in -2_147_483_648..@int_max
 
   @doc false
   def valid?(%__MODULE__{} = state) do
@@ -183,8 +185,8 @@ defmodule Valimc.Blocks.Cooking do
 
         _ ->
           false
-      end) and is_integer(state.burn_left) and state.burn_left in 0..20_000 and
-      is_integer(state.burn_total) and state.burn_total in 0..20_000 and
-      integer?(state.progress) and integer?(state.total) and state.speed in [1.0, 2.0]
+      end) and is_integer(state.burn_left) and state.burn_left in 0..@int_max and
+      is_integer(state.burn_total) and state.burn_total in 0..@int_max and
+      integer?(state.progress) and integer?(state.total) and is_float(state.speed)
   end
 end

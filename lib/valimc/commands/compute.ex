@@ -7,7 +7,8 @@ defmodule Valimc.Commands.Compute do
   """
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Commands.{Feedback, SlotWork, Source, Targets}
-  alias Valimc.Commands.LootData.{Floats, Numbers}
+  alias Valimc.Commands.LootData.Numbers
+  alias Valimc.Text.JavaFloat, as: Floats
   alias Valimc.Data.NBT
   alias Valimc.Text
   alias Valimc.Text.Error

@@ -6,11 +6,11 @@ defmodule Valimc.Commands.LootData.Stacks do
   An empty stack is one of air or with a count under 1; it keeps its item, as
   vanilla's does, since a later function may count it up again.
   """
-  import Valimc.Commands.LootData.Fields, only: [refuse!: 1]
+  import Valimc.Protocol.DataFields, only: [refuse!: 1]
 
   alias Valimc.Data.NBT
   alias Valimc.Menus.Bundle
-  alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes}
+  alias Valimc.Protocol.{ItemData, ItemPredicate, ItemStack, ItemTypes}
 
   @air ItemTypes.id("minecraft:air")
   @holders ~w(minecraft:container minecraft:bundle_contents minecraft:charged_projectiles)
@@ -46,12 +46,7 @@ defmodule Valimc.Commands.LootData.Stacks do
   end
 
   @doc "The component `name` as a tag, or nil."
-  def get(stack, name) do
-    case ItemStack.component(stack, name) do
-      value when value in [nil, :unknown] -> nil
-      value -> ItemData.component_tag(name, value)
-    end
-  end
+  defdelegate get(stack, name), to: ItemPredicate, as: :component
 
   @doc "`stack` with the component `name` that a tag describes, or without it for nil."
   def put(stack, name, nil) do

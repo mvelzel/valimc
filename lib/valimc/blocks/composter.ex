@@ -14,6 +14,7 @@ defmodule Valimc.Blocks.Composter do
   emptied.
   """
   use Valimc.Data.Facts, "registry/composter_facts.json"
+  alias Valimc.Blocks.ItemNumber
   alias Valimc.Data.Blocks
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
@@ -38,17 +39,41 @@ defmodule Valimc.Blocks.Composter do
   @doc "The state of a composter at `level`."
   def state(level), do: Map.fetch!(@levels, level)
 
-  @doc "The chance in a hundred that one of `stack` adds a layer; nil for what does not compost."
-  def chance(%ItemStack{item_id: item, removed: removed}) do
-    if not MapSet.member?(removed, @component), do: @by_item[item]
+  @doc """
+  The chance in a hundred that one of `stack` adds a layer, `{:layers, n}` for
+  one a command gave a number of them; nil for what does not compost.
+  """
+  def chance(%ItemStack{item_id: item, removed: removed, components: components} = stack) do
+    cond do
+      MapSet.member?(removed, @component) -> nil
+      not Map.has_key?(components, @component) -> @by_item[item]
+      match?({:left, _}, components[@component]["layers"]) -> {:layers, layers(stack)}
+      true -> layers(stack)
+    end
   end
 
   def chance(nil), do: nil
+
+  defp layers(stack) do
+    ItemNumber.resolve(
+      stack,
+      @component,
+      "layers",
+      Map.keys(@by_item),
+      &@by_item[&1],
+      {:layers, 0}
+    )
+  end
 
   @doc """
   One item of `chance` put in a composter that takes one, with a `roll` of
   0..99: `{state, data}`, its state then and the fill event's data.
   """
+  def fill(state, {:layers, n}, _roll) when n > 0,
+    do: {state(min(level(state) + n, @full)), 1}
+
+  def fill(state, {:layers, _}, _roll), do: {state, 0}
+
   def fill(state, chance, roll) do
     level = level(state)
     if level == 0 or roll < chance, do: {state(level + 1), 1}, else: {state, 0}

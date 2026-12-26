@@ -8,9 +8,10 @@ defmodule Valimc.Commands.LootData.Numbers do
   number, which then counts as 0; what was drawn before stays drawn.
   """
   import Bitwise
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
   alias Valimc.Commands.LootData
-  alias Valimc.Commands.LootData.{Attributes, Conditions, Context, Draws, Floats}
+  alias Valimc.Commands.LootData.{Attributes, Conditions, Context, Draws}
+  alias Valimc.Text.JavaFloat, as: Floats
   alias Valimc.Data.{Mth, NBT}
   alias Valimc.Text.NbtPath
   alias Valimc.World.{CommandStorage, Scoreboard}

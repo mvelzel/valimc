@@ -1,4 +1,4 @@
-defmodule Valimc.Commands.LootData.Floats do
+defmodule Valimc.Text.JavaFloat do
   @moduledoc """
   Java's `float` arithmetic with its infinities and NaN, which Erlang's floats
   have not: `:infinity`, `:neg_infinity` and `:nan`. Every result is rounded to 32

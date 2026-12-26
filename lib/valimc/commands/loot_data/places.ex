@@ -8,11 +8,12 @@ defmodule Valimc.Commands.LootData.Places do
   (`Valimc.World.Region.place/3`), while the owner itself, dropping something in play,
   cannot answer its own call; what it does not know then does not match.
   """
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
   alias Valimc.Blocks.{Beehive, BlockData}
   alias Valimc.Blocks.BlockEntityTypes, as: Types
   alias Valimc.Commands.EntityData
-  alias Valimc.Commands.LootData.{Items, Registries}
+  alias Valimc.Protocol.ItemPredicate, as: Items
+  alias Valimc.Protocol.DataRegistries, as: Registries
   alias Valimc.Data.{BlockFacts, Blocks, Grid, NBT}
   alias Valimc.Player.Advancements.Checks
   alias Valimc.Protocol.Data, as: Registry

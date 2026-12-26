@@ -7,15 +7,15 @@ defmodule Valimc.Menus.Crafting do
   alias Valimc.Menus.Recipes
   alias Valimc.Menus.Recipes.{Assembly, Rules, Table}
 
-  @doc "What `grid` makes: `{:ok, stack}` or `:none`."
-  def result(grid) do
-    with {:ok, _name, result} <- recipe(grid), do: {:ok, result}
+  @doc "What `grid` makes by the recipes of `table`: `{:ok, stack}` or `:none`."
+  def result(grid, table \\ Recipes.table()) do
+    with {:ok, _name, result} <- recipe(grid, table), do: {:ok, result}
   end
 
   @doc "The recipe of a grid and its result: `{:ok, name, stack}` or `:none`."
-  def recipe(grid) do
+  def recipe(grid, table \\ Recipes.table()) do
     with %{} = input <- Rules.input(grid),
-         %{} = recipe <- Table.crafting(Recipes.table(), input),
+         %{} = recipe <- Table.crafting(table, input),
          %{} = result <- Assembly.assemble(recipe, input) do
       {:ok, recipe.name, result}
     else

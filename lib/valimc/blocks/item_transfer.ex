@@ -16,7 +16,7 @@ defmodule Valimc.Blocks.ItemTransfer do
   """
   use Valimc.Data.Tags
   alias Valimc.Blocks.{Brewing, Composter, Cooking}
-  alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
+  alias Valimc.Protocol.{Data, ItemStack}
 
   @bucket Data.item("bucket")
   tagged(bottom_takeable(tags),
@@ -291,11 +291,5 @@ defmodule Valimc.Blocks.ItemTransfer do
   def put(%{slots: slots} = entry, slot, stack, _block),
     do: %{entry | slots: put_elem(slots, slot, stack)}
 
-  # `has(DataComponents.COOKING_FUEL)`; a patched fuel ValiMC cannot burn is
-  # refused.
-  defp fuel?(%ItemStack{item_id: item, components: components, removed: removed}) do
-    not Map.has_key?(components, "minecraft:cooking_fuel") and
-      not MapSet.member?(removed, "minecraft:cooking_fuel") and
-      MapSet.member?(ItemTypes.defaults(item).present, "minecraft:cooking_fuel")
-  end
+  defp fuel?(stack), do: ItemStack.has_component?(stack, "minecraft:cooking_fuel")
 end

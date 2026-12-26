@@ -93,6 +93,15 @@ defmodule Valimc.Blocks.Chest do
     end
   end
 
+  @doc "Whether a chest that turns from state `a` to `b` stays the same container."
+  def same_entity?(a, b) do
+    case {block_name(a), block_name(b)} do
+      {nil, _} -> false
+      {name, name} -> true
+      _ -> copper_stage(a) != nil and copper_stage(b) != nil
+    end
+  end
+
   @doc "A chest state's block name (`chest`, `waxed_exposed_copper_chest`), or nil."
   def block_name(state), do: @states[state]["block"]
 

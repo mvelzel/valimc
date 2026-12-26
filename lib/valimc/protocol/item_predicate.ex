@@ -1,4 +1,4 @@
-defmodule Valimc.Commands.LootData.Items do
+defmodule Valimc.Protocol.ItemPredicate do
   @moduledoc """
   What an item, or anything else with components, is tested by: vanilla's
   `ItemPredicate` and `DataComponentMatchers`.
@@ -6,10 +6,10 @@ defmodule Valimc.Commands.LootData.Items do
   Components are asked for by name and read as tags, so that a stack, an entity
   and a block entity are tested alike: `matches?/2` takes the function that gives one.
   """
-  import Valimc.Commands.LootData.Fields
-  alias Valimc.Commands.LootData.{Registries, Stacks}
+  import Valimc.Protocol.DataFields
+  alias Valimc.Protocol.DataRegistries, as: Registries
   alias Valimc.Data.{EffectTypes, NBT, PotionTypes}
-  alias Valimc.Protocol.{ItemStack, PotionContents}
+  alias Valimc.Protocol.{ItemData, ItemStack, ItemTypes, PotionContents}
   alias Valimc.Text.{Reader, Snbt}
 
   @any {nil, nil}
@@ -211,13 +211,30 @@ defmodule Valimc.Commands.LootData.Items do
 
   # ## Asking
 
+  @doc "What `read` throws for data that is not right, as `{:error, reason}`, else `{:ok, term}`."
+  def catching(read) do
+    {:ok, read.()}
+  catch
+    {:refused, reason} -> {:error, reason}
+  end
+
   @doc "Whether `stack`, nil for none, passes the item predicate `test`."
   def passes?({:item, items, count, matchers}, stack) do
-    empty = Stacks.empty?(stack)
+    empty = stack == nil or stack.count < 1 or stack.item_id == ItemTypes.id("minecraft:air")
 
-    (items == nil or if(empty, do: "minecraft:air", else: Stacks.name(stack)) in items) and
+    (items == nil or if(empty, do: "minecraft:air", else: name(stack)) in items) and
       within?(count, if(empty, do: 0, else: stack.count)) and
-      matches?(matchers, if(empty, do: fn _ -> nil end, else: &Stacks.get(stack, &1)))
+      matches?(matchers, if(empty, do: fn _ -> nil end, else: &component(stack, &1)))
+  end
+
+  defp name(stack), do: ItemTypes.item(stack.item_id)["name"]
+
+  @doc "The component `name` of `stack` as a tag, or nil."
+  def component(stack, name) do
+    case ItemStack.component(stack, name) do
+      value when value in [nil, :unknown] -> nil
+      value -> ItemData.component_tag(name, value)
+    end
   end
 
   @doc "Whether components pass `matchers!/1`'s tests; `get` gives one by its name, or nil."
@@ -355,7 +372,7 @@ defmodule Valimc.Commands.LootData.Items do
   defp held(tag) do
     for item <- items(tag) do
       item = with {:compound, %{"slot" => _, "item" => item}} <- item, do: item
-      {:ok, stack} = Valimc.Protocol.ItemData.stack(item)
+      {:ok, stack} = ItemData.stack(item)
       stack
     end
   end

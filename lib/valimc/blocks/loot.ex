@@ -515,11 +515,19 @@ defmodule Valimc.Blocks.Loot do
       {:compound, %{"count" => {:int, count}}}, {:ok, acc} when count < 1 ->
         {:cont, {:ok, [nil | acc]}}
 
-      tag, {:ok, acc} ->
-        case ItemData.stack(tag) do
-          {:ok, stack} -> {:cont, {:ok, [stack && ItemStack.normalize(stack) | acc]}}
-          {:unsupported, names} -> {:halt, {:error, {:unsupported_components, names}}}
-          {:error, reason} -> {:halt, {:error, reason}}
+      {:compound, fields}, {:ok, acc} ->
+        {smelted, fields} = Map.pop(fields, "smelted")
+
+        case ItemData.stack({:compound, fields}) do
+          {:ok, stack} ->
+            stack = if smelted, do: CookingRecipes.smelted(stack, elem(smelted, 1)), else: stack
+            {:cont, {:ok, [stack && ItemStack.normalize(stack) | acc]}}
+
+          {:unsupported, names} ->
+            {:halt, {:error, {:unsupported_components, names}}}
+
+          {:error, reason} ->
+            {:halt, {:error, reason}}
         end
     end)
     |> case do

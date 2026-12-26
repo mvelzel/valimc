@@ -7,10 +7,12 @@ defmodule Valimc.Commands.LootData.Entities do
   published view and, for a player, its session say what it is. In play its owner is the
   one that asks: then what another process would have to be asked does not match.
   """
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
 
   alias Valimc.Commands.{EntityData, Relations, Remote, Source, Targets}
-  alias Valimc.Commands.LootData.{Context, Items, Places, Registries}
+  alias Valimc.Commands.LootData.{Context, Places}
+  alias Valimc.Protocol.ItemPredicate, as: Items
+  alias Valimc.Protocol.DataRegistries, as: Registries
   alias Valimc.Data.{BlockFacts, EffectTypes, EntityTypes, Float32, NBT}
   alias Valimc.Entity.Raiders
   alias Valimc.Living.Attributes

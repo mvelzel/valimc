@@ -3,7 +3,7 @@ defmodule Valimc.Commands.LootData.Attributes do
   What loot conditions and numbers ask of environment attributes (VMC-053r8):
   `environment_attribute_check` and `environment_attribute`.
   """
-  import Valimc.Commands.LootData.Fields
+  import Valimc.Protocol.DataFields
   alias Valimc.Data.{AttributeValues, Environment}
   alias Valimc.Protocol.RegistryFormats.Environment, as: Forms
   alias Valimc.Protocol.RegistryFormats.Reader

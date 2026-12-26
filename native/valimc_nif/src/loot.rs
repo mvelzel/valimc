@@ -185,7 +185,7 @@ fn list_term<'a>(env: Env<'a>, tags: Vec<Term<'a>>) -> Term<'a> {
 }
 
 /// A loot stack as an item tag (`{id, count, components}` as world files
-/// store it).
+/// store it), with what it was `smelted` from where that adds to it.
 fn loot_stack<'a>(env: Env<'a>, stack: &valimc_core::loot::Stack) -> Term<'a> {
     let mut components: Vec<(&str, Term<'a>)> = Vec::new();
     let levels = |list: &Vec<(String, i32)>| {
@@ -310,6 +310,9 @@ fn loot_stack<'a>(env: Env<'a>, stack: &valimc_core::loot::Stack) -> Term<'a> {
     ];
     if !components.is_empty() {
         fields.push(("components", nbt_compound(env, components)));
+    }
+    if let Some(item) = &stack.smelted {
+        fields.push(("smelted", nbt_string(env, item)));
     }
     nbt_compound(env, fields)
 }

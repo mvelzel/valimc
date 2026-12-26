@@ -563,11 +563,5 @@ defmodule Valimc.Menus.Menu do
       else: @equipment[ItemTypes.item(stack.item_id)["equipment_slot"]]
   end
 
-  # A stack that explicitly patches its fuel component is not modelled yet.
-  defp fuel?(%ItemStack{item_id: item, components: components, removed: removed}) do
-    if Map.has_key?(components, "minecraft:cooking_fuel"), do: throw(:unsupported_cooking_fuel)
-
-    not MapSet.member?(removed, "minecraft:cooking_fuel") and
-      MapSet.member?(ItemTypes.defaults(item).present, "minecraft:cooking_fuel")
-  end
+  defp fuel?(stack), do: ItemStack.has_component?(stack, "minecraft:cooking_fuel")
 end
