@@ -165,10 +165,12 @@ defmodule Valimc.Commands.Datapacks do
     {use_loot, bad} = loot(chosen, tags, CookingRecipes.smelting(recipes))
     refused("loot table", bad)
     changed = TagSwap.prepare(tags)
+    use_requirements = LootData.Requirements.prepare(tags)
 
     TagSwap.commit(changed, fn ->
       :ok = Recipes.use_table(recipes)
       :ok = use_loot.()
+      use_requirements.()
     end)
 
     # Functions hold what these name.

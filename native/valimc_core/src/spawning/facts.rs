@@ -7,7 +7,7 @@
 
 use crate::worldgen::json::Json;
 use crate::worldgen::providers::IntProvider;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// `MobCategory` in vanilla's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -196,15 +196,19 @@ pub struct Spawner {
     pub count: IntProvider,
 }
 
+/// What spawns somewhere (`MobSpawnSettings`).
 #[derive(Clone, Debug, Default)]
-pub struct BiomeFacts {
+pub struct Mobs {
     /// Per category its weighted spawners and their total weight.
     pub spawns: [Vec<Spawner>; 8],
     pub totals: [i32; 8],
     /// Per type its energy budget and charge (`MobSpawnCost`).
     pub costs: HashMap<u16, (f64, f64)>,
-    pub creature_probability: f32,
-    /// Biome tags the rules read.
+}
+
+/// The biome tags the rules read.
+#[derive(Clone, Debug, Default)]
+pub struct BiomeFacts {
     pub reduced_water_ambient: bool,
     pub polar_alternate: bool,
     pub tropical_any_height: bool,
@@ -218,6 +222,8 @@ pub struct DimensionFacts {
     pub block_light_limit: i32,
     pub ambient_light: f32,
     pub ceiling: bool,
+    /// What spawns there by `Facts::mobs`, one after another as its timelines have it.
+    pub mobs: Vec<usize>,
 }
 
 /// Spawn word bits by name (the oracle's `bit_names` order is checked at install).
@@ -301,6 +307,11 @@ pub struct Facts {
     pub types: Vec<Option<TypeFacts>>,
     /// By biome registry id.
     pub biomes: Vec<BiomeFacts>,
+    /// What spawns in each biome (`natural_mob_spawns`): one of these for each that the
+    /// dimensions have.
+    pub mobs: Vec<Vec<Mobs>>,
+    /// The types with a spawn cost somewhere: only their mobs carry potential charges.
+    pub charged: HashSet<u16>,
     pub dimensions: HashMap<String, DimensionFacts>,
     /// Per state: 0 never, 1 every type, 2 ocelots and parrots, 3 polar
     /// bears, 4 fire-immune types (`isValidSpawn`).
@@ -320,6 +331,12 @@ impl Facts {
         self.biomes
             .get(id as usize)
             .unwrap_or(&self.biomes[self.plains as usize])
+    }
+
+    /// What spawns in `dimension` as the `turn`th of its timelines has it.
+    pub fn mobs(&self, dimension: &DimensionFacts, turn: usize) -> Result<&[Mobs], String> {
+        let list = dimension.mobs.get(turn).and_then(|&i| self.mobs.get(i));
+        Ok(list.ok_or("no such turn of what spawns")?)
     }
 
     pub fn word(&self, state: u16) -> u64 {
@@ -346,7 +363,7 @@ impl Facts {
     }
 
     /// Parse the assembled facts (see the module doc for the sources):
-    /// `{categories, types, biomes, biome_tags, dimensions, states}`.
+    /// `{categories, types, biomes, biome_tags, mobs, dimensions, states}`.
     pub fn parse(json: &Json) -> Result<Facts, String> {
         let mut categories = [CategoryFacts {
             max: -1,
@@ -491,8 +508,7 @@ impl Facts {
             if name == "minecraft:plains" {
                 plains = Some(id);
             }
-            let mut facts = BiomeFacts {
-                creature_probability: b.field("creature_probability")?.as_f64()? as f32,
+            let facts = BiomeFacts {
                 reduced_water_ambient: tagged("minecraft:reduce_water_ambient_spawns", id),
                 polar_alternate: tagged("minecraft:polar_bears_spawn_on_alternate_blocks", id),
                 tropical_any_height: tagged(
@@ -501,25 +517,26 @@ impl Facts {
                 ),
                 frequent_drowned: tagged("minecraft:more_frequent_drowned_spawns", id),
                 surface_slimes: tagged("minecraft:allows_surface_slime_spawns", id),
-                ..BiomeFacts::default()
             };
-            for (category, list) in object(b.field("spawns")?)? {
-                let c = Category::of(category)?.index();
-                let (spawns, total) = spawners(list, &by_name)?;
-                facts.spawns[c] = spawns;
-                facts.totals[c] = total;
-            }
-            for (kind, cost) in object(b.field("costs")?)? {
-                let kind = *by_name.get(kind).ok_or("spawn cost of an unknown type")?;
-                let cost = cost.as_array()?;
-                facts
-                    .costs
-                    .insert(kind, (cost[0].as_f64()?, cost[1].as_f64()?));
-            }
             if biomes.len() <= id as usize {
                 biomes.resize(id as usize + 1, BiomeFacts::default());
             }
             biomes[id as usize] = facts;
+        }
+
+        let mut mobs = Vec::new();
+        let mut charged = HashSet::new();
+        for listed in json.field("mobs")?.as_array()? {
+            let mut by_biome = vec![Mobs::default(); biomes.len()];
+            for row in listed.as_array()? {
+                let row = row.as_array()?;
+                let at = by_biome
+                    .get_mut(row[0].as_i32()? as usize)
+                    .ok_or("spawns of an unknown biome")?;
+                *at = settings(&row[1], &row[2], &by_name)?;
+                charged.extend(at.costs.keys());
+            }
+            mobs.push(by_biome);
         }
 
         let mut dimensions = HashMap::new();
@@ -531,6 +548,12 @@ impl Facts {
                     block_light_limit: d.field("block_light_limit")?.as_i32()?,
                     ambient_light: d.field("ambient_light")?.as_f64()? as f32,
                     ceiling: d.field("ceiling")?.as_bool()?,
+                    mobs: d
+                        .field("mobs")?
+                        .as_array()?
+                        .iter()
+                        .map(|i| i.as_i32().map(|i| i as usize))
+                        .collect::<Result<_, _>>()?,
                 },
             );
         }
@@ -561,6 +584,8 @@ impl Facts {
             fortress,
             types,
             biomes,
+            mobs,
+            charged,
             dimensions,
             valid_spawn,
             words,
@@ -568,6 +593,22 @@ impl Facts {
             plains: plains.ok_or("no plains biome")?,
         })
     }
+}
+
+/// A biome's natural spawns by category and spawn costs by type.
+fn settings(spawns: &Json, costs: &Json, by_name: &HashMap<String, u16>) -> Result<Mobs, String> {
+    let mut mobs = Mobs::default();
+    for (category, list) in object(spawns)? {
+        let c = Category::of(category)?.index();
+        (mobs.spawns[c], mobs.totals[c]) = spawners(list, by_name)?;
+    }
+    for (kind, cost) in object(costs)? {
+        let kind = *by_name.get(kind).ok_or("spawn cost of an unknown type")?;
+        let cost = cost.as_array()?;
+        mobs.costs
+            .insert(kind, (cost[0].as_f64()?, cost[1].as_f64()?));
+    }
+    Ok(mobs)
 }
 
 /// A weighted spawner list, `[type, weight, "constant" | "uniform", min,

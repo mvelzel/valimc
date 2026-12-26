@@ -26,7 +26,7 @@ defmodule Valimc.Living.Interaction do
       if mode == :creative, do: [{"minecraft:creative_mode_block_range", 0.5, 0}], else: []
 
     OwnAttributes.merge(
-      living.attributes,
+      Valimc.Living.attributes(living),
       "minecraft:block_interaction_range",
       @block["default"],
       creative
@@ -44,7 +44,7 @@ defmodule Valimc.Living.Interaction do
       if mode == :creative, do: [{"minecraft:creative_mode_entity_range", 2.0, 0}], else: []
 
     OwnAttributes.merge(
-      living.attributes,
+      Valimc.Living.attributes(living),
       "minecraft:entity_interaction_range",
       @entity["default"],
       creative

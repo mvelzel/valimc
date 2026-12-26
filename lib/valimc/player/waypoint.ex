@@ -53,8 +53,8 @@ defmodule Valimc.Player.Waypoint do
     team = Scoreboard.teams_version()
 
     from =
-      {Armor.equipment(state.inventory), player.living.effects, player.living.attributes,
-       player.pose == :crouching, team, icon(player)}
+      {Armor.equipment(state.inventory), player.living.effects,
+       Valimc.Living.attributes(player.living), player.pose == :crouching, team, icon(player)}
 
     waypoint =
       if from == waypoint.from,

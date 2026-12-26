@@ -10,6 +10,7 @@ use super::mob::{alive, Type};
 use crate::mobs::combat::{self, Event, Rules};
 use crate::mobs::level::Level;
 use crate::mobs::model::{Looked, Mob, NativeMob, Slot};
+use crate::mobs::term::{Value, NIL};
 
 /// How far below its feet the block lies whose material slows or speeds it.
 const FOOTING: f64 = 0.500001;
@@ -57,6 +58,7 @@ pub fn plain(ty: Type, mob: &Mob, on_ground: bool) -> EntityView {
         equipment: worn
             .filter_map(|slot| Some((slot as u8, items::item_id(mob.equipment.get(slot)?)?)))
             .collect(),
+        answers: mob.asked.answers.clone(),
         ..Default::default()
     }
 }
@@ -94,6 +96,7 @@ pub fn tick(rules: &Rules, ty: Type, mob: &mut NativeMob, level: &Level) -> Vec<
     let this = view(rules, ty, mob, level);
     let ctx = Context {
         this: Some(&this),
+        answers: &this.answers,
         ..Default::default()
     };
     for (slot, levels) in planned {
@@ -104,6 +107,47 @@ pub fn tick(rules: &Rules, ty: Type, mob: &mut NativeMob, level: &Level) -> Vec<
         }
     }
     events
+}
+
+/// How many ticks the answers to its enchantments' questions serve a mob.
+const ANSWERED: u8 = 10;
+
+/// Asks the owner of `mob` what the questions of its enchantments are, now and then and where
+/// it `moves`; whether its place waits for the answers, which are there the next tick.
+fn asks(rules: &Rules, mob: &mut NativeMob, moves: bool) -> bool {
+    let engine = &rules.living.enchant;
+    if !engine.asks {
+        return false;
+    }
+    let equipment = &mob.body.mob.equipment;
+    let stacks = Slot::ALL.into_iter().filter_map(|s| equipment.get(s));
+    let mut questions: Vec<Value> = Vec::new();
+    for stack in stacks {
+        questions.extend(engine.questions(&levels(stack)).map(|(q, level)| {
+            Value::tuple([
+                Value::Int(q.number as i64),
+                Value::Int(level.into()),
+                Value::bool(q.strikes),
+            ])
+        }));
+    }
+    let asked = &mut mob.body.mob.asked;
+    if questions.is_empty() {
+        *asked = Default::default();
+        return false;
+    }
+    asked.age = asked.age.saturating_add(1);
+    let waits = moves && asked.age > 1 && !asked.waits;
+    asked.waits = waits;
+    if waits || asked.age > ANSWERED {
+        let question = Value::tuple([Value::atom("ask"), Value::List(questions)]);
+        let at = Value::vec3(mob.position);
+        mob.body
+            .mob
+            .enchanted
+            .push(Value::tuple([question, at, NIL]));
+    }
+    waits
 }
 
 /// `runLocationChangedEffects` where the mob's block or equipment is another than when this
@@ -120,7 +164,8 @@ pub fn moved(
     let worn = &mob.body.mob.equipment;
     let before = mob.body.mob.looked.as_ref();
     let same = |looked: &Looked| looked.block == block && worn.same(&looked.worn);
-    if !landed && before.is_some_and(same) || !alive(&mob.body.mob) {
+    let stays = !landed && before.is_some_and(same);
+    if !alive(&mob.body.mob) || asks(rules, mob, !stays) || stays {
         return events;
     }
     let engine = &rules.living.enchant;
@@ -142,6 +187,7 @@ pub fn moved(
         let this = view(rules, ty, mob, level);
         let ctx = Context {
             this: Some(&this),
+            answers: &this.answers,
             ..Default::default()
         };
         for (slot, levels) in planned {

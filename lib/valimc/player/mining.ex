@@ -217,7 +217,7 @@ defmodule Valimc.Player.Mining do
         state.mining_water,
         state.player.motion.on_ground,
         state.player.living.effects,
-        state.player.living.attributes
+        Valimc.Living.attributes(state.player.living)
       )
 
     {:ok, attempt, events} =

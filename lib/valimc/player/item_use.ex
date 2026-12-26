@@ -292,6 +292,7 @@ defmodule Valimc.Player.ItemUse do
     if source == state.equipment_source do
       state
     else
+      state = Valimc.Player.OwnAttributes.refresh(state)
       equipment = Equipment.capture(state.inventory)
 
       state =

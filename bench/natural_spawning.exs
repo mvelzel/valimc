@@ -89,6 +89,7 @@ env = %{
   thundering: false,
   difficulty: 2,
   slime_chance: 0.0,
+  spawns: 0,
   border: {-29_999_984.0, -29_999_984.0, 29_999_984.0, 29_999_984.0}
 }
 

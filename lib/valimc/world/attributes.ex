@@ -137,6 +137,34 @@ defmodule Valimc.World.Attributes do
     {base, others}
   end
 
+  @doc """
+  What `attribute`, whose value changes at once and not with the weather, is in dimensions
+  of the type `type` under `tags`: the turns its timelines take it through, for each its
+  value in every one of `biomes` (network ids). `turn/3` says which it is in.
+  """
+  def turns(type, attribute, biomes, tags) do
+    steps = __tagged__(:programs, tags) |> Map.fetch!(type) |> Map.fetch!(attribute)
+
+    for changes <- Enum.reduce(Enum.reverse(steps.tracks), [[]], &each_change/2) do
+      Map.new(biomes, fn biome ->
+        start = Map.get(steps.biomes, biome, steps.base)
+        {biome, Enum.reduce(changes, start, &AttributeValues.apply_change(steps.type, &2, &1))}
+      end)
+    end
+  end
+
+  defp each_change({_clock, track}, after_it),
+    do: for(change <- AttributeValues.changes(track), rest <- after_it, do: [change | rest])
+
+  @doc "Which of `turns/4` `attribute` is in at `moment`."
+  def turn(type, attribute, %{clocks: clocks}) do
+    Enum.reduce(steps(type, attribute).tracks, 0, fn {clock, track}, turn ->
+      changes = AttributeValues.changes(track)
+      now = AttributeValues.sample(track, Map.get(clocks, clock, 0))
+      turn * length(changes) + Enum.find_index(changes, &(&1 == now))
+    end)
+  end
+
   defp now(steps, value, %{clocks: clocks, rain: rain, thunder: thunder}) do
     value =
       Enum.reduce(steps.tracks, value, fn {clock, track}, value ->

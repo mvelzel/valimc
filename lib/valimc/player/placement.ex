@@ -394,7 +394,7 @@ defmodule Valimc.Player.Placement do
          {uuid, %{session: %{player: peer}}} <- group.players,
          uuid != own and peer.dimension == dimension,
          (abs(peer.x - x) < 5 and abs(peer.y - y) < 5 and abs(peer.z - z) < 5) or
-           peer.living.attributes != %{},
+           Valimc.Living.PlayerBody.scale(peer) != 1.0,
          peer.game_mode.current != :spectator and peer.living.health.value > 0,
          do: box(peer)
        ), group}

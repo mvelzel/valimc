@@ -1264,6 +1264,7 @@ mod tests {
                     calls: Vec::new(),
                     enchanted: Vec::new(),
                     looked: None,
+                    asked: Default::default(),
                     persistent: false,
                     left_handed: false,
                     can_pick_up_loot: false,

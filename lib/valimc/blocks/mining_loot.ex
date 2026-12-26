@@ -82,7 +82,7 @@ defmodule Valimc.Blocks.MiningLoot do
               Enchant.value(
                 :block_experience,
                 Enchant.levels(tool),
-                %{tool: tool.item_id},
+                %{tool: tool.item_id, stack: tool},
                 sampled
               )
             ),

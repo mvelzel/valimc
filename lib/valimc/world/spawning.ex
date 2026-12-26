@@ -19,7 +19,8 @@ defmodule Valimc.World.Spawning do
   chunk's decoration seed, as vanilla's do.
 
   How dark the sky is and where slimes come at the surface are environment
-  attributes (`Valimc.World.Attributes`), and so is what spawns in a biome.
+  attributes (`Valimc.World.Attributes`), and so is what spawns in a biome: the kernel
+  has it for every turn the dimension's timelines take (VMC-008c7).
 
   Inside structures (VMC-042b) the spawns follow their overrides: the
   starts a chunk references whose structures override spawns stay with the
@@ -49,6 +50,9 @@ defmodule Valimc.World.Spawning do
   alias Valimc.Protocol.Data
   alias Valimc.World.{Attributes, Clock, Dimension, GameEvents, GameRules}
 
+  @spawns "minecraft:gameplay/natural_mob_spawns"
+  @creatures "minecraft:gameplay/creature_world_gen_spawn_probability"
+
   @doc "Install the spawn kernel's facts once per VM (after the block facts)."
   def install! do
     if not :persistent_term.get({__MODULE__, :installed}, false) do
@@ -71,7 +75,13 @@ defmodule Valimc.World.Spawning do
         &{Dimension.name(&1), Environment.dimension_type(Dimension.facts(&1).type)}
       )
 
-    native = SpawnFacts.native(ids, types, tags)
+    spawns =
+      Map.new(Dimension.ids(), fn dimension ->
+        type = Dimension.facts(dimension).type
+        {Dimension.name(dimension), Attributes.turns(type, @spawns, Map.values(ids), tags)}
+      end)
+
+    native = SpawnFacts.native(ids, types, spawns, tags)
     {:ok, _} = Native.spawn_facts_install(Map.put(native, "structures", overrides()))
     :ok
   end
@@ -171,6 +181,7 @@ defmodule Valimc.World.Spawning do
           "minecraft:gameplay/surface_slime_spawn_chance",
           moment
         ),
+      spawns: Attributes.turn(facts.type, @spawns, moment),
       border: {x0, z0, x1, z1}
     }
   end
@@ -438,9 +449,10 @@ defmodule Valimc.World.Spawning do
     else
       env = environment(state.dimension)
       absent = MapSet.to_list(state.generation.absent)
+      chance = Attributes.everywhere(state.dimension, @creatures)
 
       {:ok, spawned} =
-        Native.spawn_generated(state.blocks.ref, [], absent, env, Enum.sort(chunks))
+        Native.spawn_generated(state.blocks.ref, [], absent, env, chance, Enum.sort(chunks))
 
       number = pack_numbers()
 

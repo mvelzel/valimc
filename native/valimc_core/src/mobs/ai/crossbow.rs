@@ -451,7 +451,8 @@ fn shoot(t: &mut Turn, slot: Slot, weapon: &Value, target: &Seen, power: f32) {
             held: None,
         };
         let (living, facts) = (ctx.rules.living, ctx.rules.facts);
-        let wear = durability::hurt_and_break(living, facts, &weapon, cost, &mut draws);
+        let answers = &t.mob.body.mob.asked.answers;
+        let wear = durability::hurt_and_break(living, facts, (&weapon, answers), cost, &mut draws);
         match wear {
             Wear::Worn(next) => {
                 weapon = next;

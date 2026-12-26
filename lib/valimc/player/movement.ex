@@ -33,9 +33,21 @@ defmodule Valimc.Player.Movement do
     if input == state.player.input do
       state
     else
-      player = %{state.player | input: input}
+      player = sprinting(%{state.player | input: input}, state.player.input)
       PlayerList.update(state.connection, player)
       publish_movement_speed(%{state | player: player})
+    end
+  end
+
+  # `setSprinting` gives its modifier anew, though a command took it away.
+  defp sprinting(%{living: living} = player, before) do
+    if Attributes.sprinting?(player.input.shared_flags) and
+         not Attributes.sprinting?(before.shared_flags) do
+      given = [{"minecraft:movement_speed", elem(Attributes.sprint(), 0)}]
+      own = Valimc.Living.OwnAttributes.renew(living.attributes, given)
+      %{player | living: %{living | attributes: own}}
+    else
+      player
     end
   end
 
@@ -43,15 +55,11 @@ defmodule Valimc.Player.Movement do
   def publish_movement_speed(state) do
     effects = state.player.living.effects
     sprint = Attributes.sprinting?(state.player.input.shared_flags)
-    # Soul Speed's while on soul blocks (VMC-037q).
-    enchanted = Valimc.Player.Enchantments.location_modifiers(state, "minecraft:movement_speed")
-    own = state.player.living.attributes
-
+    own = Valimc.Living.attributes(state.player.living)
     frost = frost(state.player)
 
     signature =
-      {Attributes.movement_signature(effects, sprint), enchanted, frost,
-       own["minecraft:movement_speed"]}
+      {Attributes.movement_signature(effects, sprint), frost, own["minecraft:movement_speed"]}
 
     if signature == state.movement_speed_view do
       state
@@ -60,7 +68,7 @@ defmodule Valimc.Player.Movement do
       {id, base, modifiers} = derived.attribute
 
       send_packets(state, [
-        Packets.attribute(state.player.entity_id, {id, base, modifiers ++ enchanted ++ frost})
+        Packets.attribute(state.player.entity_id, {id, base, modifiers ++ frost})
       ])
 
       %{state | movement_speed_view: signature}
@@ -73,7 +81,8 @@ defmodule Valimc.Player.Movement do
 
   @doc false
   def publish_jump_boost(state) do
-    %{effects: effects, attributes: own} = state.player.living
+    %{effects: effects} = living = state.player.living
+    own = Valimc.Living.attributes(living)
     view = {Attributes.jump_boost_level(effects), own["minecraft:safe_fall_distance"]}
 
     if view == state.jump_boost_view do
@@ -88,14 +97,17 @@ defmodule Valimc.Player.Movement do
   @doc false
   def publish_absorption(state) do
     living = state.player.living
-    own = living.attributes["minecraft:max_absorption"]
-    view = {{Attributes.absorption_level(living.effects), own}, living.absorption}
+    own = Valimc.Living.attributes(living)
+
+    view =
+      {{Attributes.absorption_level(living.effects), own["minecraft:max_absorption"]},
+       living.absorption}
 
     if view == state.absorption_view do
       state
     else
       previous = state.absorption_view
-      {:ok, derived} = Attributes.absorption(living.effects, 0.0, living.attributes)
+      {:ok, derived} = Attributes.absorption(living.effects, 0.0, own)
 
       packets =
         if previous == nil or elem(previous, 0) != elem(view, 0),

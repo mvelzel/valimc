@@ -17,9 +17,20 @@ defmodule Valimc.Player.Enchantments do
   """
   import Bitwise, only: [&&&: 2]
   alias Valimc.Data.{EffectTypes, EntityTypes, Grid}
-  alias Valimc.Living.{Burning, DamageSource, Durability, Enchant, Spear}
+  alias Valimc.Living.{Armor, Burning, DamageSource, Durability, Enchant, Spear}
   alias Valimc.Menus.Inventory
-  alias Valimc.Player.{Attack, CreativeInventory, Gliding, Impulse, Kinetics, Vitals}
+
+  alias Valimc.Player.{
+    Attack,
+    CreativeInventory,
+    Gliding,
+    Impulse,
+    Kinetics,
+    PlayerList,
+    PlayerTag,
+    Vitals
+  }
+
   alias Valimc.Protocol.DamageTypes
   alias Valimc.World
 
@@ -27,12 +38,12 @@ defmodule Valimc.Player.Enchantments do
   # inventory slots (the main hand's is the selected hotbar slot).
   @slots [mainhand: nil, offhand: 45, feet: 8, legs: 7, chest: 6, head: 5]
   @player EntityTypes.id("minecraft:player")
+  # The slots as commands number them.
+  @numbers %{mainhand: 98, offhand: 99, feet: 100, legs: 101, chest: 102, head: 103}
 
-  @doc "The player as requirements read it."
-  def view(state), do: view(state.player, Valimc.Living.Armor.equipment(state.inventory))
-
-  @doc "`view/1` of a `player` with that `equipment`."
-  def view(player, equipment) do
+  @doc "The player of a session, or of its `player` and `inventory`, as requirements read it."
+  def view(%{player: player, inventory: inventory} = state) do
+    equipment = Armor.equipment(inventory)
     flags = get_in(player, [Access.key(:input, %{}), Access.key(:shared_flags, 0)]) || 0
 
     states =
@@ -54,7 +65,14 @@ defmodule Valimc.Player.Enchantments do
       vehicle: Map.get(player, :vehicle) != nil,
       fall_distance: player.motion.fall_distance * 1.0,
       flying: player.abilities.flying,
-      player: {Atom.to_string(player.game_mode.current), player.food.level}
+      player: {Atom.to_string(player.game_mode.current), player.food.level},
+      who:
+        Enchant.known("minecraft:player", {player.x, player.y, player.z},
+          uuid: player.uuid,
+          name: player.name,
+          slots: for({slot, stack} <- equipment, into: %{}, do: {@numbers[slot], stack}),
+          data: fn -> PlayerTag.read(state) end
+        )
     })
     |> Enchant.entity()
   end
@@ -85,8 +103,8 @@ defmodule Valimc.Player.Enchantments do
 
     %{
       this: view(state),
-      attacker: attacker_view(attacker, hit[:seen]),
-      direct: attacker_view(direct, hit[:seen]),
+      attacker: attacker_view(attacker, hit[:seen], hit[:position]),
+      direct: attacker_view(direct, hit[:seen], hit[:position]),
       damage: {DamageSource.id(source), direct.uuid == attacker.uuid}
     }
   end
@@ -94,23 +112,41 @@ defmodule Valimc.Player.Enchantments do
   def parties(state, _hit), do: %{this: view(state)}
 
   @doc """
-  A blow of the player at a body of type `target`: `source` is the damage's.
+  A blow of the player at `struck`, a published body or player: `source` is the damage's.
   """
-  def blow(state, target, source) do
+  def blow(state, struck, source) do
     player = view(state)
 
     %{
-      this: Enchant.entity(type_id: EntityTypes.id(target)),
+      this: struck_view(struck),
       attacker: player,
       direct: player,
       damage: {DamageSource.id(source), true}
     }
   end
 
-  defp attacker_view(_attacker, %{} = seen), do: seen
+  defp struck_view(%{type: type, at: at, uuid: uuid}),
+    do: Enchant.entity(type_id: EntityTypes.id(type), who: known(type, at, uuid))
 
-  defp attacker_view(%{type: type}, _seen),
-    do: Enchant.entity(type_id: if(type, do: EntityTypes.id(type)))
+  # (Of the player's own blow there is what its session saw.)
+  defp attacker_view(%{type: type, uuid: uuid}, seen, at) do
+    view = seen || Enchant.entity(type_id: if(type, do: EntityTypes.id(type)))
+    if type && at, do: Map.put(view, :who, known(type, at, uuid)), else: view
+  end
+
+  # Of another there is what is published of it.
+  defp known("minecraft:player" = type, at, uuid) do
+    case PlayerList.find(uuid) do
+      {_, player} ->
+        data = fn -> PlayerTag.read(%{player: player, inventory: Inventory.new(false)}) end
+        Enchant.known(type, at, uuid: uuid, name: player.name, data: data)
+
+      nil ->
+        Enchant.known(type, at, uuid: uuid)
+    end
+  end
+
+  defp known(type, at, uuid), do: Enchant.known(type, at, uuid: uuid)
 
   defp thundering?(%{player: player}),
     do: World.Attributes.moment(player.dimension).thunder > 0.9
@@ -131,7 +167,6 @@ defmodule Valimc.Player.Enchantments do
     location =
       Map.get(state, :enchant_location, %{block: nil, active: [], modifiers: %{}, items: %{}})
 
-    before = location.modifiers
     items = Map.new(@slots, fn {slot, _} -> {slot, Enchant.levels(piece(state, slot))} end)
 
     # (Read once where something asks for it.)
@@ -173,7 +208,7 @@ defmodule Valimc.Player.Enchantments do
     state =
       state
       |> Map.put(:enchant_location, location)
-      |> publish(before, location.modifiers)
+      |> Valimc.Player.OwnAttributes.refresh()
 
     for {slot, _} <- @slots, items[slot] != [], reduce: state do
       state ->
@@ -245,41 +280,6 @@ defmodule Valimc.Player.Enchantments do
 
   defp location_action({state, location}, action, slot),
     do: {act(state, action, nil, slot), location}
-
-  @doc "The modifiers the active location effects add to `attribute` (Soul Speed's speed)."
-  def location_modifiers(state, attribute),
-    do:
-      state
-      |> Map.get(:enchant_location, %{modifiers: %{}})
-      |> Map.get(:modifiers)
-      |> Map.get(attribute, [])
-
-  # The attributes whose location modifiers changed reach the client:
-  # movement speed with the effects' (`Movement.publish_movement_speed/1`
-  # reads `location_modifiers/2`), the others alone.
-  defp publish(state, before, modifiers) when before == modifiers, do: state
-
-  defp publish(state, before, modifiers) do
-    changed =
-      for attribute <- Enum.uniq(Map.keys(before) ++ Map.keys(modifiers)),
-          Map.get(before, attribute, []) != Map.get(modifiers, attribute, []),
-          do: attribute
-
-    Enum.reduce(changed, state, fn
-      "minecraft:movement_speed", state ->
-        Valimc.Player.Movement.publish_movement_speed(state)
-
-      attribute, state ->
-        Valimc.Protocol.Codec.send_packets(state, [
-          Valimc.Protocol.Packets.attribute(
-            state.player.entity_id,
-            Valimc.Player.OwnAttributes.attribute(state, attribute)
-          )
-        ])
-
-        state
-    end)
-  end
 
   @doc "The post-attack effects of `hit` (`Player.Hurt`'s) after it hurt the player."
   def struck(state, %{attacker: %{type: _} = attacker} = hit, result)
@@ -354,7 +354,7 @@ defmodule Valimc.Player.Enchantments do
 
   def act(state, {:ignite, seconds}, _by, _slot) do
     living = state.player.living
-    factor = Valimc.Living.Armor.enchanted_value(attributes(state), "minecraft:burning_time")
+    factor = Armor.enchanted_value(attributes(state), "minecraft:burning_time")
 
     case Burning.ignite_seconds(
            living.fire_ticks,

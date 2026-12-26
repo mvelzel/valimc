@@ -201,7 +201,7 @@ defmodule Valimc.Player.Spear do
     player = state.player
     levels = Enchant.levels(weapon)
     source = DamageSource.new(Weapons.damage_type(weapon, :player_attack))
-    met = Enchantments.blow(state, view.type, source)
+    met = Enchantments.blow(state, view, source)
     enchanted = Enchant.value(:damage, levels, met, Float32.round(base))
     {amount, magic} = Rules.stab(Float32.round(base), enchanted, strength, using, dealt)
 
@@ -228,7 +228,7 @@ defmodule Valimc.Player.Spear do
       extra_knockback: {knockback, Melee.facing(player.yaw)},
       post_attack: true,
       stab: {dealt, knocks},
-      seen: Enchantments.view(state)
+      seen: Enchant.seen(met, levels)
     }
 
     if view.kind == :player do

@@ -985,7 +985,7 @@ pub fn post_attack(
                 rules.facts,
                 enchant::Target::Attacker,
                 &levels,
-                &ctx,
+                &parties.striking(),
                 &mut draws,
             ) {
                 // (Whoever it affects, what wears is the weapon.)
@@ -1016,12 +1016,13 @@ fn wear_piece(rules: &Rules, mob: &mut NativeMob, slot: Slot, n: i32) {
         return;
     };
     let uuid = mob.uuid;
+    let answers = mob.body.mob.asked.answers.clone();
     let wear = {
         let random = random(&mut mob.body.mob, &uuid);
         super::living::durability::hurt_and_break(
             rules.living,
             rules.facts,
-            &stack,
+            (&stack, &answers),
             n as i64,
             &mut enchant::Legacy { random, held: None },
         )

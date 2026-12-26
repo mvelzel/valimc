@@ -110,8 +110,10 @@ fn wear_armor(
     cost: i64,
     events: &mut Vec<Event>,
 ) {
+    let answers = mob.asked.answers.clone();
     let random = combat::random(mob, uuid);
     let mut draws = Legacy { random, held: None };
+    let armor = (armor, &answers[..]);
     match hurt_and_break(rules.living, rules.facts, armor, cost, &mut draws) {
         Wear::Unchanged => {}
         Wear::Worn(next) => mob.equipment.set(Slot::Body, Some(next)),

@@ -599,7 +599,7 @@ defmodule Valimc.Native do
   def spawn_patrol(_region, _siblings, _absent, _environment, _kind, _pos, _size, _random),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def spawn_generated(_region, _siblings, _absent, _environment, _chunks),
+  def spawn_generated(_region, _siblings, _absent, _environment, _creature_chance, _chunks),
     do: :erlang.nif_error(:nif_not_loaded)
 
   ## Native mob facts (VMC-081d)
@@ -611,6 +611,9 @@ defmodule Valimc.Native do
   def enchant_value(_hook, _enchantments, _ctx, _random, _value),
     do: :erlang.nif_error(:nif_not_loaded)
 
+  def enchant_questions(_component, _enchantments), do: :erlang.nif_error(:nif_not_loaded)
+  def enchant_asks, do: :erlang.nif_error(:nif_not_loaded)
+
   def enchant_unconditioned(_hook, _enchantments, _value), do: :erlang.nif_error(:nif_not_loaded)
 
   def enchant_equipment_drops(_enchanted, _enchantments, _ctx, _random, _chance),
@@ -619,7 +622,7 @@ defmodule Valimc.Native do
   def enchant_protection(_equipment, _ctx, _random), do: :erlang.nif_error(:nif_not_loaded)
   def enchant_immune(_equipment, _ctx, _random), do: :erlang.nif_error(:nif_not_loaded)
 
-  def enchant_wear(_enchantments, _item, _cost, _random),
+  def enchant_wear(_enchantments, _item, _cost, _answers, _random),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def enchant_wear_drawn(_enchantments, _item, _cost, _floats),

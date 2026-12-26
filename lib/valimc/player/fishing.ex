@@ -50,14 +50,14 @@ defmodule Valimc.Player.Fishing do
   defp angler(player),
     do: %{
       position: {player.x, player.y, player.z},
-      luck: Attributes.luck(player.living.effects, player.living.attributes)
+      luck: Attributes.luck(player.living.effects, Valimc.Living.attributes(player.living))
     }
 
   defp cast(state, hand, stack) do
     player = state.player
     sound(state, "minecraft:entity.fishing_bobber.throw", 0.5)
     levels = Enchant.levels(stack)
-    context = %{this: Enchantments.view(state), tool: stack.item_id}
+    context = %{this: Enchantments.view(state), tool: stack.item_id, stack: stack}
     # `getFishingTimeReduction`, in seconds, and `getFishingLuckBonus`.
     lure = max(0.0, Enchant.value(:fishing_time_reduction, levels, context, 0.0))
     luck = max(0, trunc(Enchant.value(:fishing_luck_bonus, levels, context, 0.0)))

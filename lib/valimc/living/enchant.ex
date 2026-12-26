@@ -25,6 +25,12 @@ defmodule Valimc.Living.Enchant do
     `{:remove_modifier, attribute, id}` (location effects).
 
   Random draws come from a legacy random seeded from `:rand`.
+
+  A requirement of a pack that the engine does not read (time, weather, a place, scores,
+  numbers) is a question, which the evaluator of loot data (`put_answers/1`) answers before
+  the hook runs (VMC-008c7). For it a context may have `origin`, `dimension`, `stack` (the tool
+  itself), `block_state` and `active`, and an entity its `who` (`known/3`). Rust asks a mob's own
+  through its section (`Valimc.World.Section.Enchanted`).
   """
   use Valimc.Data.Tags
   import Bitwise, only: [<<<: 2]
@@ -48,7 +54,8 @@ defmodule Valimc.Living.Enchant do
     state: 0,
     effects: [],
     equipment: [],
-    player: nil
+    player: nil,
+    answers: []
   }
   # `Slot` of the native engine.
   @slots %{mainhand: 0, offhand: 1, feet: 2, legs: 3, chest: 4, head: 5}
@@ -59,8 +66,10 @@ defmodule Valimc.Living.Enchant do
     damage: nil,
     tool: nil,
     thundering: false,
-    block: nil
+    block: nil,
+    answers: []
   }
+  @answer {__MODULE__, :answer}
 
   @doc "A stack's applied enchantments as `[{name, level}]` (none for nil)."
   def levels(nil), do: []
@@ -89,6 +98,71 @@ defmodule Valimc.Living.Enchant do
   @doc "A context: `fields` over the defaults."
   def context(fields \\ %{}), do: Map.merge(@context, Map.new(fields))
 
+  @doc """
+  Whom loot data takes an entity for (`Valimc.Commands.LootData.Context`): one of `type` at
+  `position` with what else is known of it, its `uuid`, `name`, `slots` and `data`, a function.
+  """
+  def known(type, {x, y, z}, fields \\ []) do
+    Map.merge(
+      %{
+        kind: :known,
+        type: type,
+        x: x * 1.0,
+        y: y * 1.0,
+        z: z * 1.0,
+        uuid: nil,
+        name: nil,
+        data: %{},
+        slots: %{},
+        properties: %{},
+        vehicle: nil
+      },
+      Map.new(fields)
+    )
+  end
+
+  @doc """
+  Puts who answers questions, `fun.(number, level, context)`, in force, or nobody (nil).
+  """
+  def put_answers(nil), do: :persistent_term.erase(@answer)
+  def put_answers(fun), do: :persistent_term.put(@answer, fun)
+
+  @doc "What of `questions`, `[{number, level}]`, holds in `ctx`: `[{number, level, holds}]`."
+  def answers(questions, ctx) do
+    case questions != [] and :persistent_term.get(@answer, nil) do
+      none when none in [false, nil] -> []
+      answer -> for {number, level} <- questions, do: {number, level, answer.(number, level, ctx)}
+    end
+  end
+
+  # The context of a hook over `enchantments` in effect `component`.
+  defp asked(ctx, component, enchantments) do
+    ctx = context(ctx)
+
+    if enchantments == [] or :persistent_term.get(@answer, nil) == nil do
+      ctx
+    else
+      {:ok, questions} = Native.enchant_questions("minecraft:" <> component, enchantments)
+      %{ctx | answers: answers(questions, ctx)}
+    end
+  end
+
+  @doc """
+  The attacker of `ctx`, as the one it strikes with a weapon of `enchantments` is told of it:
+  with the answers to the weapon's questions, and without what only this process has.
+  """
+  def seen(%{attacker: attacker} = ctx, enchantments) do
+    answers =
+      if enchantments == [] or :persistent_term.get(@answer, nil) == nil do
+        []
+      else
+        {:ok, questions} = Native.enchant_questions(nil, enchantments)
+        answers(questions, context(ctx))
+      end
+
+    attacker |> Map.delete(:who) |> Map.put(:answers, answers)
+  end
+
   @doc "The slots enchantment `name` works in (`Enchantment.getSlotItems`)."
   def slots(name) do
     {:ok, slots} = Native.enchant_slots(name)
@@ -102,7 +176,8 @@ defmodule Valimc.Living.Enchant do
   def protection([], _ctx), do: 0.0
 
   def protection(equipment, ctx) do
-    {:ok, points} = Native.enchant_protection(named(equipment), context(ctx), seed())
+    ctx = asked(ctx, "damage_protection", Enum.flat_map(equipment, &elem(&1, 1)))
+    {:ok, points} = Native.enchant_protection(named(equipment), ctx, seed())
     points
   end
 
@@ -110,18 +185,20 @@ defmodule Valimc.Living.Enchant do
   def immune?([], _ctx), do: false
 
   def immune?(equipment, ctx) do
-    {:ok, immune} = Native.enchant_immune(named(equipment), context(ctx), seed())
+    ctx = asked(ctx, "damage_immunity", Enum.flat_map(equipment, &elem(&1, 1)))
+    {:ok, immune} = Native.enchant_immune(named(equipment), ctx, seed())
     immune
   end
 
   defp named(equipment),
     do: for({slot, enchantments} <- equipment, do: {Atom.to_string(slot), enchantments})
 
-  @doc "`processDurabilityChange`: what is left of `cost` points of wear on item `item_id`."
-  def wear([], _item_id, cost), do: cost
+  @doc "`processDurabilityChange`: what is left of `cost` points of wear on `item`, a stack."
+  def wear([], _item, cost), do: cost
 
-  def wear(enchantments, item_id, cost) do
-    {:ok, left} = Native.enchant_wear(enchantments, item_id, cost, seed())
+  def wear(enchantments, %ItemStack{item_id: id} = stack, cost) do
+    ctx = asked(%{tool: id, stack: stack}, "item_damage", enchantments)
+    {:ok, left} = Native.enchant_wear(enchantments, id, cost, ctx.answers, seed())
     left
   end
 
@@ -131,7 +208,7 @@ defmodule Valimc.Living.Enchant do
       Native.enchant_value(
         Atom.to_string(hook),
         enchantments,
-        context(ctx),
+        asked(ctx, Atom.to_string(hook), enchantments),
         seed(),
         value * 1.0
       )
@@ -161,7 +238,7 @@ defmodule Valimc.Living.Enchant do
         Atom.to_string(enchanted),
         enchantments,
         slot && Atom.to_string(slot),
-        context(ctx),
+        asked(ctx, "post_attack", enchantments),
         seed()
       )
 
@@ -179,7 +256,7 @@ defmodule Valimc.Living.Enchant do
         Atom.to_string(hook),
         enchantments,
         slot && Atom.to_string(slot),
-        context(ctx),
+        asked(ctx, Atom.to_string(hook), enchantments),
         seed()
       )
 
@@ -191,8 +268,12 @@ defmodule Valimc.Living.Enchant do
   where `active` is the entity's list of active location effects.
   """
   def location_changed(slot, enchantments, active, ctx) do
+    slot = Atom.to_string(slot)
+    ctx = Map.put(ctx, :active, Enum.any?(active, &(elem(&1, 0) == slot)))
+    ctx = asked(ctx, "location_changed", enchantments)
+
     {:ok, {actions, active, _}} =
-      Native.enchant_location(Atom.to_string(slot), enchantments, active, context(ctx), seed())
+      Native.enchant_location(slot, enchantments, active, ctx, seed())
 
     {actions, active}
   end

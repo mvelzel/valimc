@@ -6,6 +6,7 @@ defmodule Valimc.Living do
   `Valimc.Living.*` (health, damage and its sources, effects, attributes, armor,
   air, burning, freezing); owners commit and replicate their outcomes.
   """
+  alias Valimc.Data.{EffectTypes, HostileFacts}
   alias Valimc.Living.{Air, Attributes, Burning, Effects, Freezing, Health, OwnAttributes}
 
   defstruct health: %Health{},
@@ -20,6 +21,11 @@ defmodule Valimc.Living do
             # A player's own base values and modifiers (VMC-053q6); a mob's are in
             # its `Mob.attributes`.
             attributes: %{},
+            # What a player's items and their enchantments add to its attributes,
+            # `%{name => [modifier]}` (`Valimc.Player.OwnAttributes.refresh/1`), not saved.
+            worn: %{},
+            # Which piece gave what of it, `%{slot => {stack, [{name, modifier}]}}`.
+            worn_by: %{},
             fire_ticks: 0,
             air_supply: 300,
             freezing: %Freezing{}
@@ -34,6 +40,23 @@ defmodule Valimc.Living do
         Air.valid?(living.air_supply) and Freezing.valid_ticks?(living.freezing.frozen_ticks)
 
   def valid?(_), do: false
+
+  @doc "A player's own attributes with what it wears, as `OwnAttributes.merge/4` takes them."
+  def attributes(%{worn: worn, attributes: own}) when worn != %{},
+    do: OwnAttributes.with_worn(own, worn)
+
+  def attributes(%{attributes: own}), do: own
+
+  @doc "Effect `id` begins, changes or ends: its modifiers are its own again, whatever a command did to them."
+  def renewed(%__MODULE__{attributes: own} = living, _id) when own == %{}, do: living
+
+  def renewed(%__MODULE__{} = living, id) do
+    given =
+      for {name, modifier, _, _} <- HostileFacts.effect_modifiers(EffectTypes.name(id), 0),
+          do: {name, modifier}
+
+    %{living | attributes: OwnAttributes.renew(living.attributes, given)}
+  end
 
   @doc """
   The living state saved in a player file: health, absorption, effects, its
@@ -71,7 +94,7 @@ defmodule Valimc.Living do
       health: health,
       absorption: living.absorption,
       effects: living.effects,
-      attributes: living.attributes,
+      attributes: OwnAttributes.saved(living.attributes),
       fire_ticks: living.fire_ticks,
       air_supply: living.air_supply,
       frozen_ticks: living.freezing.frozen_ticks
@@ -96,12 +119,16 @@ defmodule Valimc.Living do
 
   @doc """
   A respawned body: full health without effects (no Health Boost); of what it
-  had only the base values of its attributes carry over.
+  had only the base values of its attributes carry over (the next tick adds what it still wears).
   """
   def respawn(%__MODULE__{} = living) do
     attributes = OwnAttributes.bases(living.attributes)
     maximum = Attributes.max_health(%{}, attributes)
-    %__MODULE__{health: %Health{value: maximum, maximum: maximum}, attributes: attributes}
+
+    %__MODULE__{
+      health: %Health{value: maximum, maximum: maximum},
+      attributes: attributes
+    }
   end
 
   @doc "Whether something about the body needs the per-tick environment sample."

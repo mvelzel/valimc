@@ -127,6 +127,29 @@ pub struct Mob {
     pub enchanted: Vec<Value>,
     /// As its enchantments last looked about it (`living::enchanted`; not saved).
     pub looked: Option<Looked>,
+    /// What the questions of its enchantments are (not saved).
+    pub asked: Asked,
+}
+
+/// The answers to the questions of a mob's enchantments (`living::enchant::Question`), which
+/// its owner gives when it is asked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    pub answers: Vec<super::living::enchant::Answer>,
+    /// How many ticks old they are, up to 255.
+    pub age: u8,
+    /// Whether its place waits for them.
+    pub waits: bool,
+}
+
+impl Default for Asked {
+    fn default() -> Self {
+        Asked {
+            answers: Vec::new(),
+            age: u8::MAX,
+            waits: false,
+        }
+    }
 }
 
 /// The block a mob was in (`lastPos`) and what it wore as its enchantments last looked about

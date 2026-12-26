@@ -2,10 +2,11 @@ defmodule Valimc.Living.PlayerBody do
   @moduledoc """
   How large a player is (VMC-053r5): its pose's dimensions times its `scale`
   attribute (`LivingEntity.getDimensions`). Everything the server reckons
-  with a player's box or eyes asks here. Nothing a player wears or drinks
-  scales it, so its own attributes say it all.
+  with a player's box or eyes asks here. No effect scales it, so its own
+  attributes and what it wears say it all.
   """
   alias Valimc.Data.{Float32, PlayerPose}
+  alias Valimc.Living
   alias Valimc.Living.{Attributes, OwnAttributes}
 
   @scale "minecraft:scale"
@@ -13,8 +14,9 @@ defmodule Valimc.Living.PlayerBody do
   @seat 0.6000000238418579
 
   @doc "The factor of `player`'s size, 1.0 for most."
-  def scale(%{living: %{attributes: %{@scale => _} = own}}) do
-    {base, modifiers} = OwnAttributes.merge(own, @scale, 1.0, [])
+  def scale(%{living: %{attributes: own, worn: worn} = living})
+      when is_map_key(own, @scale) or is_map_key(worn, @scale) do
+    {base, modifiers} = OwnAttributes.merge(Living.attributes(living), @scale, 1.0, [])
     Float32.round(Attributes.value(@scale, base, modifiers))
   end
 

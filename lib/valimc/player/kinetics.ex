@@ -7,7 +7,7 @@ defmodule Valimc.Player.Kinetics do
   """
   import Bitwise
   alias Valimc.Player.{Gliding, Motion}
-  alias Valimc.Living.{Armor, Attributes, Enchant, OwnAttributes, PlayerBody, Weapons}
+  alias Valimc.Living.{Attributes, OwnAttributes, PlayerBody, Weapons}
   alias Valimc.Physics.Kernel
 
   @dolphins_grace Valimc.Data.EffectTypes.id("dolphins_grace")
@@ -42,8 +42,10 @@ defmodule Valimc.Player.Kinetics do
      Valimc.Player.Input.loaded?(player.input), Map.get(player, :yaw, 0.0),
      if(motion.swimming or sprint, do: Map.get(player, :pitch, 0.0)),
      Attributes.jump_boost_level(effects(player)), Attributes.travel_signature(effects(player)),
-     PlayerBody.scale(player), Map.get(player, :living, %Valimc.Living{}).attributes}
+     PlayerBody.scale(player), own_attributes(Map.get(player, :living, %Valimc.Living{}))}
   end
+
+  defp own_attributes(%{attributes: own, worn: worn}), do: {own, worn}
 
   @doc "Whether a server impulse `velocity` keeps the player's tick within the query bounds."
   def admissible?(player, velocity) do
@@ -182,27 +184,21 @@ defmodule Valimc.Player.Kinetics do
   @usual Map.new(@travel, fn {key, _name, base} -> {key, base} end)
 
   @doc """
-  The attributes the player's travel reads (VMC-053r9): its own, and Depth
-  Strider's `water_movement_efficiency` from the boots (`Equipment.capture/1`'s
-  slot 2, VMC-037q).
+  The attributes the player's travel reads (VMC-053r9): its own and what its items and
+  their enchantments add (Depth Strider's `water_movement_efficiency`).
   """
   def attributes(player) do
-    own = Map.get(player, :living, %Valimc.Living{}).attributes
-    boots = Map.get(player, :equipment, %{})[2]
+    %{attributes: own, worn: worn} = living = Map.get(player, :living, %Valimc.Living{})
 
-    if own == %{} and (boots == nil or Enchant.levels(boots) == []) do
-      @usual
-    else
-      worn = Armor.attributes(%{feet: boots}, own)
+    if Enum.any?(@travel, fn {_, name, _} -> is_map_key(own, name) or is_map_key(worn, name) end) do
+      own = Valimc.Living.attributes(living)
 
-      Map.new(@travel, fn
-        {:water_efficiency = key, name, _base} ->
-          {key, Armor.enchanted_value(worn, name) * 1.0}
-
-        {key, name, base} ->
-          {base, modifiers} = OwnAttributes.merge(own, name, base, [])
-          {key, Attributes.value(name, base, modifiers) * 1.0}
+      Map.new(@travel, fn {key, name, base} ->
+        {base, modifiers} = OwnAttributes.merge(own, name, base, [])
+        {key, Attributes.value(name, base, modifiers) * 1.0}
       end)
+    else
+      @usual
     end
   end
 end

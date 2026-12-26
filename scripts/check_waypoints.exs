@@ -134,13 +134,15 @@ defmodule CheckWaypoints do
       dimension: :overworld,
       living: %Valimc.Living{},
       game_mode: GameMode.new(:survival),
-      pose: :standing
+      pose: :standing,
+      motion: %Valimc.Player.Motion{}
     }
 
     :ets.insert(PlayerList, {pid, player})
 
     %{
       connection: pid,
+      phase: :configuration,
       inventory: Inventory.new(),
       waypoint: Waypoint.new(),
       player: player
@@ -176,7 +178,12 @@ defmodule CheckWaypoints do
 
     head = hero["head"]
     slots = if head, do: %{5 => ItemStack.new(String.replace(head, "minecraft:", ""))}, else: %{}
-    %{session | player: player, inventory: %{session.inventory | slots: slots}}
+
+    Valimc.Player.OwnAttributes.refresh(%{
+      session
+      | player: player,
+        inventory: %{session.inventory | slots: slots}
+    })
   end
 
   # The mob's section writes its row (`Valimc.World.Section.Waypoints`).

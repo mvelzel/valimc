@@ -58,6 +58,9 @@ defmodule Valimc.Protocol.DamageTypes do
   @doc "The registry id of a damage type; an unknown type raises."
   def id(type), do: fact(type).id
 
+  @doc "The type of registry id `id`."
+  def type(id), do: Enum.find_value(facts(), fn {type, fact} -> fact.id == id && type end)
+
   @doc "The registry name of a damage type (`minecraft:fall`)."
   def name(type) do
     name = Atom.to_string(type)

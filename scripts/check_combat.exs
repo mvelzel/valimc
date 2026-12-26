@@ -312,6 +312,10 @@ hit_failures =
 
             fake = %{
               uuid: nil,
+              name: "Fake",
+              x: 0.0,
+              y: 64.0,
+              z: 0.0,
               living: %Valimc.Living{},
               abilities: Valimc.Player.Abilities.for_mode(:survival),
               input: %Valimc.Player.Input{load_ticks: 0},

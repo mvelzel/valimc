@@ -127,13 +127,13 @@ defmodule Valimc.Protocol.RegistryFormats.Environment do
         object(json, for(key <- ~w(brightness factor), do: {key, :required, &share/1}))
 
       {_color, "alpha_blend"} ->
-        argb(json)
+        exact(json, 8)
 
       {"argb_color", "multiply"} ->
-        argb(json)
+        exact(json, 8)
 
       {type, _} when type in ~w(rgb_color argb_color) ->
-        rgb(json)
+        exact(json, 6)
 
       {_, _} ->
         value(name, json)
@@ -191,8 +191,8 @@ defmodule Valimc.Protocol.RegistryFormats.Environment do
 
   defp of_type(type, json) when type in ~w(float angle_degrees), do: float(json)
   defp of_type("integer", json), do: int(json)
-  defp of_type("rgb_color", json), do: rgb(json)
-  defp of_type("argb_color", json), do: argb(json)
+  defp of_type("rgb_color", json), do: exact(json, 6)
+  defp of_type("argb_color", json), do: exact(json, 8)
   defp of_type("moon_phase", json), do: one_of(json, @moons)
 
   defp of_type("activity", json) do
@@ -294,7 +294,24 @@ defmodule Valimc.Protocol.RegistryFormats.Environment do
 
   @doc "`ExtraCodecs.STRING_RGB_VEC3_COLOR`"
   def rgb(json), do: json |> colour(6) |> shown_as(6)
-  defp argb(json), do: json |> colour(8) |> shown_as(8)
+
+  # An attribute's: rules read the parts as they are, only clients are told of a colour in
+  # whole 255ths (`told/1`).
+  defp exact(json, digits) when is_list(json),
+    do: json |> fixed(div(digits, 2), &float/1) |> NBT.list()
+
+  defp exact(json, digits), do: json |> colour(digits) |> shown_as(digits)
+
+  defp told({:compound, fields}),
+    do: {:compound, Map.new(fields, fn {key, tag} -> {key, told(tag)} end)}
+
+  defp told({:list, {:float, parts}} = list) do
+    digits = 2 * length(parts)
+    list |> plain() |> colour(digits) |> shown_as(digits)
+  end
+
+  defp told({:list, _} = list), do: list |> NBT.items() |> Enum.map(&told/1) |> NBT.list()
+  defp told(tag), do: tag
 
   defp shown_as(colour, digits) do
     hex = colour |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(digits, "0")
@@ -480,7 +497,10 @@ defmodule Valimc.Protocol.RegistryFormats.Environment do
   @doc "What clients are told of `fields`: attributes and tracks that they work out too."
   def synced(fields, key) do
     with %{^key => {:compound, all}} <- fields do
-      synced = Map.filter(all, fn {name, _} -> Environment.attribute(name)["synced"] end)
+      synced =
+        for {name, tag} <- all, about = Environment.attribute(name), about["synced"], into: %{} do
+          {name, if(about["type"] in ~w(rgb_color argb_color), do: told(tag), else: tag)}
+        end
 
       # A timeline without tracks says nothing of them; attributes are left out before.
       if synced == %{} and key == "tracks",

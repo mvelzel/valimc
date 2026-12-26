@@ -42,7 +42,7 @@ defmodule Valimc.Player.Cargo do
     grant = %{
       player: player.uuid,
       spectator: spectator,
-      luck: Attributes.luck(player.living.effects, player.living.attributes)
+      luck: Attributes.luck(player.living.effects, Valimc.Living.attributes(player.living))
     }
 
     case Region.cargo(owner, uuid, {:open, grant}) do
