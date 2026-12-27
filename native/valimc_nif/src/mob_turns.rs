@@ -109,20 +109,25 @@ impl Plan {
         }
     }
 
+    /// The threads that find something to do besides the caller's: no more
+    /// than the longest chain fits into all the turns, for the rest would
+    /// only wait, and no more than the mobs are worth.
+    fn helpers(&self, mobs: usize) -> usize {
+        let longest = self.chain.iter().copied().max().unwrap_or(1);
+        let all = mobs + self.left;
+        all.div_ceil(longest).min(mobs / WORTH).saturating_sub(1)
+    }
+
     fn over(&self) -> bool {
         self.left == 0 || self.failed
     }
 }
 
-/// Does `work` for each of `sections` as `Plan` allows, on this thread and
-/// `helpers` more. Whether all of it worked: after one that did not, nothing
+/// Does `work` for each section as `plan` allows, on this thread and `helpers`
+/// more. Whether all of it worked: after one that did not, nothing
 /// more starts.
-fn run(
-    sections: &[((i32, i32), usize)],
-    helpers: usize,
-    work: impl Fn(usize) -> bool + Sync,
-) -> bool {
-    let plan = Mutex::new(Plan::new(sections));
+fn run(plan: Plan, helpers: usize, work: impl Fn(usize) -> bool + Sync) -> bool {
+    let plan = Mutex::new(plan);
     let woken = Condvar::new();
     let lock = || -> MutexGuard<Plan> { plan.lock().unwrap_or_else(|e| e.into_inner()) };
     let turn = || {
@@ -183,8 +188,9 @@ fn mob_sections_tick<'a>(
         turns.push((Mutex::new(Some(call)), Mutex::new(None::<Turned>)));
     }
     let mobs: usize = sections.iter().map(|s| s.1).sum();
-    let helpers = Helpers::ask((mobs / WORTH).min(sections.len()).saturating_sub(1));
-    let worked = run(&sections, helpers.0, |i| {
+    let plan = Plan::new(&sections);
+    let helpers = Helpers::ask(plan.helpers(mobs));
+    let worked = run(plan, helpers.0, |i| {
         let (call, did) = &turns[i];
         let call = call.lock().ok().and_then(|mut c| c.take());
         let turned = call.and_then(|call| call.take(&world).ok());
@@ -217,7 +223,7 @@ mod tests {
             .collect();
         sections.sort_by_key(|&((x, z), _)| (x % 3, z % 3, x, z));
         let done = Mutex::new(Vec::new());
-        assert!(run(&sections, threads, |i| {
+        assert!(run(Plan::new(&sections), threads, |i| {
             done.lock().unwrap().push(i);
             true
         }));
@@ -242,11 +248,20 @@ mod tests {
     }
 
     #[test]
+    fn only_threads_that_find_something_to_do_help() {
+        let row = |apart: i32| -> Vec<_> { (0..4).map(|x| ((x * apart, 0), 99)).collect() };
+        assert_eq!(Plan::new(&row(1)).helpers(396), 0);
+        assert_eq!(Plan::new(&row(3)).helpers(396), 3);
+        assert_eq!(Plan::new(&row(3)).helpers(WORTH), 0);
+        assert_eq!(Plan::new(&[]).helpers(0), 0);
+    }
+
+    #[test]
     fn nothing_starts_after_a_failure_or_a_panic() {
         let sections = [((0, 0), 1), ((1, 0), 1), ((2, 0), 1)];
         for panics in [false, true] {
             let last = AtomicUsize::new(0);
-            assert!(!run(&sections, 2, |i| {
+            assert!(!run(Plan::new(&sections), 2, |i| {
                 last.fetch_max(i, Ordering::SeqCst);
                 assert!(i != 1 || !panics);
                 i != 1

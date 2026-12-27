@@ -18,6 +18,9 @@ defmodule Valimc.Protocol.Codec do
   # newest first.
   @held {__MODULE__, :held}
 
+  # Asked at every write.
+  @max_write Application.compile_env!(:valimc, :max_write_batch_bytes)
+
   # Messages a connection may have waiting after a write that had to wait.
   @max_waiting 1024
 
@@ -53,7 +56,7 @@ defmodule Valimc.Protocol.Codec do
   def send_frames(state, frames) do
     size = IO.iodata_length(frames)
 
-    if size > Valimc.config(:max_write_batch_bytes),
+    if size > @max_write,
       do: throw({:disconnect, :write_batch_too_large, state})
 
     write(state, frames, size)
@@ -68,7 +71,7 @@ defmodule Valimc.Protocol.Codec do
 
       {held, writes} ->
         Process.put(@held, {held + size, [frames | writes]})
-        if held + size > Valimc.config(:max_write_batch_bytes), do: release(state), else: :ok
+        if held + size > @max_write, do: release(state), else: :ok
     end
   end
 

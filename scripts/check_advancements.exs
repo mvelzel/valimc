@@ -378,7 +378,7 @@ rule.(:log_admin_commands, false)
 rule.(:show_advancement_messages, false)
 Logger.configure(level: :warning)
 :ets.new(PlayerList, [:named_table, :public, :set])
-:ets.new(Valimc.SpatialIndex, [:named_table, :public, :bag])
+:ets.new(Valimc.SpatialIndex, [:named_table, :public, :ordered_set])
 checker = self()
 
 ## Events

@@ -327,7 +327,15 @@ defmodule Valimc.Native do
   ## A connection's entities (VMC-100)
 
   def observer_forward(_frames, _tracked, _threshold), do: :erlang.nif_error(:nif_not_loaded)
+  def observer_retrack(_tracked, _changes), do: :erlang.nif_error(:nif_not_loaded)
   def observer_seen(_sights, _me), do: :erlang.nif_error(:nif_not_loaded)
+
+  def locator_bar, do: :erlang.nif_error(:nif_not_loaded)
+
+  def locator_bar_tick(_bar, _rows, _me, _packet, _threshold),
+    do: :erlang.nif_error(:nif_not_loaded)
+
+  def locator_bar_clear(_bar, _packet, _threshold), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_age_tick(_section, _tick, _budget, _min_y),
     do: :erlang.nif_error(:nif_not_loaded)

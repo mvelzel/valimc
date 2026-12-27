@@ -34,14 +34,7 @@ defmodule Valimc.World.View do
 
   @doc "Load the chunks a box covers, widened by a block (shapes reach into neighbours)."
   def load(%__MODULE__{supplied: nil} = view, {x0, _, z0, x1, _, z1}) do
-    load_chunks(
-      view,
-      for(
-        cx <- chunk(floor(x0) - 1)..chunk(floor(x1) + 1),
-        cz <- chunk(floor(z0) - 1)..chunk(floor(z1) + 1),
-        do: {cx, cz}
-      )
-    )
+    load_chunks(view, Valimc.Data.Grid.chunk_keys(x0 - 1, z0 - 1, x1 + 1, z1 + 1))
   end
 
   def load(view, _box), do: view
@@ -106,7 +99,7 @@ defmodule Valimc.World.View do
   at most) holds one of `states`; a chunk that cannot be read holds none.
   """
   def any?(%__MODULE__{} = view, {x0, _, z0} = low, {x1, _, z1} = high, states) do
-    chunks = for cx <- chunk(x0)..chunk(x1), cz <- chunk(z0)..chunk(z1), do: {cx, cz}
+    chunks = Valimc.Data.Grid.chunk_keys(x0, z0, x1, z1)
     view = load_chunks(view, chunks)
     snapshots = for chunk <- chunks, is_reference(view.chunks[chunk]), do: view.chunks[chunk]
     Native.snapshot_holds(snapshots, low, high, states)
@@ -372,9 +365,8 @@ defmodule Valimc.World.View do
 
     def cells(view, {x0, _, z0, x1, _, z1}) do
       snapshots =
-        for cx <- Bitwise.bsr(floor(x0) - 2, 4)..Bitwise.bsr(floor(x1) + 2, 4)//1,
-            cz <- Bitwise.bsr(floor(z0) - 2, 4)..Bitwise.bsr(floor(z1) + 2, 4)//1,
-            (snapshot = Valimc.World.View.row(view, {cx, cz})) != :unavailable,
+        for chunk <- Valimc.Data.Grid.chunk_keys(x0 - 2, z0 - 2, x1 + 2, z1 + 2),
+            (snapshot = Valimc.World.View.row(view, chunk)) != :unavailable,
             do: snapshot
 
       {:rows, snapshots, Valimc.Protocol.Data.block("air")}

@@ -47,9 +47,10 @@ defmodule Bench.LocatorBar do
         center = {Bitwise.bsr(floor(player.x), 4), Bitwise.bsr(floor(player.z), 4)}
 
         {spent, {bar, told}} =
-          :timer.tc(fn -> LocatorBar.tick(bar, player, {center, 10}) end, :nanosecond)
+          :timer.tc(fn -> LocatorBar.tick(bar, player, {center, 10}, 256, 5) end, :nanosecond)
 
-        send(to, {self(), spent, length(told)})
+        told = for {:framed, _, count} <- told, do: count
+        send(to, {self(), spent, Enum.sum(told)})
         loop(session, bar, walk)
     end
   end
@@ -82,7 +83,8 @@ run = fn size ->
         dimension: :overworld,
         living: %Valimc.Living{},
         game_mode: GameMode.new(:survival),
-        pose: :standing
+        pose: :standing,
+        motion: %Valimc.Player.Motion{}
       }
 
       spawn_link(fn ->
@@ -90,6 +92,7 @@ run = fn size ->
 
         session = %{
           connection: self(),
+          phase: :configuration,
           inventory: Inventory.new(),
           waypoint: Waypoint.new(),
           player: player

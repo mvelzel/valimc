@@ -31,6 +31,13 @@ defmodule Valimc.Data.Grid do
   # (Shifts, which are single instructions: these run some ten thousand times a tick.)
   def chunk_key(x, z), do: {floor(x) >>> 4, floor(z) >>> 4}
 
+  @doc "The chunks that hold a column from `{x0, z0}` to `{x1, z1}`, x outer: nearly always one."
+  def chunk_keys(x0, z0, x1, z1) do
+    {cx0, cz0} = first = chunk_key(x0, z0)
+    {cx1, cz1} = last = chunk_key(x1, z1)
+    if first == last, do: [first], else: for(cx <- cx0..cx1//1, cz <- cz0..cz1//1, do: {cx, cz})
+  end
+
   @doc "The section coordinates `{sx, sz}` of a chunk (geometry, no dimension)."
   def region_key({cx, cz}), do: {cx >>> @region_shift, cz >>> @region_shift}
 

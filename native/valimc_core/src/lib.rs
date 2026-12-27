@@ -28,6 +28,7 @@ pub mod snapshot;
 pub mod spawning;
 pub mod tracker;
 pub mod transformation;
+pub mod waypoints;
 pub mod wire;
 pub mod worldgen;
 

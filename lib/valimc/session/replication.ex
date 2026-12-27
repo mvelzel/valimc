@@ -411,47 +411,6 @@ defmodule Valimc.Session.Replication do
   @doc "The percentage of a type's tracking range it is seen from."
   def entity_scale, do: :persistent_term.get(@scale, 100)
 
-  # `getEffectiveRange`, in blocks.
-  defp reach(range, distance),
-    do: min(div(16 * range * entity_scale(), 100), 16 * distance)
-
-  @doc "The sent chunks that may hold entities tracked `range` chunks away."
-  def entity_chunks(%{view: {_, distance}} = state, range) do
-    limit = reach(range, distance)
-    %{x: x, z: z} = state.player
-    {cx0, cz0} = Grid.chunk_key(x - limit, z - limit)
-    {cx1, cz1} = Grid.chunk_key(x + limit, z + limit)
-
-    for cx <- cx0..cx1,
-        cz <- cz0..cz1,
-        MapSet.member?(state.chunks, {cx, cz}),
-        square_distance({x, z}, {cx, cz}) <= limit * limit,
-        do: {cx, cz}
-  end
-
-  def entity_chunks(_state, _range), do: []
-
-  @doc "Reuse the candidate chunks while the player's position and sent view are unchanged."
-  def cached_entity_chunks(state, range) do
-    key = {state.view, state.chunks, state.player.x, state.player.z, range}
-
-    case Map.get(state, :entity_chunks_cache) do
-      {^key, chunks} ->
-        {chunks, state}
-
-      _ ->
-        chunks = entity_chunks(state, range)
-        {chunks, Map.put(state, :entity_chunks_cache, {key, chunks})}
-    end
-  end
-
-  # From `{x, z}` to the nearest point of a chunk, squared.
-  defp square_distance({x, z}, {cx, cz}) do
-    dx = x - (x |> max(cx * 16) |> min(cx * 16 + 16))
-    dz = z - (z |> max(cz * 16) |> min(cz * 16 + 16))
-    dx * dx + dz * dz
-  end
-
   @doc "Queue `packets` for the connection's next write."
   def buffer(state, packets), do: %{state | outbound: [packets | state.outbound]}
 

@@ -39,14 +39,14 @@ defmodule Valimc.CommandTargetsTest do
 
         :ets.insert(Valimc.Player.PlayerList, {pid, player})
         section = Valimc.Data.Grid.section(dimension, Valimc.Data.Grid.chunk_key(x, 0.5))
-        :ets.insert(Valimc.SpatialIndex, {section, pid})
+        :ets.insert(Valimc.SpatialIndex, {{section, pid}})
         pid
       end
 
     on_exit(fn ->
       for pid <- rows do
         :ets.delete(Valimc.Player.PlayerList, pid)
-        :ets.match_delete(Valimc.SpatialIndex, {:_, pid})
+        :ets.match_delete(Valimc.SpatialIndex, {{:_, pid}})
       end
     end)
 

@@ -3,7 +3,8 @@
 # circles at twenty packets a second, as `together` of `bench/swarm.py` has
 # them; what they are sent they drop unread. The group ticks on its own timer,
 # and its recorder (`Valimc.Data.ProfileWork`) tells how long it worked: for a
-# tick, everything it did in a twentieth of a second.
+# tick, everything it did in a twentieth of a second. The cores are the whole
+# VM's, the clients' too.
 #
 #   MIX_ENV=bench mix run --no-start bench/crowd.exs [PLAYERS] [SECONDS]
 #
@@ -180,7 +181,10 @@ Process.sleep(5_000)
 hosts = clients |> Enum.map(&Valimc.Player.Storage.host(elem(&1, 0))) |> Enum.uniq()
 [group] = hosts
 Bench.Crowd.walking!(group)
+IO.puts("#{players} players walk, process #{System.pid()}")
 before = Bench.Crowd.work(group)
+{_, _} = :erlang.statistics(:runtime)
+{_, _} = :erlang.statistics(:wall_clock)
 
 measure = fn ->
   {:reductions, reductions} = Process.info(group, :reductions)
@@ -188,11 +192,19 @@ measure = fn ->
   elem(Process.info(group, :reductions), 1) - reductions
 end
 
+# `CALLS=connection` samples the connection of one player instead of the group.
+sampled =
+  if System.get_env("CALLS") == "connection",
+    do: hd(Valimc.Player.PlayerList.connections()),
+    else: group
+
 {reductions, samples} =
   if System.get_env("CALLS"),
-    do: Bench.StackSampler.during(group, :status, measure),
+    do: Bench.StackSampler.during(sampled, :status, measure),
     else: {measure.(), []}
 
+{_, cpu} = :erlang.statistics(:runtime)
+{_, wall} = :erlang.statistics(:wall_clock)
 now = Bench.Crowd.work(group)
 [message_queue_len: waiting, memory: memory] = Process.info(group, [:message_queue_len, :memory])
 Bench.Crowd.walking!(group)
@@ -202,7 +214,7 @@ ms = (spent |> Enum.map(&elem(&1, 0)) |> Enum.sum()) / due
 ticks = now.completed_ticks - before.completed_ticks
 
 :io.format(
-  "~p players: worked ~.2f ms a tick, ~p reductions; ~p of ~p ticks, ~p messages wait, ~p MiB~n",
+  "~p players: worked ~.2f ms a tick, ~p reductions; ~p of ~p ticks, ~p messages wait, ~p MiB; ~.2f cores in all~n",
   [
     players,
     ms,
@@ -210,7 +222,8 @@ ticks = now.completed_ticks - before.completed_ticks
     ticks,
     due,
     waiting,
-    div(memory, 1_048_576)
+    div(memory, 1_048_576),
+    cpu / wall
   ]
 )
 

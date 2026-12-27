@@ -285,12 +285,21 @@ defmodule Valimc.World.Border do
   defp java_int(value), do: trunc(value)
 
   @doc "What collision and damage readers need, published with each change."
-  def physics(border),
-    do: %{
-      snapshot: snapshot(border),
+  def physics(border) do
+    snapshot = snapshot(border)
+
+    %{
+      snapshot: snapshot,
+      # Its edges, nil for one that has none: every move of a player is held to them.
+      bounds:
+        case BorderSnapshot.bounds(snapshot) do
+          {:ok, bounds} -> bounds
+          _ -> nil
+        end,
       safe_zone: border.safe_zone,
       damage_per_block: border.damage_per_block
     }
+  end
 
   # ---- persistence (`WorldBorder.Settings`) ----
 

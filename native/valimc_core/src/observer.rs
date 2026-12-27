@@ -8,6 +8,7 @@
 //! (`Valimc.Entity.Tracking`, `Valimc.Entity.Publication`).
 
 use crate::wire::varint;
+use std::borrow::Cow;
 
 /// One packet of a frame: `<<entity::32, packet::16, size::32, payload>>`.
 struct Entry<'a> {
@@ -35,7 +36,52 @@ pub enum Piece<'a> {
     /// So many packets as the socket takes them.
     Framed(Vec<u8>, usize),
     /// One large enough to be compressed first: its id and payload.
-    Large(u16, &'a [u8]),
+    Large(u16, Cow<'a, [u8]>),
+}
+
+/// Packets on their way to a socket that compresses those from `threshold`
+/// bytes on (`None`: none).
+pub struct Outbound<'a> {
+    threshold: Option<usize>,
+    pieces: Vec<Piece<'a>>,
+    framed: Vec<u8>,
+    count: usize,
+}
+
+impl<'a> Outbound<'a> {
+    pub fn new(threshold: Option<usize>, room: usize) -> Self {
+        Outbound {
+            threshold,
+            pieces: Vec::new(),
+            framed: Vec::with_capacity(room),
+            count: 0,
+        }
+    }
+
+    /// Adds a packet, or answers that it is one for [`Outbound::large`].
+    pub fn frame(&mut self, id: u16, payload: &[u8]) -> bool {
+        let framed = frame_packet(&mut self.framed, id, payload, self.threshold);
+        self.count += usize::from(framed);
+        framed
+    }
+
+    pub fn large(&mut self, id: u16, payload: Cow<'a, [u8]>) {
+        self.flush();
+        self.pieces.push(Piece::Large(id, payload));
+    }
+
+    fn flush(&mut self) {
+        if self.count > 0 {
+            let framed = std::mem::take(&mut self.framed);
+            self.pieces.push(Piece::Framed(framed, self.count));
+            self.count = 0;
+        }
+    }
+
+    pub fn finish(mut self) -> Vec<Piece<'a>> {
+        self.flush();
+        self.pieces
+    }
 }
 
 /// The entities an observer tracks in one section, each with the tick its
@@ -72,6 +118,32 @@ impl Tracked {
     }
 }
 
+/// The records of [`Tracked`] `bytes` after `changes`, the newest first: an id
+/// and the tick its spawn was as of, or `None` for one no longer tracked.
+/// `None` for bytes that are no records in order.
+pub fn retrack(bytes: &[u8], mut changes: Vec<(i32, Option<i64>)>) -> Option<Vec<u8>> {
+    let before = Tracked::read(bytes)?.0;
+    changes.sort_by_key(|c| c.0);
+    changes.dedup_by_key(|c| c.0);
+    let mut out = Vec::with_capacity(bytes.len() + TRACKED * changes.len());
+    let mut put = |(id, since): (i32, i64)| {
+        out.extend_from_slice(&id.to_be_bytes());
+        out.extend_from_slice(&since.to_be_bytes());
+    };
+    let mut before = before.into_iter().peekable();
+    for (id, since) in changes {
+        while let Some(record) = before.next_if(|r| r.0 < id) {
+            put(record);
+        }
+        before.next_if(|r| r.0 == id);
+        if let Some(since) = since {
+            put((id, since));
+        }
+    }
+    before.for_each(put);
+    Some(out)
+}
+
 /// The packets of `frames` (`(tick, frame)`, oldest first) of the entities in
 /// `tracked` that are newer than their spawns, framed for a socket whose
 /// packets are compressed from `threshold` bytes on (`None`: never). `None`
@@ -82,9 +154,7 @@ pub fn forward<'a>(
     threshold: Option<usize>,
 ) -> Option<Vec<Piece<'a>>> {
     let room = frames.iter().map(|(_, frame)| frame.len()).sum();
-    let mut pieces = Vec::new();
-    let mut framed = Vec::with_capacity(room);
-    let mut count = 0;
+    let mut out = Outbound::new(threshold, room);
     for &(tick, frame) in frames {
         let mut rest = frame;
         // An entity's packets follow each other.
@@ -100,21 +170,12 @@ pub fn forward<'a>(
             if since.is_none_or(|since| tick <= since) {
                 continue;
             }
-            if frame_packet(&mut framed, entry.packet, entry.payload, threshold) {
-                count += 1;
-                continue;
+            if !out.frame(entry.packet, entry.payload) {
+                out.large(entry.packet, Cow::Borrowed(entry.payload));
             }
-            if count > 0 {
-                pieces.push(Piece::Framed(std::mem::take(&mut framed), count));
-                count = 0;
-            }
-            pieces.push(Piece::Large(entry.packet, entry.payload));
         }
     }
-    if count > 0 {
-        pieces.push(Piece::Framed(framed, count));
-    }
-    Some(pieces)
+    Some(out.finish())
 }
 
 /// Writes one packet as its socket takes it, or answers that it is one to compress.
@@ -257,6 +318,27 @@ mod tests {
     }
 
     #[test]
+    fn the_newest_change_of_a_tracked_entity_counts() {
+        let bytes = |of: &[(i32, i64)]| -> Vec<u8> {
+            of.iter()
+                .flat_map(|(id, since)| [&id.to_be_bytes()[..], &since.to_be_bytes()[..]].concat())
+                .collect()
+        };
+        let before = bytes(&[(-3, 1), (2, 1), (5, 1)]);
+        let changes = vec![
+            (9, Some(4)),
+            (2, None),
+            (3, Some(3)),
+            (2, Some(2)),
+            (5, Some(2)),
+        ];
+        let after = bytes(&[(-3, 1), (3, 3), (5, 2), (9, 4)]);
+        assert_eq!(retrack(&before, changes), Some(after));
+        assert_eq!(retrack(&before, vec![]), Some(before.clone()));
+        assert_eq!(retrack(&before[1..], vec![]), None);
+    }
+
+    #[test]
     fn a_large_packet_keeps_its_place() {
         let frame = [
             packet(1, 5, &[1]),
@@ -266,7 +348,7 @@ mod tests {
         .concat();
         let pieces = forward(&[(1, &frame)], &tracked(&[(1, 0)]), Some(10));
         let small = |id, byte| Piece::Framed(vec![3, 0, id, byte], 1);
-        let large = Piece::Large(6, &[0; 9]);
+        let large = Piece::Large(6, Cow::Owned(vec![0; 9]));
         assert_eq!(pieces, Some(vec![small(5, 1), large, small(7, 2)]));
     }
 

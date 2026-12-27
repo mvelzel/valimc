@@ -106,21 +106,20 @@ defmodule Valimc.Player.PlayerList do
   end
 
   defp place(pid, old, key) do
-    :ets.insert(Valimc.SpatialIndex, [{key, pid}, {{:of, pid}, key}])
-    :ets.delete_object(Valimc.SpatialIndex, {{:of, pid}, old})
-    :ets.delete_object(Valimc.SpatialIndex, {old, pid})
+    :ets.insert(Valimc.SpatialIndex, [{{key, pid}}, {{:of, pid}, key}])
+    :ets.delete(Valimc.SpatialIndex, {old, pid})
   end
 
   @doc "Players in the sections `regions` (routing keys)."
   def nearby(regions) do
     settle()
 
-    Enum.reduce(regions, MapSet.new(), fn {_, _, _} = key, players ->
-      Enum.reduce(:ets.lookup(Valimc.SpatialIndex, key), players, fn {_, pid}, acc ->
-        MapSet.put(acc, pid)
-      end)
-    end)
+    for key <- regions, pid <- in_section(key), into: MapSet.new(), do: pid
   end
+
+  @doc "The players in the section `key` (a routing key)."
+  def in_section({_, _, _} = key),
+    do: :ets.select(Valimc.SpatialIndex, [{{{key, :"$1"}}, [], [:"$1"]}])
 
   @doc """
   Players that may see `player`: those in the sections within the server's
@@ -143,11 +142,19 @@ defmodule Valimc.Player.PlayerList do
 
     keys
     |> Enum.uniq()
-    |> Enum.any?(fn key ->
-      Enum.any?(:ets.lookup(Valimc.SpatialIndex, key), fn {_, pid} ->
-        pid != own and within?(pid, {x, y, z}, range * range)
-      end)
-    end)
+    |> Enum.any?(&near?({&1, 0}, own, {x, y, z}, range * range))
+  end
+
+  # One after another (a number is before every process): in a crowd the first
+  # is near, and the others need not be read.
+  defp near?({key, _} = last, own, at, square) do
+    case :ets.next(Valimc.SpatialIndex, last) do
+      {^key, pid} = next ->
+        (pid != own and within?(pid, at, square)) or near?(next, own, at, square)
+
+      _ ->
+        false
+    end
   end
 
   # Only the place is read, not the whole player.
@@ -229,10 +236,11 @@ defmodule Valimc.Player.PlayerList do
       write_concurrency: true
     ])
 
+    # `{{section, pid}}` for who is where, and `{{:of, pid}, section}`.
     :ets.new(Valimc.SpatialIndex, [
       :named_table,
       :public,
-      :bag,
+      :ordered_set,
       read_concurrency: true,
       write_concurrency: true
     ])
@@ -286,7 +294,7 @@ defmodule Valimc.Player.PlayerList do
     player = %{player | ready: true}
     :ets.insert(__MODULE__, {pid, player})
     key = spatial_key(player)
-    :ets.insert(Valimc.SpatialIndex, [{key, pid}, {{:of, pid}, key}])
+    :ets.insert(Valimc.SpatialIndex, [{{key, pid}}, {{:of, pid}, key}])
 
     for other <- existing do
       deliver(other.pid, {:player_joined, player})
@@ -315,7 +323,7 @@ defmodule Valimc.Player.PlayerList do
   def handle_info({:DOWN, ref, :process, pid, _}, state) do
     :ets.delete(Valimc.Latencies, pid)
     :ets.delete(Outbox.readers(), pid)
-    :ets.match_delete(Valimc.SpatialIndex, {:_, pid})
+    :ets.match_delete(Valimc.SpatialIndex, {{:_, pid}})
     :ets.delete(Valimc.SpatialIndex, {:of, pid})
     Valimc.World.Waypoints.drop(pid)
 

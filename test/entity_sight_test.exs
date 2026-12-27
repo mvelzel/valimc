@@ -67,7 +67,7 @@ defmodule Valimc.EntitySightTest do
   defp stamped(view, epoch), do: Map.put(view, :epoch, epoch)
   defp strip(row), do: Map.new(row, fn {id, view} -> {id, Map.delete(view, :tick)} end)
 
-  @chunks for x <- -2..40, do: {x, 0}
+  @chunks MapSet.new(-2..40, &{&1, 0})
 
   defp look(sight, c, me) do
     lookup = fn key -> {self(), nil, %{publication: c.sections[key]}} end

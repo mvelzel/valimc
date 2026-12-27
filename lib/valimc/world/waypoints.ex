@@ -3,9 +3,9 @@ defmodule Valimc.World.Waypoints do
   The waypoints the locator bar shows (VMC-097g, vanilla's
   `ServerWaypointManager.waypoints`): one table of the entities that transmit
   one, in every dimension. Whoever owns an entity writes its row (a player's
-  session, a mob's section); each connection reads its dimension's rows and
-  works out its own bar (`Valimc.Session.LocatorBar`). No process holds the
-  pairs.
+  session, a mob's section); each connection reads its dimension's rows,
+  packed once for all of them (`packed/2`), and works out its own bar
+  (`Valimc.Session.LocatorBar`). No process holds the pairs.
 
   A row is
 
@@ -22,10 +22,12 @@ defmodule Valimc.World.Waypoints do
     or nil for the client's own choice, and `riders` the players riding it.
   """
   alias Valimc.Data.NBT
+  alias Valimc.Protocol.Wire
   alias Valimc.Text.{Codec, Identifier}
   alias Valimc.World.Scoreboard
 
   @table __MODULE__
+  @packs Module.concat(__MODULE__, Packs)
   @default_style "minecraft:default"
   # A black team's, which would not show on the bar.
   @black 0x303030
@@ -40,6 +42,8 @@ defmodule Valimc.World.Waypoints do
       write_concurrency: true
     ])
 
+    :ets.new(@packs, [:named_table, :public, read_concurrency: true])
+
     if :persistent_term.get(@table, nil) == nil,
       do: :persistent_term.put(@table, :atomics.new(1, signed: false))
 
@@ -49,17 +53,51 @@ defmodule Valimc.World.Waypoints do
   @doc "How many entities transmit a waypoint."
   def count, do: :ets.info(@table, :size)
 
-  @doc """
-  Another number after every change of a row: a reader that asks before it reads
-  the rows knows by it that nothing changed since.
-  """
-  def revision, do: :atomics.get(:persistent_term.get(@table), 1)
+  # Another number after every change of a row: a reader that asks before it reads
+  # the rows knows by it that nothing changed since.
+  defp revision, do: :atomics.get(:persistent_term.get(@table), 1)
 
   defp changed, do: :atomics.add(:persistent_term.get(@table), 1, 1)
 
   @doc "The rows of `dimension`, by uuid."
   def rows(dimension),
     do: :ets.select(@table, [{{{dimension, :_}, :_, :_, :_, :_, :_, :_, :_, :_}, [], [:"$_"]}])
+
+  @doc """
+  The rows of `dimension` as native code reads them (`valimc_core::waypoints`):
+  `{revision, binary}`, another revision once they changed. They may be as they
+  were `age` ms ago: hundreds of players change their rows one after another,
+  and whoever looks in between need not pack them all anew.
+  """
+  def packed(dimension, age) do
+    revision = revision()
+    now = System.monotonic_time(:millisecond)
+
+    case :ets.lookup(@packs, dimension) do
+      [{_, last, made, binary}] when last == revision or now - made < age ->
+        {last, binary}
+
+      _ ->
+        binary = for row <- rows(dimension), into: <<>>, do: pack(row)
+        :ets.insert(@packs, {dimension, revision, now, binary})
+        {revision, binary}
+    end
+  end
+
+  # Of `life` and `made`, and of the rest but its place, only whether they are
+  # others than before counts. The icon is as `ClientboundTrackedWaypointPacket` has it.
+  defp pack({{_, uuid}, _, life, made, {x, y, z}, range, spectator, {style, color}, riders}) do
+    color = if color, do: <<1, color::24>>, else: <<0>>
+    icon = IO.iodata_to_binary([Wire.string(style), color])
+
+    facts = hash({range, spectator, icon, riders})
+
+    <<uuid::binary-16, hash(life)::32, hash(made)::32, facts::32, x::float-64, y::float-64,
+      z::float-64, range::float-64, if(spectator, do: 1, else: 0), byte_size(icon)::16,
+      icon::binary, length(riders)::16, IO.iodata_to_binary(riders)::binary>>
+  end
+
+  defp hash(term), do: :erlang.phash2(term, 0x100000000)
 
   @doc "Write an entity's row."
   def put(row) do

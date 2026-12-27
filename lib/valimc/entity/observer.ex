@@ -38,9 +38,10 @@ defmodule Valimc.Entity.Observer do
   # `framed`: the maps in the item frames it tracks (`Hanging.framed/1`).
   # `bars`: the boss bars of the entities it tracks (`NativeBody.boss_bar/2`).
   # `packed`: by region the ids it tracks there and since when, as native code
-  # takes them, until one changes.
+  # takes them, but for those in `changed` (`{id, since}`, the newest first).
   defstruct tracked: %{},
             packed: %{},
+            changed: %{},
             regions: %{},
             counts: %{},
             waiting: MapSet.new(),
@@ -193,7 +194,7 @@ defmodule Valimc.Entity.Observer do
     %{
       state
       | tracked: Map.delete(state.tracked, id),
-        packed: Map.delete(state.packed, entry.region),
+        changed: change(state.changed, entry.region, {id, nil}),
         counts: uncount(state.counts, entry.region),
         framed: Map.delete(state.framed, id),
         bars: Map.delete(state.bars, id)
@@ -219,20 +220,23 @@ defmodule Valimc.Entity.Observer do
     end
   end
 
+  defp change(changed, region, change),
+    do: Map.update(changed, region, [change], &[change | &1])
+
   defp track(state, id, entry) do
-    {counts, packed} =
+    {counts, changed} =
       case state.tracked do
         %{^id => old} ->
-          {uncount(state.counts, old.region), Map.delete(state.packed, old.region)}
+          {uncount(state.counts, old.region), change(state.changed, old.region, {id, nil})}
 
         _ ->
-          {state.counts, state.packed}
+          {state.counts, state.changed}
       end
 
     %{
       state
       | tracked: Map.put(state.tracked, id, entry),
-        packed: Map.delete(packed, entry.region),
+        changed: change(changed, entry.region, {id, entry.since}),
         counts: Map.update(counts, entry.region, 1, &(&1 + 1))
     }
   end
@@ -240,6 +244,8 @@ defmodule Valimc.Entity.Observer do
   # Each tracked region's frames; a region read for the first time starts
   # at its entities' oldest view, one the observer fell behind on resyncs.
   defp forward(state, desired, resyncs, frames, views, threshold) do
+    state = pack(state)
+
     reads =
       Map.new(state.counts, fn {region, _} ->
         last =
@@ -264,7 +270,9 @@ defmodule Valimc.Entity.Observer do
           acc
 
         {region, {:ok, _, ticks}}, {state, packets} ->
-          {state, tracked} = packed(state, region)
+          # Again: a resync may have brought one here from another region.
+          state = pack(state)
+          tracked = Map.get(state.packed, region, <<>>)
           {state, Enum.reverse(Native.observer_forward(ticks, tracked, threshold), packets)}
       end)
 
@@ -276,20 +284,18 @@ defmodule Valimc.Entity.Observer do
     for({_, %{region: ^region, since: since}} <- tracked, do: since) |> Enum.min(fn -> nil end)
   end
 
-  defp packed(state, region) do
-    case state.packed do
-      %{^region => tracked} ->
-        {state, tracked}
+  defp pack(%{changed: changed} = state) when changed == %{}, do: state
 
-      _ ->
-        tracked =
-          for {id, since} <-
-                Enum.sort(for {id, %{region: ^region} = e} <- state.tracked, do: {id, e.since}),
-              into: <<>>,
-              do: <<id::32-signed, since::64-signed>>
+  defp pack(%{changed: changed} = state) do
+    packed =
+      Enum.reduce(changed, state.packed, fn {region, changes}, packed ->
+        case Native.observer_retrack(Map.get(packed, region, <<>>), changes) do
+          <<>> -> Map.delete(packed, region)
+          tracked -> Map.put(packed, region, tracked)
+        end
+      end)
 
-        {%{state | packed: Map.put(state.packed, region, tracked)}, tracked}
-    end
+    %{state | packed: packed, changed: %{}}
   end
 
   # A player moves every tick and is seldom seen for the first time.

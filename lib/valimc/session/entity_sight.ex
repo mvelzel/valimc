@@ -34,7 +34,6 @@ defmodule Valimc.Session.EntitySight do
 
   defstruct me: nil,
             chunks: nil,
-            wanted: MapSet.new(),
             sections: %{},
             desired: %{},
             count: 0,
@@ -42,7 +41,6 @@ defmodule Valimc.Session.EntitySight do
 
   @hold 3
   @max_sections 64
-  @max_chunks 4096
   @nowhere %{table: nil, revision: nil, rows: %{}}
 
   @doc """
@@ -64,12 +62,11 @@ defmodule Valimc.Session.EntitySight do
   end
 
   @doc """
-  The sights of what `me` sees in `chunks` of the sections `regions`:
-  `{sight, desired, touched}`.
+  The sights of what `me` sees in `chunks` (a set: those its client has) of the
+  sections `regions`: `{sight, desired, touched}`.
   """
   def look(%__MODULE__{} = last, regions, chunks, me, lookup \\ &Directory.lookup/1) do
     same = last.chunks == chunks
-    wanted = if same, do: last.wanted, else: wanted(chunks)
     # `:kept` reuses what it knows of a chunk that did not change.
     how = if last.me == me, do: :kept, else: :again
 
@@ -83,7 +80,7 @@ defmodule Valimc.Session.EntitySight do
 
           _ ->
             known = Map.get(last.sections, key, @nowhere)
-            {section, changes} = section(key, table, revision, known, wanted, how, me, changes)
+            {section, changes} = section(key, table, revision, known, chunks, how, me, changes)
             {Map.put(sections, key, section), changes}
         end
       end)
@@ -91,12 +88,10 @@ defmodule Valimc.Session.EntitySight do
     {old, new} =
       for {key, %{rows: rows}} <- last.sections,
           not is_map_key(sections, key),
-          {_, {_, binary, place, seen}} when seen != <<>> <- rows,
-          reduce: changes do
-        {old, new} -> {[{sights(seen, place), binary} | old], new}
-      end
+          reduce: changes,
+          do: (changes -> gone(rows, changes))
 
-    next = %{last | me: me, chunks: chunks, wanted: wanted, sections: sections}
+    next = %{last | me: me, chunks: chunks, sections: sections}
     {next, touched} = desire(next, old, new)
     hold(next, touched, old)
   end
@@ -130,8 +125,6 @@ defmodule Valimc.Session.EntitySight do
   defp online?(%{kind: :player, pid: pid}), do: :ets.member(PlayerList, pid)
   defp online?(_view), do: true
 
-  defp wanted(chunks), do: chunks |> Enum.sort() |> Enum.take(@max_chunks) |> MapSet.new()
-
   defp route(key, lookup) do
     case lookup.(key) do
       {_, _, %{publication: table}} -> {key, table, Publication.revision(table)}
@@ -144,57 +137,65 @@ defmodule Valimc.Session.EntitySight do
   # The section's chunks as they are now, and with `changes` what `me` saw
   # of those that changed and sees now, `{[{kept, binary}], [kept]}`, without
   # what it sees as before.
-  defp section(key, table, revision, known, wanted, how, me, {old, new}) do
-    rows = if known.table == table, do: known.rows, else: %{}
+  defp section(key, table, revision, known, wanted, how, me, changes) do
+    # All of a table another took the place of went.
+    {rows, before} =
+      if known.table == table, do: {known.rows, changes}, else: {%{}, gone(known.rows, changes)}
+
     index = if revision == nil, do: %{}, else: Publication.index(table)
+    # Chunks that hold nothing any more.
+    empty = for {chunk, _} <- rows, not is_map_key(index, chunk), do: chunk
+    {emptied, held} = if empty == [], do: {%{}, rows}, else: Map.split(rows, empty)
 
-    {now, old, new} =
-      Enum.reduce(index, {%{}, old, new}, fn {chunk, at}, {now, old, new} = acc ->
-        if MapSet.member?(wanted, column(chunk)) do
-          case rows do
-            %{^chunk => {^at, _, _, _} = row} when how == :kept ->
-              {Map.put(now, chunk, row), old, new}
+    {now, changes} =
+      Enum.reduce(index, {held, gone(emptied, before)}, fn {chunk, at}, {now, changes} = acc ->
+        row = Map.get(now, chunk, {nil, <<>>, nil, <<>>})
 
-            _ ->
-              {before_at, before, _, saw} = Map.get(rows, chunk, {nil, <<>>, nil, <<>>})
+        cond do
+          not MapSet.member?(wanted, column(chunk)) ->
+            if is_map_key(now, chunk),
+              do: {Map.delete(now, chunk), gone(%{chunk => row}, changes)},
+              else: acc
 
-              binary =
-                if before_at == at, do: before, else: Publication.sights(table, chunk)
+          how == :kept and elem(row, 0) == at ->
+            acc
 
+          true ->
+            {last, binary, was, saw} = row
+            sights = if last == at, do: binary, else: Publication.sights(table, chunk)
+            seen = seen(sights, me)
+
+            if last == at and seen == saw do
+              acc
+            else
               place = {key, chunk, elem(revision, 0)}
-              seen = seen(binary, me)
-              now = Map.put(now, chunk, {at, binary, place, seen})
+              now = Map.put(now, chunk, {at, sights, place, seen})
 
               if seen == saw do
-                {now, old, new}
+                {now, changes}
               else
-                {gone, come} = changed(sights(saw, place), sights(seen, place))
-                {now, [{gone, before} | old], [come | new]}
+                {gone, come} = changed(sights(saw, was), sights(seen, place))
+                {old, new} = changes
+                {now, {[{gone, binary} | old], [come | new]}}
               end
-          end
-        else
-          acc
+            end
         end
       end)
 
-    # Chunks that hold nothing any more or are out of reach, and all of a
-    # table another took the place of.
-    old =
-      for {chunk, {_, binary, place, saw}} when saw != <<>> <- known.rows,
-          known.table != table or not is_map_key(now, chunk),
-          reduce: old do
-        old -> [{sights(saw, place), binary} | old]
-      end
-
-    {%{table: table, revision: revision, rows: now}, {old, new}}
+    {%{table: table, revision: revision, rows: now}, changes}
   rescue
     # The table went with its owner.
-    ArgumentError ->
-      gone =
-        for {_, {_, binary, place, saw}} when saw != <<>> <- known.rows,
-            do: {sights(saw, place), binary}
+    ArgumentError -> {@nowhere, gone(known.rows, changes)}
+  end
 
-      {@nowhere, {gone ++ old, new}}
+  # `changes` once all that was seen of `rows` is gone.
+  defp gone(rows, {old, new}) do
+    old =
+      for {_, {_, binary, place, saw}} when saw != <<>> <- rows,
+          reduce: old,
+          do: (old -> [{sights(saw, place), binary} | old])
+
+    {old, new}
   end
 
   # A chunk's still entities have a row of their own (`Publication`).
@@ -231,7 +232,7 @@ defmodule Valimc.Session.EntitySight do
   chunks away (VMC-070): within the lesser of that, scaled by
   `entity-broadcast-range-percentage`, and the view distance, in a tracked
   chunk. Vanilla also waits until that chunk was sent; only sent chunks are
-  looked at here (`Replication.entity_chunks/2`).
+  looked at here (`look/5`).
   """
   # A type of no range is never sent (a marker, VMC-051c3).
   def near?(_me, _x, _z, 0), do: false

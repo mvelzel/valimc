@@ -106,12 +106,7 @@ defmodule Valimc.Player.Kinetics do
   def colliders(view, query, player),
     do: Valimc.World.EntityColliders.collect(view, query, Map.get(player, :entity_id))
 
-  defp border do
-    case Valimc.Physics.BorderSnapshot.bounds(Valimc.World.Clock.border_snapshot()) do
-      {:ok, bounds} -> bounds
-      _ -> nil
-    end
-  end
+  defp border, do: Valimc.World.Clock.border_physics().bounds
 
   @doc "A player as the kernel takes it (installing the facts its poses come from)."
   def player(player) do

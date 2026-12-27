@@ -9,7 +9,7 @@ alias Valimc.Data.EffectTypes
 alias Valimc.Living.OwnAttributes
 alias Valimc.Menus.Inventory
 alias Valimc.Player.{GameMode, PlayerList, Waypoint}
-alias Valimc.Protocol.ItemStack
+alias Valimc.Protocol.{ItemStack, Wire}
 alias Valimc.Session.LocatorBar
 alias Valimc.World.{GameRules, Scoreboard, Waypoints}
 
@@ -20,6 +20,7 @@ defmodule CheckWaypoints do
 
   def run(%{"players" => count, "steps" => steps}) do
     :ets.delete_all_objects(Waypoints)
+    :ets.delete_all_objects(Waypoints.Packs)
     :ets.delete_all_objects(PlayerList)
     :ets.delete_all_objects(Scoreboard)
 
@@ -80,14 +81,20 @@ defmodule CheckWaypoints do
         {bar, packets} = LocatorBar.tick(Map.get(world.bars, id, %LocatorBar{}), player, view)
         # What a level left behind gave the connection to send (`Valimc.Net.Link`).
         {left, world} = pop_in(world, [Access.key(:left, %{}), id])
-        {Enum.map((left || []) ++ packets, &payload/1), put_in(world.bars[id], bar)}
+        {Enum.flat_map((left || []) ++ packets, &payloads/1), put_in(world.bars[id], bar)}
 
       _ ->
         {[], world}
     end
   end
 
-  defp payload({_id, data}), do: IO.iodata_to_binary(data)
+  defp payloads({:framed, bytes, _count}), do: payloads(bytes)
+  defp payloads(<<>>), do: []
+
+  defp payloads(bytes) do
+    {:ok, _id, payload, rest} = Wire.next_frame(bytes, 65_536)
+    [payload | payloads(rest)]
+  end
 
   defp act(world, "rule", nil), do: world
   defp act(world, what, %{"id" => 9} = mob), do: mob(world, what, mob)
@@ -232,7 +239,7 @@ end
 Valimc.Entity.MobFacts.install!()
 Waypoints.init!()
 for table <- [PlayerList, Scoreboard], do: :ets.new(table, [:named_table, :public])
-:ets.new(Valimc.SpatialIndex, [:named_table, :public, :bag])
+:ets.new(Valimc.SpatialIndex, [:named_table, :public, :ordered_set])
 
 sent = cases |> Enum.map(&CheckWaypoints.run/1) |> Enum.sum()
 steps = cases |> Enum.map(&length(&1["steps"])) |> Enum.sum()

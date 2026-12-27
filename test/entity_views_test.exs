@@ -100,25 +100,6 @@ defmodule Valimc.EntityViewsTest do
     refute Publication.revision(c.table) == revision
   end
 
-  test "candidate chunk caching invalidates on movement, range and sent chunks" do
-    alias Valimc.Session.Replication
-    state = %{view: {{0, 0}, 32}, chunks: MapSet.new([{0, 0}, {1, 0}]), player: %{x: 0.5, z: 0.5}}
-    {chunks, cached} = Replication.cached_entity_chunks(state, 32)
-    assert {^chunks, ^cached} = Replication.cached_entity_chunks(cached, 32)
-
-    for changed <- [
-          put_in(cached.player.x, 100.0),
-          %{cached | chunks: MapSet.new()},
-          %{cached | view: {{0, 0}, 2}}
-        ] do
-      assert {got, _} = Replication.cached_entity_chunks(changed, 32)
-      assert got == Replication.entity_chunks(changed, 32)
-    end
-
-    assert {got, _} = Replication.cached_entity_chunks(cached, 1)
-    assert got == Replication.entity_chunks(cached, 1)
-  end
-
   defp view(id, chunk),
     do: %{entity_id: id, kind: :mob, chunk: chunk, ownership_generation: 0}
 end

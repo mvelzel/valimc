@@ -68,7 +68,6 @@ defmodule Valimc.Net.Link do
     :view,
     :entity_replication,
     :entity_sight,
-    :entity_chunks_cache,
     :framed_maps,
     :clock_version,
     :weather_view,
@@ -84,6 +83,8 @@ defmodule Valimc.Net.Link do
   @breaks Enum.map(["start_destroy_block", "stop_destroy_block"], &ItemTypes.action_id/1)
   @tick_ms 50
   @batch {__MODULE__, :inputs}
+  # How old, in ms, the waypoints may be that the locator bar shows.
+  @rows_age 5
   @input_mark 32
   @input_window 64
   @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending, :chat_visibility]
@@ -367,7 +368,7 @@ defmodule Valimc.Net.Link do
 
     # The client keeps its waypoints over a respawn: they go, and come back
     # with the player's place in the level.
-    {locator_bar, gone} = LocatorBar.clear(state.locator_bar)
+    {locator_bar, gone} = LocatorBar.clear(state.locator_bar, state.threshold)
     if gone != [], do: Codec.send_packets(state, gone)
 
     regions =
@@ -398,9 +399,6 @@ defmodule Valimc.Net.Link do
     }
   end
 
-  # The furthest any entity is seen from (a player), in chunks (VMC-070).
-  @entity_range Valimc.Data.EntityTypes.tracking_range("player")
-
   # The connection's 50 ms replication: chunks, entities and players and the
   # world's clocks, weather, border and difficulty, as one write.
   defp replicate(state) do
@@ -413,10 +411,8 @@ defmodule Valimc.Net.Link do
 
     # One tracker for every entity kind, players included (VMC-077i4). Only
     # entities within vanilla's tracking range of their type are seen.
-    {chunks, state} = Replication.cached_entity_chunks(state, @entity_range)
-
     {sight, desired, touched} =
-      EntitySight.look(state.entity_sight, state.regions, chunks, EntitySight.me(state))
+      EntitySight.look(state.entity_sight, state.regions, state.chunks, EntitySight.me(state))
 
     # An owner announces a pickup before the item leaves its views, so the
     # announcement of one gone from these rows is in the mailbox by now: the
@@ -435,9 +431,6 @@ defmodule Valimc.Net.Link do
         state.threshold
       )
 
-    # Those of one binary count as one where they are sent.
-    for {:framed, _, count} <- packets, do: Metrics.add(:packets_sent, count - 1)
-
     state = %{
       state
       | entity_replication: replication,
@@ -447,7 +440,11 @@ defmodule Valimc.Net.Link do
 
     state = Replication.buffer(state, packets)
 
-    {bar, waypoints} = LocatorBar.tick(state.locator_bar, state.player, state.view)
+    {bar, waypoints} =
+      LocatorBar.tick(state.locator_bar, state.player, state.view, state.threshold, @rows_age)
+
+    # Those of one binary count as one where they are sent.
+    for {:framed, _, count} <- packets ++ waypoints, do: Metrics.add(:packets_sent, count - 1)
     state = Replication.buffer(%{state | locator_bar: bar}, waypoints)
 
     state = Replication.replicate_world(state)

@@ -81,14 +81,7 @@ defmodule Valimc.World.EntityColliders do
     [{chunk, stamp} | stamps(rest, dimension, section, table)]
   end
 
-  defp chunks({x0, _, z0, x1, _, z1}) do
-    {cx0, cz0} = Grid.chunk_key(x0 - 2, z0 - 2)
-    {cx1, cz1} = Grid.chunk_key(x1 + 2, z1 + 2)
-
-    if cx0 == cx1 and cz0 == cz1,
-      do: [{cx0, cz0}],
-      else: for(cx <- cx0..cx1, cz <- cz0..cz1, do: {cx, cz})
-  end
+  defp chunks({x0, _, z0, x1, _, z1}), do: Grid.chunk_keys(x0 - 2, z0 - 2, x1 + 2, z1 + 2)
 
   defp inflate({x0, y0, z0, x1, y1, z1}, e), do: {x0 - e, y0 - e, z0 - e, x1 + e, y1 + e, z1 + e}
 end
