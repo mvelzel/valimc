@@ -16,6 +16,7 @@ pub mod lz4;
 pub mod map;
 pub mod mobs;
 pub mod nbt;
+pub mod observer;
 pub mod path;
 pub mod physics;
 pub mod piston;

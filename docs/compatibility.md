@@ -13,7 +13,7 @@ the slices behind these rows.
 |---|---|
 | Small differences | What still differs in play, commands and data packs is named with its reason in [VMC-060a](tickets/done/VMC-060a.md), [VMC-008b3](tickets/done/VMC-008b3.md) and [VMC-008b4](tickets/done/VMC-008b4.md) |
 | Not planned | Reconfiguration in play, deleted chat messages and cookies, which vanilla itself never sends; the management protocol, text filtering and JMX ([VMC-098](tickets/done/VMC-098.md)) |
-| Extensions | An extension API (M8); Java plugins and Bedrock are out of scope |
+| Extensions | An extension API (VMC-058); Java plugins and Bedrock are out of scope |
 
 New worlds are flat unless `generator` selects vanilla terrain; a world keeps the
 generator it was created with. World and player storage is ValiMC's own log and

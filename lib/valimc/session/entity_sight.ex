@@ -9,7 +9,10 @@ defmodule Valimc.Session.EntitySight do
   chunk, and no view: two hundred players among each other would copy forty
   thousand views at every update. What it knows of an entity is its sight
   (`Observer.sight/2`), which stays the same while the entity only moves; the
-  views of those to spawn are read then (`views/3`).
+  views of those to spawn are read then (`views/3`). An observer that walks
+  looks at every chunk again each tick, so native code picks what it sees
+  (`Valimc.Native.observer_seen/2`), and only a chunk where that is another
+  binary than before is read here (VMC-100).
 
   A chunk is looked at again when its revision changed, and every chunk when
   the observer moved or its view or game mode changed. `touched` names those
@@ -24,6 +27,7 @@ defmodule Valimc.Session.EntitySight do
   """
   import Bitwise
   alias Valimc.Entity.{Observer, Publication}
+  alias Valimc.Native
   alias Valimc.Player.{ChunkView, PlayerList}
   alias Valimc.Session.Replication
   alias Valimc.World.Directory
@@ -87,9 +91,9 @@ defmodule Valimc.Session.EntitySight do
     {old, new} =
       for {key, %{rows: rows}} <- last.sections,
           not is_map_key(sections, key),
-          {_, {_, binary, kept}} when kept != [] <- rows,
+          {_, {_, binary, place, seen}} when seen != <<>> <- rows,
           reduce: changes do
-        {old, new} -> {[{kept, binary} | old], new}
+        {old, new} -> {[{sights(seen, place), binary} | old], new}
       end
 
     next = %{last | me: me, chunks: chunks, wanted: wanted, sections: sections}
@@ -138,7 +142,8 @@ defmodule Valimc.Session.EntitySight do
   end
 
   # The section's chunks as they are now, and with `changes` what `me` saw
-  # of those that changed and sees now, `{[{kept, binary}], [kept]}`.
+  # of those that changed and sees now, `{[{kept, binary}], [kept]}`, without
+  # what it sees as before.
   defp section(key, table, revision, known, wanted, how, me, {old, new}) do
     rows = if known.table == table, do: known.rows, else: %{}
     index = if revision == nil, do: %{}, else: Publication.index(table)
@@ -147,21 +152,25 @@ defmodule Valimc.Session.EntitySight do
       Enum.reduce(index, {%{}, old, new}, fn {chunk, at}, {now, old, new} = acc ->
         if MapSet.member?(wanted, column(chunk)) do
           case rows do
-            %{^chunk => {^at, _, _} = row} when how == :kept ->
+            %{^chunk => {^at, _, _, _} = row} when how == :kept ->
               {Map.put(now, chunk, row), old, new}
 
             _ ->
-              {before_at, before, saw} = Map.get(rows, chunk, {nil, <<>>, []})
+              {before_at, before, _, saw} = Map.get(rows, chunk, {nil, <<>>, nil, <<>>})
 
               binary =
                 if before_at == at, do: before, else: Publication.sights(table, chunk)
 
-              sees = sees(binary, {key, chunk, elem(revision, 0)}, me, [])
-              now = Map.put(now, chunk, {at, binary, sees})
+              place = {key, chunk, elem(revision, 0)}
+              seen = seen(binary, me)
+              now = Map.put(now, chunk, {at, binary, place, seen})
 
-              if sees == saw,
-                do: {now, old, new},
-                else: {now, [{saw, before} | old], [sees | new]}
+              if seen == saw do
+                {now, old, new}
+              else
+                {gone, come} = changed(sights(saw, place), sights(seen, place))
+                {now, [{gone, before} | old], [come | new]}
+              end
           end
         else
           acc
@@ -171,17 +180,20 @@ defmodule Valimc.Session.EntitySight do
     # Chunks that hold nothing any more or are out of reach, and all of a
     # table another took the place of.
     old =
-      for {chunk, {_, binary, [_ | _] = saw}} <- known.rows,
+      for {chunk, {_, binary, place, saw}} when saw != <<>> <- known.rows,
           known.table != table or not is_map_key(now, chunk),
           reduce: old do
-        old -> [{saw, binary} | old]
+        old -> [{sights(saw, place), binary} | old]
       end
 
     {%{table: table, revision: revision, rows: now}, {old, new}}
   rescue
     # The table went with its owner.
     ArgumentError ->
-      gone = for {_, {_, binary, [_ | _] = saw}} <- known.rows, do: {saw, binary}
+      gone =
+        for {_, {_, binary, place, saw}} when saw != <<>> <- known.rows,
+            do: {sights(saw, place), binary}
+
       {@nowhere, {gone ++ old, new}}
   end
 
@@ -189,23 +201,30 @@ defmodule Valimc.Session.EntitySight do
   defp column({cx, cz, :still}), do: {cx, cz}
   defp column(chunk), do: chunk
 
-  # The sights in `binary` that `me` observes: in range, a player only as shown.
-  defp sees(
-         <<id::32-signed, flags, range::16, generation::64, x::float-64, z::float-64,
-           tracker::64-signed, framed::32, rest::binary>>,
-         place,
-         me,
-         kept
-       ) do
-    if near?(me, x, z, range) and shown?(me, id, flags),
-      do:
-        sees(rest, place, me, [
-          {id, {place, tracker, framed, generation, (flags &&& 1) != 0}} | kept
-        ]),
-      else: sees(rest, place, me, kept)
-  end
+  # What of the sights in `binary` `me` observes: in range, a player only as
+  # shown (`near?/4`, `shown?/3`), without what changes as an entity moves.
+  defp seen(<<>>, _me), do: <<>>
+  defp seen(_binary, %{view: nil}), do: <<>>
 
-  defp sees(<<>>, _place, _me, kept), do: kept
+  defp seen(binary, %{view: {centre, distance}} = me),
+    do:
+      Native.observer_seen(
+        binary,
+        {me.id, me.x * 1.0, me.z * 1.0, me.spectator, centre, distance, me.scale}
+      )
+
+  # What `seen/2` picked, each with its sight (`Observer.sight/2`).
+  defp sights(
+         <<id::32-signed, player, generation::64, tracker::64-signed, framed::32, rest::binary>>,
+         place
+       ),
+       do: [{id, {place, tracker, framed, generation, player == 1}} | sights(rest, place)]
+
+  defp sights(<<>>, _place), do: []
+
+  # Of a chunk's sights those that went and those that came: in a crowd one
+  # that enters or leaves a chunk is one of many there.
+  defp changed(old, new), do: {old -- new, new -- old}
 
   @doc """
   Whether `me` sees an entity at `x`, `z` whose type vanilla tracks `range`
@@ -269,7 +288,9 @@ defmodule Valimc.Session.EntitySight do
     limit = Observer.max_visible()
 
     rows =
-      for {_, %{rows: rows}} <- next.sections, {chunk, {_, _, sees}} <- rows, do: {chunk, sees}
+      for {_, %{rows: rows}} <- next.sections,
+          {chunk, {_, _, place, seen}} <- rows,
+          do: {chunk, sights(seen, place)}
 
     desired =
       rows
@@ -324,7 +345,7 @@ defmodule Valimc.Session.EntitySight do
 
   defp published?(sections, id) do
     Enum.any?(sections, fn {_, %{rows: rows}} ->
-      Enum.any?(rows, fn {_, {_, binary, _}} -> place(binary, id) != nil end)
+      Enum.any?(rows, fn {_, {_, binary, _, _}} -> place(binary, id) != nil end)
     end)
   end
 

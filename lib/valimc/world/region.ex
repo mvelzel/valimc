@@ -1441,6 +1441,7 @@ defmodule Valimc.World.Region do
         now = System.monotonic_time(:millisecond)
         ProfileWork.tick(fn -> run_tick(%{acc | tick_clock: clock}, clock.tick, now) end)
       end)
+      |> heap()
 
     {:reply, {:ok, state.tick_clock.tick}, commit_frames(state)}
   end
@@ -2690,7 +2691,7 @@ defmodule Valimc.World.Region do
       sections: resources,
       mob_world: state.mob_world,
       dimension: state.dimension,
-      players: Host.raid_players(state),
+      players: fn -> Host.raid_players(state) end,
       seen: state.spawning && Map.get(state.spawning, :seen)
     }
 

@@ -314,14 +314,32 @@ defmodule Valimc.Player.Portals do
 
   # The first portal block the player's box met on its way from `from`.
   defp touched(player, from) do
+    to = {player.x, player.y, player.z}
     pose = Map.get(player, :pose, :standing)
+    {:ok, size} = Valimc.Living.PlayerBody.dimensions(player, pose)
 
+    # Nearly always there is none anywhere near.
+    if portal_between?(from, to, size["width"], size["height"]),
+      do: touched(player, pose, from, to)
+  end
+
+  defp portal_between?({x0, y0, z0}, {x1, y1, z1}, width, height) do
+    half = width / 2
+    low = {floor(min(x0, x1) - half), floor(min(y0, y1)), floor(min(z0, z1) - half)}
+    high = {floor(max(x0, x1) + half), floor(max(y0, y1) + height), floor(max(z0, z1) + half)}
+    cells = for axis <- 0..2, reduce: 1, do: (n -> n * (elem(high, axis) - elem(low, axis) + 1))
+
+    cells > 64 or
+      View.any?(View.new(), low, high, Valimc.World.Portal.Contact.states())
+  end
+
+  defp touched(player, pose, from, to) do
     box_at = fn point ->
       {:ok, %{box: box}} = Valimc.Living.PlayerBody.geometry(player, pose, point)
       box
     end
 
-    Valimc.World.Portal.Contact.touched(box_at, from, {player.x, player.y, player.z}, &read/1)
+    Valimc.World.Portal.Contact.touched(box_at, from, to, &read/1)
   end
 
   # States at `positions` from the loaded owners' published snapshots.

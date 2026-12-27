@@ -321,6 +321,11 @@ defmodule Valimc.Native do
 
   def mob_sections_tick(_world, _tick, _calls), do: :erlang.nif_error(:nif_not_loaded)
 
+  ## A connection's entities (VMC-100)
+
+  def observer_forward(_frames, _tracked, _threshold), do: :erlang.nif_error(:nif_not_loaded)
+  def observer_seen(_sights, _me), do: :erlang.nif_error(:nif_not_loaded)
+
   def mob_section_age_tick(_section, _tick, _budget, _min_y),
     do: :erlang.nif_error(:nif_not_loaded)
 

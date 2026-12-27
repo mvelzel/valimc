@@ -59,6 +59,7 @@ mod mob_tick;
 mod mob_track;
 mod mob_turns;
 mod mobs;
+mod observer;
 #[cfg(feature = "parity")]
 mod parity;
 mod path;
@@ -105,6 +106,7 @@ mod atoms {
         flat,
         too_large,
         old_column_image,
+        framed,
         all,
     }
 }

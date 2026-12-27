@@ -21,7 +21,24 @@ defmodule Valimc.EntityReplicationTest do
   # The observer over the views a connection's sights name.
   defp reconcile(state, views, frames) do
     sights = Map.new(views, fn {id, view} -> {id, Observer.sight({:overworld, 0, 0}, view)} end)
-    Observer.reconcile(state, sights, :all, frames, &Map.take(views, &1))
+    {state, packets} = Observer.reconcile(state, sights, :all, frames, &Map.take(views, &1))
+    {state, Enum.flat_map(packets, &unframed/1)}
+  end
+
+  # The packets the observer framed for a socket without compression.
+  defp unframed({:framed, bytes, count}) do
+    packets = read(bytes)
+    assert length(packets) == count
+    packets
+  end
+
+  defp unframed(packet), do: [packet]
+
+  defp read(<<>>), do: []
+
+  defp read(bytes) do
+    {:ok, id, payload, rest} = Wire.next_frame(bytes, 2_097_152)
+    [{id, payload} | read(rest)]
   end
 
   # A region's frame ring, as `EntityPublication.frames/2` reads it.
@@ -59,6 +76,28 @@ defmodule Valimc.EntityReplicationTest do
     assert names(packets) == ["remove_entities"] and state.tracked == %{}
     {1, rest} = Wire.take_varint(elem(hd(packets), 1))
     assert {^id, <<>>} = Wire.take_varint(rest)
+  end
+
+  test "native framing is the socket's: every size, with and without compression" do
+    id = 300
+    sizes = [0, 1, 126, 127, 128, 254, 255, 256, 700]
+
+    packets =
+      for {size, i} <- Enum.with_index(sizes), do: {100 + 20 * i, :binary.copy(<<i>>, size)}
+
+    others = Tracking.encode(7, [{1, <<1>>}])
+    frame = IO.iodata_to_binary([others, Tracking.encode(id, packets), others])
+    tracked = <<id::32, 4::64>>
+
+    for threshold <- [nil, 64, 256] do
+      sent =
+        [{4, frame}, {5, frame}]
+        |> Valimc.Native.observer_forward(tracked, threshold)
+        |> Enum.map(&Valimc.Protocol.Packets.frame(&1, threshold))
+
+      expected = Enum.map(packets, &Valimc.Protocol.Packets.frame(&1, threshold))
+      assert IO.iodata_to_binary(sent) == IO.iodata_to_binary(expected)
+    end
   end
 
   test "an entity under another owner or tracker, or behind a gap, resyncs and is never respawned" do

@@ -83,6 +83,8 @@ last commands and screens, hardcore worlds, many players, a matched comparison o
 path to the next version, and a last pass over the checklist. That meets the vanilla goal.
 The slices and the gate are in [VMC-098](tickets/done/VMC-098.md).
 
-## M8 — Beyond vanilla
+## Now — Speed
 
-An API for extensions written in Elixir (VMC-058).
+Milestones are over until the server follows vanilla to 26.4. The work is speed: shorter ticks,
+sooner answers and above all more players on one server than any other carries, measured against
+the newest Pumpkin ([VMC-100](tickets/VMC-100.md)). Extensions in Elixir (VMC-058) come beside it.

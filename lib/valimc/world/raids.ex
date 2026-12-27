@@ -61,8 +61,8 @@ defmodule Valimc.World.Raids do
 
   @doc """
   One tick of a group's raids: `sections` (`%{key => resource}`) and its
-  `mob_world`, `dimension`, raid `players` (`{uuid, x, y, z, alive,
-  spectator}`), what its spawning inputs last pushed (`seen`,
+  `mob_world`, `dimension`, what gives its raid `players` (`{uuid, x, y, z,
+  alive, spectator}`; without a raid nobody asks), what its spawning inputs last pushed (`seen`,
   `Valimc.World.SpawnInputs`) and game `tick`. Returns nil when there is
   nothing to run, else `%{raids: %{key => %{id => record}}, spawns: %{key
   => [record]}, sends: [{player, message}], heroes: {key, [{player,
@@ -80,7 +80,7 @@ defmodule Valimc.World.Raids do
     else
       request = %{
         environment: Spawning.environment(group.dimension),
-        players: group.players,
+        players: group.players.(),
         raids: GameRules.get(:raids),
         held: for({_, %{center: center}} <- held, chunk = held(sections, center), do: chunk)
       }

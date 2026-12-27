@@ -23,7 +23,8 @@ defmodule Valimc.World.View do
   alias Valimc.{Native, World}
   alias Valimc.World.{Chunk, Directory, Region}
 
-  defstruct dimension: :overworld, chunks: %{}, owners: %{}, supplied: nil
+  # `tables`: what the sections looked up so far publish, `{pid, epoch, table}` or nil.
+  defstruct dimension: :overworld, chunks: %{}, owners: %{}, tables: %{}, supplied: nil
 
   @doc "An empty view of `dimension` (the calling process's by default)."
   def new(dimension \\ Valimc.World.Dimension.current()), do: %__MODULE__{dimension: dimension}
@@ -50,14 +51,18 @@ defmodule Valimc.World.View do
       if Map.has_key?(view.chunks, chunk) do
         view
       else
-        {row, owner} = lookup(view.dimension, chunk)
+        section = Valimc.Data.Grid.region_key(chunk)
+        {published, view} = published(view, section)
 
-        owners =
-          if owner,
-            do: Map.put(view.owners, Valimc.Data.Grid.region_key(chunk), owner),
-            else: view.owners
+        case snapshot(published, chunk) do
+          :unavailable ->
+            %{view | chunks: Map.put(view.chunks, chunk, :unavailable)}
 
-        %{view | chunks: Map.put(view.chunks, chunk, row), owners: owners}
+          row ->
+            {pid, epoch, _} = published
+            owners = Map.put(view.owners, section, {pid, epoch})
+            %{view | chunks: Map.put(view.chunks, chunk, row), owners: owners}
+        end
       end
     end)
   end
@@ -95,6 +100,28 @@ defmodule Valimc.World.View do
             Native.snapshot_blocks(snapshots, packed, Chunk.base(Valimc.Data.Grid.min_y() - 1))>>,
         do: if(state == 0xFFFF, do: nil, else: state)
   end
+
+  @doc "Whether a cell from `{x0, y0, z0}` to `{x1, y1, z1}` holds one of `states`."
+  def any?(%__MODULE__{} = view, {x0, y0, z0}, {x1, y1, z1}, states) do
+    snapshots =
+      for cx <- chunk(x0)..chunk(x1),
+          cz <- chunk(z0)..chunk(z1),
+          (snapshot = entry(view, {cx, cz})) != :unavailable,
+          do: snapshot
+
+    packed =
+      for x <- x0..x1,
+          y <- y0..y1,
+          z <- z0..z1,
+          into: <<>>,
+          do: <<x::32-signed, y::32-signed, z::32-signed>>
+
+    outside = Chunk.base(Valimc.Data.Grid.min_y() - 1)
+    holds?(Native.snapshot_blocks(snapshots, packed, outside), states)
+  end
+
+  defp holds?(<<state::16, rest::binary>>, states), do: state in states or holds?(rest, states)
+  defp holds?(<<>>, _states), do: false
 
   @doc """
   A column's MOTION_BLOCKING height (one above its top motion-blocking state)
@@ -229,7 +256,7 @@ defmodule Valimc.World.View do
   defp entry(%__MODULE__{chunks: chunks, dimension: dimension}, chunk) do
     case chunks do
       %{^chunk => entry} -> entry
-      _ -> elem(lookup(dimension, chunk), 0)
+      _ -> lookup(dimension, chunk)
     end
   end
 
@@ -256,7 +283,14 @@ defmodule Valimc.World.View do
              deadline
            ) do
         :ok ->
-          {:cont, {:ok, load_chunks(%{view | chunks: Map.drop(view.chunks, members)}, members)}}
+          # The section may have only just got its owner.
+          view = %{
+            view
+            | chunks: Map.drop(view.chunks, members),
+              tables: Map.delete(view.tables, key)
+          }
+
+          {:cont, {:ok, load_chunks(view, members)}}
 
         error ->
           {:halt, error}
@@ -289,20 +323,42 @@ defmodule Valimc.World.View do
     end
   end
 
-  defp lookup(dimension, chunk) do
-    case Directory.lookup(Valimc.Data.Grid.section(dimension, chunk)) do
-      {pid, _, %{epoch: epoch, publication: table}} ->
-        case :ets.lookup(table, {:chunk, chunk}) do
-          [{_, snapshot}] when is_reference(snapshot) -> {snapshot, {pid, epoch}}
-          _ -> {:unavailable, nil}
-        end
+  @doc """
+  What section `{sx, sz}` of the view's dimension publishes, `{pid, epoch,
+  table}` or nil, and the view that knows it: a mover asks for the same section
+  several times.
+  """
+  def published(%__MODULE__{tables: tables} = view, section) do
+    case tables do
+      %{^section => published} ->
+        {published, view}
 
       _ ->
-        {:unavailable, nil}
+        published = route(view.dimension, section)
+        {published, %{view | tables: Map.put(tables, section, published)}}
+    end
+  end
+
+  defp route(dimension, section) do
+    case Directory.lookup(Valimc.Data.Grid.section(dimension, section, :section)) do
+      {pid, _, %{epoch: epoch, publication: table}} -> {pid, epoch, table}
+      _ -> nil
+    end
+  end
+
+  defp lookup(dimension, chunk),
+    do: dimension |> route(Valimc.Data.Grid.region_key(chunk)) |> snapshot(chunk)
+
+  defp snapshot(nil, _chunk), do: :unavailable
+
+  defp snapshot({_, _, table}, chunk) do
+    case :ets.lookup(table, {:chunk, chunk}) do
+      [{_, snapshot}] when is_reference(snapshot) -> snapshot
+      _ -> :unavailable
     end
   rescue
     # The owner's table went with it after the lookup.
-    ArgumentError -> {:unavailable, nil}
+    ArgumentError -> :unavailable
   end
 
   defp chunk(coordinate), do: bsr(coordinate, 4)

@@ -61,6 +61,9 @@ defmodule Valimc.Player.Storage do
     checkpointing: nil,
     requested: false,
     volatile_at: 0,
+    # What the player had to save beyond the volatile records when they were
+    # last compared (`cut_changes/3`).
+    lasting: nil,
     # Frames cut and not yet sent (`[{owner, seq, frame}]`, newest first)
     # and what waits for frames in flight.
     outbox: [],
@@ -224,6 +227,24 @@ defmodule Valimc.Player.Storage do
     do: Enum.any?(Registry.lookup(@registry, uuid), &(elem(&1, 1) == :hosted))
 
   @doc """
+  Cut a frame of what changed of a hosted `session`'s player, as `cut/3`. The
+  records are compared only when something in the player other than the
+  volatile ones is not what it was, or when those are due.
+  """
+  def cut_changes(storage, %{player: player} = session, now) do
+    lasting = PlayerState.lasting(player, session.inventory, session)
+
+    if now < storage.volatile_at and storage.lasting === lasting do
+      {:ok, storage}
+    else
+      with {:ok, storage} <- cut(storage, PlayerState.with_lasting(player, session, lasting)) do
+        due = if storage.volatile_at > now, do: storage.volatile_at, else: now + @volatile_ms
+        {:ok, %{storage | lasting: lasting, volatile_at: due}}
+      end
+    end
+  end
+
+  @doc """
   Cut a frame of `state`'s records that changed (`full` includes the
   volatile ones however recent): `{:ok, storage}`, or `{:error, reason}`
   when a record is one the file may not hold.
@@ -279,7 +300,8 @@ defmodule Valimc.Player.Storage do
              waits: [],
              frames_since: storage.frames_since + 1,
              bytes_since: storage.bytes_since + byte_size(frame),
-             volatile_at: if(volatile != [], do: now + @volatile_ms, else: storage.volatile_at)
+             volatile_at: if(volatile != [], do: now + @volatile_ms, else: storage.volatile_at),
+             lasting: nil
          }}
     end
   end

@@ -3,16 +3,16 @@ defmodule Valimc.World.EntityColliders do
   alias Valimc.Data.{Box, Grid}
   alias Valimc.Entity.Publication
   alias Valimc.Physics.EntityCollisions
-  alias Valimc.World.{Directory, View}
+  alias Valimc.World.View
 
   @doc "Complete nearby solid boxes, including lids whose centres lie in the next chunk."
   def collect(%View{supplied: supplied}, _query, _subject) when supplied != nil, do: {:ok, []}
 
-  def collect(%View{dimension: dimension}, query, subject) do
+  def collect(%View{} = view, query, subject) do
     # A solid entity reaches at most two blocks from its centre (a happy
     # ghast): these include every chunk containing such a centre.
     with {:ok, _} <- EntityCollisions.collect(query, subject, []),
-         {:ok, candidates} when candidates != %{} <- candidates(dimension, query),
+         {:ok, candidates} when candidates != %{} <- candidates(view, query),
          candidates =
            for(
              {id, {_, box}} <- Enum.sort(candidates),
@@ -26,12 +26,12 @@ defmodule Valimc.World.EntityColliders do
     end
   end
 
-  defp candidates(dimension, query) do
+  defp candidates(view, query) do
     Enum.reduce_while(chunks(query), {:ok, %{}}, fn chunk, {:ok, found} ->
       boxes =
-        case table(dimension, chunk) do
-          nil -> %{}
-          table -> elem(Publication.colliders(table, chunk), 1)
+        case View.published(view, Grid.region_key(chunk)) do
+          {nil, _} -> %{}
+          {{_, _, table}, _} -> elem(Publication.colliders(table, chunk), 1)
         end
 
       result =
@@ -62,22 +62,15 @@ defmodule Valimc.World.EntityColliders do
     dimension = Map.get(player, :dimension, Valimc.World.Dimension.current())
     query = {player.x, player.y, player.z, player.x, player.y, player.z}
 
-    for chunk <- chunks(query) do
-      stamp =
-        case table(dimension, chunk) do
-          nil -> nil
-          table -> Publication.collider_stamp(table, chunk)
+    {stamps, _} =
+      Enum.map_reduce(chunks(query), View.new(dimension), fn chunk, view ->
+        case View.published(view, Grid.region_key(chunk)) do
+          {nil, view} -> {{chunk, nil}, view}
+          {{_, _, table}, view} -> {{chunk, Publication.collider_stamp(table, chunk)}, view}
         end
+      end)
 
-      {chunk, stamp}
-    end
-  end
-
-  defp table(dimension, chunk) do
-    case Directory.lookup(Grid.section(dimension, chunk)) do
-      {_, _, %{publication: table}} -> table
-      _ -> nil
-    end
+    stamps
   end
 
   defp chunks({x0, _, z0, x1, _, z1}) do

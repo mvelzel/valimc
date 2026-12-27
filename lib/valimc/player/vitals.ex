@@ -1107,6 +1107,10 @@ defmodule Valimc.Player.Vitals do
     end
   end
 
+  # Twice for each move of each player.
+  defp put_freezing(%{player: %{living: living} = player} = state, freezing),
+    do: %{state | player: %{player | living: %{living | freezing: freezing}}}
+
   defp put_living(state, fields),
     do: %{state | player: %{state.player | living: struct!(state.player.living, fields)}}
 
@@ -1337,9 +1341,9 @@ defmodule Valimc.Player.Vitals do
       )
 
     freezing = Freezing.observe(previous, powder, state.simulation_due, not allowed)
-    state = observe_burning(put_living(state, freezing: freezing), fluid, due, powder)
+    state = observe_burning(put_freezing(state, freezing), fluid, due, powder)
     {damage_due, freezing} = Freezing.consume_damage(state.player.living.freezing, allowed)
-    state = put_living(state, freezing: freezing)
+    state = put_freezing(state, freezing)
     player = state.player
 
     cold = freezing.frozen_ticks != previous.frozen_ticks
@@ -1391,7 +1395,7 @@ defmodule Valimc.Player.Vitals do
         state.air_policy
       )
 
-    state = put_living(state, air_supply: air)
+    state = if air != previous, do: put_living(state, air_supply: air), else: state
     player = state.player
 
     if air != previous do

@@ -19,7 +19,7 @@ defmodule Valimc.Net.Link do
 
   # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
   @compile :no_recv_opt
-  alias Valimc.Data.{Grid, Latency}
+  alias Valimc.Data.{Grid, Latency, Metrics}
   require Logger
   alias Valimc.Protocol.Codec
   alias Valimc.Protocol.{Data, EntityPackets, ItemTypes, Packets, Wire}
@@ -431,8 +431,12 @@ defmodule Valimc.Net.Link do
         fn region, last ->
           World.entity_frames(Grid.section(state.player.dimension, region, :section), last)
         end,
-        &EntitySight.views(sight, desired, &1)
+        &EntitySight.views(sight, desired, &1),
+        state.threshold
       )
+
+    # Those of one binary count as one where they are sent.
+    for {:framed, _, count} <- packets, do: Metrics.add(:packets_sent, count - 1)
 
     state = %{
       state

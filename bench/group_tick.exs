@@ -6,9 +6,11 @@
 #
 #   MIX_ENV=bench mix run --no-start bench/group_tick.exs WORLD [TICKS]
 #
-# `CALLS=1` samples the group's stack instead: the time in each function.
+# `CALLS=1` samples the group's stack instead: the time in each function;
+# `CALLS=memory` weighs a sample by how much the group's heap grew.
 # `LOOK=FILE` first hands the group's state to the function FILE evaluates to.
 Code.require_file("test/support/client.ex")
+Code.require_file("stack_sampler.exs", __DIR__)
 
 defmodule Bench.GroupTick do
   alias Valimc.Data.ProfileWork
@@ -105,50 +107,6 @@ defmodule Bench.GroupTick do
   end
 
   def work({pid, _}), do: Map.fetch!(ProfileWork.snapshot(), pid)
-
-  @doc """
-  Samples the group's stack until it is told to stop. A running process answers
-  where it next yields, a native call at once, so a sample weighs the time since
-  the one before.
-  """
-  def sampler(pid, last \\ now(), samples \\ []) do
-    receive do
-      {:stop, from} -> send(from, {:samples, samples})
-    after
-      0 ->
-        case Process.info(pid, [:current_stacktrace, :status]) do
-          [current_stacktrace: stack, status: _] ->
-            now = now()
-            sampler(pid, now, [{now - last, Enum.map(stack, &name/1)} | samples])
-
-          nil ->
-            sampler(pid, last, samples)
-        end
-    end
-  end
-
-  defp now, do: System.monotonic_time(:nanosecond)
-
-  defp name({module, name, arity, at}),
-    do: {"#{inspect(module)}.#{name}/#{arity}", at[:line] || 0}
-
-  @doc "The share of samples with `key` of a frame on the stack, own and in all."
-  def shares(samples, key) do
-    total = samples |> Enum.map(&elem(&1, 0)) |> Enum.sum()
-    own = weigh(for {weight, [top | _]} <- samples, do: {weight, key.(top)})
-
-    all =
-      weigh(
-        for {weight, stack} <- samples,
-            name <- stack |> Enum.map(key) |> Enum.uniq(),
-            do: {weight, name}
-      )
-
-    for {name, count} <- all, do: {count / total, Map.get(own, name, 0) / total, name}
-  end
-
-  defp weigh(rows),
-    do: Enum.reduce(rows, %{}, fn {n, name}, sums -> Map.update(sums, name, n, &(&1 + n)) end)
 end
 
 [world | rest] = System.argv()
@@ -179,35 +137,16 @@ if look = System.get_env("LOOK") do
 end
 
 if System.get_env("CALLS") do
-  :erlang.system_flag(:backtrace_depth, 60)
-  sampler = spawn_link(fn -> Bench.GroupTick.sampler(elem(owner, 0)) end)
-  samples = Bench.GroupTick.ticks(owner, ticks)
-  send(sampler, {:stop, self()})
-
-  stacks =
-    receive do
-      {:samples, stacks} -> stacks
-    end
-
+  memory = System.get_env("CALLS") == "memory"
+  by = if memory, do: :garbage_collection_info, else: :status
+  run = fn -> Bench.GroupTick.ticks(owner, ticks) end
+  {samples, stacks} = Bench.StackSampler.during(elem(owner, 0), by, run)
   ms = Enum.sum(samples) / length(samples) / 1000
-
   :io.format("tick ~.2f ms, ~p samples~n", [ms, length(stacks)])
-
-  for {title, key, by} <- [
-        {"own time", &elem(&1, 0), 1},
-        {"in all", &elem(&1, 0), 0},
-        {"lines", &"#{elem(&1, 0)}:#{elem(&1, 1)}", 0}
-      ] do
-    IO.puts("\n" <> title)
-
-    stacks
-    |> Bench.GroupTick.shares(key)
-    |> Enum.sort_by(&elem(&1, by), :desc)
-    |> Enum.take(String.to_integer(System.get_env("ROWS", "90")))
-    |> Enum.each(fn {all, own, name} ->
-      :io.format("~8.3f ms ~8.3f own  ~ts~n", [all * ms, own * ms, name])
-    end)
-  end
+  weight = Bench.StackSampler.weight(stacks) / ticks
+  {of, unit} = if memory, do: {weight / 1024, "KiB"}, else: {weight / 1.0e6, "ms"}
+  rows = String.to_integer(System.get_env("ROWS", "90"))
+  Bench.StackSampler.print(stacks, of, unit, rows)
 else
   before = Bench.GroupTick.work(owner)
   samples = Enum.sort(Bench.GroupTick.ticks(owner, ticks))

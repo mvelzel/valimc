@@ -167,8 +167,23 @@ defmodule Valimc.Player.Enchantments do
     location =
       Map.get(state, :enchant_location, %{block: nil, active: [], modifiers: %{}, items: %{}})
 
-    items = Map.new(@slots, fn {slot, _} -> {slot, Enchant.levels(piece(state, slot))} end)
+    source = {state.inventory.slots, state.inventory.selected}
 
+    items =
+      if Map.get(location, :source) === source,
+        do: location.items,
+        else: Map.new(@slots, fn {slot, _} -> {slot, Enchant.levels(piece(state, slot))} end)
+
+    location = Map.put(location, :source, source)
+
+    if items === location.items and Enum.all?(items, &(elem(&1, 1) == [])),
+      do: located(state, %{location | block: block}),
+      else: tick(state, location, block, items)
+  end
+
+  def tick(state), do: state
+
+  defp tick(state, location, block, items) do
     # (Read once where something asks for it.)
     view = if Enum.any?(items, &(elem(&1, 1) != [])), do: here(state)
 
@@ -205,10 +220,7 @@ defmodule Valimc.Player.Enchantments do
         {state, location}
       end
 
-    state =
-      state
-      |> Map.put(:enchant_location, location)
-      |> Valimc.Player.OwnAttributes.refresh()
+    state = located(state, location)
 
     for {slot, _} <- @slots, items[slot] != [], reduce: state do
       state ->
@@ -218,7 +230,8 @@ defmodule Valimc.Player.Enchantments do
     end
   end
 
-  def tick(state), do: state
+  defp located(state, location),
+    do: state |> Map.put(:enchant_location, location) |> Valimc.Player.OwnAttributes.refresh()
 
   @doc """
   `view/1` with what requirements ask of the world: the block below that affects its movement

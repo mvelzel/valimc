@@ -7,6 +7,8 @@ defmodule Valimc.Protocol.Packets do
 
   def packet(name, payload, state \\ :play), do: {Data.id(state, :clientbound, name), payload}
   def frame({id, payload}, threshold), do: Wire.frame(id, payload, threshold)
+  # Packets framed before (`Valimc.Entity.Observer`).
+  def frame({:framed, bytes, _count}, _threshold), do: bytes
 
   def container_slot(state_id, slot, stack) do
     packet("container_set_slot", [

@@ -191,18 +191,31 @@ defmodule Valimc.World do
   take (`Valimc.Entity.Publication.touches/2`), by id.
   """
   def touches(dimension, chunks) do
-    for {section, chunks} <- Enum.group_by(chunks, &Grid.region_key/1),
-        {_, _, %{publication: table}} <- [
-          Directory.lookup(Grid.section(dimension, section, :section))
-        ],
-        chunk <- chunks,
-        reduce: %{} do
-      acc ->
-        case Valimc.Entity.Publication.touches(table, chunk) do
-          views when views == %{} -> acc
-          views when acc == %{} -> views
-          views -> Map.merge(acc, views, &Valimc.World.EntityViews.newer/3)
+    # Every player asks this every tick: chunks of one section share its look-up.
+    {_, _, touched} =
+      Enum.reduce(chunks, {nil, nil, %{}}, fn chunk, {section, table, acc} ->
+        {section, table} =
+          case Grid.region_key(chunk) do
+            ^section -> {section, table}
+            other -> {other, publication(dimension, other)}
+          end
+
+        views = if table, do: Valimc.Entity.Publication.touches(table, chunk), else: %{}
+
+        cond do
+          views == %{} -> {section, table, acc}
+          acc == %{} -> {section, table, views}
+          true -> {section, table, Map.merge(acc, views, &Valimc.World.EntityViews.newer/3)}
         end
+      end)
+
+    touched
+  end
+
+  defp publication(dimension, section) do
+    case Directory.lookup(Grid.section(dimension, section, :section)) do
+      {_, _, %{publication: table}} -> table
+      _ -> nil
     end
   end
 

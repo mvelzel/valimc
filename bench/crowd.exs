@@ -1,0 +1,208 @@
+# VMC-100: what a crowd costs the one group it stands in, in a minute. PLAYERS
+# clients join a flat world over loopback, two blocks apart, and walk in
+# circles at twenty packets a second, as `together` of `bench/swarm.py` has
+# them; what they are sent they drop unread. The group ticks on its own timer,
+# and its recorder (`Valimc.Data.ProfileWork`) tells how long it worked: for a
+# tick, everything it did in a twentieth of a second.
+#
+#   MIX_ENV=bench mix run --no-start bench/crowd.exs [PLAYERS] [SECONDS]
+#
+# `CALLS=1` samples the group's stack instead: the time in each function, a tick.
+Code.require_file("test/support/client.ex")
+Code.require_file("stack_sampler.exs", __DIR__)
+
+defmodule Bench.Crowd do
+  alias Valimc.Data.ProfileWork
+  alias Valimc.Player.State, as: PlayerState
+  alias Valimc.Player.Storage
+  alias Valimc.Protocol.{Data, Wire}
+  alias Valimc.TestClient, as: Client
+
+  @spacing 2
+  @radius 1.0
+  # 4.3 blocks a second round the circle.
+  @turn 4.3 / 20 / @radius
+
+  def boot(world) do
+    for {key, value} <- [
+          world_path: world,
+          port: 0,
+          generator: :flat,
+          default_game_mode: :survival,
+          view_distance: 10,
+          simulation_distance: 10,
+          console: false,
+          encrypt_login: false,
+          online_mode: false,
+          max_players: 10_000
+        ],
+        do: Application.put_env(:valimc, key, value)
+
+    Logger.configure(level: :warning)
+    _ = Application.load(:valimc)
+    for module <- Application.spec(:valimc, :modules), do: Code.ensure_loaded!(module)
+    {:ok, _} = Application.ensure_all_started(:valimc)
+  end
+
+  def name(i), do: "Crowd#{i}"
+
+  # Player `i` of `n` on their square, saved there before its first login.
+  def seed(base, i, n) do
+    side = ceil(:math.sqrt(n))
+    place = &((&1 - (side - 1) / 2) * @spacing + 0.5)
+    pose = %{x: place.(rem(i, side)), y: -60.0, z: place.(div(i, side)), yaw: 0.0, pitch: 0.0}
+    uuid = Valimc.Data.UUID.offline(name(i))
+
+    player =
+      Map.merge(pose, %{
+        game_mode: Valimc.Player.GameMode.new(:survival),
+        abilities: Valimc.Player.Abilities.for_mode(:survival)
+      })
+
+    saved = PlayerState.capture(player, %Valimc.Menus.Inventory{})
+    {:ok, bytes} = PlayerState.encode(uuid, saved)
+    path = Storage.path(base, uuid)
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, bytes)
+    {uuid, pose}
+  end
+
+  def join(parent, i, pose) do
+    {_, client} = Client.configure(name(i))
+    settings = [Wire.string("en_us"), <<10::signed-8, 0, 1, 0x7F, 1, 0, 1, 0>>]
+    client = Client.send_packet(client, :configuration, "client_information", settings)
+    client = Client.send_packet(client, :configuration, "finish_configuration", <<>>)
+    {_, client} = Client.await(client, :play, "login")
+    client = Client.send_packet(client, :play, "player_loaded", <<>>)
+    client = read(client, System.monotonic_time(:millisecond) + 60_000, 0)
+    send(parent, :viewed)
+
+    receive do
+      :walk -> :ok
+    end
+
+    :ok = :inet.setopts(client.socket, active: true)
+    {:ok, _} = :timer.send_interval(50, :step)
+    walk(client, pose, i * 0.7, 0)
+  end
+
+  # Until its whole view is there.
+  defp read(client, _until, 441), do: client
+
+  defp read(client, until, chunks) do
+    if System.monotonic_time(:millisecond) > until, do: raise("#{chunks} chunks only")
+    {id, payload, client} = Client.read(client)
+    name = Data.name(:play, :clientbound, id)
+    if name == "disconnect", do: raise("disconnected: #{inspect(payload)}")
+    chunks = if name == "level_chunk_with_light", do: chunks + 1, else: chunks
+    read(Client.auto_reply(client, :play, name, payload), until, chunks)
+  end
+
+  defp walk(client, pose, angle, n) do
+    receive do
+      :step ->
+        now = angle + n * @turn
+        x = pose.x + (:math.cos(now) - :math.cos(angle)) * @radius
+        z = pose.z + (:math.sin(now) - :math.sin(angle)) * @radius
+        yaw = :math.fmod(now * 180 / :math.pi(), 360.0)
+        move = <<x::float-64, pose.y::float-64, z::float-64, yaw::float-32, 0.0::float-32, 1>>
+        punch = if rem(n, 20) == 10, do: [{"punch", <<>>}], else: []
+
+        Client.send_raw(
+          client,
+          for(
+            {name, payload} <-
+              [{"move_player_pos_rot", move}] ++ punch ++ [{"client_tick_end", <<>>}],
+            do: Wire.frame(Data.id(:play, :serverbound, name), payload, client.threshold)
+          )
+        )
+
+        walk(client, pose, angle, n + 1)
+
+      {:tcp, _, _} ->
+        walk(client, pose, angle, n)
+
+      {:tcp_closed, _} ->
+        raise("disconnected while walking")
+    end
+  end
+
+  def work(pid), do: Map.fetch!(ProfileWork.snapshot(), pid)
+
+  @doc "What the group worked on between two of its records, in ms for each `kind` of callback."
+  def spent(before, now) do
+    for {kind, %{ns: ns, calls: calls}} <- now.callbacks do
+      was = Map.get(before.callbacks, kind, %{ns: 0, calls: 0})
+      {(ns - was.ns) / 1.0e6, calls - was.calls, kind}
+    end
+  end
+end
+
+argument = fn i, default -> String.to_integer(Enum.at(System.argv(), i, default)) end
+players = argument.(0, "200")
+seconds = argument.(1, "10")
+world = Path.join(System.tmp_dir!(), "crowd-#{System.unique_integer([:positive])}")
+System.at_exit(fn _ -> File.rm_rf!(world) end)
+Bench.Crowd.boot(world)
+parent = self()
+
+clients =
+  for i <- 0..(players - 1) do
+    {uuid, pose} = Bench.Crowd.seed(world, i, players)
+    {uuid, spawn_link(fn -> Bench.Crowd.join(parent, i, pose) end)}
+  end
+
+for _ <- clients do
+  receive do
+    :viewed -> :ok
+  end
+end
+
+for {_, pid} <- clients, do: send(pid, :walk)
+Process.sleep(5_000)
+hosts = clients |> Enum.map(&Valimc.Player.Storage.host(elem(&1, 0))) |> Enum.uniq()
+[group] = hosts
+before = Bench.Crowd.work(group)
+
+measure = fn ->
+  {:reductions, reductions} = Process.info(group, :reductions)
+  Process.sleep(seconds * 1000)
+  elem(Process.info(group, :reductions), 1) - reductions
+end
+
+{reductions, samples} =
+  if System.get_env("CALLS"),
+    do: Bench.StackSampler.during(group, :status, measure),
+    else: {measure.(), []}
+
+now = Bench.Crowd.work(group)
+spent = Bench.Crowd.spent(before, now)
+due = seconds * 20
+ms = (spent |> Enum.map(&elem(&1, 0)) |> Enum.sum()) / due
+ticks = now.completed_ticks - before.completed_ticks
+{:message_queue_len, waiting} = Process.info(group, :message_queue_len)
+{:memory, memory} = Process.info(group, :memory)
+
+:io.format(
+  "~p players: worked ~.2f ms a tick, ~p reductions; ~p of ~p ticks, ~p messages wait, ~p MiB~n",
+  [
+    players,
+    ms,
+    div(reductions, due),
+    ticks,
+    due,
+    waiting,
+    div(memory, 1_048_576)
+  ]
+)
+
+for {total, calls, kind} <- Enum.sort(spent, :desc), total / due >= 0.02 do
+  :io.format("~8.3f ms ~8.1f  ~p~n", [total / due, calls / due, kind])
+end
+
+if samples != [] do
+  rows = String.to_integer(System.get_env("ROWS", "120"))
+  Bench.StackSampler.print(samples, Bench.StackSampler.weight(samples) / due / 1.0e6, "ms", rows)
+end
+
+System.halt(0)

@@ -501,8 +501,17 @@ defmodule Valimc.Entity.Tracking do
         if prior == view do
           {t, chunks, seen}
         else
-          t = %{t | published: Map.put(t.published, id, view)} |> unindex(id, prior)
-          t = %{t | chunks: Map.update(t.chunks, view.chunk, [id], &[id | &1])}
+          t = %{t | published: Map.put(t.published, id, view)}
+
+          # In a crowd a chunk's list is long, and most stay in their chunk.
+          t =
+            if prior != nil and row_key(prior) == view.chunk do
+              t
+            else
+              t = unindex(t, id, prior)
+              %{t | chunks: Map.update(t.chunks, view.chunk, [id], &[id | &1])}
+            end
+
           {t, chunks |> touch(prior) |> Map.put(view.chunk, true), Map.put(seen, id, view)}
         end
       end)

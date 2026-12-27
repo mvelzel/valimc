@@ -185,13 +185,14 @@ entered. `Region.step/2` drives ticks deterministically in tests.
 - **Replication.** The owner keeps one tracker per entity and encodes each change once for
   every observer, into one frame per section and tick. Connections keep which entities
   they observe (`Session.EntitySight`), by a few numbers an entity published for that, and
-  forward the frames without decoding. A view is read only where one spawns or resyncs. A mob that
+  forward the frames without decoding: a native call picks the packets of those a client sees and
+  frames them for its socket. A view is read only where one spawns or resyncs. A mob that
   only moved changes no term but its entry: where a chunk's mobs are, and what an observer
   spawns each with, is one binary its section writes in Rust (`Entity.Sheet`).
 - **Events.** Sounds, swings, changed blocks and what sessions send go through the group's
   outbox (`World.Outbox`): noted once for each place or connection, and sent after the
-  callback, each connection's in one message that becomes one write. While more messages
-  wait it gathers for up to 5 ms.
+  callback, each connection's in one message that becomes one write. What goes to a crowd is
+  packed once and shared. While more messages wait it gathers for up to 5 ms.
 
 ## Chunks
 

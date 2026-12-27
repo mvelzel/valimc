@@ -20,6 +20,11 @@ defmodule Valimc.World.Portal.Contact do
   def kind(@end_gateway), do: :end_gateway
   def kind(_state), do: nil
 
+  @states @nether ++ [@end_portal, @end_gateway]
+
+  @doc "The block states that are portals."
+  def states, do: @states
+
   @doc """
   `{kind, cell}` for the first portal the box (`box_at.(point)`, as
   `{min_x, min_y, min_z, max_x, max_y, max_z}`) met moving from `from` to

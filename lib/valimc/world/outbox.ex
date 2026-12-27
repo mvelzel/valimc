@@ -5,7 +5,10 @@ defmodule Valimc.World.Outbox do
   among each other took a fifth of their group's time. A group notes what it
   sends, once for each place or connection it goes to, and `settle/0` sends
   each connection all of it in one message, in the order it was noted:
-  `{:deliveries, lists}`, each list sorted by number. A block's
+  `{:deliveries, lists}`, each list sorted by number. What goes to a crowd is
+  one binary they share (VMC-100), as a message is copied for each it is sent
+  to: each of three hundred players' connections takes the three hundred
+  swings of a second out itself. A block's
   acknowledgement therefore never comes before its change. A call is answered
   after what it made the group send (`flush/0`).
 
@@ -17,6 +20,8 @@ defmodule Valimc.World.Outbox do
 
   @key {__MODULE__, :noted}
   @readers Valimc.World.OutboxReaders
+  # From so many readers on a list is sent as one binary.
+  @crowd 8
   # With messages waiting, what is noted waits this long for more.
   @wait_us 5_000
 
@@ -87,8 +92,11 @@ defmodule Valimc.World.Outbox do
   end
 
   @doc "The messages of `lists` in order."
-  def messages([list]), do: list
-  def messages(lists), do: :lists.merge(lists)
+  def messages([list]), do: opened(list)
+  def messages(lists), do: lists |> Enum.map(&opened/1) |> :lists.merge()
+
+  defp opened(list) when is_binary(list), do: :erlang.binary_to_term(list)
+  defp opened(list), do: list
 
   defp note(to, message) do
     {number, noted, since} = Process.get(@key)
@@ -108,9 +116,10 @@ defmodule Valimc.World.Outbox do
     noted
     |> Enum.group_by(fn {to, _} -> shared(to) end, fn {_, list} -> Enum.reverse(list) end)
     |> Enum.reduce(%{}, fn {to, lists}, mail ->
-      list = messages(lists)
+      audience = audience(to)
+      list = lists |> messages() |> shared_by(Enum.count(audience))
 
-      Enum.reduce(audience(to), mail, fn pid, mail ->
+      Enum.reduce(audience, mail, fn pid, mail ->
         case mail do
           %{^pid => more} -> %{mail | pid => [list | more]}
           _ -> Map.put(mail, pid, [list])
@@ -119,6 +128,12 @@ defmodule Valimc.World.Outbox do
     end)
     |> Enum.each(fn {pid, lists} -> mail(pid, lists) end)
   end
+
+  # One message alone goes as it is (`mail/2`).
+  defp shared_by([_, _ | _] = list, readers) when readers >= @crowd,
+    do: :erlang.term_to_binary(list)
+
+  defp shared_by(list, _readers), do: list
 
   defp shared({:around, dimension, view}), do: {:sections, ChunkView.regions(view, dimension)}
   defp shared(to), do: to

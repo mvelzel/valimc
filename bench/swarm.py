@@ -591,11 +591,14 @@ def record(work, kind, target, options, attempt=1):
 
 
 def keeps_up(whole):
-    """Whether its clients saw twenty ticks a second, all of them to the end."""
+    """Whether its clients played on: all of them to the end, twenty ticks a second, and half of
+    the answers within a quarter of one. A server may send its clock on time while its world or
+    its players' packets fall behind, which only the answers show."""
     clients = whole['result']['clients']
-    second = clients['twenty_ticks']
+    second, answer = clients['twenty_ticks'], clients['answer']
     return (clients['timing']['playing_at_end'] >= whole['workload']['players']
-            and bool(second and second.get('count')) and second['p50_ms'] <= 1050)
+            and bool(second and second.get('count')) and second['p50_ms'] <= 1050
+            and not (answer and answer.get('count') and answer['p50_ms'] > 250))
 
 
 def curve(rows):
@@ -653,7 +656,7 @@ def main():
     run.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='change a field of the workload')
     run.add_argument('--places', metavar='RECORD.json', help='put each client where it was in this record')
     run.add_argument('--to-limit', action='store_true',
-                     help='no more players on a server once it falls below twenty ticks a second')
+                     help='no more players on a server once it no longer keeps up (`keeps_up`)')
     again.add_argument('record')
     for each in (run, again):
         each.add_argument('--server', action='append', default=[], metavar='NAME=PATH')

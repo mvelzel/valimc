@@ -272,7 +272,8 @@ defmodule Valimc.Entity.Publication do
 
   @doc "The solid-collider stamp, without copying the boxes."
   def collider_stamp(table, chunk) do
-    :ets.lookup_element(table, {:colliders, chunk}, 2)
+    # Most chunks have no such row, which must not cost an exception.
+    :ets.lookup_element(table, {:colliders, chunk}, 2, nil)
   rescue
     ArgumentError -> nil
   end

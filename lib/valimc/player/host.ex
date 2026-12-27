@@ -488,8 +488,13 @@ defmodule Valimc.Player.Host do
   the file may not hold stops.
   """
   def cut(state) do
+    now = System.monotonic_time(:millisecond)
+
     Enum.reduce(state.players, state, fn {uuid, %{session: session} = entry}, acc ->
-      case Storage.cut(session.storage, capture(session)) do
+      case Storage.cut_changes(session.storage, session, now) do
+        {:ok, storage} when storage === session.storage ->
+          acc
+
         {:ok, storage} ->
           put_in(acc.players[uuid].session.storage, storage)
 

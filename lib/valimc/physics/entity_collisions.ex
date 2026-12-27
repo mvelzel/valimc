@@ -51,11 +51,13 @@ defmodule Valimc.Physics.EntityCollisions do
   defp validate(_, _, _), do: {:error, :invalid_entity_observations}
   defp identity?(id), do: is_integer(id) and id in 0..2_147_483_647
 
-  defp query?(box) do
-    Box.valid?(box) and
-      Enum.all?(Tuple.to_list(box), &(abs(&1) <= 59_999_999)) and
-      Enum.all?(lengths(box), &(&1 <= 64))
+  defp query?({x0, y0, z0, x1, y1, z1} = box) do
+    Box.valid?(box) and x0 >= -59_999_999 and y0 >= -59_999_999 and z0 >= -59_999_999 and
+      x1 <= 59_999_999 and y1 <= 59_999_999 and z1 <= 59_999_999 and x1 - x0 <= 64 and
+      y1 - y0 <= 64 and z1 - z0 <= 64
   end
+
+  defp query?(_), do: false
 
   defp size(box), do: Enum.sum(lengths(box)) / 3.0
   defp lengths({a, b, c, x, y, z}), do: [x - a, y - b, z - c]

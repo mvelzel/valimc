@@ -207,4 +207,41 @@ defmodule Valimc.EntitySightTest do
       refute is_map_key(desired, 2)
     end
   end
+
+  test "native code sees what the rules of an entity's place and of a player's say" do
+    :rand.seed(:exsss, {7, 7, 7})
+
+    for _ <- 1..200 do
+      me = %{
+        id: 3,
+        x: :rand.uniform() * 400 - 200,
+        z: :rand.uniform() * 400 - 200,
+        view: {{:rand.uniform(20) - 10, :rand.uniform(20) - 10}, :rand.uniform(12)},
+        spectator: :rand.uniform(2) == 1,
+        scale: Enum.random([10, 100, 250])
+      }
+
+      me = Map.put(me, :reach, 16 * elem(me.view, 1))
+
+      sights =
+        for id <- 1..30 do
+          {id, Enum.random([0, 1, 3, 5, 7]), Enum.random([0, 2, 5, 10, 32]),
+           :rand.uniform() * 400 - 200, :rand.uniform() * 400 - 200}
+        end
+
+      packed =
+        for {id, flags, range, x, z} <- sights, into: <<>> do
+          <<id::32, flags, range::16, 9::64, x::float-64, z::float-64, -id::64, 5::32>>
+        end
+
+      expected =
+        for {id, flags, range, x, z} <- sights,
+            EntitySight.near?(me, x, z, range) and EntitySight.shown?(me, id, flags),
+            into: <<>>,
+            do: <<id::32, Bitwise.band(flags, 1), 9::64, -id::64, 5::32>>
+
+      eyes = {me.id, me.x, me.z, me.spectator, elem(me.view, 0), elem(me.view, 1), me.scale}
+      assert Valimc.Native.observer_seen(packed, eyes) == expected
+    end
+  end
 end

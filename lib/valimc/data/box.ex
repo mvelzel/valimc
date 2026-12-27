@@ -73,6 +73,13 @@ defmodule Valimc.Data.Box do
   defp tuple(fun), do: {fun.(0), fun.(1), fun.(2)}
   defp subtract({x, y, z}, {a, b, c}), do: {x - a, y - b, z - c}
 
-  defp finite_coordinates?(box),
-    do: box |> Tuple.to_list() |> Enum.all?(&(is_number(&1) and abs(&1) <= @bound))
+  # Every mover asks this several times a tick.
+  defguardp bounded(x) when is_number(x) and x <= @bound and x >= -@bound
+
+  defp finite_coordinates?({x0, y0, z0, x1, y1, z1})
+       when bounded(x0) and bounded(y0) and bounded(z0) and bounded(x1) and bounded(y1) and
+              bounded(z1),
+       do: true
+
+  defp finite_coordinates?(_box), do: false
 end

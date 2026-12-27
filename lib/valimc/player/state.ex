@@ -104,53 +104,76 @@ defmodule Valimc.Player.State do
   session keeps beside them (`kept`: `:statistics`, `:advancements`,
   `:recipes`, `:recipe_book` and `:entered_nether`).
   """
-  def capture(player, %Inventory{} = inventory, kept \\ %{}) do
+  def capture(player, %Inventory{} = inventory, kept \\ %{}),
+    do: with_lasting(player, kept, lasting(player, inventory, kept))
+
+  @doc "`capture/3` of a player whose `lasting/3` is known."
+  def with_lasting(player, kept, lasting) do
     living = Living.saved(Map.get(player, :living, %Living{}))
     motion = Map.get(player, :motion)
 
+    lasting =
+      Map.merge(lasting, %{
+        attributes: living.attributes,
+        pose: pose(player),
+        food: Map.get(player, :food, %Food{}),
+        fall_distance: if(motion, do: motion.fall_distance, else: 0.0),
+        velocity: if(motion, do: motion.velocity, else: {0.0, 0.0, 0.0}),
+        portal_cooldown: Map.get(player, :portal_cooldown, 0),
+        statistics: Map.get(kept, :statistics) || %{},
+        pearls: Valimc.Player.Pearls.saved(Map.get(player, :pearls, %{}))
+      })
+
+    struct(__MODULE__, Map.merge(living, lasting))
+  end
+
+  @doc """
+  The part of `capture/3` that does not change by playing alone, and is
+  therefore durable at once (`Valimc.Player.Storage`): while it stays the same,
+  a player has nothing else to save. Its attributes are here as they live,
+  not as a file keeps them.
+  """
+  def lasting(player, inventory, kept) do
     flying =
       case player do
         %{abilities: %{flying: flying}} -> flying
         _ -> false
       end
 
-    struct(
-      __MODULE__,
-      Map.merge(living, %{
-        pose: pose(player),
-        inventory: inventory,
-        ender_items: Map.get(player, :ender_items, %{}),
-        shoulders: Map.get(player, :shoulders, %{}),
-        game_mode: Map.get(player, :game_mode),
-        flying: flying,
-        food: Map.get(player, :food, %Food{}),
-        progression: Map.get(player, :progression, %Progression{}),
-        fall_distance: if(motion, do: motion.fall_distance, else: 0.0),
-        velocity: if(motion, do: motion.velocity, else: {0.0, 0.0, 0.0}),
-        last_death: Map.get(player, :last_death),
-        dimension: Map.get(player, :dimension, :overworld),
-        death_dimension: Map.get(player, :death_dimension, :overworld),
-        portal_cooldown: Map.get(player, :portal_cooldown, 0),
-        seen_credits: Map.get(player, :seen_credits, false),
-        respawn: Map.get(player, :respawn),
-        sleeping: Valimc.Player.Packets.sleeping_pos(player),
-        statistics: Map.get(kept, :statistics) || %{},
-        advancements: Map.get(kept, :advancements) || %{},
-        recipes: Map.get(kept, :recipes) || MapSet.new(),
-        recipe_book: Valimc.Player.RecipeBook.book(kept),
-        entered_nether: Map.get(kept, :entered_nether),
-        enchantment_seed: Map.get(player, :enchantment_seed, 0),
-        raid_omen_position: Map.get(player, :raid_omen_position),
-        raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
-        root_vehicle: Map.get(player, :root_vehicle),
-        pearls: Valimc.Player.Pearls.saved(Map.get(player, :pearls, %{})),
-        tags: Map.get(player, :tags, []),
-        gliding: Valimc.Player.Gliding.gliding?(player),
-        warnings: Valimc.Player.Warnings.of(player),
-        waypoint_icon: Valimc.Player.Waypoint.icon(player),
-        post_effects: Map.get(player, :post_effects, [])
-      })
-    )
+    attributes =
+      case player do
+        %{living: %{attributes: attributes}} -> attributes
+        _ -> nil
+      end
+
+    %{
+      attributes: attributes,
+      inventory: inventory,
+      ender_items: Map.get(player, :ender_items, %{}),
+      shoulders: Map.get(player, :shoulders, %{}),
+      game_mode: Map.get(player, :game_mode),
+      flying: flying,
+      progression: Map.get(player, :progression, %Progression{}),
+      last_death: Map.get(player, :last_death),
+      dimension: Map.get(player, :dimension, :overworld),
+      death_dimension: Map.get(player, :death_dimension, :overworld),
+      seen_credits: Map.get(player, :seen_credits, false),
+      respawn: Map.get(player, :respawn),
+      sleeping: Valimc.Player.Packets.sleeping_pos(player),
+      advancements: Map.get(kept, :advancements) || %{},
+      recipes: Map.get(kept, :recipes) || MapSet.new(),
+      recipe_book: Valimc.Player.RecipeBook.book(kept),
+      entered_nether: Map.get(kept, :entered_nether),
+      enchantment_seed: Map.get(player, :enchantment_seed, 0),
+      raid_omen_position: Map.get(player, :raid_omen_position),
+      raid_omen: Map.get(player, :raid_omen, Valimc.Player.Omens.ledger()),
+      root_vehicle: Map.get(player, :root_vehicle),
+      tags: Map.get(player, :tags, []),
+      gliding: Valimc.Player.Gliding.gliding?(player),
+      warnings: Valimc.Player.Warnings.of(player),
+      waypoint_icon: Valimc.Player.Waypoint.icon(player),
+      post_effects: Map.get(player, :post_effects, [])
+    }
   end
 
   @pose [:x, :y, :z, :yaw, :pitch]

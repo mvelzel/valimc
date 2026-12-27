@@ -31,10 +31,14 @@ defmodule Valimc.Living.Armor do
 
   @doc "A player's equipment: its worn armor, selected hotbar slot and offhand."
   def equipment(%Inventory{slots: slots, selected: selected}) do
-    Map.new(
-      @armor_slots ++ [mainhand: 36 + selected, offhand: 45],
-      fn {slot, index} -> {slot, slots[index]} end
-    )
+    %{
+      head: Map.get(slots, 5),
+      chest: Map.get(slots, 6),
+      legs: Map.get(slots, 7),
+      feet: Map.get(slots, 8),
+      mainhand: Map.get(slots, 36 + selected),
+      offhand: Map.get(slots, 45)
+    }
   end
 
   @doc "Write worn armor from `equipment` back into a player's inventory."
