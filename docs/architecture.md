@@ -148,8 +148,8 @@ A group ticks as vanilla's level does, at the world's game time, each phase over
 sections before the next (`World.TickPipeline`): natural spawning (`World.Spawning`),
 scheduled block and fluid ticks, random ticks, block events, entities, moving pistons and
 bells, hoppers and jukeboxes, cooking. One native call draws the random ticks of all
-sections. The mob turns of sections too far apart to touch the same mobs run side by side,
-each in a process that lives for the call and starts once its earlier neighbours are done
+sections. So does one with the mobs' turns, whose threads take sections too far apart to
+touch the same mobs side by side, each once its earlier neighbours are done
 (`World.MobTurns`); all else runs in the group, one section after another. Only chunks a
 simulation ticket covers tick, and a section in which a phase would change nothing is not
 entered. `Region.step/2` drives ticks deterministically in tests.

@@ -417,7 +417,7 @@ impl LivingFacts {
             for (name, ids) in tags {
                 for &id in ids {
                     if let Some(names) = damage_tag_names.get_mut(id as usize) {
-                        names.push(name.clone());
+                        names.push(crate::mobs::facts::namespaced(name).into_owned());
                     }
                 }
             }

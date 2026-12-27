@@ -69,7 +69,8 @@ defmodule Bench.GroupTick do
       end
 
     case state do
-      {pid, %{sections: sections, players: players}} when map_size(players) == length(uuids) ->
+      {pid, %{sections: sections, players: players}}
+      when map_size(players) == length(uuids) and map_size(sections) > 1 ->
         key = sections |> Map.keys() |> hd()
         {{pid, sections[key].resource.epoch}, map_size(sections)}
 
@@ -170,7 +171,8 @@ uuids =
 
 {owner, sections} = Bench.GroupTick.group(uuids)
 _ = Bench.GroupTick.ticks(owner, 300)
-IO.puts("#{sections} sections, ready in #{System.monotonic_time(:millisecond) - started} ms")
+ready = System.monotonic_time(:millisecond) - started
+IO.puts("#{sections} sections, ready in #{ready} ms, process #{System.pid()}")
 
 if look = System.get_env("LOOK") do
   Code.eval_file(look) |> elem(0) |> then(& &1.(:sys.get_state(elem(owner, 0))))
@@ -235,4 +237,5 @@ else
   end)
 end
 
+if System.get_env("LOOK"), do: Process.sleep(String.to_integer(System.get_env("LINGER", "0")))
 System.halt(0)

@@ -200,7 +200,8 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
     let mob_flags =
         mob.no_ai as i64 + if mob.left_handed { 2 } else { 0 } + if aggressive { 4 } else { 0 };
     let atom = Atom::from_static;
-    let mut out = vec![
+    let mut out = Vec::with_capacity(24);
+    out.extend([
         (
             atom("shared_flags"),
             Value::Int(fire + sprinting + swimming + invisible + glowing),
@@ -244,7 +245,7 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
             Value::bool(false),
         ),
         (atom("sleeping_pos"), sleeping, NIL),
-    ];
+    ]);
     let family = rules.family(ty);
     if family.mob() {
         out.push((atom("mob_flags"), Value::Int(mob_flags), Value::Int(0)));

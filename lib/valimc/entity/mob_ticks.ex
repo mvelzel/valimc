@@ -23,9 +23,12 @@ defmodule Valimc.Entity.MobTicks do
   def native_tick(native, source, tick, mask, random, extra) do
     units = Map.get(extra, :units, 16)
 
-    {random, moved, changes, cues, visited, crammed} =
-      NativeMobs.tick(native, source, tick, mask, random, extra, units)
+    report(NativeMobs.tick(native, source, tick, mask, random, extra, units))
+  end
 
+  @doc "`native_tick/6`'s result, of what the native call returned."
+  def report(did) do
+    {random, moved, changes, cues, visited, crammed} = did
     {random, %{moved: moved, changes: changes, cues: cues, visited: visited, crammed: crammed}}
   end
 

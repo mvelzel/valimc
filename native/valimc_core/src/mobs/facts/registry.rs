@@ -542,7 +542,7 @@ pub struct Tags {
 
 impl Tags {
     pub fn parse(json: &Json) -> Result<Tags, String> {
-        let tags = map(json, |_, registry| {
+        let named = map(json, |_, registry| {
             map(registry, |_, ids| {
                 let mut ids = ids
                     .as_array()?
@@ -554,8 +554,12 @@ impl Tags {
                 Ok(ids)
             })
         })?;
+        let bare = |(name, ids): (String, _)| (super::bare(&name).to_string(), ids);
         let mut tags = Tags {
-            tags,
+            tags: named
+                .into_iter()
+                .map(|(registry, tags)| (registry, tags.into_iter().map(bare).collect()))
+                .collect(),
             floatable: FluidSet::default(),
         };
         tags.floatable = tags.fluids("entity_floatable");
@@ -572,7 +576,7 @@ impl Tags {
         let tag = tag.strip_prefix('#').unwrap_or(tag);
         self.tags
             .get(registry)?
-            .get(super::namespaced(tag).as_ref())
+            .get(super::bare(tag))
             .map(Vec::as_slice)
     }
 

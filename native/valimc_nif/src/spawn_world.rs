@@ -22,10 +22,11 @@ use crate::region::Region;
 use crate::spawn::{self, Environment, Out, SPAWN};
 use rustler::{Atom, Env, NifMap, NifResult, ResourceArc, Term};
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{MutexGuard, OnceLock, PoisonError};
 use valimc_core::column::{Column, ColumnStore, HEIGHT, MIN_Y};
 use valimc_core::flags::BlockFlags;
+use valimc_core::hash::CellMap;
 use valimc_core::mobs::ai::hooks::attribute;
 use valimc_core::mobs::ai::spawn::add_modifier;
 use valimc_core::mobs::animals::{nautilus, tamable};
@@ -262,7 +263,7 @@ pub(crate) type Lock<'r> = OnceCell<MutexGuard<'r, ColumnStore>>;
 /// last chunk read keeps its column at hand: a chunk's categories read the
 /// same column, a pack the ones beside it.
 pub(crate) struct Stores<'g, 'r> {
-    index: HashMap<(i32, i32), usize>,
+    index: CellMap<(i32, i32), usize>,
     regions: Vec<&'r Region>,
     absent: Vec<u64>,
     locks: &'g [Lock<'r>],

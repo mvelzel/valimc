@@ -573,5 +573,11 @@ pub fn namespaced(name: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// `name` without the `minecraft:` namespace, as tags are kept: turns look them
+/// up by either, and to add it takes making a string.
+pub fn bare(name: &str) -> &str {
+    name.strip_prefix("minecraft:").unwrap_or(name)
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

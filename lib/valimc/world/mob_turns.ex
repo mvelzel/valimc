@@ -6,25 +6,20 @@ defmodule Valimc.World.MobTurns do
   A section's mobs reach into the sections beside it, so two sections at
   least three apart share nothing but what their ticks leave for each other
   (`mob_tick.rs`), and any two closer take their turns one after the other.
-  `order/1` puts a group's sections in one order, those three apart next to
-  each other; `run/1` starts each section's turns as soon as those before it
-  that it is close to are done. The turns do what they would do one section
-  after another in that order, however many run at once.
+  `order/1` puts a group's sections in one order; `run/1` hands them to one
+  native call, whose threads start each section's turns as soon as those
+  before it that it is close to are done (`mob_turns.rs`). The turns do what
+  they would do one section after another in that order, however many run at
+  once.
 
-  The turns run in processes that live for the call and own nothing: the
-  group waits for them, so its sections stay its own, and a turn that fails
-  fails the group as it would in it.
+  The group waits for the call, so its sections stay its own, and a turn that
+  fails fails the group as it would in it.
   """
-  # Erlang loses messages otherwise (docs/architecture.md, Processes that wait).
-  @compile :no_recv_opt
   alias Valimc.Entity.MobTicks
+  alias Valimc.Native
 
-  # Fewer mobs than this take their turns in less time than a process for
-  # them costs.
+  # Fewer mobs than this in every section turn here, on a normal scheduler.
   @worth 4
-  # A group this far behind has no cores to spare, and would look through
-  # its mailbox for each result.
-  @behind 200
 
   @type key :: {integer, integer}
   @type call :: %{
@@ -43,9 +38,6 @@ defmodule Valimc.World.MobTurns do
     Enum.sort_by(calls, fn {{x, z}, _} -> {Integer.mod(x, 3), Integer.mod(z, 3), x, z} end)
   end
 
-  @doc "Whether the turns of two sections may touch the same mobs."
-  def close?({x, z}, {u, v}), do: abs(x - u) < 3 and abs(z - v) < 3
-
   @doc "What the turns of `calls` (`[{key, call}]`) did, by key."
   @spec run([{key, call}]) :: %{key => term}
   def run(calls) do
@@ -61,66 +53,24 @@ defmodule Valimc.World.MobTurns do
 
   defp together?([_, _ | _] = calls) do
     # A dragon's turn reads the mobs of every section.
-    Enum.count(calls, &(weight(&1) >= @worth)) > 1 and
-      not Enum.any?(calls, fn {_, call} -> call.alone end) and
-      :erlang.system_info(:schedulers_online) > 1 and
-      match?({_, n} when n < @behind, Process.info(self(), :message_queue_len))
+    Enum.any?(calls, &(weight(&1) >= @worth)) and
+      not Enum.any?(calls, fn {_, call} -> call.alone end)
   end
 
   defp together?(_), do: false
 
-  # `waits`: how many turns each section waits for; `then`: the sections that
-  # wait for each.
-  defp side_by_side(calls) do
-    {waits, next, _} =
-      Enum.reduce(calls, {%{}, %{}, %{}}, fn {{x, z} = key, _} = call, {waits, next, before} ->
-        near =
-          for dx <- -2..2, dz <- -2..2, is_map_key(before, {x + dx, z + dz}), do: {x + dx, z + dz}
+  defp side_by_side([{_, %{source: {:world, world}, tick: tick}} | _] = calls) do
+    did =
+      Native.mob_sections_tick(
+        world,
+        tick,
+        for(
+          {key, call} = turn <- calls,
+          do: {key, call.native.ref, call.mask, call.random, call.extra, weight(turn)}
+        )
+      )
 
-        next = Enum.reduce(near, next, &Map.update(&2, &1, [call], fn all -> [call | all] end))
-        {Map.put(waits, key, length(near)), next, Map.put(before, key, true)}
-      end)
-
-    ready = Enum.filter(calls, fn {key, _} -> waits[key] == 0 end)
-    advance(ready, %{}, %{waits: waits, next: next, did: %{}})
-  end
-
-  # Every section of `ready` starts, those with few mobs here and now, and
-  # then the group waits for one of `running`.
-  defp advance([{key, _} = call | ready], running, acc) do
-    if weight(call) >= @worth do
-      {_, ref} = spawn_monitor(fn -> exit({:turned, take(elem(call, 1))}) end)
-      advance(ready, Map.put(running, ref, key), acc)
-    else
-      done(key, take(elem(call, 1)), ready, running, acc)
-    end
-  end
-
-  defp advance([], running, acc) when running == %{}, do: acc.did
-
-  defp advance([], running, acc) do
-    receive do
-      {:DOWN, ref, :process, _, reason} when is_map_key(running, ref) ->
-        {key, running} = Map.pop!(running, ref)
-
-        case reason do
-          {:turned, did} -> done(key, did, [], running, acc)
-          reason -> exit(reason)
-        end
-    end
-  end
-
-  defp done(key, did, ready, running, acc) do
-    {ready, waits} =
-      Enum.reduce(Map.get(acc.next, key, []), {ready, acc.waits}, fn {k, _} = call,
-                                                                     {ready, waits} ->
-        case waits do
-          %{^k => 1} -> {[call | ready], waits}
-          %{^k => n} -> {ready, %{waits | k => n - 1}}
-        end
-      end)
-
-    advance(ready, running, %{acc | waits: waits, did: Map.put(acc.did, key, did)})
+    Enum.zip_with(calls, did, fn {key, _}, did -> {key, MobTicks.report(did)} end) |> Map.new()
   end
 
   defp weight({_, call}), do: Map.get(call.extra, :units, 16)

@@ -9,15 +9,14 @@ defmodule Valimc.MobTurnsTest do
   alias Valimc.World.{Blocks, MobTurns}
   alias Valimc.World.Section.Shots
 
-  test "the order is one, and names neighbours that can run at once one after another" do
+  test "the order is one, and names sections that can run at once one after another" do
     calls = for x <- -5..5, z <- -4..6, do: {{x, z}, nil}
     order = MobTurns.order(Enum.shuffle(calls))
     assert order == MobTurns.order(calls)
     assert Enum.sort(order) == Enum.sort(calls)
 
-    for {{a, _}, {b, _}} <-
-          order |> Enum.take(12) |> Enum.chunk_every(2, 2, :discard) |> Enum.map(&List.to_tuple/1),
-        do: refute(MobTurns.close?(a, b))
+    for [{{x, z}, _}, {{u, v}, _}] <- order |> Enum.take(12) |> Enum.chunk_every(2),
+        do: assert(abs(x - u) > 2 or abs(z - v) > 2)
   end
 
   # Sections beside each other, whose mobs are guests in each other's turns,
@@ -44,9 +43,7 @@ defmodule Valimc.MobTurnsTest do
     broken = %{call | native: natives[{3, 0}], extra: %{units: 8, items: :none}}
     calls = [{{0, 0}, call}, {{3, 0}, broken}, {{6, 0}, broken}]
 
-    ExUnit.CaptureLog.capture_log(fn ->
-      assert match?({:badarg, _}, catch_exit(MobTurns.run(calls)))
-    end)
+    assert_raise ArgumentError, fn -> MobTurns.run(calls) end
   end
 
   test "a section is ticked only over the world of its owner" do

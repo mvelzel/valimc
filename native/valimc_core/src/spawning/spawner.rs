@@ -8,6 +8,7 @@ use super::level::WORLD_SURFACE;
 use super::rules::{Player, World};
 use crate::attribute::Attribute;
 use crate::column::MIN_Y;
+use crate::hash::CellMap;
 use crate::worldgen::providers::IntProvider;
 use crate::worldgen::random::Random;
 
@@ -48,17 +49,8 @@ pub struct SpawnState<'l> {
     pub local: Vec<[i32; 8]>,
 }
 
-/// `distanceManager.hasPlayersNearby`: any player's chunk within eight
-/// chunks (chessboard), spectators included.
-fn near_spawn_tracker(world: &World, chunk: (i32, i32)) -> bool {
-    world
-        .stands
-        .iter()
-        .any(|&(cx, cz)| (cx - chunk.0).abs() <= 8 && (cz - chunk.1).abs() <= 8)
-}
-
 /// The chunks players stand in, each once: a crowd's are few.
-pub fn stands(players: &[Player]) -> Vec<(i32, i32)> {
+fn stands(players: &[Player]) -> Vec<(i32, i32)> {
     let mut chunks: Vec<(i32, i32)> = players
         .iter()
         .map(|p| {
@@ -73,26 +65,81 @@ pub fn stands(players: &[Player]) -> Vec<(i32, i32)> {
     chunks
 }
 
+/// The players as the chunks near them see them, by areas of eight chunks: a
+/// tick asks for every chunk of a group who is near, and most of its players
+/// are far from most of its chunks.
+#[derive(Default)]
+pub struct Nearby {
+    /// The chunks players stand in, each once.
+    stands: Vec<(i32, i32)>,
+    areas: CellMap<(i32, i32), Area>,
+}
+
+/// Who may be near a chunk of an area.
+#[derive(Default)]
+struct Area {
+    /// Those not spectators within 128 blocks of the centre of one, by index.
+    players: Vec<(usize, [f64; 2])>,
+    /// The chunks someone stands in within eight chunks of one.
+    stands: Vec<(i32, i32)>,
+}
+
+impl Nearby {
+    pub fn new(players: &[Player]) -> Nearby {
+        let mut nearby = Nearby {
+            stands: stands(players),
+            ..Nearby::default()
+        };
+        // The areas from chunk `lo` to chunk `hi`.
+        let areas = |lo: [i32; 2], hi: [i32; 2]| {
+            (lo[0] >> 3..=hi[0] >> 3)
+                .flat_map(move |x| (lo[1] >> 3..=hi[1] >> 3).map(move |z| (x, z)))
+        };
+        for &(x, z) in &nearby.stands {
+            for key in areas([x - 8, z - 8], [x + 8, z + 8]) {
+                nearby.areas.entry(key).or_default().stands.push((x, z));
+            }
+        }
+        for (i, p) in players.iter().enumerate().filter(|(_, p)| !p.spectator) {
+            let at = [p.pos[0], p.pos[2]];
+            let chunk = |v: f64| (v / 16.0).floor() as i32;
+            for key in areas(at.map(|v| chunk(v - 136.0)), at.map(|v| chunk(v + 120.0))) {
+                nearby.areas.entry(key).or_default().players.push((i, at));
+            }
+        }
+        nearby
+    }
+
+    /// `near`.
+    fn near(&self, chunk: (i32, i32)) -> impl Iterator<Item = usize> + '_ {
+        let area = self.areas.get(&(chunk.0 >> 3, chunk.1 >> 3));
+        let area = area.filter(|area| {
+            let mut stands = area.stands.iter();
+            stands.any(|&(cx, cz)| (cx - chunk.0).abs() <= 8 && (cz - chunk.1).abs() <= 8)
+        });
+        let (x, z) = ((chunk.0 * 16 + 8) as f64, (chunk.1 * 16 + 8) as f64);
+        area.into_iter()
+            .flat_map(|area| &area.players)
+            .filter(move |(_, at)| {
+                let (dx, dz) = (x - at[0], z - at[1]);
+                dx * dx + dz * dz < 16384.0
+            })
+            .map(|(i, _)| *i)
+    }
+}
+
 /// `getPlayersCloseForSpawning`: players that are not spectators within 128
-/// blocks of the chunk's centre (horizontally), by index.
+/// blocks of the chunk's centre (horizontally), by index; none where no
+/// player's chunk is within eight chunks (chessboard), spectators' included
+/// (`distanceManager.hasPlayersNearby`).
 pub fn near<'w>(world: &'w World, chunk: (i32, i32)) -> impl Iterator<Item = usize> + 'w {
-    let tracked = near_spawn_tracker(world, chunk);
-    let (x, z) = ((chunk.0 * 16 + 8) as f64, (chunk.1 * 16 + 8) as f64);
-    world
-        .players
-        .iter()
-        .enumerate()
-        .filter(move |(_, p)| {
-            let (dx, dz) = (x - p.pos[0], z - p.pos[2]);
-            tracked && !p.spectator && dx * dx + dz * dz < 16384.0
-        })
-        .map(|(i, _)| i)
+    world.nearby.near(chunk)
 }
 
 /// The number of chunks within eight (chessboard) of any player's chunk
 /// (`getNaturalSpawnChunkCount`).
 pub fn spawnable_chunks(world: &World) -> i32 {
-    around(&world.stands)
+    around(&world.nearby.stands)
 }
 
 /// How many chunks are within eight of one of `stands`: row by row, the runs
@@ -730,6 +777,36 @@ pub fn despawn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_is_near_a_chunk_is_who_a_look_at_everyone_finds() {
+        let mut random = Random::legacy_at(7);
+        let mut at = || (random.next_double() - 0.5) * 900.0;
+        let players: Vec<Player> = (0..40)
+            .map(|i| Player {
+                pos: [at(), 64.0, at()],
+                spectator: i % 5 == 0,
+                creative: false,
+            })
+            .collect();
+        let nearby = Nearby::new(&players);
+        let stands = stands(&players);
+        let mut found = 0;
+        for chunk in (-45..45).flat_map(|x| (-45..45).map(move |z| (x, z))) {
+            let tracked = stands
+                .iter()
+                .any(|&(x, z)| (x - chunk.0).abs() <= 8 && (z - chunk.1).abs() <= 8);
+            let centre = [chunk.0, chunk.1].map(|c| f64::from(c * 16 + 8));
+            let all = players.iter().enumerate().filter(|(_, p)| {
+                let (dx, dz) = (centre[0] - p.pos[0], centre[1] - p.pos[2]);
+                tracked && !p.spectator && dx * dx + dz * dz < 16384.0
+            });
+            let all: Vec<usize> = all.map(|(i, _)| i).collect();
+            assert_eq!(nearby.near(chunk).collect::<Vec<_>>(), all, "{chunk:?}");
+            found += all.len();
+        }
+        assert!(found > 1000);
+    }
 
     #[test]
     fn chunks_around_the_stands_count_once() {

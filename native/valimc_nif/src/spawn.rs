@@ -148,7 +148,7 @@ pub(crate) fn world<'a>(
         seed: env.seed,
         slime_chance: env.slime_chance.attribute(),
         border: [env.border.0, env.border.1, env.border.2, env.border.3],
-        stands: valimc_core::spawning::spawner::stands(&players),
+        nearby: valimc_core::spawning::spawner::Nearby::new(&players),
         players,
         bodies: std::cell::RefCell::new(bodies),
         resident,

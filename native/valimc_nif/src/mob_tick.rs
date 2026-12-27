@@ -11,9 +11,9 @@
 //! random, the items its mobs sense and a few rare extras.
 //!
 //! Sections of a group at least three apart touch none of the same mobs, so
-//! the group may tick them at once, each in a process of its own
-//! (`Valimc.World.MobTurns`): a call over the group's world asks that the
-//! section and the world have one owner, not that the caller is it. What such
+//! the group may tick them at once, on several threads
+//! (`mob_turns`): a call over the group's world asks that the section and
+//! the world have one owner, not that the caller is it. What such
 //! ticks share is locked for a moment only (`WorldState`, `ms::Notes`); a
 //! section with a dragon, which reads every other, ticks alone.
 //!
@@ -58,6 +58,7 @@ use valimc_core::mobs::section::guests::{Guest, Reach};
 use valimc_core::mobs::section::{MobSection, Owed};
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref, SensedItem, SensedMob, SensedPlayer};
 use valimc_core::mobs::teams::{Team, Teams};
+use valimc_core::mobs::term::Value;
 use valimc_core::mobs::tick::{self, Entrant, Tick, TurnWorld};
 use valimc_core::physics::Aabb;
 use valimc_core::physics::mob::{self as kernel, Collision, Pusher, Side, Ticker};
@@ -885,6 +886,177 @@ fn scene_raid<'a>(
     Ok(spot)
 }
 
+/// What a section's turns read beside it and its extras: the group's world as
+/// it is when they start, or an oracle's scene.
+struct Around {
+    owner: LocalPid,
+    level: LevelEnv,
+    players: Vec<SensedPlayer>,
+    pushers: Arc<[Pusher]>,
+    sections: Arc<[WorldSection]>,
+    loot: Option<Arc<valimc_core::loot::Loot>>,
+    raids: Vec<valimc_core::mobs::raids::Spot>,
+    teams: Option<Arc<Teams>>,
+    packs: spawn_group::Packs,
+    /// The world itself (None: a scene), which learns what the packs share.
+    world: Option<ResourceArc<MobWorldRes>>,
+    /// The scene's region.
+    region: Option<ResourceArc<Region>>,
+}
+
+impl Around {
+    fn of(world: &ResourceArc<MobWorldRes>) -> NifResult<Around> {
+        let owner = *world.owner.lock().map_err(|_| bad())?;
+        let w = world.inner.lock().map_err(|_| bad())?;
+        Ok(Around {
+            owner,
+            level: w.level.clone().ok_or_else(bad)?,
+            players: w.players.clone(),
+            pushers: w.pushers.clone(),
+            sections: w.sections.clone(),
+            loot: w.loot.clone(),
+            raids: w.raids.clone(),
+            teams: w.teams.clone(),
+            packs: w.packs.clone(),
+            world: Some(world.clone()),
+            region: None,
+        })
+    }
+
+    fn scene<'a>(
+        env: Env<'a>,
+        level: Term<'a>,
+        players: Vec<Term<'a>>,
+        region: Option<ResourceArc<Region>>,
+    ) -> NifResult<Around> {
+        let players = players
+            .into_iter()
+            .map(mob_section_level::player)
+            .collect::<NifResult<Vec<_>>>()?;
+        let teams = match level.map_get(atoms::teams()) {
+            Ok(t) => decode_teams(t)?,
+            Err(_) => None,
+        };
+        // An oracle scene's raids (VMC-044e5): active ones at these
+        // centres, for `getRaidAt`; `{x, y, z, groups_spawned,
+        // between_waves, status}` gives its waves and status
+        // (VMC-044e6), and a map its captains too (VMC-044e3).
+        let mut raids = Vec::new();
+        if let Ok(entries) = level.map_get(atoms::raids()) {
+            for (n, entry) in entries.decode::<Vec<Term>>()?.into_iter().enumerate() {
+                let mut id = [0u8; 16];
+                id[15] = n as u8 + 1;
+                raids.push(scene_raid(env, id, entry)?);
+            }
+        }
+        Ok(Around {
+            owner: env.pid(),
+            level: LevelEnv::decode(level)?,
+            pushers: pushers(&players, teams.as_deref()),
+            players,
+            sections: Arc::default(),
+            loot: None,
+            raids,
+            teams,
+            packs: Default::default(),
+            world: None,
+            region,
+        })
+    }
+}
+
+/// A section's turns to take, its terms read.
+pub(crate) struct Turns {
+    res: ResourceArc<MobSectionRes>,
+    tick: Option<i64>,
+    /// The simulated chunks; None: every one.
+    mask: Option<u64>,
+    random: i64,
+    extras: Extras,
+}
+
+impl Turns {
+    pub(crate) fn decode(
+        res: ResourceArc<MobSectionRes>,
+        tick: Option<i64>,
+        mask: Term,
+        random: i64,
+        extra: Term,
+    ) -> NifResult<Turns> {
+        let all = mask.decode::<Atom>().ok() == Some(atoms::all());
+        Ok(Turns {
+            res,
+            tick,
+            mask: if all { None } else { Some(mask.decode()?) },
+            random,
+            extras: extras(extra)?,
+        })
+    }
+
+    /// Takes them over the group's `world`; calls nothing of the BEAM's that
+    /// needs a process, so any thread may.
+    pub(crate) fn take(self, world: &ResourceArc<MobWorldRes>) -> NifResult<Turned> {
+        take_turns(self, Around::of(world)?, None)
+    }
+}
+
+/// What a section's turns did (see the module docs), its terms still to make.
+#[derive(Default)]
+pub(crate) struct Turned {
+    random: i64,
+    moved: Vec<u8>,
+    changes: Vec<Change>,
+    cues: Vec<u8>,
+    visited: Vec<Visited>,
+    crammed: Vec<([u8; 16], usize)>,
+}
+
+struct Change {
+    id: i32,
+    row: Option<Value>,
+    events: Value,
+    effects: Value,
+    outside: Option<Vec3>,
+}
+
+struct Visited {
+    id: i32,
+    at: Vec3,
+    row: Value,
+    events: Value,
+}
+
+impl Turned {
+    pub(crate) fn encode(self, env: Env) -> NifResult<Term> {
+        let mut changes = Vec::with_capacity(self.changes.len());
+        for c in &self.changes {
+            let row = match &c.row {
+                Some(row) => mob_term::encode(env, row)?,
+                None => rustler::types::atom::nil().encode(env),
+            };
+            let events = mob_term::encode(env, &c.events)?;
+            let effects = mob_term::encode(env, &c.effects)?;
+            changes.push((c.id, row, events, effects, c.outside).encode(env));
+        }
+        let mut visited = Vec::with_capacity(self.visited.len());
+        for v in &self.visited {
+            let row = mob_term::encode(env, &v.row)?;
+            visited.push((v.id, v.at, row, mob_term::encode(env, &v.events)?).encode(env));
+        }
+        let crammed: Vec<(Term, usize)> = self
+            .crammed
+            .iter()
+            .map(|(uuid, n)| (crate::binary(env, uuid).to_term(env), *n))
+            .collect();
+        let moved = crate::bytes(env, self.moved);
+        let cues = crate::bytes(env, self.cues);
+        Ok((self.random, moved, changes, cues, visited, crammed).encode(env))
+    }
+}
+
+/// The blocks of a scene within a box.
+type SceneView<'t> = &'t dyn Fn(&Aabb) -> NifResult<View<SnapshotArc>>;
+
 fn tick_section<'a>(
     env: Env<'a>,
     res: ResourceArc<MobSectionRes>,
@@ -894,84 +1066,55 @@ fn tick_section<'a>(
     random: i64,
     extra: Term<'a>,
 ) -> NifResult<Term<'a>> {
+    let turns = Turns::decode(res, tick, mask, random, extra)?;
+    match source(source_term)? {
+        Source::World(world) => turns.take(&world)?,
+        Source::Scene {
+            view,
+            level,
+            players,
+            region,
+        } => {
+            let around = Around::scene(env, level, players, region)?;
+            let view = |b: &Aabb| physics_nif::owned_view(view, physics_nif::facts()?, b);
+            take_turns(turns, around, Some(&view))?
+        }
+    }
+    .encode(env)
+}
+
+fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResult<Turned> {
     let rules = ms::rules()?;
     let physics = physics_nif::facts()?;
     let families = ms::families(&rules)?;
-    let mut extras = extras(extra)?;
-    let all = mask.decode::<Atom>().ok() == Some(atoms::all());
-    let mask: u64 = if all { u64::MAX } else { mask.decode()? };
-
-    // What the group holds now.
-    let mut raids = Vec::new();
-    let teams;
-    let mut packs = Default::default();
-    let mut group = None;
-    let mut owner = env.pid();
-    let (env_level, players, pushers, sections, loot, scene_view, scene_region) =
-        match source(source_term)? {
-            Source::World(world) => {
-                group = Some(world.clone());
-                owner = *world.owner.lock().map_err(|_| bad())?;
-                let w = world.inner.lock().map_err(|_| bad())?;
-                let level = w.level.clone().ok_or_else(bad)?;
-                packs = w.packs.clone();
-                raids.clone_from(&w.raids);
-                teams = w.teams.clone();
-                (
-                    level,
-                    w.players.clone(),
-                    w.pushers.clone(),
-                    w.sections.clone(),
-                    w.loot.clone(),
-                    None,
-                    None,
-                )
-            }
-            Source::Scene {
-                view,
-                level,
-                players,
-                region,
-            } => {
-                let players = players
-                    .into_iter()
-                    .map(mob_section_level::player)
-                    .collect::<NifResult<Vec<_>>>()?;
-                teams = match level.map_get(atoms::teams()) {
-                    Ok(t) => decode_teams(t)?,
-                    Err(_) => None,
-                };
-                let pushers = pushers(&players, teams.as_deref());
-                // An oracle scene's raids (VMC-044e5): active ones at these
-                // centres, for `getRaidAt`; `{x, y, z, groups_spawned,
-                // between_waves, status}` gives its waves and status
-                // (VMC-044e6), and a map its captains too (VMC-044e3).
-                if let Ok(entries) = level.map_get(atoms::raids()) {
-                    for (n, entry) in entries.decode::<Vec<Term>>()?.into_iter().enumerate() {
-                        let mut id = [0u8; 16];
-                        id[15] = n as u8 + 1;
-                        raids.push(scene_raid(env, id, entry)?);
-                    }
-                }
-                (
-                    LevelEnv::decode(level)?,
-                    players,
-                    pushers,
-                    Arc::default(),
-                    None,
-                    Some(view),
-                    region,
-                )
-            }
-        };
+    let Turns {
+        res,
+        tick,
+        mask,
+        random,
+        mut extras,
+    } = turns;
+    let Around {
+        owner,
+        level: env_level,
+        players,
+        pushers,
+        sections,
+        loot,
+        raids,
+        teams,
+        packs,
+        world: group,
+        region: scene_region,
+    } = around;
 
     let mut guard = ms::owned_by(owner, &res)?;
     let inner = &mut *guard;
     let key = inner.section.section;
     let in_mask = |chunk: (i32, i32)| {
-        if all {
+        let Some(mask) = mask else {
             return true;
-        }
+        };
         let (lx, lz) = (chunk.0 - key.0 * 8, chunk.1 - key.1 * 8);
         (0..8).contains(&lx) && (0..8).contains(&lz) && mask & (1u64 << (lz * 8 + lx)) != 0
     };
@@ -991,24 +1134,17 @@ fn tick_section<'a>(
         .collect();
     // A stack ticks whole, as its vehicle does (`tickPassenger`).
     let mut natives = stacks(&inner.section, natives, tick);
-    if scene_view.is_none() && !natives.is_empty() {
+    if scene.is_none() && !natives.is_empty() {
         sync(&mut inner.resident, key, &sections)?;
         let changed = std::mem::take(&mut inner.resident.changed);
         inner.section.wake(&changed);
         natives = inner.section.turning(natives, tick);
     }
     if natives.is_empty() {
-        let none = crate::bytes(env, Vec::new());
-        let nothing = Vec::<Term>::new();
-        return Ok((
+        return Ok(Turned {
             random,
-            none,
-            nothing.clone(),
-            none,
-            nothing.clone(),
-            nothing,
-        )
-            .encode(env));
+            ..Turned::default()
+        });
     }
     // The POI claims (`World.pois`): this section's villagers' and its
     // siblings' as they keep them.
@@ -1169,9 +1305,9 @@ fn tick_section<'a>(
 
     // The blocks: the section's resident view, or the scene's.
     let scene_owned;
-    let view: &View<SnapshotArc> = match scene_view {
+    let view: &View<SnapshotArc> = match scene {
         None => sync(&mut inner.resident, key, &sections)?,
-        Some(term) => {
+        Some(blocks) => {
             let region_box = physics_nif::union(
                 &bodies
                     .iter()
@@ -1187,7 +1323,7 @@ fn tick_section<'a>(
                     .collect::<Vec<_>>(),
             )
             .ok_or_else(bad)?;
-            scene_owned = physics_nif::owned_view(term, physics, &region_box)?;
+            scene_owned = blocks(&region_box)?;
             &scene_owned
         }
     };
@@ -1326,12 +1462,11 @@ fn tick_section<'a>(
     keep_located(inner, &mut parts.moving);
     let told = state.part(&mut inner.section, &ticker);
     let velocities = ticker.finish(&pushers[..]);
-    let ears = scene_view.is_none().then_some(&parts.env.ears[..]);
+    let ears = scene.is_none().then_some(&parts.env.ears[..]);
     // Those that got on a guest go where it stands, so it leaves after.
     let void = parts.env.min_y as f64 - 64.0;
     let steps = tick::finish(&mut inner.section, state, &velocities, void);
-    let (moved, changes, cues, visited) = finish_out(
-        env,
+    let out = finish_out(
         &rules,
         &mut inner.section,
         steps,
@@ -1353,11 +1488,12 @@ fn tick_section<'a>(
     let noted = !claims.is_empty() || !held.1.is_empty();
     *res.notes.lock().map_err(|_| bad())? = ms::Notes { claims, held };
     res.noted.store(noted, Ordering::Release);
-    let crammed: Vec<(Term, usize)> = crammed
-        .into_iter()
-        .map(|(p, n)| (crate::binary(env, &uuids[p]).to_term(env), n))
-        .collect();
-    Ok((random, moved, changes, cues, visited, crammed).encode(env))
+    let crammed = crammed.into_iter().map(|(p, n)| (uuids[p], n)).collect();
+    Ok(Turned {
+        random,
+        crammed,
+        ..out
+    })
 }
 
 /// The guests of a tick after its turns, in id order: what was seen of each
@@ -1406,13 +1542,12 @@ fn take_in(
 
 /// Sends the guests home: `{id, position, row, events}` of each that changed,
 /// for its section's owner.
-fn send_home<'a>(
-    env: Env<'a>,
+fn send_home(
     rules: &Rules,
     section: &mut MobSection,
     visit: Visit,
     hear: &mut dyn FnMut(&mut Vec<Event>, bool),
-) -> NifResult<Vec<Term<'a>>> {
+) -> Vec<Visited> {
     let mut out = Vec::new();
     let mut homes: HashMap<usize, Option<std::sync::MutexGuard<ms::Inner>>> = HashMap::new();
     for (guest, (id, mut events)) in visit.guests.iter().zip(visit.told) {
@@ -1424,9 +1559,12 @@ fn send_home<'a>(
             hear(&mut events, slot.mob.body.silent());
             let row = ms::row(rules, slot, false);
             let [x, y, z] = slot.mob.position;
-            let events = ms::events_value(rules, &events);
-            let row = mob_term::encode(env, &row)?;
-            out.push((id, (x, y, z), row, mob_term::encode(env, &events)?).encode(env));
+            out.push(Visited {
+                id,
+                at: (x, y, z),
+                row,
+                events: ms::events_value(rules, &events),
+            });
         }
         let home = homes.entry(guest.home).or_insert_with(|| {
             let native = visit.sections[guest.home].native.as_ref()?;
@@ -1436,7 +1574,7 @@ fn send_home<'a>(
         section.send_home(home, guest, &visit.guests);
     }
     section.close();
-    Ok(out)
+    out
 }
 
 /// The holders of the turning mobs' leads that are mobs of the group's other
@@ -1542,16 +1680,14 @@ const BOSSES: [&str; 2] = ["minecraft:ender_dragon", "minecraft:wither"];
 /// among each mob's events. A mob that
 /// touched a portal renews its cooldown, or, off cooldown, tells its owner
 /// `{:portal, kind, cell}` among its effects.
-fn finish_out<'a>(
-    env: Env<'a>,
+fn finish_out(
     rules: &Rules,
     section: &mut MobSection,
     steps: Vec<tick::Step>,
     region: Option<&Region>,
     ears: Option<&[[f64; 3]]>,
     visit: Visit,
-) -> NifResult<(Term<'a>, Vec<Term<'a>>, Term<'a>, Vec<Term<'a>>)> {
-    use valimc_core::mobs::term::Value;
+) -> NifResult<Turned> {
     let physics = physics_nif::facts()?;
     let mut cues: Vec<u8> = Vec::new();
     // Packs the cues among `events` for the players near, a silent mob's
@@ -1569,7 +1705,7 @@ fn finish_out<'a>(
             _ => true,
         });
     };
-    let visited = send_home(env, rules, section, visit, &mut hear)?;
+    let visited = send_home(rules, section, visit, &mut hear);
     // Portal sweeps read the section's own blocks: none where it holds no
     // portal (VMC-081j).
     let store = match region {
@@ -1654,29 +1790,26 @@ fn finish_out<'a>(
                 .as_ref()
                 .is_some_and(|s| publish::shows(rules, ty, &slot.mob, s));
         if row_changed || step.outside || !step.events.is_empty() || !effects.is_empty() {
-            let row = if row_changed || step.outside {
-                mob_term::encode(env, &ms::row(rules, slot, false))?
-            } else {
-                rustler::types::atom::nil().encode(env)
-            };
-            changes.push(
-                (
-                    step.id,
-                    row,
-                    mob_term::encode(env, &ms::events_value(rules, &step.events))?,
-                    mob_term::encode(env, &Value::List(effects))?,
-                    step.outside.then(|| {
-                        let p = step.route;
-                        (p[0], p[1], p[2])
-                    }),
-                )
-                    .encode(env),
-            );
+            changes.push(Change {
+                id: step.id,
+                row: (row_changed || step.outside).then(|| ms::row(rules, slot, false)),
+                events: ms::events_value(rules, &step.events),
+                effects: Value::List(effects),
+                outside: step.outside.then(|| {
+                    let p = step.route;
+                    (p[0], p[1], p[2])
+                }),
+            });
         }
     }
     drop(store);
-    let bytes = |b| crate::bytes(env, b).encode(env);
-    Ok((bytes(moved), changes, bytes(cues), visited))
+    Ok(Turned {
+        moved,
+        changes,
+        cues,
+        visited,
+        ..Turned::default()
+    })
 }
 
 // ----------------------------------------------------------------- ageing
