@@ -36,6 +36,16 @@ defmodule Valimc.BlockSnapshotTest do
     # A chunk no handle holds reads as unreadable.
     assert Native.snapshot_blocks([snapshot], <<16::32, 0::32, 0::32>>, 0) == <<0xFFFF::16>>
 
+    # A box holds a state in its corners too, and none where no handle is.
+    holds? = &Native.snapshot_holds([snapshot], &1, &2, [glass, stone])
+    assert holds?.({1, 70, 2}, {1, 70, 2})
+    assert holds?.({-2, 69, 1}, {1, 70, 2})
+    assert holds?.({1, 70, 2}, {17, 72, 3})
+    refute holds?.({2, 70, 2}, {9, 72, 9})
+    refute holds?.({17, 60, 0}, {19, 80, 3})
+    refute holds?.({0, 330, 0}, {3, 340, 3})
+    assert_raise ArgumentError, fn -> holds?.({0, 0, 0}, {63, 63, 63}) end
+
     {:ok, found} = Native.chunk_find(blocks.ref, 0, 0, [stone, glass])
     assert Native.snapshot_find(snapshot, [stone, glass]) == found
     assert Native.snapshot_highest_filled(snapshot, 24) == {:ok, div(200 + 64, 16)}

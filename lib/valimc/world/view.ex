@@ -101,27 +101,16 @@ defmodule Valimc.World.View do
         do: if(state == 0xFFFF, do: nil, else: state)
   end
 
-  @doc "Whether a cell from `{x0, y0, z0}` to `{x1, y1, z1}` holds one of `states`."
-  def any?(%__MODULE__{} = view, {x0, y0, z0}, {x1, y1, z1}, states) do
-    snapshots =
-      for cx <- chunk(x0)..chunk(x1),
-          cz <- chunk(z0)..chunk(z1),
-          (snapshot = entry(view, {cx, cz})) != :unavailable,
-          do: snapshot
-
-    packed =
-      for x <- x0..x1,
-          y <- y0..y1,
-          z <- z0..z1,
-          into: <<>>,
-          do: <<x::32-signed, y::32-signed, z::32-signed>>
-
-    outside = Chunk.base(Valimc.Data.Grid.min_y() - 1)
-    holds?(Native.snapshot_blocks(snapshots, packed, outside), states)
+  @doc """
+  Whether a cell from `low` to `high` (`{x, y, z}`, both included, 4096 cells
+  at most) holds one of `states`; a chunk that cannot be read holds none.
+  """
+  def any?(%__MODULE__{} = view, {x0, _, z0} = low, {x1, _, z1} = high, states) do
+    chunks = for cx <- chunk(x0)..chunk(x1), cz <- chunk(z0)..chunk(z1), do: {cx, cz}
+    view = load_chunks(view, chunks)
+    snapshots = for chunk <- chunks, is_reference(view.chunks[chunk]), do: view.chunks[chunk]
+    Native.snapshot_holds(snapshots, low, high, states)
   end
-
-  defp holds?(<<state::16, rest::binary>>, states), do: state in states or holds?(rest, states)
-  defp holds?(<<>>, _states), do: false
 
   @doc """
   A column's MOTION_BLOCKING height (one above its top motion-blocking state)
@@ -337,6 +326,11 @@ defmodule Valimc.World.View do
         published = route(view.dimension, section)
         {published, %{view | tables: Map.put(tables, section, published)}}
     end
+  end
+
+  @doc "The table section `{sx, sz}` of `dimension` publishes, or nil."
+  def table(dimension, section) do
+    with {_, _, table} <- route(dimension, section), do: table
   end
 
   defp route(dimension, section) do

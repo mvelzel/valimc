@@ -181,7 +181,8 @@ defmodule Valimc.World.PlayerTracker do
   The row observers read of `player` (none for a body past its death
   animation or a player in the credits): the spawn at the tracker's base and
   everything the player shows. `connection` is the player's address, `epoch`
-  its section's and `generation` its host's.
+  its section's and `generation` its host's. The packet that spawns it is made
+  by who starts to see it (`Valimc.Entity.Observer`).
   """
   def view(tracker, player, connection, epoch, generation) do
     health = player.living.health
@@ -190,7 +191,6 @@ defmodule Valimc.World.PlayerTracker do
          (health.value <= 0 and health.death_ticks >= @death_ticks) do
       nil
     else
-      {x, y, z} = tracker.base
       vehicle = Map.get(player, :vehicle)
       # Its row lies in the section that publishes it: where it stands (its
       # base may be a tick behind, over the border) or with its vehicle.
@@ -219,7 +219,6 @@ defmodule Valimc.World.PlayerTracker do
         spectator: player.game_mode.current == :spectator,
         # Through another's eyes a spectator is shown to nobody (VMC-016b2).
         away: Map.get(player, :camera) != nil,
-        spawn: binary(Packets.add_entity(%{player | x: x, y: y, z: z})),
         metadata: tracker.shown
       }
     end

@@ -23,6 +23,7 @@ defmodule Valimc.Player.Advancements.Checks do
 
   @levitation EffectTypes.id("levitation")
   @water Blocks.id("water")
+  @water_states Enum.to_list(Blocks.states("water"))
   @interval 20
   # The player inventory without its crafting grid and result.
   @slots 5..45
@@ -116,22 +117,31 @@ defmodule Valimc.Player.Advancements.Checks do
       state
     else
       state = put(state, %{box: box})
-      progress = Advancements.progress(state)
+      {x0, y0, z0, x1, y1, z1} = box
+      view = View.new(player.dimension)
+      # Most are in none, and then nobody has to ask who listens.
+      if View.any?(view, {x0, y0, z0}, {x1, y1, z1}, @water_states),
+        do: in_water(state, box),
+        else: state
+    end
+  end
 
-      listeners =
-        for {id, name, [{:blocks, {:state, blocks, _}}]} = listener <-
-              Facts.listeners(:enter_block),
-            MapSet.member?(blocks, @water),
-            Progress.listens?(progress, id, name),
-            do: listener
+  defp in_water(%{player: player} = state, box) do
+    progress = Advancements.progress(state)
 
-      case listeners != [] && Enum.find(read(player.dimension, box), &water?/1) do
-        state_id when is_integer(state_id) ->
-          Advancements.test(state, listeners, %{blocks: state_id})
+    listeners =
+      for {id, name, [{:blocks, {:state, blocks, _}}]} = listener <-
+            Facts.listeners(:enter_block),
+          MapSet.member?(blocks, @water),
+          Progress.listens?(progress, id, name),
+          do: listener
 
-        _ ->
-          state
-      end
+    case listeners != [] && Enum.find(read(player.dimension, box), &water?/1) do
+      state_id when is_integer(state_id) ->
+        Advancements.test(state, listeners, %{blocks: state_id})
+
+      _ ->
+        state
     end
   end
 

@@ -604,14 +604,7 @@ impl World<'_> {
 
     /// The nearest player that is not a spectator, with its squared distance.
     pub fn nearest(&self, p: [f64; 3]) -> Option<f64> {
-        let mut best = -1.0f64;
-        for player in self.players.iter().filter(|p| !p.spectator) {
-            let d = distance_sqr(player.pos, p);
-            if best == -1.0 || d < best {
-                best = d;
-            }
-        }
-        (best >= 0.0).then_some(best)
+        self.nearby.nearest(p)
     }
 }
 

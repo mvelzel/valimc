@@ -1334,11 +1334,13 @@ defmodule Valimc.Player.Vitals do
     due = state.simulation_due
     previous = state.player.living.freezing
 
+    # Asked only where the answer counts: in the snow, or with a hit due.
     allowed =
-      Freezing.can_freeze?(
-        state.player.game_mode.current == :spectator,
-        Armor.equipment(state.inventory)
-      )
+      not (powder or previous.damage_due) or
+        Freezing.can_freeze?(
+          state.player.game_mode.current == :spectator,
+          Armor.equipment(state.inventory)
+        )
 
     freezing = Freezing.observe(previous, powder, state.simulation_due, not allowed)
     state = observe_burning(put_freezing(state, freezing), fluid, due, powder)
@@ -1376,11 +1378,15 @@ defmodule Valimc.Player.Vitals do
   def observe_air(state, submerged) do
     previous = state.player.living.air_supply
 
+    # Above water nothing asks for it.
     oxygen =
-      Armor.oxygen_bonus(
-        Armor.equipment(state.inventory),
-        Valimc.Living.attributes(state.player.living)
-      )
+      if submerged,
+        do:
+          Armor.oxygen_bonus(
+            Armor.equipment(state.inventory),
+            Valimc.Living.attributes(state.player.living)
+          ),
+        else: 0.0
 
     spend = submerged and not state.player.abilities.invulnerable and state.air_policy == :none
     draw = if oxygen > 0 and spend, do: :rand.uniform_real(), else: 0.0

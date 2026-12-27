@@ -134,6 +134,12 @@ defmodule Valimc.World.Tickets do
   @doc "Whether a loading ticket holds `chunk` (a generation's wants)."
   def loaded?(%__MODULE__{loaded: loaded}, chunk), do: is_map_key(loaded, chunk)
 
+  @doc "Whether both hold the same chunks loaded, by however many tickets."
+  def same_chunks?(%__MODULE__{loaded: loaded}, %__MODULE__{loaded: loaded}), do: true
+
+  def same_chunks?(%__MODULE__{loaded: old}, %__MODULE__{loaded: new}),
+    do: map_size(old) == map_size(new) and Enum.all?(old, &is_map_key(new, elem(&1, 0)))
+
   @doc """
   The tickets' section moved to another group process (VMC-077j): watch the
   holders from it.

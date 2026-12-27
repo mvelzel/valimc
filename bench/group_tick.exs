@@ -111,7 +111,7 @@ end
 
 [world | rest] = System.argv()
 ticks = String.to_integer(List.first(rest) || "200")
-copy = Path.join(System.tmp_dir!(), "group-tick-#{System.unique_integer([:positive])}")
+copy = Path.join(System.tmp_dir!(), "group-tick-#{System.pid()}")
 {_, 0} = System.cmd("cp", ["-R", world, copy])
 System.at_exit(fn _ -> File.rm_rf!(copy) end)
 started = System.monotonic_time(:millisecond)
@@ -177,4 +177,5 @@ else
 end
 
 if System.get_env("LOOK"), do: Process.sleep(String.to_integer(System.get_env("LINGER", "0")))
+File.rm_rf(copy)
 System.halt(0)

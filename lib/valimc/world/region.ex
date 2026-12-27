@@ -2638,7 +2638,7 @@ defmodule Valimc.World.Region do
           world: state.mob_world,
           sections: resources,
           players: players,
-          rest: Host.rest_players(state),
+          rest: fn -> Host.rest_players(state) end,
           spawning: state.spawning,
           environment: Spawning.environment(state.dimension),
           dimension: state.dimension,

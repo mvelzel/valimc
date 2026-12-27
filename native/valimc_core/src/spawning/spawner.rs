@@ -5,7 +5,7 @@
 
 use super::facts::{CATEGORIES, Category, Spawner, TypeFacts};
 use super::level::WORLD_SURFACE;
-use super::rules::{Player, World};
+use super::rules::{Player, World, distance_sqr};
 use crate::attribute::Attribute;
 use crate::column::MIN_Y;
 use crate::hash::CellMap;
@@ -73,6 +73,24 @@ pub struct Nearby {
     /// The chunks players stand in, each once.
     stands: Vec<(i32, i32)>,
     areas: CellMap<(i32, i32), Area>,
+    /// Those not spectators, by the cube of 16 blocks they are in.
+    crowds: Vec<Crowd>,
+}
+
+/// The players of one cube, and the box around them.
+struct Crowd {
+    low: [f64; 3],
+    high: [f64; 3],
+    players: Vec<[f64; 3]>,
+}
+
+impl Crowd {
+    /// The squared distance from `p` to the box: none of them is closer, as
+    /// each step of `distance_sqr` keeps the order of what goes in.
+    fn at_least(&self, p: [f64; 3]) -> f64 {
+        let nearest = std::array::from_fn(|a| p[a].max(self.low[a]).min(self.high[a]));
+        distance_sqr(nearest, p)
+    }
 }
 
 /// Who may be near a chunk of an area.
@@ -107,7 +125,48 @@ impl Nearby {
                 nearby.areas.entry(key).or_default().players.push((i, at));
             }
         }
+        let mut cubes: std::collections::BTreeMap<[i32; 3], Vec<[f64; 3]>> = Default::default();
+        for p in players.iter().filter(|p| !p.spectator) {
+            let cube = p.pos.map(|v| v.floor() as i32 >> 4);
+            cubes.entry(cube).or_default().push(p.pos);
+        }
+        nearby.crowds = cubes
+            .into_values()
+            .map(|players| {
+                let bound = |pick: fn(f64, f64) -> f64| {
+                    std::array::from_fn(|a| {
+                        players.iter().map(|p| p[a]).reduce(pick).unwrap_or(0.0)
+                    })
+                };
+                Crowd {
+                    low: bound(f64::min),
+                    high: bound(f64::max),
+                    players,
+                }
+            })
+            .collect();
         nearby
+    }
+
+    /// The squared distance from `p` to the nearest player that is not a
+    /// spectator: a tick asks this for each try of each chunk.
+    pub fn nearest(&self, p: [f64; 3]) -> Option<f64> {
+        // The likeliest cube first, so that most others are skipped unread.
+        let likely = self
+            .crowds
+            .iter()
+            .min_by(|a, b| a.at_least(p).total_cmp(&b.at_least(p)))?;
+        let within = |crowd: &Crowd, best: f64| {
+            let distances = crowd.players.iter().map(|&at| distance_sqr(at, p));
+            distances.fold(best, |best, d| if d < best { d } else { best })
+        };
+        let mut best = within(likely, f64::INFINITY);
+        for crowd in &self.crowds {
+            if crowd.at_least(p) < best {
+                best = within(crowd, best);
+            }
+        }
+        Some(best)
     }
 
     /// `near`.
@@ -806,6 +865,30 @@ mod tests {
             found += all.len();
         }
         assert!(found > 1000);
+    }
+
+    #[test]
+    fn the_nearest_player_is_the_nearest_of_all() {
+        let mut random = Random::legacy_at(11);
+        for (n, spread) in [(0, 1.0), (1, 50.0), (300, 40.0), (200, 700.0)] {
+            let mut at = |scale: f64| (random.next_double() - 0.5) * scale;
+            let players: Vec<Player> = (0..n)
+                .map(|i| Player {
+                    pos: [at(spread), 64.0 + at(30.0), at(spread)],
+                    spectator: i % 7 == 6,
+                    creative: false,
+                })
+                .collect();
+            let nearby = Nearby::new(&players);
+            for _ in 0..500 {
+                let p = [at(900.0), at(200.0), at(900.0)];
+                let seen = players.iter().filter(|p| !p.spectator);
+                let all = seen
+                    .map(|player| distance_sqr(player.pos, p))
+                    .min_by(f64::total_cmp);
+                assert_eq!(nearby.nearest(p), all);
+            }
+        }
     }
 
     #[test]

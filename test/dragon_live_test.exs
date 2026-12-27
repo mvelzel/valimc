@@ -154,7 +154,7 @@ defmodule Valimc.DragonLiveTest do
         world: Valimc.Native.mob_world_new(),
         sections: resources,
         players: [{180.5, 128.0, 0.5, false, true}],
-        rest: [],
+        rest: fn -> [] end,
         spawning: Valimc.World.Spawning.new(),
         environment: Valimc.World.Spawning.environment(:the_end),
         dimension: :the_end,

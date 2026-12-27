@@ -146,14 +146,14 @@ defmodule Valimc.Living.Armor do
     do: total("minecraft:oxygen_bonus", given(equipment), own)
 
   @doc "Whether worn armor includes a freeze-immune wearable."
-  def freeze_immune?(equipment),
-    do:
-      Enum.any?(Keyword.keys(@armor_slots), fn slot ->
-        case equipment[slot] do
-          nil -> false
-          stack -> MapSet.member?(freeze_immune(), stack.item_id)
-        end
-      end)
+  def freeze_immune?(equipment) do
+    Enum.any?([:head, :chest, :legs, :feet], fn slot ->
+      case equipment[slot] do
+        nil -> false
+        stack -> MapSet.member?(freeze_immune(), stack.item_id)
+      end
+    end)
+  end
 
   @doc """
   Wear armor for an admitted hit (`Inventory.hurtArmor`): each piece loses a

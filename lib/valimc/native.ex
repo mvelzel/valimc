@@ -144,6 +144,9 @@ defmodule Valimc.Native do
   def snapshot_blocks(_snapshots, _positions, _outside),
     do: :erlang.nif_error(:nif_not_loaded)
 
+  def snapshot_holds(_snapshots, _low, _high, _states),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def snapshot_column(_snapshot, _x, _z), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_biome(_snapshot, _qx, _qy, _qz), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_find(_snapshot, _states), do: :erlang.nif_error(:nif_not_loaded)

@@ -14,6 +14,9 @@ use std::collections::HashMap;
 use valimc_core::flags::AIR;
 use valimc_core::snapshot::ChunkSnapshot;
 
+/// The largest box `snapshot_holds` looks through, for its time.
+const BOX_CELLS: i64 = 4096;
+
 pub struct Snapshot(pub ChunkSnapshot);
 
 #[rustler::resource_impl]
@@ -88,6 +91,33 @@ fn snapshot_blocks<'a>(
         *state = read.to_be_bytes();
     }
     Ok(out.into())
+}
+
+/// Whether a cell from `low` to `high` holds one of `states`; a chunk that is
+/// not among `snapshots` holds none. At most `BOX_CELLS`.
+#[rustler::nif]
+fn snapshot_holds(
+    snapshots: Vec<&Snapshot>,
+    low: (i32, i32, i32),
+    high: (i32, i32, i32),
+    states: Vec<u16>,
+) -> NifResult<bool> {
+    let side = |low: i32, high: i32| (i64::from(high) - i64::from(low) + 1).clamp(0, BOX_CELLS + 1);
+    if side(low.0, high.0) * side(low.1, high.1) * side(low.2, high.2) > BOX_CELLS {
+        return Err(rustler::Error::BadArg);
+    }
+    Ok(snapshots.iter().any(|snapshot| {
+        let (cx, cz) = snapshot.0.chunk;
+        // The part of the box in this chunk.
+        let xs = low.0.max(cx << 4)..=high.0.min((cx << 4) + 15);
+        let zs = low.2.max(cz << 4)..=high.2.min((cz << 4) + 15);
+        (low.1..=high.1).any(|y| {
+            zs.clone().any(|z| {
+                xs.clone()
+                    .any(|x| snapshot.0.get(x, y, z).is_some_and(|s| states.contains(&s)))
+            })
+        })
+    }))
 }
 
 /// Column `(x, z)`'s MOTION_BLOCKING height and lowest sky source (absolute

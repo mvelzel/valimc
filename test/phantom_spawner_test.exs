@@ -13,7 +13,7 @@ defmodule Valimc.PhantomSpawnerTest do
       dimension: dimension,
       spawning: %{phantoms: countdown},
       environment: %{difficulty: 2, darken: darken, sea_level: 63},
-      rest: [{0.5, 70.0, 0.5, false, 500_000}],
+      rest: fn -> [{0.5, 70.0, 0.5, false, 500_000}] end,
       sections: %{}
     }
   end

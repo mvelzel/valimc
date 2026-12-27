@@ -169,16 +169,15 @@ defmodule Valimc.Player.Enchantments do
 
     source = {state.inventory.slots, state.inventory.selected}
 
-    items =
-      if Map.get(location, :source) === source,
-        do: location.items,
-        else: Map.new(@slots, fn {slot, _} -> {slot, Enchant.levels(piece(state, slot))} end)
-
-    location = Map.put(location, :source, source)
-
-    if items === location.items and Enum.all?(items, &(elem(&1, 1) == [])),
-      do: located(state, %{location | block: block}),
-      else: tick(state, location, block, items)
+    # Nothing worn or held is enchanted, as when it was last looked at.
+    if Map.get(location, :plain) === source do
+      located(state, %{location | block: block})
+    else
+      items = Map.new(@slots, fn {slot, _} -> {slot, Enchant.levels(piece(state, slot))} end)
+      plain = items == location.items and Enum.all?(items, &(elem(&1, 1) == []))
+      location = Map.put(location, :plain, if(plain, do: source))
+      tick(state, location, block, items)
+    end
   end
 
   def tick(state), do: state

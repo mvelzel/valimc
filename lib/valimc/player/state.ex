@@ -182,13 +182,11 @@ defmodule Valimc.Player.State do
   def pose(player), do: Map.take(player, @pose)
 
   @doc "Whether `pose` is finite and inside the world's bounds."
-  def valid_pose?(pose) when is_map(pose) do
-    Enum.all?(@pose, fn key ->
-      value = Map.get(pose, key)
-      bound = if key in [:x, :z], do: 29_999_984, else: 1_000_000
-      is_float(value) and abs(value) <= bound
-    end)
-  end
+  def valid_pose?(%{x: x, y: y, z: z, yaw: yaw, pitch: pitch})
+      when is_float(x) and is_float(y) and is_float(z) and is_float(yaw) and is_float(pitch),
+      do:
+        abs(x) <= 29_999_984 and abs(z) <= 29_999_984 and abs(y) <= 1_000_000 and
+          abs(yaw) <= 1_000_000 and abs(pitch) <= 1_000_000
 
   def valid_pose?(_), do: false
 

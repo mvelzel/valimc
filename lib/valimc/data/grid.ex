@@ -9,8 +9,11 @@ defmodule Valimc.Data.Grid do
   coordinates of two dimensions never meet, and a plain `{sx, sz}` is refused
   rather than taken for the overworld (finding C8).
   """
+  import Bitwise, only: [>>>: 2]
+
   @levels [:overworld, :the_nether, :the_end]
-  @region_size 8
+  @region_shift 3
+  @region_size Bitwise.bsl(1, @region_shift)
   @min_y -64
   @max_y 319
 
@@ -25,11 +28,11 @@ defmodule Valimc.Data.Grid do
   def max_y, do: @max_y
 
   @doc "The chunk `{cx, cz}` holding the block column at `x`, `z`."
-  def chunk_key(x, z), do: {Integer.floor_div(floor(x), 16), Integer.floor_div(floor(z), 16)}
+  # (Shifts, which are single instructions: these run some ten thousand times a tick.)
+  def chunk_key(x, z), do: {floor(x) >>> 4, floor(z) >>> 4}
 
   @doc "The section coordinates `{sx, sz}` of a chunk (geometry, no dimension)."
-  def region_key({cx, cz}),
-    do: {Integer.floor_div(cx, @region_size), Integer.floor_div(cz, @region_size)}
+  def region_key({cx, cz}), do: {cx >>> @region_shift, cz >>> @region_shift}
 
   @doc """
   The routing key of the section of `dimension` that holds chunk `chunk`, or

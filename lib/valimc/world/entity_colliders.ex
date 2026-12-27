@@ -27,13 +27,14 @@ defmodule Valimc.World.EntityColliders do
   end
 
   defp candidates(view, query) do
-    Enum.reduce_while(chunks(query), {:ok, %{}}, fn chunk, {:ok, found} ->
-      boxes =
-        case View.published(view, Grid.region_key(chunk)) do
-          {nil, _} -> %{}
-          {{_, _, table}, _} -> elem(Publication.colliders(table, chunk), 1)
-        end
+    rows =
+      for chunk <- chunks(query),
+          {{_, _, table}, _} <- [View.published(view, Grid.region_key(chunk))],
+          {_, boxes} = Publication.colliders(table, chunk),
+          boxes != %{},
+          do: boxes
 
+    Enum.reduce_while(rows, {:ok, %{}}, fn boxes, {:ok, found} ->
       result =
         Enum.reduce_while(boxes, {:ok, found}, fn {id, {hops, box}}, {:ok, found} ->
           found =
@@ -62,21 +63,31 @@ defmodule Valimc.World.EntityColliders do
     dimension = Map.get(player, :dimension, Valimc.World.Dimension.current())
     query = {player.x, player.y, player.z, player.x, player.y, player.z}
 
-    {stamps, _} =
-      Enum.map_reduce(chunks(query), View.new(dimension), fn chunk, view ->
-        case View.published(view, Grid.region_key(chunk)) do
-          {nil, view} -> {{chunk, nil}, view}
-          {{_, _, table}, view} -> {{chunk, Publication.collider_stamp(table, chunk)}, view}
-        end
-      end)
+    stamps(chunks(query), dimension, nil, nil)
+  end
 
-    stamps
+  # Every player asks this several times a tick: neighbours share the look-up
+  # of their section.
+  defp stamps([], _dimension, _section, _table), do: []
+
+  defp stamps([chunk | rest], dimension, section, table) do
+    {section, table} =
+      case Grid.region_key(chunk) do
+        ^section -> {section, table}
+        other -> {other, View.table(dimension, other)}
+      end
+
+    stamp = if table, do: Publication.collider_stamp(table, chunk)
+    [{chunk, stamp} | stamps(rest, dimension, section, table)]
   end
 
   defp chunks({x0, _, z0, x1, _, z1}) do
     {cx0, cz0} = Grid.chunk_key(x0 - 2, z0 - 2)
     {cx1, cz1} = Grid.chunk_key(x1 + 2, z1 + 2)
-    for cx <- cx0..cx1, cz <- cz0..cz1, do: {cx, cz}
+
+    if cx0 == cx1 and cz0 == cz1,
+      do: [{cx0, cz0}],
+      else: for(cx <- cx0..cx1, cz <- cz0..cz1, do: {cx, cz})
   end
 
   defp inflate({x0, y0, z0, x1, y1, z1}, e), do: {x0 - e, y0 - e, z0 - e, x1 + e, y1 + e, z1 + e}

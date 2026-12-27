@@ -96,6 +96,7 @@ defmodule Valimc.NaturalSpawningTest do
       spawning: spawning,
       environment: env,
       dimension: :overworld,
+      rest: fn -> [] end,
       game_time: tick
     }
   end

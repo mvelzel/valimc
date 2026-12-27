@@ -105,6 +105,7 @@ step = fn sections, spawning, t ->
     spawning: spawning,
     environment: env,
     game_time: t,
+    rest: fn -> [] end,
     dimension: :overworld
   }
 

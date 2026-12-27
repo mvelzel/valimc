@@ -53,7 +53,7 @@ defmodule Valimc.World.PhantomSpawner do
 
         if env.darken >= 5 do
           {random, made} =
-            Enum.reduce(Map.get(group, :rest, []), {random, []}, fn player, {random, made} ->
+            Enum.reduce(group.rest.(), {random, []}, fn player, {random, made} ->
               {random, more} = visit(group, player, random)
               {random, made ++ more}
             end)

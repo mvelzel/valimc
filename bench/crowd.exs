@@ -7,7 +7,8 @@
 #
 #   MIX_ENV=bench mix run --no-start bench/crowd.exs [PLAYERS] [SECONDS]
 #
-# `CALLS=1` samples the group's stack instead: the time in each function, a tick.
+# `CALLS=1` samples the group's stack instead: the time in each function, a tick;
+# `SAMPLES=FILE` keeps the samples, as an Erlang term.
 Code.require_file("test/support/client.ex")
 Code.require_file("stack_sampler.exs", __DIR__)
 
@@ -27,7 +28,8 @@ defmodule Bench.Crowd do
     for {key, value} <- [
           world_path: world,
           port: 0,
-          generator: :flat,
+          generator: :vanilla,
+          level_type: "minecraft:flat",
           default_game_mode: :survival,
           view_distance: 10,
           simulation_distance: 10,
@@ -81,7 +83,7 @@ defmodule Bench.Crowd do
       :walk -> :ok
     end
 
-    :ok = :inet.setopts(client.socket, active: true)
+    :ok = :inet.setopts(client.socket, buffer: 1_048_576)
     {:ok, _} = :timer.send_interval(50, :step)
     walk(client, pose, i * 0.7, 0)
   end
@@ -117,14 +119,29 @@ defmodule Bench.Crowd do
           )
         )
 
+        drain(client.socket)
         walk(client, pose, angle, n + 1)
-
-      {:tcp, _, _} ->
-        walk(client, pose, angle, n)
-
-      {:tcp_closed, _} ->
-        raise("disconnected while walking")
     end
+  end
+
+  # What came since the last step, at once: the clients share the machine with
+  # the server, and one that woke for each packet would slow it.
+  defp drain(socket) do
+    case :gen_tcp.recv(socket, 0, 0) do
+      {:ok, _} -> drain(socket)
+      {:error, :timeout} -> :ok
+      {:error, reason} -> raise("disconnected while walking: #{inspect(reason)}")
+    end
+  end
+
+  @doc "Raises unless the group's players walk: one that is stuck costs next to nothing."
+  def walking!(group) do
+    stuck =
+      for {uuid, %{session: session}} <- :sys.get_state(group, 60_000).players,
+          session.teleport_pending or session.player.living.health.value < 20.0,
+          do: uuid
+
+    if stuck != [], do: raise("#{length(stuck)} players do not walk")
   end
 
   def work(pid), do: Map.fetch!(ProfileWork.snapshot(), pid)
@@ -141,7 +158,7 @@ end
 argument = fn i, default -> String.to_integer(Enum.at(System.argv(), i, default)) end
 players = argument.(0, "200")
 seconds = argument.(1, "10")
-world = Path.join(System.tmp_dir!(), "crowd-#{System.unique_integer([:positive])}")
+world = Path.join(System.tmp_dir!(), "crowd-#{System.pid()}")
 System.at_exit(fn _ -> File.rm_rf!(world) end)
 Bench.Crowd.boot(world)
 parent = self()
@@ -162,6 +179,7 @@ for {_, pid} <- clients, do: send(pid, :walk)
 Process.sleep(5_000)
 hosts = clients |> Enum.map(&Valimc.Player.Storage.host(elem(&1, 0))) |> Enum.uniq()
 [group] = hosts
+Bench.Crowd.walking!(group)
 before = Bench.Crowd.work(group)
 
 measure = fn ->
@@ -176,12 +194,12 @@ end
     else: {measure.(), []}
 
 now = Bench.Crowd.work(group)
+[message_queue_len: waiting, memory: memory] = Process.info(group, [:message_queue_len, :memory])
+Bench.Crowd.walking!(group)
 spent = Bench.Crowd.spent(before, now)
 due = seconds * 20
 ms = (spent |> Enum.map(&elem(&1, 0)) |> Enum.sum()) / due
 ticks = now.completed_ticks - before.completed_ticks
-{:message_queue_len, waiting} = Process.info(group, :message_queue_len)
-{:memory, memory} = Process.info(group, :memory)
 
 :io.format(
   "~p players: worked ~.2f ms a tick, ~p reductions; ~p of ~p ticks, ~p messages wait, ~p MiB~n",
@@ -200,9 +218,12 @@ for {total, calls, kind} <- Enum.sort(spent, :desc), total / due >= 0.02 do
   :io.format("~8.3f ms ~8.1f  ~p~n", [total / due, calls / due, kind])
 end
 
+if path = System.get_env("SAMPLES"), do: File.write!(path, :erlang.term_to_binary(samples))
+
 if samples != [] do
   rows = String.to_integer(System.get_env("ROWS", "120"))
   Bench.StackSampler.print(samples, Bench.StackSampler.weight(samples) / due / 1.0e6, "ms", rows)
 end
 
+File.rm_rf(world)
 System.halt(0)

@@ -32,7 +32,7 @@ defmodule Valimc.Entity.Observer do
   """
   alias Valimc.Data.Grid
   alias Valimc.Native
-  alias Valimc.Protocol.{BossPackets, EntityPackets}
+  alias Valimc.Protocol.{BossPackets, EntityPackets, Packets}
   alias Valimc.Entity.View
 
   # `framed`: the maps in the item frames it tracks (`Hanging.framed/1`).
@@ -292,6 +292,12 @@ defmodule Valimc.Entity.Observer do
     end
   end
 
+  # A player moves every tick and is seldom seen for the first time.
+  defp spawn_packet(%{kind: :player, base: {x, y, z}} = view),
+    do: view |> Map.merge(%{x: x, y: y, z: z}) |> Packets.add_entity() |> binary_packet()
+
+  defp spawn_packet(view), do: view.spawn
+
   defp resync(state, packets, id, view, sight) do
     entry = entry(view, sight)
     {x, y, z} = view.base
@@ -338,7 +344,7 @@ defmodule Valimc.Entity.Observer do
     |> Enum.reduce_while({state, [], 0, 0, []}, fn id, {state, packets, spawned, bytes, riders} ->
       case seen do
         %{^id => view} ->
-          bundle = [view.spawn | List.wrap(view.metadata)]
+          bundle = [spawn_packet(view) | List.wrap(view.metadata)]
           cost = Enum.reduce(bundle, 0, &(View.packet_bytes(&1) + &2))
 
           # One over the budget alone (an item holding books) goes by itself.
