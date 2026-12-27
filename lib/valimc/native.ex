@@ -329,6 +329,7 @@ defmodule Valimc.Native do
   def observer_forward(_frames, _tracked, _threshold), do: :erlang.nif_error(:nif_not_loaded)
   def observer_retrack(_tracked, _changes), do: :erlang.nif_error(:nif_not_loaded)
   def observer_seen(_sights, _me), do: :erlang.nif_error(:nif_not_loaded)
+  def observer_changed(_old, _new), do: :erlang.nif_error(:nif_not_loaded)
 
   def locator_bar, do: :erlang.nif_error(:nif_not_loaded)
 

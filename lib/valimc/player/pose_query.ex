@@ -10,11 +10,23 @@ defmodule Valimc.Player.PoseQuery do
   alias Valimc.Player.{Kinetics, Motion, MotionQuery}
   alias Valimc.World.{RainQuery, View}
 
-  def signature(player) do
+  @doc """
+  What `current?/2` compares: the player as it is sampled and the solid
+  entities around it. What of the player counts is told apart only then: a
+  moving player is sampled again every tick without asking.
+  """
+  def checked(player), do: {player, Valimc.World.EntityColliders.signature(player)}
+
+  @doc "Whether a sample of `player` would find what the one of `checked/1` did."
+  def current?({old, stamps}, player) do
+    (old === player or signature(old) == signature(player)) and
+      stamps == Valimc.World.EntityColliders.signature(player)
+  end
+
+  defp signature(player) do
     {player.x, player.y, player.z, Map.get(player, :pose, :standing),
      (player.input.shared_flags &&& 2) != 0, player.abilities.flying,
-     player.game_mode.current == :spectator, Motion.distance(player), Kinetics.signature(player),
-     Valimc.World.EntityColliders.signature(player)}
+     player.game_mode.current == :spectator, Motion.distance(player), Kinetics.signature(player)}
   end
 
   @doc """

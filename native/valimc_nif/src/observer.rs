@@ -89,6 +89,18 @@ fn observer_seen<'a>(env: Env<'a>, sights: Binary<'a>, me: Me) -> NifResult<Bina
         .ok_or(Error::BadArg)
 }
 
+/// Of `observer_seen/2`'s answers `old` and `new` what went and what came:
+/// `{gone, come}`.
+#[rustler::nif]
+fn observer_changed<'a>(
+    env: Env<'a>,
+    old: Binary<'a>,
+    new: Binary<'a>,
+) -> NifResult<(Binary<'a>, Binary<'a>)> {
+    let (gone, come) = observer::changed(&old, &new).ok_or(Error::BadArg)?;
+    Ok((bytes(env, gone), bytes(env, come)))
+}
+
 /// A player's locator bar, of its connection alone.
 struct BarRes(Mutex<Bar>);
 

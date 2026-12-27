@@ -79,9 +79,9 @@ defmodule Valimc.Living.Attributes do
 
   @doc "The active amplifier of effect `id`, or nil."
   def amplifier(effects, id) do
-    case effects[id] do
-      nil -> nil
-      [{_, amplifier, _, _, _} | _] -> amplifier
+    case effects do
+      %{^id => [{_, amplifier, _, _, _} | _]} -> amplifier
+      _ -> nil
     end
   end
 

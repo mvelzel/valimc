@@ -168,7 +168,7 @@ defmodule Valimc.Player.Mining do
     if mining_allowed?(state, mining.position) do
       case observe(state, mining.position) do
         {:ok, owner, block} when owner == mining.owner and block == mining.block ->
-          if state.pose_checked == Movement.pose_signature(state),
+          if Movement.pose_current?(state),
             do: progress(state, mining),
             else: state
 

@@ -35,8 +35,12 @@ defmodule Valimc.Data.Grid do
   def chunk_keys(x0, z0, x1, z1) do
     {cx0, cz0} = first = chunk_key(x0, z0)
     {cx1, cz1} = last = chunk_key(x1, z1)
-    if first == last, do: [first], else: for(cx <- cx0..cx1//1, cz <- cz0..cz1//1, do: {cx, cz})
+    if first == last, do: [first], else: columns(cx0, cz0, cx1, cz1, cz0)
   end
+
+  defp columns(cx, _cz, cx1, _cz1, _cz0) when cx > cx1, do: []
+  defp columns(cx, cz, cx1, cz1, cz0) when cz > cz1, do: columns(cx + 1, cz0, cx1, cz1, cz0)
+  defp columns(cx, cz, cx1, cz1, cz0), do: [{cx, cz} | columns(cx, cz + 1, cx1, cz1, cz0)]
 
   @doc "The section coordinates `{sx, sz}` of a chunk (geometry, no dimension)."
   def region_key({cx, cz}), do: {cx >>> @region_shift, cz >>> @region_shift}

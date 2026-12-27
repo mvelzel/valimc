@@ -595,14 +595,9 @@ defmodule Valimc.Session.Messages do
         )
   end
 
-  # The items, arrows and orbs within reach of a pickup: the chunks around the
-  # player.
+  # The items, arrows and orbs within reach of a pickup.
   defp touch(state) do
-    %{x: x, z: z, dimension: dimension} = state.player
-    {cx, cz} = Grid.chunk_key(x, z)
-    chunks = for dx <- -1..1, dz <- -1..1, do: {cx + dx, cz + dz}
-
-    case World.touches(dimension, chunks) do
+    case World.touches(state.player.dimension, touched_chunks(state.player)) do
       views when views == %{} ->
         state
 
@@ -612,5 +607,15 @@ defmodule Valimc.Session.Messages do
         |> Valimc.Player.Projectiles.pickup(views)
         |> Items.collect_experience(views)
     end
+  end
+
+  # The chunks of what its box, a block wider, may touch: a player is 0.6 wide
+  # and such an entity half a block at most. What it rides may be larger.
+  defp touched_chunks(%{vehicle: %{}, x: x, z: z}),
+    do: Grid.chunk_keys(x - 16, z - 16, x + 16, z + 16)
+
+  defp touched_chunks(%{x: x, z: z} = player) do
+    reach = 1.5 + Valimc.Living.PlayerBody.scale(player) / 2
+    Grid.chunk_keys(x - reach, z - reach, x + reach, z + reach)
   end
 end

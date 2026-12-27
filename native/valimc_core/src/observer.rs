@@ -281,6 +281,28 @@ pub fn seen(sights: &[u8], eyes: &Eyes) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// The records [`seen`] writes.
+const SEEN: usize = 25;
+
+/// The records of `old` that `new` has not, and those of `new` that `old` has
+/// not, in their order: who left a chunk of a crowd and who came. `None` for
+/// bytes that are no such records.
+pub fn changed(old: &[u8], new: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let (old, []) = old.as_chunks::<SEEN>() else {
+        return None;
+    };
+    let (new, []) = new.as_chunks::<SEEN>() else {
+        return None;
+    };
+    let without = |records: &[[u8; SEEN]], others: &[[u8; SEEN]]| {
+        let mut others: Vec<&[u8; SEEN]> = others.iter().collect();
+        others.sort_unstable();
+        let rest = records.iter().filter(|r| others.binary_search(r).is_err());
+        rest.flatten().copied().collect::<Vec<u8>>()
+    };
+    Some((without(old, new), without(new, old)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,6 +337,26 @@ mod tests {
         assert_eq!(plain, Some(vec![Piece::Framed(vec![2, 6, 4, 2, 7, 5], 2)]));
         assert_eq!(forward(&frames, &tracked(&[]), None), Some(vec![]));
         assert_eq!(forward(&[(10, &first[1..])], &tracked(&[]), None), None);
+    }
+
+    #[test]
+    fn who_left_a_chunk_and_who_came() {
+        let record = |id: i32, tracker: u8| {
+            let mut record = [tracker; SEEN];
+            record[..4].copy_from_slice(&id.to_be_bytes());
+            record
+        };
+        let of = |ids: &[(i32, u8)]| -> Vec<u8> {
+            ids.iter().flat_map(|&(id, t)| record(id, t)).collect()
+        };
+        let old = of(&[(7, 0), (3, 0), (9, 0), (1, 0)]);
+        let new = of(&[(3, 0), (9, 1), (8, 0), (7, 0), (2, 0)]);
+        let gone = of(&[(9, 0), (1, 0)]);
+        let come = of(&[(9, 1), (8, 0), (2, 0)]);
+        assert_eq!(changed(&old, &new), Some((gone, come)));
+        assert_eq!(changed(&old, &old), Some((vec![], vec![])));
+        assert_eq!(changed(&[], &new), Some((vec![], new.clone())));
+        assert_eq!(changed(&old[1..], &new), None);
     }
 
     #[test]

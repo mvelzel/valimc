@@ -174,7 +174,7 @@ defmodule Valimc.Session.EntitySight do
               if seen == saw do
                 {now, changes}
               else
-                {gone, come} = changed(sights(saw, was), sights(seen, place))
+                {gone, come} = changed(saw, was, seen, place)
                 {old, new} = changes
                 {now, {[{gone, binary} | old], [come | new]}}
               end
@@ -223,9 +223,14 @@ defmodule Valimc.Session.EntitySight do
 
   defp sights(<<>>, _place), do: []
 
-  # Of a chunk's sights those that went and those that came: in a crowd one
-  # that enters or leaves a chunk is one of many there.
-  defp changed(old, new), do: {old -- new, new -- old}
+  # Of what was seen of a chunk what went and what came: in a crowd one that
+  # enters or leaves a chunk is one of many there, and only that one is read.
+  defp changed(old, place, new, place) do
+    {gone, come} = Native.observer_changed(old, new)
+    {sights(gone, place), sights(come, place)}
+  end
+
+  defp changed(old, was, new, place), do: {sights(old, was), sights(new, place)}
 
   @doc """
   Whether `me` sees an entity at `x`, `z` whose type vanilla tracks `range`

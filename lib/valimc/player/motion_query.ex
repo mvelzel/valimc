@@ -49,7 +49,9 @@ defmodule Valimc.Player.MotionQuery do
          landed: landed(r),
          motion: Map.merge(%Motion{}, r.motion),
          ticked: Map.merge(%Motion{}, r.ticked),
-         sources: View.owners(view)
+         sources: View.owners(view),
+         # The world as the move saw it, for what else reads it there.
+         view: view
        }}
     end
   end

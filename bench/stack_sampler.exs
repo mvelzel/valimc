@@ -5,7 +5,8 @@ defmodule Bench.StackSampler do
   Samples the stack of `pid` while `fun` runs: `{its result, samples}`, a
   sample `{weight, stack}`. A running process answers where it next yields, a
   native call at once, so a sample weighs the time since the one before
-  (`:status`), or how much the heap grew in it (`:garbage_collection_info`).
+  (`:status`), the reductions since (`:reductions`), which are the same on a slow
+  core, or how much the heap grew in it (`:garbage_collection_info`).
   A server's samples while it has no message are left out; those where it waits
   for another process stay.
   """
@@ -46,11 +47,12 @@ defmodule Bench.StackSampler do
   defp idle?(_stack), do: false
 
   defp mark(:status, _), do: System.monotonic_time(:nanosecond)
+  defp mark(:reductions, count), do: count
   defp mark(:garbage_collection_info, info), do: 8 * (info[:heap_size] + info[:mbuf_size])
 
   # A heap smaller than before was collected: what grew since is not known.
   defp grown(_by, nil, _at), do: 0
-  defp grown(:status, last, at), do: at - last
+  defp grown(by, last, at) when by in [:status, :reductions], do: at - last
   defp grown(:garbage_collection_info, last, at), do: max(at - last, 0)
 
   defp name({module, name, arity, at}),

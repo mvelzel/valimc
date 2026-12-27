@@ -118,6 +118,8 @@ defmodule Valimc.Player.Advancements do
   defp happened({trigger, event}, state), do: test(state, Facts.listeners(trigger), event)
 
   @doc "Award the criteria of `listeners` whose tests `event` passes."
+  def test(state, [], _event), do: state
+
   def test(state, listeners, event) do
     # All are tested before any is awarded, as a trigger's listeners are.
     state

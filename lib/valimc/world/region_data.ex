@@ -5188,7 +5188,7 @@ defmodule Valimc.World.RegionData do
   def handle_info(:generation_retry, state), do: {:noreply, RegionGeneration.retry(state)}
 
   def handle_info({:ticket, holder, type, chunks}, state) do
-    chunks = Enum.filter(chunks, &(Grid.region_key(&1) == state.key))
+    chunks = for chunk <- chunks, Grid.region_key(chunk) == state.key, do: chunk
     tickets = Tickets.put(state.tickets, holder, type, chunks, state.game_tick)
     same = Tickets.same_chunks?(state.tickets, tickets)
     state = %{state | tickets: tickets}

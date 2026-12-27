@@ -15,13 +15,13 @@ defmodule Valimc.Player.Trampling do
 
   @turtle_eggs MapSet.new(Valimc.Data.Blocks.states("turtle_egg"))
 
-  @doc "After a move that landed on `{state, distance, cell}` (or nil)."
-  def land(state, nil), do: step_on(state)
+  @doc "After a move, judged by `view`, that landed on `{state, distance, cell}` (or nil)."
+  def land(state, nil, view), do: step_on(state, view)
 
   # `TurtleEggBlock.fallOn`: one chance in three it loses an egg (VMC-043e).
-  def land(%{life_stage: :alive} = state, {block, distance, {x, y, z} = cell}) do
+  def land(%{life_stage: :alive} = state, {block, distance, {x, y, z} = cell}, view) do
     if MapSet.member?(@turtle_eggs, block), do: crush(state, cell, 3)
-    state = step_on(state)
+    state = step_on(state, view)
     {:ok, size} = Valimc.Living.PlayerBody.dimensions(state.player)
 
     with true <- Farmland.tramples?(block, distance, {size["width"], size["height"]}, roll()),
@@ -35,11 +35,11 @@ defmodule Valimc.Player.Trampling do
     end
   end
 
-  def land(state, _landed), do: state
+  def land(state, _landed, _view), do: state
 
   # `TurtleEggBlock.stepOn` on the ground, not sneaking: one chance in a
   # hundred the eggs it stands on lose one (VMC-043e).
-  defp step_on(%{life_stage: :alive, player: player} = state) do
+  defp step_on(%{life_stage: :alive, player: player} = state, view) do
     {x, y, z} = {player.x, player.y, player.z}
     cell = {floor(x), floor(y - 0.2), floor(z)}
 
@@ -47,7 +47,7 @@ defmodule Valimc.Player.Trampling do
          false <-
            Valimc.Player.Input.pressed?(Map.get(player, :input, %Valimc.Player.Input{}), :shift),
          block when block != nil <-
-           Valimc.World.View.block(Valimc.World.View.new(player.dimension), cell) do
+           Valimc.World.View.block(view, cell) do
       cond do
         MapSet.member?(@turtle_eggs, block) -> crush(state, cell, 100)
         Valimc.Blocks.RedstoneOre.lights(block) != nil -> light(state, cell)
@@ -58,7 +58,7 @@ defmodule Valimc.Player.Trampling do
     state
   end
 
-  defp step_on(state), do: state
+  defp step_on(state, _view), do: state
 
   defp light(state, {x, _, z} = cell) do
     with {:ok, owner} <-

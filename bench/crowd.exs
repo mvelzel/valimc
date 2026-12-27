@@ -3,13 +3,17 @@
 # circles at twenty packets a second, as `together` of `bench/swarm.py` has
 # them; what they are sent they drop unread. The group ticks on its own timer,
 # and its recorder (`Valimc.Data.ProfileWork`) tells how long it worked: for a
-# tick, everything it did in a twentieth of a second. The cores are the whole
+# tick, everything it did in a twentieth of a second. Compare the best second
+# where the machine is not quiet, or the instructions. The cores are the whole
 # VM's, the clients' too.
 #
 #   MIX_ENV=bench mix run --no-start bench/crowd.exs [PLAYERS] [SECONDS]
 #
-# `CALLS=1` samples the group's stack instead: the time in each function, a tick;
-# `SAMPLES=FILE` keeps the samples, as an Erlang term.
+# `HEAP=WORDS` gives the group another young heap than the server does.
+# `CALLS=1` samples the group's stack instead: the time in each function, a tick,
+# or with `BY=reductions` its reductions, which do not depend on the core;
+# `SAMPLES=FILE` keeps the samples, as an Erlang term. `MEMORY=1` tells which processes and tables
+# hold the memory.
 Code.require_file("test/support/client.ex")
 Code.require_file("stack_sampler.exs", __DIR__)
 
@@ -40,6 +44,9 @@ defmodule Bench.Crowd do
           max_players: 10_000
         ],
         do: Application.put_env(:valimc, key, value)
+
+    if words = System.get_env("HEAP"),
+      do: Application.put_env(:valimc, :region_min_heap_words, String.to_integer(words))
 
     Logger.configure(level: :warning)
     _ = Application.load(:valimc)
@@ -183,13 +190,37 @@ hosts = clients |> Enum.map(&Valimc.Player.Storage.host(elem(&1, 0))) |> Enum.un
 Bench.Crowd.walking!(group)
 IO.puts("#{players} players walk, process #{System.pid()}")
 before = Bench.Crowd.work(group)
+
+used = fn ->
+  {said, 0} = System.cmd("python3", [Path.join(__DIR__, "rusage.py"), System.pid()])
+  said |> String.split() |> Enum.map(&String.to_integer/1)
+end
+
+used_before = used.()
 {_, _} = :erlang.statistics(:runtime)
 {_, _} = :erlang.statistics(:wall_clock)
 
+mark = fn -> {elem(Process.info(group, :reductions), 1), Bench.Crowd.work(group)} end
+
+# The second that cost least of those that kept all their ticks: what else runs
+# on the machine only ever adds to one.
+best = fn marks ->
+  for [{reductions, was}, {later, now}] <- Enum.chunk_every(marks, 2, 1, :discard),
+      now.completed_ticks - was.completed_ticks >= 20 do
+    ms = Bench.Crowd.spent(was, now) |> Enum.map(&elem(&1, 0)) |> Enum.sum()
+    {ms / 20, div(later - reductions, 20)}
+  end
+  |> Enum.min(fn -> {0.0, 0} end)
+end
+
 measure = fn ->
-  {:reductions, reductions} = Process.info(group, :reductions)
-  Process.sleep(seconds * 1000)
-  elem(Process.info(group, :reductions), 1) - reductions
+  marks =
+    Enum.reduce(1..seconds, [mark.()], fn _, marks ->
+      Process.sleep(1000)
+      [mark.() | marks]
+    end)
+
+  {elem(hd(marks), 0) - elem(List.last(marks), 0), best.(Enum.reverse(marks))}
 end
 
 # `CALLS=connection` samples the connection of one player instead of the group.
@@ -198,13 +229,16 @@ sampled =
     do: hd(Valimc.Player.PlayerList.connections()),
     else: group
 
-{reductions, samples} =
+by = if System.get_env("BY") == "reductions", do: :reductions, else: :status
+
+{{reductions, {best_ms, best_reductions}}, samples} =
   if System.get_env("CALLS"),
-    do: Bench.StackSampler.during(sampled, :status, measure),
+    do: Bench.StackSampler.during(sampled, by, measure),
     else: {measure.(), []}
 
 {_, cpu} = :erlang.statistics(:runtime)
 {_, wall} = :erlang.statistics(:wall_clock)
+used = Enum.zip_with(used.(), used_before, &-/2)
 now = Bench.Crowd.work(group)
 [message_queue_len: waiting, memory: memory] = Process.info(group, [:message_queue_len, :memory])
 Bench.Crowd.walking!(group)
@@ -214,7 +248,7 @@ ms = (spent |> Enum.map(&elem(&1, 0)) |> Enum.sum()) / due
 ticks = now.completed_ticks - before.completed_ticks
 
 :io.format(
-  "~p players: worked ~.2f ms a tick, ~p reductions; ~p of ~p ticks, ~p messages wait, ~p MiB; ~.2f cores in all~n",
+  "~p players: worked ~.2f ms a tick, ~p reductions; ~p of ~p ticks, ~p messages wait, ~p MiB; ~.2f cores in all; best second ~.2f ms, ~p reductions~n",
   [
     players,
     ms,
@@ -223,9 +257,18 @@ ticks = now.completed_ticks - before.completed_ticks
     due,
     waiting,
     div(memory, 1_048_576),
-    cpu / wall
+    cpu / wall,
+    best_ms,
+    best_reductions
   ]
 )
+
+# The clients' too.
+with [instructions, cycles] <- used,
+     do:
+       IO.puts(
+         "#{div(instructions, due)} M instructions and #{div(cycles, due)} M cycles a tick in all"
+       )
 
 for {total, calls, kind} <- Enum.sort(spent, :desc), total / due >= 0.02 do
   :io.format("~8.3f ms ~8.1f  ~p~n", [total / due, calls / due, kind])
@@ -235,7 +278,65 @@ if path = System.get_env("SAMPLES"), do: File.write!(path, :erlang.term_to_binar
 
 if samples != [] do
   rows = String.to_integer(System.get_env("ROWS", "120"))
-  Bench.StackSampler.print(samples, Bench.StackSampler.weight(samples) / due / 1.0e6, "ms", rows)
+  {unit, one} = if by == :status, do: {"ms", 1.0e6}, else: {"reductions", 1}
+  Bench.StackSampler.print(samples, Bench.StackSampler.weight(samples) / due / one, unit, rows)
+end
+
+if System.get_env("MEMORY") do
+  mib = &(&1 / 1_048_576)
+  own = for {_, pid} <- clients, into: MapSet.new(), do: pid
+
+  IO.puts(
+    for {kind, bytes} <- :erlang.memory(), do: :io_lib.format("~s ~.1f  ", [kind, mib.(bytes)])
+  )
+
+  kinds =
+    for pid <- Process.list(),
+        info = Process.info(pid, [:memory, :binary, :dictionary, :garbage_collection_info]),
+        info != nil do
+      {module, _, _} = :proc_lib.translate_initial_call(pid)
+      module = if MapSet.member?(own, pid), do: :a_client, else: module
+
+      off_heap =
+        info[:binary] |> Enum.uniq_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+
+      {module, info[:memory], off_heap}
+    end
+    |> Enum.group_by(&elem(&1, 0))
+    |> Enum.map(fn {module, rows} ->
+      {rows |> Enum.map(&elem(&1, 1)) |> Enum.sum(), rows |> Enum.map(&elem(&1, 2)) |> Enum.sum(),
+       length(rows), module}
+    end)
+
+  for {heap, binaries, count, module} <- kinds |> Enum.sort(:desc) |> Enum.take(12),
+      do:
+        :io.format("~8.1f MiB ~8.1f in binaries ~6w  ~p~n", [
+          mib.(heap),
+          mib.(binaries),
+          count,
+          module
+        ])
+
+  # What a connection really holds, and in what.
+  connection = hd(Valimc.Player.PlayerList.connections())
+
+  sizes = fn ->
+    Process.info(connection, [:memory, :total_heap_size, :heap_size, :garbage_collection])
+  end
+
+  IO.inspect(sizes.(), label: "a connection")
+  :erlang.garbage_collect(connection)
+  IO.inspect(sizes.(), label: "collected")
+
+  for {key, value} <- :sys.get_state(connection),
+      size = :erts_debug.flat_size(value),
+      size > 500,
+      do: :io.format("~8w words  ~p~n", [size, key])
+
+  tables = for t <- :ets.all(), do: {:ets.info(t, :memory) * 8, :ets.info(t, :name)}
+
+  for {bytes, name} <- tables |> Enum.sort(:desc) |> Enum.take(12),
+      do: :io.format("~8.1f MiB  ~p~n", [mib.(bytes), name])
 end
 
 File.rm_rf(world)

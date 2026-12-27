@@ -38,6 +38,9 @@ defmodule Valimc.World.Tickets do
   until the player's view ticket arrives.
   """
 
+  import Bitwise
+  alias Valimc.Data.Grid
+
   @types %{
     player_loading: {nil, true, false},
     player_simulation: {nil, false, true},
@@ -56,22 +59,28 @@ defmodule Valimc.World.Tickets do
   # The types without a timeout: their holder is watched.
   @lasting for {type, {nil, _, _}} <- @types, do: type
 
-  # `loaded` and `ticking` count the loading and the simulating tickets of each
-  # chunk, `simulated` is the set of the latter's chunks, and `due` the first
-  # tick a ticket ends at: a ticket put or withdrawn costs its own chunks,
-  # whoever else holds some (VMC-057b).
+  # A ticket's chunks are bits of one integer, the section's chunk `{x, z}`
+  # that of `x * size + z` within it. `loaded` and `ticking` count the loading
+  # and the simulating tickets of each chunk, `held` has the bits of the
+  # former, `simulated` is the set of the latter's chunks, and `due` the first
+  # tick a ticket ends at: a ticket put or withdrawn costs only the chunks it
+  # gained and lost, whoever else holds some (VMC-057b, VMC-100).
   defstruct entries: %{},
             monitors: %{},
             simulated: MapSet.new(),
             loaded: %{},
             ticking: %{},
+            held: 0,
+            section: nil,
             due: nil
+
+  @size Grid.region_size()
 
   def types, do: Map.keys(@types)
 
   @doc "The tickets of a fresh owner at game tick `tick`: its admission's `:unknown` one."
   def new(tick),
-    do: replace(%__MODULE__{}, {:admission, :unknown}, %{chunks: MapSet.new(), expires: tick + 1})
+    do: replace(%__MODULE__{}, {:admission, :unknown}, %{chunks: 0, expires: tick + 1})
 
   @doc """
   `holder` (a pid, or for a timed type any term) now holds a `type` ticket over `chunks`, replacing its
@@ -88,7 +97,8 @@ defmodule Valimc.World.Tickets do
         tickets |> delete(key) |> release(holder)
 
       _ ->
-        entry = %{chunks: MapSet.new(chunks), expires: timeout && tick + timeout}
+        tickets = %{tickets | section: tickets.section || Grid.region_key(hd(chunks))}
+        entry = %{chunks: bits(chunks, tickets.section, 0), expires: timeout && tick + timeout}
         tickets = replace(tickets, key, entry)
         if timeout, do: tickets, else: monitor(tickets, holder)
     end
@@ -135,10 +145,7 @@ defmodule Valimc.World.Tickets do
   def loaded?(%__MODULE__{loaded: loaded}, chunk), do: is_map_key(loaded, chunk)
 
   @doc "Whether both hold the same chunks loaded, by however many tickets."
-  def same_chunks?(%__MODULE__{loaded: loaded}, %__MODULE__{loaded: loaded}), do: true
-
-  def same_chunks?(%__MODULE__{loaded: old}, %__MODULE__{loaded: new}),
-    do: map_size(old) == map_size(new) and Enum.all?(old, &is_map_key(new, elem(&1, 0)))
+  def same_chunks?(%__MODULE__{held: old}, %__MODULE__{held: new}), do: old == new
 
   @doc """
   The tickets' section moved to another group process (VMC-077j): watch the
@@ -170,30 +177,64 @@ defmodule Valimc.World.Tickets do
   # it gained and lost follow.
   defp replace(%{entries: entries} = tickets, {_, type} = key, entry) do
     {_, loads, ticks} = @types[type]
-    old = with %{chunks: chunks} <- Map.get(entries, key), do: chunks
-    old = old || MapSet.new()
-    new = if entry, do: entry.chunks, else: MapSet.new()
-    lost = MapSet.difference(old, new)
-    gained = MapSet.difference(new, old)
+    old = if held = Map.get(entries, key), do: held.chunks, else: 0
+    new = if entry, do: entry.chunks, else: 0
 
     entries = if entry, do: Map.put(entries, key, entry), else: Map.delete(entries, key)
     tickets = %{tickets | entries: entries, due: due(tickets.due, entry)}
 
-    tickets =
-      if loads, do: %{tickets | loaded: count(tickets.loaded, gained, lost)}, else: tickets
-
-    if ticks do
-      ticking = count(tickets.ticking, gained, lost)
-      gone = Enum.reject(lost, &is_map_key(ticking, &1))
-
-      simulated =
-        gone |> Enum.reduce(tickets.simulated, &MapSet.delete(&2, &1)) |> MapSet.union(gained)
-
-      %{tickets | ticking: ticking, simulated: simulated}
-    else
+    if old == new do
       tickets
+    else
+      lost = chunks(old &&& bnot(new), tickets.section)
+      gained = chunks(new &&& bnot(old), tickets.section)
+      tickets = if loads, do: load(tickets, gained, lost), else: tickets
+      if ticks, do: simulate(tickets, gained, lost), else: tickets
     end
   end
+
+  defp load(tickets, gained, lost) do
+    loaded = count(tickets.loaded, gained, lost)
+    gone = Enum.reject(lost, &is_map_key(loaded, &1))
+    held = bits(gained, tickets.section, tickets.held) &&& bnot(bits(gone, tickets.section, 0))
+    %{tickets | loaded: loaded, held: held}
+  end
+
+  defp simulate(tickets, gained, lost) do
+    ticking = count(tickets.ticking, gained, lost)
+
+    simulated =
+      Enum.reduce(lost, tickets.simulated, fn chunk, set ->
+        if is_map_key(ticking, chunk), do: set, else: MapSet.delete(set, chunk)
+      end)
+
+    %{tickets | ticking: ticking, simulated: Enum.reduce(gained, simulated, &MapSet.put(&2, &1))}
+  end
+
+  defp bits([], _section, bits), do: bits
+
+  defp bits([{cx, cz} | rest], {sx, sz} = section, bits) do
+    bit = 1 <<< ((cx - sx * @size) * @size + (cz - sz * @size))
+    bits(rest, section, bits ||| bit)
+  end
+
+  # The chunks of `bits`, a row of the section at a time.
+  defp chunks(0, _section), do: []
+  defp chunks(bits, {sx, sz}), do: chunks(bits, sx * @size, sz * @size)
+
+  defp chunks(0, _cx, _cz), do: []
+
+  defp chunks(bits, cx, cz) do
+    rest = chunks(bits >>> @size, cx + 1, cz)
+    row(bits &&& (1 <<< @size) - 1, cx, cz, rest)
+  end
+
+  defp row(0, _cx, _cz, rest), do: rest
+
+  defp row(row, cx, cz, rest) when (row &&& 1) == 1,
+    do: [{cx, cz} | row(row >>> 1, cx, cz + 1, rest)]
+
+  defp row(row, cx, cz, rest), do: row(row >>> 1, cx, cz + 1, rest)
 
   defp due(due, %{expires: at}) when at != nil and (due == nil or at < due), do: at
   defp due(due, _entry), do: due

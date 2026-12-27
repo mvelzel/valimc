@@ -142,7 +142,7 @@ defmodule Valimc.Player.Items do
       state.player.living.health.value > 0 and
       state.player.game_mode.current in [:survival, :adventure, :creative] and
       Input.loaded?(state.player.input) and not state.teleport_pending and
-      state.pose_checked == Movement.pose_signature(state)
+      Movement.pose_current?(state)
   end
 
   @doc "The player as the pickup rules see it."

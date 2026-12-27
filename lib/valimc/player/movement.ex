@@ -289,13 +289,15 @@ defmodule Valimc.Player.Movement do
       |> Honey.land(Map.get(result, :landed))
       |> Dust.land(Map.get(result, :landed), state.player.motion.fall_distance)
       |> Valimc.Player.Vitals.apply_landing(result.landing)
-      |> Valimc.Player.Trampling.land(Map.get(result, :landed))
+      |> Valimc.Player.Trampling.land(Map.get(result, :landed), result.view)
 
-    player = next.player |> Valimc.Player.Impulse.moved() |> Valimc.Player.Vitals.climbed()
+    player =
+      next.player |> Valimc.Player.Impulse.moved() |> Valimc.Player.Vitals.climbed(result.view)
+
     dy = position.y - state.player.y
     rested = state.player.motion.physical_ground
     next = Valimc.Player.Floating.moved(%{next | player: player}, dy, rested)
-    if next.life_stage == :alive, do: %{next | pose_checked: pose_signature(next)}, else: next
+    if next.life_stage == :alive, do: %{next | pose_checked: pose_checked(next)}, else: next
   end
 
   # `shouldCheckPlayerMovement`: the `player_movement_check` game rule, and a
@@ -366,8 +368,13 @@ defmodule Valimc.Player.Movement do
     }
   end
 
-  def pose_signature(state),
-    do: {PoseQuery.signature(state.player), state.pose_generation}
+  defp pose_checked(state), do: {PoseQuery.checked(state.player), state.pose_generation}
+
+  @doc "Whether the player's pose was sampled where and as it is now."
+  def pose_current?(%{pose_checked: {checked, generation}, pose_generation: generation} = state),
+    do: PoseQuery.current?(checked, state.player)
+
+  def pose_current?(_state), do: false
 
   @doc """
   The pose, fluid, powder snow and kinetics of a resting or ticking player,
@@ -382,10 +389,8 @@ defmodule Valimc.Player.Movement do
   def sample_pose(
         %{player: %{vehicle: %{}} = player, life_stage: :alive, teleport_pending: false} = state
       ) do
-    signature = pose_signature(state)
-
     with true <- Input.loaded?(player.input),
-         true <- signature != state.pose_checked or state.simulation_due,
+         true <- state.simulation_due or not pose_current?(state),
          {:ok, result} <- PoseQuery.run(player) do
       state =
         state
@@ -399,7 +404,7 @@ defmodule Valimc.Player.Movement do
         |> monitor_pose_sources(result.sources)
 
       if state.life_stage == :alive,
-        do: Riding.dive(%{state | pose_checked: pose_signature(state)}, result.eye_water),
+        do: Riding.dive(%{state | pose_checked: pose_checked(state)}, result.eye_water),
         else: state
     else
       _ -> state
@@ -407,14 +412,12 @@ defmodule Valimc.Player.Movement do
   end
 
   def sample_pose(%{life_stage: :alive, teleport_pending: false} = state) do
-    signature = pose_signature(state)
-
     active =
       state.simulation_due and
         (Valimc.Living.environment_active?(state.player.living) or state.fire_damage_due or
            state.fire_contacts_active or not state.player.motion.settled)
 
-    if Input.loaded?(state.player.input) and (signature != state.pose_checked or active) do
+    if Input.loaded?(state.player.input) and (active or not pose_current?(state)) do
       case PoseQuery.run(state.player) do
         {:ok, result} -> apply_pose(state, result)
         {:error, _} -> state
@@ -451,7 +454,7 @@ defmodule Valimc.Player.Movement do
       |> monitor_pose_sources(result.sources)
 
     if state.life_stage == :alive,
-      do: %{state | pose_checked: pose_signature(state)},
+      do: %{state | pose_checked: pose_checked(state)},
       else: state
   end
 

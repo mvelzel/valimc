@@ -70,6 +70,9 @@ defmodule Valimc.Net.Connection do
     Process.flag(:trap_exit, true)
     Valimc.Net.Listener.pending(socket)
     Process.flag(:message_queue_data, :off_heap)
+    # What it reads each tick outlives a collection or two and is garbage then:
+    # without a full one now and then it holds eight times what it needs.
+    Process.flag(:fullsweep_after, 20)
 
     Process.flag(:max_heap_size, %{
       size: div(@max_heap_bytes, :erlang.system_info(:wordsize)),

@@ -66,10 +66,11 @@ defmodule Valimc.ShulkerPlayerCollisionTest do
 
   test "published neighboring-section lids block moves, refresh resting poses and retire on death",
        c do
-    before = PoseQuery.signature(c.player)
+    before = PoseQuery.checked(c.player)
     spawn(c, [Store.body_record(shulker(), <<51::128>>, {c.edge + 0.5, 64.0, c.z})])
-    opened = PoseQuery.signature(c.player)
-    refute opened == before
+    opened = PoseQuery.checked(c.player)
+    assert PoseQuery.current?(opened, c.player)
+    refute PoseQuery.current?(before, c.player)
     target = %{c.player | x: c.edge - 0.8}
     assert {:ok, %{accepted: false, moved: {mx, _, _}}} = MotionQuery.run(c.player, target)
     assert_in_delta mx, c.edge - 1.3, 1.0e-7
@@ -91,7 +92,7 @@ defmodule Valimc.ShulkerPlayerCollisionTest do
     end)
 
     {:ok, _} = Region.step(c.b, 1)
-    refute PoseQuery.signature(c.player) == opened
+    refute PoseQuery.current?(opened, c.player)
     assert {:ok, %{accepted: true}} = MotionQuery.run(c.player, target)
     assert {:ok, %{accepted: false}} = MotionQuery.run(c.player, %{target | x: c.edge + 0.2})
 

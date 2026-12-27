@@ -46,7 +46,17 @@ pub struct SpawnState<'l> {
     charges: Option<Charges>,
     load: Option<&'l dyn Fn() -> Charges>,
     /// Per player (by index into the world's players), per category.
-    pub local: Vec<[i32; 8]>,
+    local: Vec<[i32; 8]>,
+    /// The fewest any player has of a category.
+    least: [i32; 8],
+}
+
+/// The least of `local` in each category.
+fn least(local: &[[i32; 8]]) -> [i32; 8] {
+    let start = [i32::MAX; 8];
+    local.iter().fold(start, |least, n| {
+        std::array::from_fn(|c| least[c].min(n[c]))
+    })
 }
 
 /// The chunks players stand in, each once: a crowd's are few.
@@ -232,6 +242,7 @@ impl<'l> SpawnState<'l> {
             charges: Some(Vec::new()),
             load: None,
             local: vec![[0; 8]; world.players.len()],
+            least: [0; 8],
         };
         for mob in mobs {
             let Some(kind) = world.facts.kind(mob.kind) else {
@@ -246,6 +257,7 @@ impl<'l> SpawnState<'l> {
             state.add_local(world, mob.block, kind.category);
             state.counts[kind.category.index()] += 1;
         }
+        state.least = least(&state.local);
         state
     }
 
@@ -263,6 +275,7 @@ impl<'l> SpawnState<'l> {
             counts,
             charges: None,
             load: Some(load),
+            least: least(&local),
             local,
         }
     }
@@ -295,7 +308,7 @@ impl<'l> SpawnState<'l> {
     pub fn local(&self, world: &World, category: Category, chunk: (i32, i32)) -> bool {
         let max = world.facts.category(category).max;
         // Where every player has all it may, no distance is worth measuring.
-        self.local.iter().any(|n| n[category.index()] < max)
+        self.least[category.index()] < max
             && near(world, chunk).any(|i| self.local[i][category.index()] < max)
     }
 
@@ -325,6 +338,7 @@ impl<'l> SpawnState<'l> {
         self.add_charge(block, charge);
         self.counts[kind.category.index()] += 1;
         self.add_local(world, block, kind.category);
+        self.least = least(&self.local);
     }
 }
 

@@ -139,7 +139,7 @@ defmodule Valimc.World.PlayerTracker do
 
     cond do
       tracker.teleport_delay > 400 or tracker.on_ground != on_ground or tracker.riding or
-          not Enum.all?(Tuple.to_list(delta), &(&1 in -32768..32767)) ->
+          not short?(delta) ->
         sync =
           EntityPackets.position(%{
             entity_id: id,
@@ -327,6 +327,12 @@ defmodule Valimc.World.PlayerTracker do
       _ -> false
     end
   end
+
+  defp short?({x, y, z})
+       when x in -32768..32767 and y in -32768..32767 and z in -32768..32767,
+       do: true
+
+  defp short?(_delta), do: false
 
   defp delta({x0, y0, z0}, {x1, y1, z1}),
     do:

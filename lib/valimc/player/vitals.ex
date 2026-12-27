@@ -140,21 +140,26 @@ defmodule Valimc.Player.Vitals do
       {low, high} = {y - 0.5e-6, y + 0.5e-6}
       view = World.View.new(player.dimension)
 
-      Enum.any?(
-        for bx <- floor(x - half)..floor(x + half),
-            by <- floor(low)..floor(high),
-            bz <- floor(z - half)..floor(z + half) do
-          {bx, by, bz}
-        end,
-        fn cell ->
-          block = World.View.block(view, cell)
+      slab = {x - half, low, z - half, x + half, high, z + half}
+      {cx, cy, cz} = cell = {floor(x - half), floor(low), floor(z - half)}
+      last = {floor(x + half), floor(high), floor(z + half)}
 
-          is_integer(block) and BlockFacts.flag?(block, :suffocating) and
-            (BlockFacts.flag?(block, :full_collision) or
-               collides?(view, {x - half, low, z - half, x + half, high, z + half}))
-        end
-      )
+      # Nearly always one block, and that air.
+      if cell == last do
+        suffocates?(view, cell, slab)
+      else
+        {lx, ly, lz} = last
+        cells = for bx <- cx..lx, by <- cy..ly, bz <- cz..lz, do: {bx, by, bz}
+        Enum.any?(cells, &suffocates?(view, &1, slab))
+      end
     end
+  end
+
+  defp suffocates?(view, cell, slab) do
+    block = World.View.block(view, cell)
+
+    is_integer(block) and BlockFacts.flag?(block, :suffocating) and
+      (BlockFacts.flag?(block, :full_collision) or collides?(view, slab))
   end
 
   # Mud and a shulker box fill their cells only in part.
@@ -573,10 +578,9 @@ defmodule Valimc.Player.Vitals do
 
   @doc """
   The player after a move: what it climbed last (`getLastClimbablePos`), until
-  it stands on something else.
+  it stands on something else. `view` is the one the move was judged by.
   """
-  def climbed(%{x: x, y: y, z: z} = player) do
-    view = World.View.new(player.dimension)
+  def climbed(%{x: x, y: y, z: z} = player, view) do
     {x, y, z} = {floor(x), floor(y), floor(z)}
 
     case World.View.block(view, {x, y, z}) do

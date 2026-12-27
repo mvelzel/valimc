@@ -244,4 +244,20 @@ defmodule Valimc.EntitySightTest do
       assert Valimc.Native.observer_seen(packed, eyes) == expected
     end
   end
+
+  test "what native code finds gone and come of a chunk is what `--` does" do
+    pack = fn records ->
+      for {id, tracker} <- records,
+          into: <<>>,
+          do: <<id::32-signed, 1, 7::64, tracker::64-signed, 0::32>>
+    end
+
+    for _ <- 1..200 do
+      draw = fn -> for id <- Enum.take_random(1..40, 25), do: {id, :rand.uniform(3)} end
+      {old, new} = {draw.(), draw.()}
+
+      assert Valimc.Native.observer_changed(pack.(old), pack.(new)) ==
+               {pack.(old -- new), pack.(new -- old)}
+    end
+  end
 end

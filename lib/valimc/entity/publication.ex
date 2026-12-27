@@ -97,10 +97,15 @@ defmodule Valimc.Entity.Publication do
 
           {chunk, row}, {index, revision} ->
             stamp = {epoch, revision + 1}
-            publish_colliders(table, chunk, stamp, row)
-            publish_touches(table, chunk, row)
-            :ets.insert(table, {{:entities, chunk}, stamp, Map.keys(row)})
-            :ets.insert(table, {{:sights, chunk}, pack(row)})
+            {ids, sights, touches, colliders} = survey(:maps.to_list(row), <<>>, [], [], [])
+            publish_colliders(table, {:colliders, chunk}, stamp, colliders)
+            publish_touches(table, {:touches, chunk}, touches)
+
+            :ets.insert(table, [
+              {{:entities, chunk}, stamp, ids},
+              {{:sights, chunk}, sights}
+            ])
+
             {Map.put(index, chunk, revision + 1), revision + 1}
         end)
 
@@ -208,13 +213,37 @@ defmodule Valimc.Entity.Publication do
     player: Valimc.Data.EntityTypes.tracking_range("player")
   }
 
-  defp pack(row) do
-    for {id, %{kind: kind, at: {x, _, z}} = view} <- row, not sheeted?(view), into: <<>> do
-      <<id::32-signed, flags(view), Map.get(view, :range) || Map.get(@ranges, kind, 0)::16,
-        Map.get(view, :ownership_generation, 0)::64, x::float-64, z::float-64,
-        Map.get(view, :tracker, 0)::64-signed, Observer.framed(view)::32>>
-    end
+  # What the rows of a chunk say of its views, in one look at each: a crowd's
+  # chunks hold many, and all of them moved.
+  defp survey([], sights, ids, touches, colliders), do: {ids, sights, touches, colliders}
+
+  defp survey([{id, view} = entry | rest], sights, ids, touches, colliders) do
+    touches = if touched?(view), do: [entry | touches], else: touches
+
+    # Physics reads only solid boxes, without copying item or mob metadata.
+    colliders =
+      case view do
+        %{collider: box, ownership_generation: hops} when box != nil ->
+          [{id, {hops, box}} | colliders]
+
+        _ ->
+          colliders
+      end
+
+    survey(rest, sight(sights, id, view), [id | ids], touches, colliders)
   end
+
+  defp sight(sights, _id, %{sheet: true}), do: sights
+
+  defp sight(sights, id, %{kind: kind, at: {x, _, z}} = view) do
+    <<sights::binary, id::32-signed, flags(view),
+      Map.get(view, :range) || Map.get(@ranges, kind, 0)::16,
+      Map.get(view, :ownership_generation, 0)::64, x::float-64, z::float-64,
+      Map.get(view, :tracker, 0)::64-signed, Observer.framed(view)::32>>
+  end
+
+  # One nobody can see.
+  defp sight(sights, _id, _view), do: sights
 
   @doc false
   def flags(%{kind: :player} = view),
@@ -222,15 +251,8 @@ defmodule Valimc.Entity.Publication do
 
   def flags(_view), do: 0
 
-  # Physics reads only solid boxes, without copying item or mob metadata.
-  defp publish_colliders(table, chunk, stamp, views) do
-    colliders =
-      for {id, %{collider: box, ownership_generation: hops}} <- views,
-          box != nil,
-          into: %{},
-          do: {id, {hops, box}}
-
-    key = {:colliders, chunk}
+  defp publish_colliders(table, key, stamp, colliders) do
+    colliders = Map.new(colliders)
 
     case :ets.lookup(table, key) do
       [{_, _, ^colliders}] -> :ok
@@ -240,14 +262,8 @@ defmodule Valimc.Entity.Publication do
     end
   end
 
-  defp publish_touches(table, chunk, views) do
-    key = {:touches, chunk}
-
-    case for({_, view} = entry <- views, touched?(view), into: %{}, do: entry) do
-      touches when touches == %{} -> :ets.delete(table, key)
-      touches -> :ets.insert(table, {key, touches})
-    end
-  end
+  defp publish_touches(table, key, []), do: :ets.delete(table, key)
+  defp publish_touches(table, key, touches), do: :ets.insert(table, {key, Map.new(touches)})
 
   defp touched?(%{kind: kind}) when kind in [:item, :orb], do: true
   defp touched?(%{takeable: true}), do: true
