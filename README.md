@@ -22,9 +22,9 @@ used only by development reference tools; the server has no JVM dependency.
 
 It has vanilla generation of the overworld, the Nether and the End, every mob, combat,
 redstone, fluids, farming, enchanting, brewing, trading, raids, vehicles, taming,
-weather, maps, advancements, the wither, the warden and the dragon fight, checked
-against the vanilla server. Resource packs and dialogs are still
-missing; see [compatibility](docs/compatibility.md).
+weather, maps, advancements, the wither, the warden and the dragon fight, signed chat,
+resource packs, dialogs, data packs and the operator's commands, checked against the
+vanilla server. What still differs is in [compatibility](docs/compatibility.md).
 
 ## Develop
 
