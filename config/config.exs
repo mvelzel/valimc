@@ -61,8 +61,8 @@ config :valimc,
   max_mailbox: 4096,
   # Overloaded connections stop gracefully; a stuck one is killed after this delay.
   overload_kill_ms: 5_000,
-  # The minimum heap in words of a region group hosting players (VMC-081b:
-  # 64 MB makes its collections rare); nil keeps the VM's default.
+  # The minimum heap in words of a region group hosting eight players or more (VMC-081b:
+  # 64 MB makes its collections rare), less for fewer; nil keeps the VM's default.
   region_min_heap_words: 8_000_000,
   # Region tick behaviours (VMC-066) and whether owners tick on a timer or by `Region.step/2`.
   tick_behaviours: [],
