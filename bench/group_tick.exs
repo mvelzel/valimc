@@ -61,36 +61,55 @@ defmodule Bench.GroupTick do
     read(Client.auto_reply(client, :play, name, payload))
   end
 
-  # The one group of all `uuids`, its views loaded.
-  def group(uuids, tries \\ 2400) do
-    hosts = uuids |> Enum.map(&Storage.host/1) |> Enum.uniq()
+  @doc "What `fun` says of the state of group `pid`, which a large one takes seconds to copy."
+  def look(pid, fun) do
+    me = self()
+    ref = make_ref()
 
-    state =
-      case hosts do
-        [pid] when is_pid(pid) -> {pid, :sys.get_state(pid, 60_000)}
-        _ -> nil
-      end
+    # The state stays as it was, and is not sent back, where the function throws.
+    try do
+      :sys.replace_state(pid, fn state -> send(me, {ref, fun.(state)}) && throw(ref) end, 60_000)
+    catch
+      _, _ -> :ok
+    end
 
-    case state do
-      {pid, %{sections: sections, players: players}}
-      when map_size(players) == length(uuids) and map_size(sections) > 1 ->
-        key = sections |> Map.keys() |> hd()
-        {{pid, sections[key].resource.epoch}, map_size(sections)}
+    receive do
+      {^ref, seen} -> seen
+    after
+      0 -> nil
+    end
+  end
+
+  # The largest group of those that hold all `uuids` (a player far from the
+  # rest has one alone), its views loaded.
+  def group(uuids, tries \\ 1200) do
+    hosts = uuids |> Enum.map(&Storage.host/1) |> Enum.uniq() |> Enum.filter(&is_pid/1)
+    size = &{map_size(&1.sections), map_size(&1.players), epoch(&1)}
+    groups = for pid <- hosts, {_, _, _} = seen <- [look(pid, size)], do: {seen, pid}
+    joined = Enum.sum(for {{_, players, _}, _} <- groups, do: players)
+
+    case Enum.max(groups, fn -> nil end) do
+      {{sections, _, epoch}, pid} when joined == length(uuids) and sections > length(hosts) ->
+        {{pid, epoch}, sections}
 
       _ when tries == 0 ->
-        raise("no single group: #{inspect(hosts)}")
+        raise("not all have joined: #{inspect(groups)}")
 
       _ ->
-        for pid <- hosts, is_pid(pid), do: step(pid)
+        for pid <- hosts, do: step(pid)
         Process.sleep(25)
         group(uuids, tries - 1)
     end
   end
 
+  defp epoch(%{sections: sections}) do
+    with {_, section, _} <- sections |> :maps.iterator() |> :maps.next(),
+         do: section.resource.epoch
+  end
+
   # A group that has no section yet has nothing to step.
   defp step(pid) do
-    for {_, section} <- pid |> :sys.get_state(60_000) |> Map.fetch!(:sections) |> Enum.take(1),
-        do: Region.step({pid, section.resource.epoch}, 1)
+    with epoch when is_reference(epoch) <- look(pid, &epoch/1), do: Region.step({pid, epoch}, 1)
   catch
     :exit, _ -> :merged
   end
@@ -134,7 +153,7 @@ ready = System.monotonic_time(:millisecond) - started
 IO.puts("#{sections} sections, ready in #{ready} ms, process #{System.pid()}")
 
 if look = System.get_env("LOOK") do
-  Code.eval_file(look) |> elem(0) |> then(& &1.(:sys.get_state(elem(owner, 0))))
+  Bench.GroupTick.look(elem(owner, 0), look |> Code.eval_file() |> elem(0))
 end
 
 if System.get_env("CALLS") do

@@ -140,6 +140,9 @@ defmodule Valimc.Worldgen.Frontier do
   @doc "Where a finished chunk goes in its delivery (VMC-077w): its score from the nearest player."
   def rank(%__MODULE__{} = f, chunk), do: Goals.nearest(f, chunk)
 
+  @doc "What `rank/2` depends on: it stays the same while this does."
+  def foci(%__MODULE__{foci: foci}), do: foci
+
   @doc "The numbered chunks in decoration-number order, when recorded."
   def order(%__MODULE__{log: log}), do: if(log, do: Enum.reverse(log))
 

@@ -113,6 +113,25 @@ defmodule Valimc.RegionLifecycleTest do
     assert Valimc.TestBlocks.get(idle) == @dead
   end
 
+  test "a section loaded for the log alone unloads at once, unless it is wanted", ctx do
+    keys = [recovered, wanted] = [Enum.at(ctx.keys, 5), Enum.at(ctx.keys, 6)]
+    TestScope.isolate(keys, region_unload_delay_ms: 600_000)
+
+    for key <- keys do
+      {:ok, pid} = Valimc.TestWorld.region(key)
+      {:ok, _} = Valimc.TestWorld.owner(key)
+      Region.unwanted(pid, key)
+      if key == wanted, do: Region.ticket(pid, key, :player_loading, chunks(key))
+    end
+
+    assert Valimc.TestWait.until(fn -> gone?(recovered) end)
+    {:ok, {pid, _}} = Valimc.TestWorld.owner(wanted)
+    # The ticket counts from then on, as for any other section.
+    Region.ticket(pid, wanted, :player_loading, [])
+    Process.sleep(300)
+    refute gone?(wanted)
+  end
+
   test "an unloaded section's checkpoint is written off its group; a load waits for it", ctx do
     key = {rx, rz} = Enum.at(ctx.keys, 5)
 

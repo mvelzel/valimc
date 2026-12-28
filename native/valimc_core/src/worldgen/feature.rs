@@ -1038,9 +1038,6 @@ impl VegetationPatch {
         if self.waterlogged {
             surface = self.flood(d, region, &surface);
         }
-        if surface.unordered {
-            return Err("a vegetation patch's position set needs identity hash order".into());
-        }
         for pos in surface.iter() {
             if self.vegetation_chance > 0.0 && random.next_float() < self.vegetation_chance {
                 self.place_vegetation(d, region, random, pos)?;

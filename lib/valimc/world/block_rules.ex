@@ -581,7 +581,7 @@ defmodule Valimc.World.BlockRules do
   `fire_spread_radius_around_player` game rule: fire spreads that near a
   player, anywhere at -1), `spread_vines` (that game rule), `attributes`
   (`Valimc.World.Attributes.for_blocks/2`'s) and the `players`' positions, or
-  those as `positions/1` packs them.
+  those as `attributes/1` and `positions/1` pack them.
   """
   def level(level) do
     dimension = Map.get(level, :dimension, :overworld)
@@ -602,8 +602,13 @@ defmodule Valimc.World.BlockRules do
       players::binary, attributes(Map.get(level, :attributes, %{}))::binary>>
   end
 
-  # As `rules.rs`'s `level` reads them; what is left out is as it is without a sky.
-  defp attributes(given) do
+  @doc """
+  The attributes as `level/1` takes them and `rules.rs`'s `level` reads them;
+  what is left out is as it is without a sky.
+  """
+  def attributes(given) when is_binary(given), do: given
+
+  def attributes(given) do
     [
       <<Map.get(given, :sky_darken, 0)>>,
       attribute(Map.get(given, :sun_angle, 0.0), &<<&1::float-32>>),

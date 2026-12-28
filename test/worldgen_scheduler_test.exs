@@ -204,21 +204,39 @@ defmodule Valimc.WorldgenSchedulerTest do
     # An already-ready wide view still installs a bounded number of chunks per turn.
     chunks = for x <- 0..5, z <- 0..5, do: {x, z}
     _ = full(base, chunks)
-    {:ok, _} = Scheduler.want(base, :overworld, requester, 4, Map.new(chunks, &{&1, false}))
-    eventually(fn -> Scheduler.stats(base, :overworld).wanted == 0 end)
-    refute_received {:generated, _, _}
+    wanted = Map.new(chunks, &{&1, false})
 
-    got =
-      Enum.reduce(1..2, [], fn _, got ->
-        Scheduler.delivered(scheduler)
-        assert_receive {:generated, ^scheduler, deliveries}, 60_000
-        fulls = Enum.flat_map(deliveries, fn {_, 4, list} -> list end)
-        assert length(fulls) <= 32
-        refute_received {:generated, _, _}
-        Enum.map(fulls, &{&1.x, &1.z}) ++ got
-      end)
+    ready = fn epoch ->
+      {:ok, _} = Scheduler.want(base, :overworld, requester, epoch, wanted)
+      eventually(fn -> Scheduler.stats(base, :overworld).wanted == 0 end)
+      refute_received {:generated, _, _}
+    end
 
+    # What the next delivery holds, and the time since `sent` it may count.
+    next = fn epoch, sent ->
+      Scheduler.delivered(scheduler)
+      assert_receive {:generated, ^scheduler, deliveries}, 60_000
+      fulls = Enum.flat_map(deliveries, fn {_, ^epoch, list} -> list end)
+      {Enum.map(fulls, &{&1.x, &1.z}), System.monotonic_time(:millisecond) - sent}
+    end
+
+    # The last delivery took longer than there are chunks: all go at once.
+    ready.(4)
+    Process.sleep(length(chunks))
+    sent = System.monotonic_time(:millisecond)
+    {got, _} = next.(4, sent)
     assert Enum.sort(got) == Enum.sort(chunks)
+
+    # A group that acknowledges at once gets 32 at most.
+    ready.(5)
+    {got, took} = next.(5, sent)
+    assert length(got) <= max(32, took + 1)
+
+    left =
+      if length(got) < length(chunks), do: elem(next.(5, sent), 0), else: []
+
+    refute_received {:generated, _, _}
+    assert Enum.sort(left ++ got) == Enum.sort(chunks)
   end
 
   defp eventually(check, tries \\ 600) do

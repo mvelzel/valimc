@@ -132,9 +132,11 @@ defmodule Valimc.World.TickedBlocks do
 
   @doc """
   The group's players in its dimension, in the order they joined
-  (`Level.players`).
+  (`Level.players`), read once in a tick: they move between ticks.
   """
-  def players(state) do
+  def players(state), do: Rules.once(:level_players, fn -> read_players(state) end)
+
+  defp read_players(state) do
     found =
       for {uuid, %{session: %{player: player} = session}} <- state.players,
           player.dimension == state.dimension do

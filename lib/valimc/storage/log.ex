@@ -50,9 +50,10 @@ defmodule Valimc.Storage.Log do
   alias Valimc.Storage.RegionLog
 
   @stripes 8
-  # Sections recovering at once across the stripes, and the counter of them
-  # (VMC-081c3).
+  # Sections recovering at once across the stripes, how long each may hold
+  # its slot, and the counter of them (VMC-081c3).
   @recovery_slots 8
+  @recovery_ms 10_000
   @recovering {__MODULE__, :recovering}
   @index Valimc.Storage.LogIndex
   @started Valimc.Storage.LogStarted
@@ -324,7 +325,8 @@ defmodule Valimc.Storage.Log do
   end
 
   # A section loads whole to replay its frames, so at most #{@recovery_slots}
-  # recover at once across the stripes, each until it unloaded again
+  # recover at once across the stripes, each until it unloaded again, which it
+  # does at once (`Region.unwanted/2`) unless somebody comes to want it
   # (VMC-081c3): admitting every section a long log names at once took more
   # memory than a small server has, and each restart died recovering again.
   defp recover(_base, {:region, dimension, key}) do
@@ -355,12 +357,13 @@ defmodule Valimc.Storage.Log do
     end
   end
 
-  # Admitted, it replays and checkpoints; the slot holds until it unloaded,
-  # following it into the group it may move to.
+  # Admitted, it replays and checkpoints; the slot holds until it unloaded, or
+  # for `@recovery_ms`: one that stays is wanted, and saves as any other.
   defp recover_section(section) do
     case Valimc.World.Directory.admit(section) do
       {:ok, pid} ->
-        await_unloaded(section, pid)
+        Valimc.World.Region.unwanted(pid, elem(Grid.split_section(section), 1))
+        await_unloaded(section, System.monotonic_time(:millisecond) + @recovery_ms)
 
       # The directory or the section is busy: its frames still need it.
       {:error, {:retry, _}} ->
@@ -372,15 +375,12 @@ defmodule Valimc.Storage.Log do
     end
   end
 
-  defp await_unloaded(section, pid) do
-    ref = Process.monitor(pid)
-
-    receive do
-      {:DOWN, ^ref, :process, _, _} ->
-        case Valimc.World.Directory.lookup(section) do
-          {next, _, _} when next != pid -> await_unloaded(section, next)
-          _ -> :ok
-        end
+  # By its route, as it may move to another group or be one of a large one.
+  defp await_unloaded(section, until) do
+    if Valimc.World.Directory.lookup(section) != nil and
+         System.monotonic_time(:millisecond) < until do
+      Process.sleep(50)
+      await_unloaded(section, until)
     end
   end
 

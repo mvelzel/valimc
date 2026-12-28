@@ -2199,12 +2199,6 @@ impl Tree {
                 }
             }
         }
-        if [&p.roots, &p.trunks, &p.foliage, &p.decorations]
-            .iter()
-            .any(|s| s.unordered)
-        {
-            return Err("a tree's position set needs identity hash order".into());
-        }
         let shape = p.update_leaves(min, max)?;
         p.update_edges(&shape)?;
         Ok(true)
@@ -2321,9 +2315,6 @@ impl Placing<'_, '_> {
         loop {
             while smallest >= 7 || !to_check[smallest].is_empty() {
                 if smallest >= 7 {
-                    if to_check.iter().any(|s| s.unordered) {
-                        return Err("a leaf distance set needs identity hash order".into());
-                    }
                     return Ok(shape);
                 }
                 // `iterator.next()` and `iterator.remove()`.
@@ -2457,9 +2448,6 @@ impl FallenTree {
             for _ in 0..length {
                 logs.insert(self.place_log(&mut p, pos, Some(axis_name(direction))));
                 pos = moved(pos, direction, 1);
-            }
-            if logs.unordered {
-                return Err("a fallen log's position set needs identity hash order".into());
             }
             if !self.log_decorators.is_empty() {
                 let logs = Placing::sorted(&logs);

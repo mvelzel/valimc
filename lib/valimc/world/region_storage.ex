@@ -463,9 +463,10 @@ defmodule Valimc.World.RegionStorage do
     as `{:resource, epoch, message}` with `epoch:` (so it reaches the section
     wherever it moved meanwhile). An epoch and no function: one that names
     the owner's state would copy all of it to the task;
-  - `:written` (a flush, a shutdown): this returns once the file is written;
-  - `:locked` (an unloading section): this returns once the task holds the
-    lock, so a load after it waits for the write (`await_checkpoint/1`).
+  - `:written` (a flush): this returns once the file is written;
+  - `:locked` (a section that unloads or stops): this returns once the task
+    holds the lock, so a load after it waits for the write
+    (`await_checkpoint/1`), and so may the group (`written/1`).
   """
   def checkpoint(storage, parts, blocks, opts \\ []) do
     # A checkpoint still running may land after this one; this one holds its
@@ -544,6 +545,10 @@ defmodule Valimc.World.RegionStorage do
 
     await(%{storage | checkpointing: {ref, chunks}}, ref, pid, wait)
   end
+
+  @doc "Returns once no checkpoint of the section is being written (`wait: :locked`)."
+  def written(%{path: nil}), do: :ok
+  def written(%{path: path}), do: await_checkpoint(path)
 
   defp await(storage, _ref, _pid, nil), do: storage
 

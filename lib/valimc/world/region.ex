@@ -179,6 +179,15 @@ defmodule Valimc.World.Region do
   end
 
   @doc """
+  Nobody wants section `key` of the group `pid`, loaded to checkpoint what the
+  log holds of it: it unloads as soon as it is idle, unless a ticket comes.
+  """
+  def unwanted(pid, key) when is_pid(pid) do
+    send(pid, {:unwanted, key})
+    :ok
+  end
+
+  @doc """
   Several tickets of the caller for sections of the group `pid`, as one
   message: `[{key, type, chunks}]` (a view's tickets per group).
   """
@@ -2117,6 +2126,12 @@ defmodule Valimc.World.Region do
       else: elsewhere(state, {:key, key}, {:info, info})
   end
 
+  defp owner_info({:unwanted, key} = info, state) do
+    if Map.has_key?(state.sections, key),
+      do: section_info(state, key, :unwanted),
+      else: elsewhere(state, {:key, key}, {:info, info})
+  end
+
   # A view's tickets for this group's sections in one message: one commit
   # after all of them.
   defp owner_info({:tickets, holder, entries}, state) when is_pid(holder) and is_list(entries) do
@@ -2879,7 +2894,9 @@ defmodule Valimc.World.Region do
 
   # An idle section without tickets unloads (VMC-077e): its route goes first,
   # then it saves what is volatile. Players outside the group's sections move
-  # to their section's group; a group left with nothing retires.
+  # to their section's group; a group left with nothing retires. Each save
+  # takes the group's time, so when many sections are due at once (their
+  # players all left), those past `region_unload_ms` wait for the next tick.
   defp lifecycle(state, delay, now) do
     ProfileWork.phase(:lifecycle, fn -> tick_lifecycle(state, delay, now) end)
   end
@@ -2887,11 +2904,19 @@ defmodule Valimc.World.Region do
   defp tick_lifecycle(state, delay, now) do
     tick = state.tick_clock.tick
 
-    state =
-      Enum.reduce(Map.keys(state.sections), state, fn key, acc ->
+    {state, _until} =
+      Enum.reduce(Map.keys(state.sections), {state, nil}, fn key, {acc, until} ->
         case RegionData.lifecycle(acc.sections[key].resource, tick, now) do
-          {:ok, resource} -> put_resource(acc, key, resource)
-          {:unload, resource} -> unload(put_resource(acc, key, resource), key)
+          {:ok, resource} ->
+            {put_resource(acc, key, resource), until}
+
+          {:unload, resource} ->
+            began = System.monotonic_time(:millisecond)
+            acc = put_resource(acc, key, resource)
+
+            if until == nil or began < until,
+              do: {unload(acc, key), until || began + Valimc.config(:region_unload_ms, key)},
+              else: {acc, until}
         end
       end)
 
@@ -3234,7 +3259,13 @@ defmodule Valimc.World.Region do
     state = if clean, do: Host.stop_all(state, &commit_frames(&1, true)), else: state
     state = if clean and state.sections != %{}, do: commit_frames(state, true), else: state
 
-    for {_, section} <- state.sections, do: RegionData.terminate(reason, section.resource)
+    # Their checkpoints are written side by side: one after another, those of
+    # some hundred sections take longer than a group gets to stop.
+    for sections <- Enum.chunk_every(state.sections, 2 * System.schedulers_online()) do
+      for {_, section} <- sections, do: RegionData.terminate(reason, section.resource)
+      for {_, section} <- sections, do: RegionStorage.written(section.resource.storage)
+    end
+
     Outbox.flush()
   end
 end

@@ -200,7 +200,9 @@ entered. `Region.step/2` drives ticks deterministically in tests.
 Tickets, as vanilla's `TicketType`s, drive load, simulation and unload
 (`World.Tickets`). A connection's view and simulation, `/forceload`, portals and
 teleports hold them; untimed ones end with their holder. A section without tickets or
-work in flight saves and leaves its group after `region_unload_delay_ms`. One that keeps
+work in flight saves and leaves its group after `region_unload_delay_ms`, a few a tick, so that
+a crowd that leaves holds no one up; one loaded for the log alone leaves as soon as the log no
+longer needs it. A group that stops writes its sections' checkpoints side by side. One that keeps
 crashing after a load backs off and is poisoned after five failures. A saved entity that
 can't be read is logged and set aside in the dimension's `unreadable/` folder; its section
 loads without it.
@@ -214,8 +216,8 @@ chunks its tickets want. The scheduler owns every chunk's status, its proto chun
 native cell and the structure starts, and starts jobs in the order of
 `Worldgen.Frontier`: urgent chunks, then the nearest to a player and ahead of them.
 Terrain holds its chunk, a decoration its 3×3; conflicting decorations run one after
-the other. Full chunks reach a group in deliveries with credit (one
-unacknowledged at a time), and the scheduler forgets a chunk once its frame is durable. Until then
+the other. Full chunks reach a group in deliveries with credit (one unacknowledged at a time, of
+32 to 128 chunks, the more the longer the group took for the last), and the scheduler forgets a chunk once its frame is durable. Until then
 it reads as absent.
 
 Proto chunks are not durable: a graceful stop snapshots them, a crash generates again.

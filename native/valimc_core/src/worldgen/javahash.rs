@@ -11,9 +11,11 @@
 //! entry is linked right after its tree parent, and a resize splits each bin
 //! into a low and a high bin in list order, rebuilding a half as a tree only
 //! when it keeps more than six entries and the other half is not empty.
-//! Entries with equal hashes in a tree bin would be ordered by identity hash
-//! codes; the set records that (`unordered`) instead of guessing, and block
-//! positions within a feature never collide that way.
+//! Entries with equal hashes in a tree bin are ordered by identity hash codes,
+//! which differ between two runs of vanilla (the leaves of a large tree can
+//! get there): any order is right, and the later one goes left here. The set
+//! records it (`unordered`), so a comparison with one run of vanilla
+//! (`trace.rs`) can tell.
 
 /// `Vec3i.hashCode`.
 pub fn block_pos_hash(pos: [i32; 3]) -> i32 {
@@ -756,10 +758,14 @@ mod tests {
         };
         for _ in 0..4000 {
             // Multiples of 4096 share a bin until the table has 4096 bins.
-            let pos = if next() % 2 == 0 {
-                [(next() % 40) * 4096, 0, 0]
-            } else {
-                [next() % 9, next() % 40, next() % 9]
+            // Those of the last kind share one hash.
+            let pos = match next() % 4 {
+                0 | 1 => [(next() % 40) * 4096, 0, 0],
+                2 => [next() % 9, next() % 40, next() % 9],
+                _ => {
+                    let k = next() % 40;
+                    [31 * k, 100 - k, 5]
+                }
             };
             if next() % 3 == 0 {
                 assert_eq!(set.remove(pos), want.remove(&pos));
@@ -774,6 +780,6 @@ mod tests {
         }
         let got: std::collections::HashSet<_> = set.iter().collect();
         assert_eq!(got, want);
-        assert!(set.treeified > 0);
+        assert!(set.treeified > 0 && set.unordered);
     }
 }

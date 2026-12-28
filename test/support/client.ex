@@ -454,6 +454,12 @@ defmodule Valimc.TestDisk do
   defp encode(:containers, _key, parts),
     do: if(parts.containers != %Containers{}, do: parts.containers)
 
+  @doc "Stops a section held outside a group; its checkpoint is on disk after it."
+  def stop(state) do
+    Valimc.World.RegionData.terminate(:shutdown, state)
+    :ok = Valimc.World.RegionStorage.written(state.storage)
+  end
+
   @doc """
   Replace `part` of a region that is not running: `:items` as `%{records}`
   (and optionally `ledger`), `:containers` (nil

@@ -17,9 +17,11 @@ defmodule Valimc.Worldgen.Scheduler do
   `{:generated, scheduler, [{key, epoch, fulls}]}`, the chunks of each of its
   sections that wants them, only while fewer than #{1} of its deliveries are
   unacknowledged (`delivered/1`). What finishes meanwhile waits here and goes
-  in its next delivery, at most #{32} chunks, the players' own and nearest
-  chunks first, so a group installs what is ready in one pass per section and
-  finished chunks never queue in its mailbox. One record per group holds its
+  in its next delivery, the players' own and nearest chunks first, so a group
+  installs what is ready in one pass per section and finished chunks never
+  queue in its mailbox. A delivery is #{32} chunks, and up to #{128} for a
+  group that took long to acknowledge its last one: its ticks are long, and
+  it takes one delivery between two of them (VMC-100). One record per group holds its
   sections' epochs, the chunks ready for it (each with the epoch it was made
   for) and its unacknowledged deliveries; what is on its way to a section is
   read from it and not made again (VMC-077u).
@@ -57,9 +59,11 @@ defmodule Valimc.Worldgen.Scheduler do
   # An idle scheduler (nothing wanted, running or being persisted) stops.
   @idle 60_000
   @gauges 5_000
-  # Unacknowledged deliveries per group, and chunks per delivery.
+  # Unacknowledged deliveries per group, and the least and most chunks per
+  # delivery (`delivery/1`).
   @credit 1
   @delivery 32
+  @most 128
   # Proto cells spilled per eviction pass.
   @spills 64
   # Messages handled at most between dispatches while more wait.
@@ -71,8 +75,9 @@ defmodule Valimc.Worldgen.Scheduler do
     :frontier,
     # Per group pid: its monitor, its sections' epochs (`key => epoch`), the
     # full chunks ready for its next delivery (`{key, chunk} => {epoch,
-    # full}`) and its unacknowledged deliveries (`{key, chunk} => epoch`
-    # each, oldest first).
+    # full}`), its unacknowledged deliveries (`{key, chunk} => epoch` each,
+    # oldest first), how the last one ranked what was ready (`ranks/2`), when
+    # it was sent and how many milliseconds the one before took.
     groups: %{},
     # Focused players' monitors.
     focused: %{},
@@ -396,9 +401,9 @@ defmodule Valimc.Worldgen.Scheduler do
   def handle_cast({:delivered, pid}, state) do
     case state.groups do
       %{^pid => %{unacked: [_ | unacked]} = group} ->
-        noreply(
-          flush(%{state | groups: Map.put(state.groups, pid, %{group | unacked: unacked})}, pid)
-        )
+        took = System.monotonic_time(:millisecond) - group.sent
+        group = %{group | unacked: unacked, took: took}
+        noreply(flush(%{state | groups: Map.put(state.groups, pid, group)}, pid))
 
       _ ->
         noreply(state)
@@ -419,7 +424,17 @@ defmodule Valimc.Worldgen.Scheduler do
 
       _ ->
         monitor = Process.monitor(pid)
-        group = %{monitor: monitor, sections: %{}, ready: %{}, unacked: []}
+
+        group = %{
+          monitor: monitor,
+          sections: %{},
+          ready: %{},
+          unacked: [],
+          ranked: nil,
+          sent: nil,
+          took: 0
+        }
+
         {group, %{state | monitors: Map.put(state.monitors, monitor, {:group, pid})}}
     end
   end
@@ -683,26 +698,58 @@ defmodule Valimc.Worldgen.Scheduler do
     case state.groups do
       %{^pid => %{unacked: unacked, ready: ready} = group}
       when length(unacked) < @credit and ready != %{} ->
-        rank = &Frontier.rank(state.frontier, &1)
+        ranks = ranks(group, state.frontier)
 
         sent =
-          ready |> Enum.sort_by(fn {{_, chunk}, _} -> rank.(chunk) end) |> Enum.take(@delivery)
+          ready
+          |> Enum.sort_by(fn {{_, chunk}, _} -> ranks[chunk] end)
+          |> Enum.take(delivery(group))
 
         sections =
           sent
           |> Enum.group_by(fn {{key, _}, {epoch, _}} -> {key, epoch} end, &elem(elem(&1, 1), 1))
-          |> Enum.sort_by(fn {_, [full | _]} -> rank.({full.x, full.z}) end)
+          |> Enum.sort_by(fn {_, [full | _]} -> ranks[{full.x, full.z}] end)
           |> Enum.map(fn {{key, epoch}, fulls} -> {key, epoch, fulls} end)
 
         send(pid, {:generated, self(), sections})
         delivery = Map.new(sent, fn {key_chunk, {epoch, _}} -> {key_chunk, epoch} end)
         ready = Map.drop(ready, Map.keys(delivery))
-        group = %{group | ready: ready, unacked: unacked ++ [delivery]}
+        ranked = {Frontier.foci(state.frontier), ranks}
+
+        group = %{
+          group
+          | ready: ready,
+            unacked: unacked ++ [delivery],
+            ranked: ranked,
+            sent: System.monotonic_time(:millisecond)
+        }
+
         flush(%{state | groups: Map.put(state.groups, pid, group)}, pid)
 
       _ ->
         state
     end
+  end
+
+  # How many chunks go in the next delivery to `group`: one for each
+  # millisecond the last took. A group installs four or five in a
+  # millisecond, so this is at most a fourth of its time.
+  defp delivery(%{took: took}), do: took |> max(@delivery) |> min(@most)
+
+  # Where each ready chunk of `group` goes in its deliveries: what the last
+  # one ranked holds until a player moves, for thousands can be ready.
+  defp ranks(%{ready: ready, ranked: ranked}, frontier) do
+    foci = Frontier.foci(frontier)
+
+    known =
+      case ranked do
+        {^foci, ranks} -> ranks
+        _ -> %{}
+      end
+
+    for {{_, chunk}, _} <- ready,
+        into: %{},
+        do: {chunk, Map.get_lazy(known, chunk, fn -> Frontier.rank(frontier, chunk) end)}
   end
 
   defp event({:full, requesters, chunk, full}, state) do

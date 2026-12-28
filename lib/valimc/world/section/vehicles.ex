@@ -13,7 +13,7 @@ defmodule Valimc.World.Section.Vehicles do
   alias Valimc.Entity.{Boat, Body, NativeBody, Spatial, Store}
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Clock, Dimension, Explosion, View}
-  alias Valimc.World.Section.{Boats, CarriedBoats, Carts, Items, Plans, Riding, Shots}
+  alias Valimc.World.Section.{Boats, CarriedBoats, Carts, Items, Plans, Riding, Rules, Shots}
 
   # Living types no vehicle meets (`isPushable` false).
   @unpushable ["minecraft:bat"]
@@ -136,7 +136,11 @@ defmodule Valimc.World.Section.Vehicles do
       abs(ox - x) < @alone and abs(oy - y) < @alone and abs(oz - z) < @alone
     end
 
-    not Enum.any?(state.player_bodies, &near?.(&1.position)) and
+    sections = chunks |> Enum.map(&Grid.region_key/1) |> Enum.uniq()
+
+    not Enum.any?(sections, fn key ->
+      Enum.any?(Rules.standing(state, key), &near?.(&1.position))
+    end) and
       not Enum.any?(chunks, fn chunk ->
         store = held(holder(state, chunk))
 

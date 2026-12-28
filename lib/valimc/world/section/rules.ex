@@ -334,8 +334,7 @@ defmodule Valimc.World.Section.Rules do
   """
   def contact_entities(state, chunks \\ :all) do
     players =
-      for %{position: {x, _, z}, box: {x0, y0, z0, x1, y1, z1}} <- state.player_bodies,
-          Grid.region_key(Grid.chunk_key(floor(x), floor(z))) == state.key,
+      for %{box: {x0, y0, z0, x1, y1, z1}} <- standing(state, state.key),
           box = {{x0, y0, z0}, {x1, y1, z1}, :living},
           reaches?(box, chunks),
           do: box
@@ -520,8 +519,8 @@ defmodule Valimc.World.Section.Rules do
   @reads {__MODULE__, :reads}
 
   @doc """
-  A group's tick, in which the block rules read the level (its rules, weather,
-  border and players) once and not for each run: they do not change under it.
+  A group's tick, in which its sections read the level (its rules, weather,
+  border and players) once and not each: they do not change under it.
   """
   def ticking(fun) do
     Process.put(@reads, %{})
@@ -533,7 +532,19 @@ defmodule Valimc.World.Section.Rules do
     end
   end
 
-  defp once(key, fun) do
+  @doc "Those of the group's players' bodies (`player_bodies`) that stand in section `key`."
+  def standing(state, key) do
+    # Every section of the group has the same players.
+    once(:standing, fn ->
+      Enum.group_by(state.player_bodies, fn %{position: {x, _, z}} ->
+        Grid.region_key(Grid.chunk_key(floor(x), floor(z)))
+      end)
+    end)
+    |> Map.get(key, [])
+  end
+
+  @doc "What `fun` gives, read once in a group's tick (`ticking/1`) and each time elsewhere."
+  def once(key, fun) do
     case Process.get(@reads) do
       nil ->
         fun.()
@@ -869,7 +880,10 @@ defmodule Valimc.World.Section.Rules do
       fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
       spread_vines: Valimc.World.GameRules.get(:spread_vines),
       players: positions(state.player_targets),
-      attributes: Attributes.for_blocks(state.dimension, Attributes.moment(state.dimension))
+      attributes:
+        state.dimension
+        |> Attributes.for_blocks(Attributes.moment(state.dimension))
+        |> BlockRules.attributes()
     }
   end
 
@@ -1748,12 +1762,15 @@ defmodule Valimc.World.Section.Rules do
         do: state,
         else: retire_container_changes(state, effects.batch.edits, effects.previous)
 
-    light = Valimc.World.LightHalo.frames(state, Map.get(effects, :light, []), :border)
     state = publish_block_snapshots(state, effects.chunks)
 
-    # Clients relight from the light packets after the block updates; neighbours
-    # relight their ring from the changed blocks.
-    Valimc.World.publish(route_key(state), {:block_batch, effects.batch.frames ++ light})
+    # Clients relight from the light packets after the block updates, made and
+    # compressed off the group (`LightUpdates`); neighbours relight their ring
+    # from the changed blocks.
+    if effects.batch.frames != [],
+      do: Valimc.World.publish(route_key(state), {:block_batch, effects.batch.frames})
+
+    state = Valimc.World.LightUpdates.queue(state, Map.get(effects, :light, []), :border)
     Valimc.World.Changes.note(Map.keys(effects.batch.edits))
     Valimc.World.LightHalo.forward(state, effects.batch.edits)
     Valimc.Data.Metrics.add(:block_edits, map_size(effects.batch.edits))

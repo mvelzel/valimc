@@ -229,41 +229,47 @@ defmodule Valimc.World.Regionizer do
   # Into the largest group; on a tie the one that was there first, so a
   # group's route (its log stripe) stays put while sections join it.
   # A section a source no longer held unloaded since its report: it counts as
-  # gone from the merged group, which then splits if it fell apart.
+  # gone from the merged group, which then splits if it fell apart. A source
+  # may hand over another's as well: a hand-over that did not answer in time
+  # still happens. One left with none that way is forgotten (`leave/3`).
   defp merge(state, pids) do
     target = Enum.max_by(pids, &MapSet.size(state.groups[&1].keys))
     t = state.groups[target]
     state = %{state | groups: Map.put(state.groups, target, %{t | gone: 0})}
 
     Enum.reduce(pids -- [target], state, fn source, acc ->
-      started = System.monotonic_time(:microsecond)
-      known = acc.groups[source].keys
-
-      case safe_hand_over(source, target, :all) do
-        {:ok, moved} ->
-          Valimc.Data.Metrics.add(:regionizer_merges)
-
-          Valimc.Data.Metrics.add(
-            :regionizer_merge_microseconds,
-            System.monotonic_time(:microsecond) - started
-          )
-
-          acc
-          |> transfer(target, moved)
-          |> lost(target, MapSet.to_list(MapSet.difference(known, MapSet.new(moved))))
-
-        {:error, reason} ->
-          Logger.debug(
-            "Merging group #{inspect(source)} into #{inspect(target)}: #{inspect(reason)}"
-          )
-
-          acc
-      end
+      if is_map_key(acc.groups, source), do: merge_into(acc, target, source), else: acc
     end)
     |> then(fn acc -> if acc.groups[target].gone > 0, do: maybe_split(acc, target), else: acc end)
   end
 
-  # The sections `source` handed over are `target`'s (`lost/3` takes those it
+  defp merge_into(acc, target, source) do
+    started = System.monotonic_time(:microsecond)
+    known = acc.groups[source].keys
+
+    case safe_hand_over(source, target, :all) do
+      {:ok, moved} ->
+        Valimc.Data.Metrics.add(:regionizer_merges)
+
+        Valimc.Data.Metrics.add(
+          :regionizer_merge_microseconds,
+          System.monotonic_time(:microsecond) - started
+        )
+
+        acc
+        |> transfer(target, moved)
+        |> lost(target, source, MapSet.to_list(MapSet.difference(known, MapSet.new(moved))))
+
+      {:error, reason} ->
+        Logger.debug(
+          "Merging group #{inspect(source)} into #{inspect(target)}: #{inspect(reason)}"
+        )
+
+        acc
+    end
+  end
+
+  # The sections `source` handed over are `target`'s (`lost/4` takes those it
   # no longer held).
   defp transfer(state, target, moved) do
     state =
@@ -278,14 +284,14 @@ defmodule Valimc.World.Regionizer do
     %{state | groups: Map.put(state.groups, target, %{t | since: MapSet.size(t.keys)})}
   end
 
-  defp lost(state, _target, []), do: state
+  defp lost(state, _target, _source, []), do: state
 
-  defp lost(state, target, keys) do
+  defp lost(state, target, source, keys) do
     state =
       Enum.reduce(keys, state, fn key, acc ->
         case acc.sections do
-          %{^key => {pid, _}} ->
-            leave(%{acc | sections: Map.delete(acc.sections, key)}, key, pid)
+          %{^key => {^source, _}} ->
+            leave(%{acc | sections: Map.delete(acc.sections, key)}, key, source)
 
           _ ->
             acc

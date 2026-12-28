@@ -78,11 +78,11 @@ defmodule Valimc.CookingRegionRuntimeTest do
     state = seed(ctx, progress()) |> start() |> result()
     expected = state.containers
     assert disk(ctx) != expected
-    RegionData.terminate(:shutdown, state)
+    Valimc.TestDisk.stop(state)
     assert disk(ctx) == expected
     reloaded = RegionData.load(:overworld, ctx.key)
     assert reloaded.containers == expected
-    RegionData.terminate(:shutdown, reloaded)
+    Valimc.TestDisk.stop(reloaded)
   end
 
   test "a worker cannot advance a processor whose chunk stopped ticking", ctx do
@@ -100,7 +100,7 @@ defmodule Valimc.CookingRegionRuntimeTest do
     finished = thawed |> start() |> result()
     assert finished.containers.entries[ctx.position].cooking.progress == 11
     assert finished.containers.entries[ctx.position].cooking.burn_left == 499
-    RegionData.terminate(:shutdown, finished)
+    Valimc.TestDisk.stop(finished)
   end
 
   def eventually(fun, _budget \\ nil) do
@@ -124,7 +124,7 @@ defmodule Valimc.CookingRegionRuntimeTest.Serial do
 
   test "the actual region clock cooks all families while dropped-item physics advances", ctx do
     state = seed(ctx, %{progress() | progress: 199})
-    RegionData.terminate(:shutdown, state)
+    Valimc.TestDisk.stop(state)
     {x, y, z} = ctx.position
 
     {containers, edits} =

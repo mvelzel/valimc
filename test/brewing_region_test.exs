@@ -90,10 +90,10 @@ defmodule Valimc.BrewingRegionTest do
     assert Valimc.Data.Blocks.properties(block) |> Map.new() |> Map.get("has_bottle_1") == "true"
 
     # The times survive a restart.
-    RegionData.terminate(:shutdown, state)
+    Valimc.TestDisk.stop(state)
     reloaded = RegionData.load(:overworld, ctx.key)
     assert {:ok, %{brewing: ^done}} = Containers.observe(reloaded.containers, ctx.position)
-    RegionData.terminate(:shutdown, reloaded)
+    Valimc.TestDisk.stop(reloaded)
   end
 
   test "the menu takes bottles one at a time and routes shift-clicks; hoppers use the faces" do

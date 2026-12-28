@@ -122,9 +122,11 @@ defmodule Valimc.World.RegionData do
     :served,
     # Chunks not generated yet and their generation (VMC-075).
     :generation,
-    # Chunk tickets and since when (monotonic ms) the owner has been idle (VMC-077e).
+    # Chunk tickets, since when (monotonic ms) the owner has been idle (VMC-077e)
+    # and whether it was loaded for the log alone (`Region.unwanted/2`).
     :tickets,
     :idle_since,
+    :unwanted,
     :revision,
     :section_revisions,
     :game_tick,
@@ -134,6 +136,8 @@ defmodule Valimc.World.RegionData do
     # Generated chunks' post-processing (VMC-031a): `chunk => {marks, fluid
     # ticks}`, settled when the chunk first ticks with its neighbours present.
     {:post, %{}},
+    # What `post_process/1` looked at when it last found none of them ready.
+    :post_waits,
     # Generated chunks' kept starts of the structures that override spawns
     # (VMC-042b) or that an advancement asks for (VMC-052c): `chunk =>
     # [{structure, box, pieces}]`.
@@ -406,6 +410,7 @@ defmodule Valimc.World.RegionData do
       generation: generation,
       tickets: Tickets.new(0),
       idle_since: nil,
+      unwanted: false,
       revision: 0,
       section_revisions: %{},
       game_tick: loaded.game_tick,
@@ -3411,8 +3416,8 @@ defmodule Valimc.World.RegionData do
   end
 
   # Commit, send and wait until the frames are appended, then checkpoint
-  # (`detach: true`, a section its group unloads: until its task holds the
-  # file, which then outlives it; a flush or shutdown until it is written).
+  # (`detach: true`, a section that unloads or stops: until its task holds the
+  # file, which then outlives it; a flush until it is written).
   defp save_now(state, opts \\ [])
   defp save_now(%{storage: %{base: nil}} = state, _opts), do: commit(state)
 
@@ -3611,7 +3616,10 @@ defmodule Valimc.World.RegionData do
 
   # Thunder rolls even while no random tick runs.
   defp random_tick_speed(state) do
-    speed = state.random_tick_speed || Valimc.World.GameRules.get(:random_tick_speed)
+    speed =
+      state.random_tick_speed ||
+        Rules.once(:random_tick_speed, fn -> Valimc.World.GameRules.get(:random_tick_speed) end)
+
     speed |> max(0) |> min(4096)
   end
 
@@ -3754,14 +3762,25 @@ defmodule Valimc.World.RegionData do
   defp post_process(%{post: post} = state) when map_size(post) == 0, do: state
 
   defp post_process(state) do
+    # What decides which chunks are ready: while it is what it was as none
+    # was, none is (those at the edge of the world so far wait for long).
+    asked =
+      {state.post, state.tickets.simulated, state.generation.absent,
+       for(key <- Valimc.World.LightHalo.neighbours(state.key), do: absent_beside(state, key))}
+
     ready =
-      for {chunk, _} <- state.post,
-          Tickets.simulated?(state.tickets, chunk),
-          neighbours_present?(state, chunk),
-          do: chunk
+      if asked == state.post_waits,
+        do: [],
+        else:
+          for(
+            {chunk, _} <- state.post,
+            Tickets.simulated?(state.tickets, chunk),
+            neighbours_present?(state, chunk),
+            do: chunk
+          )
 
     if ready == [] do
-      state
+      %{state | post_waits: asked}
     else
       entries = Map.new(ready, &{&1, RegionGeneration.post_entry(state.post[&1])})
       marks = for chunk <- ready, {x, y, z} <- elem(entries[chunk], 0), do: {x, y, z}
@@ -3805,10 +3824,17 @@ defmodule Valimc.World.RegionData do
 
       cond do
         key == state.key -> not RegionGeneration.absent?(state.generation, chunk)
-        sibling = state.siblings[key] -> not MapSet.member?(sibling.absent_set, chunk)
+        absent = absent_beside(state, key) -> not MapSet.member?(absent, chunk)
         true -> false
       end
     end)
+  end
+
+  defp absent_beside(state, key) do
+    case state.siblings do
+      %{^key => %{absent_set: absent}} -> absent
+      _ -> nil
+    end
   end
 
   # The behaviours' random ticks at the draws the run returned (turtle eggs,
@@ -5195,6 +5221,8 @@ defmodule Valimc.World.RegionData do
     {:noreply, if(same, do: state, else: RegionGeneration.pump(state))}
   end
 
+  def handle_info(:unwanted, state), do: {:noreply, %{state | unwanted: true}}
+
   def handle_info({:DOWN, ref, :process, pid, _}, state) do
     with :error <- Tickets.down(state.tickets, ref),
          :error <- RegionGeneration.down(state, ref) do
@@ -5400,7 +5428,8 @@ defmodule Valimc.World.RegionData do
   @doc """
   After a tick at game tick `tick` (VMC-077e): expire timed tickets, and
   `{:unload, state}` once the owner has had no ticket and no work in flight for
-  `region_unload_delay_ms` (`{:ok, state}` until then). A world without a path
+  `region_unload_delay_ms` (`{:ok, state}` until then), or at once where it was
+  loaded for the log alone. A world without a path
   keeps its regions, having nowhere to save them, and so does `/save-off`, as
   vanilla's `noSave` keeps its chunks.
   """
@@ -5417,13 +5446,17 @@ defmodule Valimc.World.RegionData do
         else: state
 
     cond do
-      not Tickets.empty?(state.tickets) or busy?(state) ->
+      not Tickets.empty?(state.tickets) ->
+        {:ok, %{state | idle_since: nil, unwanted: false}}
+
+      busy?(state) ->
         {:ok, %{state | idle_since: nil}}
 
       state.idle_since == nil ->
         {:ok, %{state | idle_since: now}}
 
-      now - state.idle_since >= Valimc.config(:region_unload_delay_ms, state.key) and
+      (state.unwanted or
+         now - state.idle_since >= Valimc.config(:region_unload_delay_ms, state.key)) and
         Valimc.config(:world_path, state.key) != nil and Valimc.World.Saving.auto?() ->
         {:unload, state}
 
@@ -5713,13 +5746,14 @@ defmodule Valimc.World.RegionData do
     if pending = planning(state), do: reply_item(pending.from, Error.retry(:item_plan_failed))
     Jobs.stop_all(state.jobs)
 
-    # A clean stop (unload, shutdown) cuts the last frame, waits for it and
-    # leaves a checkpoint, so nothing of the region stays in the log. Replies
+    # A clean stop (unload, shutdown) cuts the last frame and leaves a
+    # checkpoint being written, which waits for it (`RegionStorage.written/1`),
+    # so nothing of the region stays in the log. Replies
     # still waiting on a frame (a failed one, or any after a crash) learn its
     # outcome is uncertain; a retry resolves it.
     state =
       if reason in [:normal, :shutdown] or match?({:shutdown, _}, reason),
-        do: save_now(state, detach: reason == :normal),
+        do: save_now(state, detach: true),
         else: state
 
     for {:reply, from, _} <-

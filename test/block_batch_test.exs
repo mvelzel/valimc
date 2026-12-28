@@ -68,13 +68,16 @@ defmodule Valimc.BlockBatchTest do
 
     # Two section updates, then light updates for the lit chunks the blocks shade
     # (VMC-022c), for clients with those chunks at the edge of their view (VMC-077c).
-    kinds = Enum.group_by(frames, fn {_, frame} -> frame_name(frame) end, &elem(&1, 0))
-    assert length(kinds["section_blocks_update"]) == 2
+    assert Enum.map(frames, fn {_, frame} -> frame_name(frame) end) ==
+             ["section_blocks_update", "section_blocks_update"]
 
-    assert {:light, {div(x, 16), div(z, 16)}} in kinds["light_update"] and
-             {:light, {div(x, 16) + 1, div(z, 16)}} in kinds["light_update"]
+    assert_receive {:event, {:block_batch, light}}
+    assert Enum.all?(light, fn {_, frame} -> frame_name(frame) == "light_update" end)
+    lit = Enum.map(light, &elem(&1, 0))
 
-    assert Map.keys(kinds) -- ["section_blocks_update", "light_update"] == []
+    assert {:light, {div(x, 16), div(z, 16)}} in lit and
+             {:light, {div(x, 16) + 1, div(z, 16)}} in lit
+
     refute_receive {:event, _}, 10
 
     for {target, rev, edits, error} <- [

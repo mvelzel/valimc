@@ -158,7 +158,7 @@ defmodule Valimc.RegionActivityTest do
     new_id = store.uuids[<<21::128>>]
     assert next.entities.store.entries[old_id] == store.entries[old_id]
     assert next.entities.store.entries[new_id].motion.pickup_delay == 99
-    RegionData.terminate(:shutdown, next)
+    Valimc.TestDisk.stop(next)
   end
 
   test "a knot support check counts executed turns across inactive gaps", %{
@@ -196,6 +196,6 @@ defmodule Valimc.RegionActivityTest do
       RegionData.item_tick(%{thawed | game_tick: 1001}, System.monotonic_time(:millisecond))
 
     refute Map.has_key?(removed.entities.store.entries, id)
-    RegionData.terminate(:shutdown, removed)
+    Valimc.TestDisk.stop(removed)
   end
 end

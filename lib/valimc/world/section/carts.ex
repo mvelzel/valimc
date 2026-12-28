@@ -170,10 +170,18 @@ defmodule Valimc.World.Section.Carts do
 
   defp ended(_, state), do: state
 
-  @doc "The boxes of the minecarts around the section, which crowd the mobs among them."
+  @doc """
+  The boxes of the minecarts around the section, which crowd the mobs among
+  them, as they stand once the group's have moved in this tick.
+  """
   def boxes(state) do
-    for {_, store} <- near_fleet(state),
-        id <- Valimc.Entity.Spatial.vehicles(store.spatial),
+    Enum.flat_map(near_fleet(state), fn {key, store} ->
+      Rules.once({:cart_boxes, key}, fn -> boxes_of(store) end)
+    end)
+  end
+
+  defp boxes_of(store) do
+    for id <- Valimc.Entity.Spatial.vehicles(store.spatial),
         %{entity: e, body: %Body{} = body} <- [store.entries[id]],
         Cart.cart?(body.type),
         do: Body.box(body, {e.x, e.y, e.z})

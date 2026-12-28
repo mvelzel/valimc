@@ -66,8 +66,10 @@ defmodule Valimc.RegionLightTest do
     lamp = {x0 + 47, 70, z0 + 40}
     set(ctx.owner, %{lamp => glowstone})
 
+    assert_receive {:event, {:block_batch, blocks}}
+    refute Enum.any?(blocks, fn {_, frame} -> light_update?(frame) end)
+    # After the block changes, for clients that have the chunk at the edge of their view.
     assert_receive {:event, {:block_batch, updates}}
-    # After block changes, for clients that have the chunk at the edge of their view.
     light = for {{:light, chunk}, frame} <- updates, light_update?(frame), do: {chunk, frame}
     assert Valimc.Data.Grid.chunk_key(x0 + 47, z0 + 40) in Enum.map(light, &elem(&1, 0))
     assert Valimc.Data.Grid.chunk_key(x0 + 48, z0 + 40) in Enum.map(light, &elem(&1, 0))

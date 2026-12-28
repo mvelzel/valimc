@@ -130,7 +130,7 @@ defmodule Valimc.CampfireRegionTest do
     for {_, %{kind: :item, entity: e}} <- state.entities.store.entries,
         do: assert(e.x >= x and e.x <= x + 1 and e.y >= y and e.z >= z and e.z <= z + 1)
 
-    RegionData.terminate(:shutdown, state)
+    Valimc.TestDisk.stop(state)
   end
 
   test "an unlit campfire cools by two a tick, and its slots and progress survive a restart",
@@ -145,10 +145,10 @@ defmodule Valimc.CampfireRegionTest do
     assert cooled.progress == {80, 0, 0, 0}
     assert cooled.slots == c.slots and items(state) == []
 
-    RegionData.terminate(:shutdown, state)
+    Valimc.TestDisk.stop(state)
     reloaded = RegionData.load(:overworld, ctx.key)
     assert {:ok, %{campfire: ^cooled}} = Containers.observe(reloaded.containers, ctx.position)
-    RegionData.terminate(:shutdown, reloaded)
+    Valimc.TestDisk.stop(reloaded)
   end
 
   test "food goes on by use, a shovel puts it out, and breaking it spills the food", ctx do

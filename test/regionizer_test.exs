@@ -109,6 +109,87 @@ defmodule Valimc.RegionizerTest do
     assert separate?(hd(ends), List.last(ends))
   end
 
+  test "sections due at once unload over several ticks", ctx do
+    keys = for dx <- 0..4, do: at(ctx.origin, dx)
+
+    TestScope.isolate(keys,
+      region_ticks: :timer,
+      region_unload_delay_ms: 0,
+      region_unload_ms: 0
+    )
+
+    for key <- keys do
+      {:ok, owner} = Valimc.TestWorld.owner(key)
+      TestScope.simulate(owner, key)
+    end
+
+    :ok = Regionizer.settle(:overworld)
+    {:ok, {pid, _}} = Valimc.TestWorld.owner(List.last(keys))
+    assert Region.sections(pid) == keys
+
+    # Its sections after each message it handled.
+    test = self()
+
+    :ok =
+      :sys.install(
+        pid,
+        {fn
+           nil, {:noreply, state}, _ ->
+             send(test, {:sections, map_size(state.sections)})
+             nil
+
+           nil, _, _ ->
+             nil
+         end, nil}
+      )
+
+    for key <- keys do
+      {:ok, owner} = Valimc.TestWorld.owner(key)
+      Region.ticket(owner, key, :forced, [])
+    end
+
+    counts =
+      Stream.repeatedly(fn ->
+        assert_receive {:sections, count}, 30_000
+        count
+      end)
+
+    assert [5 | Enum.take_while(counts, &(&1 > 1))] |> Enum.dedup() == [5, 4, 3, 2]
+  end
+
+  # A busy group's hand-over that did not answer in time still happened: it
+  # holds sections the regionizer has in another group, and hands both over.
+  test "a merge that moves a third group's sections goes on without it", ctx do
+    [left, middle, right] = for dx <- 0..2, do: at(ctx.origin, dx)
+    TestScope.isolate(middle, regionizer: false)
+    # The regionizer asks whether the section that loaded is still routed.
+    {:ok, _} = Valimc.TestWorld.owner(middle)
+    [large, busy, empty] = for _ <- 1..3, do: spawn_link(fn -> hand_over([right, middle]) end)
+    compat = {ctx.base, :manual}
+
+    state =
+      Enum.reduce(
+        [{left, large}, {at(ctx.origin, -1), large}, {right, busy}, {middle, empty}],
+        %{dimension: :overworld, sections: %{}, groups: %{}},
+        fn {key, pid}, state ->
+          {:noreply, state} = Regionizer.handle_cast({:adopted, key, pid, compat}, state)
+          state
+        end
+      )
+
+    {:noreply, state} = Regionizer.handle_cast({:loaded, middle, empty, compat}, state)
+    assert Map.keys(state.groups) == [large]
+    assert state.groups[large].keys == MapSet.new([at(ctx.origin, -1), left, middle, right])
+  end
+
+  defp hand_over(keys) do
+    receive do
+      {:"$gen_call", from, {:hand_over, _target, :all}} -> GenServer.reply(from, {:ok, keys})
+    end
+
+    hand_over(keys)
+  end
+
   # The final VMC-077 client run: one tick unloads a bridge and a section of
   # the piece that splits off; the split, decided on the first report, names
   # the second section too.

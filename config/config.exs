@@ -20,6 +20,8 @@ config :valimc,
   simulation_distance: 10,
   # A region without tickets and work in flight saves and unloads after this long.
   region_unload_delay_ms: 10_000,
+  # How long the sections of one group's tick save and unload; at least one does.
+  region_unload_ms: 20,
   # A group cuts its sections' changes into one log record this often (VMC-077f/j).
   region_commit_ms: 500,
   # Proto chunks a dimension's generation keeps in memory (VMC-077q, about
