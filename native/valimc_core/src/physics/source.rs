@@ -60,10 +60,8 @@ impl Holds {
     };
 
     fn of(storage: &Storage, facts: &Facts) -> Holds {
-        let states = match storage {
-            Storage::Single(s) => std::slice::from_ref(s),
-            Storage::Indexed { palette, .. } => palette,
-            Storage::Dense(_) => return Holds::ALL,
+        let Some(states) = storage.palette() else {
+            return Holds::ALL;
         };
         let special = |&s: &u16| facts.shapes.special(s) & (LARGE | MOVING_PISTON) != 0;
         Holds {

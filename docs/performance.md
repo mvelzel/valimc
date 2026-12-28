@@ -50,7 +50,7 @@ spawning 1.5 ms; everything else together stays near 2 ms.
 | Workload | Result |
 |---|---|
 | Live, 4 × 4 regions at once with structures, all cores (`worldgen_live.exs`) | 1,024 finished chunks in 1.32–1.39 s, about 750 a second |
-| Terrain through carvers, one thread | 3.7 ms a chunk |
+| Terrain through carvers, one thread | 2.2 ms a chunk (December 28, 14113499) |
 | Decoration, one thread | 0.70 ms a chunk |
 | Light and final chunk, one thread | 0.22 ms a chunk |
 | Teleport into new terrain at view 10 (`fresh_terrain.exs`, five hops) | first chunk after 0.05–0.11 s, all 473 after 0.77–1.03 s |
@@ -190,6 +190,29 @@ times the processor time of Paper and Folia, with a quarter more mobs, all of th
 
 ValiMC falls behind here: its group needs 57 ms a tick and does 15 to 17 a second, where Paper
 needs 34 and vanilla 29. It generates the terrain fastest.
+
+### The newest Pumpkin
+
+Pumpkin moves fast, so it was measured again on December 28, 2026: its 7a8734e, for 26.4, against
+ValiMC at 14113499, in turns on a quiet machine. Nobody was thrown out. The crowds are one run each,
+the last row the medians of three; a tick is the mean each server states.
+
+| | | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory |
+|---|---|---:|---:|---:|---:|---:|
+| 100 walking together | ValiMC | 7 ms | 1 / 7 ms | 1.2 s | 1.2 | 0.8 GB |
+| | Pumpkin | 15 ms | 102 / 111 ms | 1.6 s | 2.4 | 0.4 GB |
+| 200 walking together | ValiMC | 12 ms | 3 / 18 ms | 1.2 s | 1.9 | 1.2 GB |
+| | Pumpkin | 39 ms | 115 / 123 ms | 1.7 s | 6.4 | 0.6 GB |
+| 400 walking together | ValiMC | 23 ms | 98 / 238 ms | 2.1 s | 4.2 | 1.2 GB |
+| | Pumpkin | 841 ms | 22 / 30 s | 34.5 s | 8.0 | 0.9 GB |
+| 50, 400 blocks apart | ValiMC | 66 ms | 98 / 164 ms | 39.0 s | 2.6 | 3.0 GB |
+| | Pumpkin | 105 ms | 262 / 360 ms | 44.1 s | 1.2 | 2.6 GB |
+
+Twice the crowd costs ValiMC twice the tick or less. Part of the gap in a crowd is that Pumpkin also
+had monsters there by day: a player was shown 160 to 180 mobs, and 90 to 105 on ValiMC. Apart they were
+shown as many. Pumpkin needs less of the processor when players are apart, and less memory; with 50
+apart that gap has closed since, as ValiMC then needed 2.4 GB in one run where the same build before
+it needed 3.3. The tables above are older and show both slower than they are.
 
 ### What the others lack
 

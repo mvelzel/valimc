@@ -4,11 +4,51 @@
 
 pub const VOLUME: usize = 4096;
 const INDEXED_LIMIT: usize = 256;
+const PACKED_LIMIT: usize = 16;
+
+/// Four bits for every cell, the lower half of a byte first.
+pub type Nibbles = [u8; VOLUME / 2];
+
+#[inline]
+fn nibble(cells: &Nibbles, index: usize) -> usize {
+    (cells[index >> 1] >> ((index & 1) * 4) & 15) as usize
+}
+
+#[inline]
+fn set_nibble(cells: &mut Nibbles, index: usize, value: usize) {
+    let shift = (index & 1) * 4;
+    let byte = &mut cells[index >> 1];
+    *byte = *byte & (0xf0 >> shift) | (value as u8) << shift;
+}
+
+/// The cells of a packed section, one byte each.
+pub fn widen(cells: &Nibbles) -> [u8; VOLUME] {
+    let mut wide = [0; VOLUME];
+    for (pair, byte) in wide.as_chunks_mut::<2>().0.iter_mut().zip(cells) {
+        *pair = [byte & 15, byte >> 4];
+    }
+    wide
+}
+
+/// `widen`'s opposite, for cells that are all below 16.
+fn narrow(cells: &[u8; VOLUME]) -> Box<Nibbles> {
+    let mut packed = Box::new([0; VOLUME / 2]);
+    for (byte, [low, high]) in packed.iter_mut().zip(cells.as_chunks::<2>().0) {
+        *byte = low | high << 4;
+    }
+    packed
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Storage {
     /// Every cell holds the same state.
     Single(u16),
+    /// Up to 16 distinct states; half a byte per cell. The palette is as
+    /// `Indexed` has it.
+    Packed {
+        palette: Vec<u16>,
+        cells: Box<Nibbles>,
+    },
     /// Up to 256 distinct states; one byte per cell. The palette may keep states
     /// that no cell uses any more; encoders derive the live palette themselves.
     Indexed {
@@ -24,6 +64,7 @@ impl Storage {
     pub fn get(&self, index: usize) -> u16 {
         match self {
             Storage::Single(state) => *state,
+            Storage::Packed { palette, cells } => palette[nibble(cells, index)],
             Storage::Indexed { palette, cells } => palette[cells[index] as usize],
             Storage::Dense(cells) => cells[index],
         }
@@ -35,11 +76,32 @@ impl Storage {
             Storage::Single(current) => {
                 let previous = *current;
                 if previous != state {
-                    let mut cells = Box::new([0u8; VOLUME]);
-                    cells[index] = 1;
-                    *self = Storage::Indexed {
+                    let mut cells = Box::new([0; VOLUME / 2]);
+                    set_nibble(&mut cells, index, 1);
+                    *self = Storage::Packed {
                         palette: vec![previous, state],
                         cells,
+                    };
+                }
+                previous
+            }
+            Storage::Packed { palette, cells } => {
+                let previous = palette[nibble(cells, index)];
+                if previous == state {
+                    return previous;
+                }
+                if let Some(slot) = palette.iter().position(|&s| s == state) {
+                    set_nibble(cells, index, slot);
+                } else if palette.len() < PACKED_LIMIT {
+                    set_nibble(cells, index, palette.len());
+                    palette.push(state);
+                } else {
+                    let mut wide = Box::new(widen(cells));
+                    wide[index] = palette.len() as u8;
+                    palette.push(state);
+                    *self = Storage::Indexed {
+                        palette: std::mem::take(palette),
+                        cells: wide,
                     };
                 }
                 previous
@@ -107,6 +169,10 @@ impl Storage {
         let first = self.get(0);
         let uniform = match self {
             Storage::Single(_) => return,
+            Storage::Packed { palette, cells } => {
+                let pairs = cells.iter().map(|c| [c & 15, c >> 4]);
+                pairs.flatten().all(|c| palette[c as usize] == first)
+            }
             Storage::Indexed { palette, cells } => {
                 cells.iter().all(|c| palette[*c as usize] == first)
             }
@@ -121,6 +187,12 @@ impl Storage {
     pub fn for_each(&self, mut f: impl FnMut(usize, u16)) {
         match self {
             Storage::Single(state) => (0..VOLUME).for_each(|i| f(i, *state)),
+            Storage::Packed { palette, cells } => {
+                for (i, pair) in cells.iter().enumerate() {
+                    f(i * 2, palette[(pair & 15) as usize]);
+                    f(i * 2 + 1, palette[(pair >> 4) as usize]);
+                }
+            }
             Storage::Indexed { palette, cells } => cells
                 .iter()
                 .enumerate()
@@ -129,20 +201,32 @@ impl Storage {
         }
     }
 
-    /// Whether every state the storage can hold passes `valid`: an indexed
-    /// section's palette (a stricter test than its cells, once per entry).
-    pub fn states_valid(&self, valid: impl Fn(u16) -> bool) -> bool {
+    /// The states the section can hold, some of which no cell may use any
+    /// more; `None` for a dense one, which keeps no list.
+    #[inline]
+    pub fn palette(&self) -> Option<&[u16]> {
         match self {
-            Storage::Single(state) => valid(*state),
-            Storage::Indexed { palette, .. } => palette.iter().all(|s| valid(*s)),
-            Storage::Dense(cells) => cells.iter().all(|s| valid(*s)),
+            Storage::Single(state) => Some(std::slice::from_ref(state)),
+            Storage::Packed { palette, .. } | Storage::Indexed { palette, .. } => Some(palette),
+            Storage::Dense(_) => None,
         }
+    }
+
+    /// Whether every state the storage can hold passes `valid`: a section's
+    /// palette (a stricter test than its cells, once per entry).
+    pub fn states_valid(&self, valid: impl Fn(u16) -> bool) -> bool {
+        let states = match self {
+            Storage::Dense(cells) => &cells[..],
+            listed => listed.palette().unwrap_or_default(),
+        };
+        states.iter().all(|s| valid(*s))
     }
 
     /// Approximate heap bytes, for memory budgets.
     pub fn heap_bytes(&self) -> usize {
         match self {
             Storage::Single(_) => 0,
+            Storage::Packed { palette, .. } => VOLUME / 2 + palette.capacity() * 2,
             Storage::Indexed { palette, .. } => VOLUME + palette.capacity() * 2,
             Storage::Dense(_) => VOLUME * 2,
         }
@@ -211,6 +295,16 @@ pub fn unpack(data: &[u8], bits: u32, count: usize) -> Option<Vec<u32>> {
 }
 
 impl Storage {
+    /// A section from a palette of up to 256 states and each cell's place in it.
+    pub fn of_cells(palette: Vec<u16>, cells: Box<[u8; VOLUME]>) -> Storage {
+        if palette.len() <= PACKED_LIMIT {
+            let cells = narrow(&cells);
+            Storage::Packed { palette, cells }
+        } else {
+            Storage::Indexed { palette, cells }
+        }
+    }
+
     /// A section from a palette and packed indices (`bits` 0 for a single entry).
     /// `None` when the data does not fit the layout or an index is past the palette.
     pub fn from_palette(palette: &[u16], data: &[u8], bits: u32) -> Option<Storage> {
@@ -228,10 +322,7 @@ impl Storage {
                     for (cell, &i) in cells.iter_mut().zip(&indices) {
                         *cell = i as u8;
                     }
-                    Storage::Indexed {
-                        palette: palette.to_vec(),
-                        cells,
-                    }
+                    Storage::of_cells(palette.to_vec(), cells)
                 } else {
                     let mut cells = Box::new([0u16; VOLUME]);
                     for (cell, &i) in cells.iter_mut().zip(&indices) {
@@ -319,6 +410,21 @@ mod tests {
         assert_eq!(s.set(5, 1), 7);
         s.normalize();
         assert_eq!(s, Storage::Single(1));
+    }
+
+    #[test]
+    fn packed_cells_widen_when_a_seventeenth_state_comes() {
+        let mut s = Storage::Single(0);
+        for i in 0..40usize {
+            assert_eq!(s.set(i * 3, i as u16 % 15 + 1), 0);
+        }
+        assert!(matches!(s, Storage::Packed { .. }));
+        let before: Vec<u16> = (0..VOLUME).map(|i| s.get(i)).collect();
+        assert_eq!(s.set(9, 700), before[9]);
+        assert!(matches!(s, Storage::Indexed { .. }));
+        s.for_each(|i, state| assert_eq!(state, if i == 9 { 700 } else { before[i] }));
+        let cells = std::array::from_fn(|i| (i * 7 % 16) as u8);
+        assert_eq!(widen(&narrow(&cells)), cells);
     }
 
     #[test]

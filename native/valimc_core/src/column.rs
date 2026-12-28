@@ -8,7 +8,7 @@ use crate::light_grid::{Blocks, ChunkLight, Kind, Layer, LightGrid, TooLarge, li
 use crate::piston::Moving;
 use crate::random_tick::RandomTicks;
 use crate::saved_biomes::{self, SavedBiomes};
-use crate::section::{Biomes, Storage, VOLUME, index};
+use crate::section::{Biomes, Storage, VOLUME, index, widen};
 use crate::snapshot::ChunkSnapshot;
 use crate::wire;
 use std::collections::HashMap;
@@ -175,6 +175,22 @@ impl Column {
                     let f = flags.get(*state);
                     f & any != 0 && layer(s * 16 + 16, &[f; 256])
                 }
+                Storage::Packed { palette, cells } => {
+                    let mut of = [0u8; 16];
+                    for (f, state) in of.iter_mut().zip(palette) {
+                        *f = flags.get(*state);
+                    }
+                    of.iter().any(|f| f & any != 0)
+                        && (0..16).rev().any(|y| {
+                            let cells = &cells[y * 128..][..128];
+                            let mut layered = [0; 256];
+                            let pairs = layered.as_chunks_mut::<2>().0;
+                            for (pair, c) in pairs.iter_mut().zip(cells) {
+                                *pair = [of[(c & 15) as usize], of[(c >> 4) as usize]];
+                            }
+                            layer(s * 16 + y + 1, &layered)
+                        })
+                }
                 Storage::Indexed { palette, cells } => {
                     let mut of = [0u8; 256];
                     for (f, state) in of.iter_mut().zip(palette) {
@@ -215,20 +231,10 @@ impl Column {
                     out.push(0);
                     out.extend(state.to_be_bytes());
                 }
-                // An indexed section already has a palette and indices: pack them as
-                // they are (unused palette entries cost two bytes each).
-                Storage::Indexed { palette, cells } => {
-                    out.push(1);
-                    out.extend((palette.len() as u16).to_be_bytes());
-                    for state in palette {
-                        out.extend(state.to_be_bytes());
-                    }
-                    wire::pack_longs(
-                        &mut out,
-                        cells.iter().map(|c| *c as u64),
-                        palette_bits(palette.len()),
-                    );
+                Storage::Packed { palette, cells } => {
+                    image_indexed(&mut out, palette, &widen(cells));
                 }
+                Storage::Indexed { palette, cells } => image_indexed(&mut out, palette, cells),
                 Storage::Dense(cells) => image_palette(&mut out, &cells[..]),
             }
         }
@@ -389,11 +395,8 @@ pub fn find_set(
     let sought = |s: u16| wanted.get(s as usize).copied().unwrap_or(false);
     let numbered = sections.iter().enumerate();
     for (s, storage) in numbered.skip(within.start).take(within.len()) {
-        let candidate = match &**storage {
-            Storage::Single(state) => sought(*state),
-            Storage::Indexed { palette, .. } => palette.iter().any(|&p| sought(p)),
-            Storage::Dense(_) => true,
-        };
+        let holds = |states: &[u16]| states.iter().any(|&s| sought(s));
+        let candidate = storage.palette().is_none_or(holds);
         if candidate {
             storage.for_each(|i, state| {
                 if sought(state) {
@@ -477,6 +480,18 @@ fn image_cells(out: &mut Vec<u8>, cells: &[u16]) {
     } else {
         image_palette(out, cells);
     }
+}
+
+/// An indexed section already has a palette and indices: pack them as they are
+/// (unused palette entries cost two bytes each).
+fn image_indexed(out: &mut Vec<u8>, palette: &[u16], cells: &[u8; VOLUME]) {
+    out.push(1);
+    out.extend((palette.len() as u16).to_be_bytes());
+    for state in palette {
+        out.extend(state.to_be_bytes());
+    }
+    let cells = cells.iter().map(|c| *c as u64);
+    wire::pack_longs(out, cells, palette_bits(palette.len()));
 }
 
 /// First-appearance palette and packed indices. Generated sections hold few
@@ -1494,6 +1509,13 @@ impl ColumnStore {
         Ok(self.columns.get(&chunk).map(Column::to_image))
     }
 
+    /// A chunk's column, sharing its sections, or `None` while it is the base
+    /// profile.
+    pub fn shared_column(&self, chunk: (i32, i32)) -> Result<Option<Column>, StoreError> {
+        self.check_chunk(chunk)?;
+        Ok(self.columns.get(&chunk).cloned())
+    }
+
     /// `chunk` published at `revision` (VMC-077p), sharing its sections and
     /// biomes; `previous` is its last publication. An untouched chunk
     /// publishes the base profile.
@@ -1999,10 +2021,7 @@ mod tests {
                         (0, _) => Storage::Single(0),
                         (1, 0) => Storage::Single(one),
                         (2, _) => Storage::Dense(Box::new(cells.map(u16::from))),
-                        _ => Storage::Indexed {
-                            palette: (0..states as u16).collect(),
-                            cells,
-                        },
+                        _ => Storage::of_cells((0..states as u16).collect(), cells),
                     }
                 })
                 .collect();

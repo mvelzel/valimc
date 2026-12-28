@@ -170,6 +170,7 @@ def pumpkin_files(folder, settings):
 default_difficulty = "Normal"
 default_gamemode = "Survival"
 spawn_protection = 0
+allow_flight = true
 
 [networking.java]
 address = "127.0.0.1:{settings['server-port']}"

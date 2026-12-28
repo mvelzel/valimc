@@ -42,6 +42,17 @@ defmodule Valimc.World.CookingRuntime do
     end
   end
 
+  @doc """
+  Those of `selection` a worker has something to do for: any block changed
+  nearby selects every processor of a section, and most stand cold.
+  """
+  def working(runtime, containers, edits, selection) do
+    MapSet.filter(selection, fn position ->
+      MapSet.member?(runtime.active, position) or MapSet.member?(runtime.blocked, position) or
+        CookingBatch.awake?(containers.entries[position], Chunk.block_at(edits, position))
+    end)
+  end
+
   def eligible?(_position, :all), do: true
   def eligible?({x, _, z}, chunks), do: MapSet.member?(chunks, Grid.chunk_key(x, z))
   defp any_eligible?(positions, chunks), do: Enum.any?(positions, &eligible?(&1, chunks))

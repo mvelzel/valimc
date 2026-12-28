@@ -12,6 +12,11 @@
 
 use crate::column::SECTIONS;
 use crate::section::Storage;
+use crate::shared::Last;
+use std::sync::Arc;
+
+static TICKING: Last<bool> = Last::new();
+static HANDLED: Last<u8> = Last::new();
 
 /// A drawn state the block rules tick (lava, growing plants).
 pub const RULES: u8 = 1;
@@ -23,10 +28,10 @@ pub const OWNER: u8 = 2;
 #[derive(Clone, Debug)]
 pub struct RandomTicks {
     /// `BlockState.isRandomlyTicking` by state id (the counted states).
-    ticking: Vec<bool>,
+    ticking: Arc<[bool]>,
     /// Who ticks a drawn state (`RULES`, `OWNER`); 0: nobody, the draw
     /// does nothing.
-    handled: Vec<u8>,
+    handled: Arc<[u8]>,
     /// Ticking cells per section, per local chunk `z * size + x`.
     counts: Vec<[u16; SECTIONS]>,
     /// `Level.randValue`.
@@ -36,8 +41,8 @@ pub struct RandomTicks {
 impl RandomTicks {
     pub fn new(chunks: usize, seed: i32) -> Self {
         Self {
-            ticking: Vec::new(),
-            handled: Vec::new(),
+            ticking: Arc::default(),
+            handled: Arc::default(),
             counts: vec![[0; SECTIONS]; chunks],
             rand_value: seed,
         }
@@ -60,7 +65,7 @@ impl RandomTicks {
     pub fn set_states(&mut self, ticking: &[bool], rules: &[bool], owner: &[bool]) {
         let n = ticking.len().max(rules.len()).max(owner.len());
         let at = |bits: &[bool], s: usize| bits.get(s).copied().unwrap_or(false);
-        self.handled = (0..n)
+        let handled: Vec<u8> = (0..n)
             .map(|s| {
                 if at(owner, s) {
                     OWNER
@@ -71,9 +76,9 @@ impl RandomTicks {
                 }
             })
             .collect();
-        self.ticking = (0..n)
-            .map(|s| at(ticking, s) || self.handled[s] != 0)
-            .collect();
+        let counted = (0..n).map(|s| at(ticking, s) || handled[s] != 0);
+        self.ticking = TICKING.share(counted.collect());
+        self.handled = HANDLED.share(handled);
     }
 
     /// `recalcBlockCounts` for one chunk's sections.
@@ -107,6 +112,18 @@ impl RandomTicks {
                 } else {
                     0
                 }
+            }
+            Storage::Packed { palette, cells } => {
+                let ticks = |&s: &u16| self.ticks(s) as u16;
+                let mut table = [0u16; 16];
+                for (counts, state) in table.iter_mut().zip(palette) {
+                    *counts = ticks(state);
+                }
+                if table == [0; 16] {
+                    return 0;
+                }
+                let pairs: [u16; 256] = std::array::from_fn(|p| table[p & 15] + table[p >> 4]);
+                cells.iter().map(|&c| pairs[c as usize]).sum()
             }
             Storage::Indexed { palette, cells } => {
                 let mut table = [0u16; 256];

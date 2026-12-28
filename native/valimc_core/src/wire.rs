@@ -1,7 +1,7 @@
 //! Network encodings for chunk data (26.3 `LevelChunkSection.write`).
 
 use crate::flags::{AIR, BlockFlags, FLUID};
-use crate::section::{Biomes, Storage, VOLUME};
+use crate::section::{Biomes, Storage, VOLUME, widen};
 
 pub fn varint(out: &mut Vec<u8>, value: u32) {
     let mut v = value;
@@ -70,6 +70,7 @@ pub fn encode_section(
             out.push(0);
             varint(out, *state as u32);
         }
+        Storage::Packed { palette, cells } => encode_indexed(out, palette, &widen(cells), flags),
         Storage::Indexed { palette, cells } => encode_indexed(out, palette, cells, flags),
         Storage::Dense(cells) => encode_dense(out, cells, flags, global_bits),
     }
@@ -82,7 +83,7 @@ pub fn section_size(storage: &Storage, biomes: Option<&Biomes>) -> usize {
     let longs = |bits: u32| VOLUME.div_ceil((64 / bits) as usize) * 8;
     let blocks = match storage {
         Storage::Single(_) => 8,
-        Storage::Indexed { palette, .. } => {
+        Storage::Packed { palette, .. } | Storage::Indexed { palette, .. } => {
             8 + palette.len() * 3 + longs(ceil_log2(palette.len()).max(4))
         }
         Storage::Dense(_) => 8 + longs(16),
@@ -365,6 +366,9 @@ mod tests {
             cells: Box::new(std::array::from_fn(|i| pick(i) as u8)),
             palette,
         };
+        let packed = |palette: Vec<u16>, pick: &dyn Fn(usize) -> usize| {
+            Storage::of_cells(palette, Box::new(std::array::from_fn(|i| pick(i) as u8)))
+        };
         let dense = |pick: &dyn Fn(usize) -> usize| {
             Storage::Dense(Box::new(std::array::from_fn(|i| pick(i) as u16)))
         };
@@ -378,6 +382,9 @@ mod tests {
             indexed(vec![3, 5, 3, 0], &|i| mix(i) % 4),
             indexed(vec![8, 8, 1], &|i| i % 2),
             indexed((0..17).collect(), &|i| mix(i) % 17),
+            packed(vec![9, 0, 7, 5], &|i| if i < 9 { 2 } else { 1 }),
+            packed(vec![3, 5, 3, 0], &|i| mix(i) % 4),
+            packed((0..16).collect(), &|i| mix(i) % 16),
             indexed((0..256).rev().collect(), &|i| mix(i) % 256),
             dense(&|_| 4),
             dense(&|i| mix(i) % 100),

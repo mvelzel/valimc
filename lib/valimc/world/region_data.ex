@@ -739,19 +739,21 @@ defmodule Valimc.World.RegionData do
     selection =
       CookingRuntime.selection(state.cooking, containers, state.revision, items, now, chunks)
 
+    # Workers get values under selected processors, never the storage handle.
+    edits = Blocks.get_many(state.blocks, MapSet.to_list(selection))
+    selection = CookingRuntime.working(state.cooking, containers, edits, selection)
+
     if selection == MapSet.new() do
       %{
         state
         | cooking: CookingRuntime.observed(state.cooking, containers, state.revision, chunks)
       }
     else
-      start_selected_cooking(state, containers, items, selection, chunks, now)
+      start_selected_cooking(state, {containers, items, edits, chunks}, selection, now)
     end
   end
 
-  defp start_selected_cooking(state, containers, items, selection, chunks, now) do
-    # Workers get values under selected processors, never the storage handle.
-    edits = Blocks.get_many(state.blocks, MapSet.to_list(selection))
+  defp start_selected_cooking(state, {containers, items, edits, chunks}, selection, now) do
     key = state.key
     blocked = state.cooking.blocked
 

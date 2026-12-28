@@ -115,13 +115,24 @@ defmodule Valimc.WorldgenBackgroundTest do
     # image lit there.
     east = Valimc.World.RegionGeneration.chunks_of({1, -1})
 
-    [given, relit] =
-      for sent <- [handle, unlit.image] do
-        {:ok, ring} = Blocks.new({1, -1}, %{}, %{}, MapSet.new())
-        {:ok, _} = Native.halo_put(ring.ref, [{7, -7, sent}])
-        for chunk <- east, do: Blocks.light_image(ring, chunk)
-      end
+    lit_by = fn sent ->
+      {:ok, ring} = Blocks.new({1, -1}, %{}, %{}, MapSet.new())
+      {:ok, _} = Native.halo_put(ring.ref, [{7, -7, sent}])
+      for chunk <- east, do: Blocks.light_image(ring, chunk)
+    end
 
-    assert given == relit
+    relit = lit_by.(unlit.image)
+    assert lit_by.(handle) == relit
+
+    # The column its section holds, as neighbours get it after loading: what
+    # the section writes later is not in it.
+    {:ok, [{7, -7, shared}, {6, -7, _}]} = Native.ring_columns(blocks.ref, [chunk, {6, -7}])
+    :ok = Blocks.put(blocks, for(y <- 0..200, into: %{}, do: {{127, y, -7 * 16 + 3}, 1}))
+    assert lit_by.(shared) == relit
+    {:ok, [{7, -7, now}]} = Native.ring_columns(blocks.ref, [chunk])
+    {:ok, image} = Blocks.column_image(blocks, chunk)
+    assert lit_by.(now) == lit_by.(image)
+    assert {:ok, [{6, -7, :flat}]} = Native.ring_columns(again.ref, [{6, -7}])
+    assert {:error, :out_of_region} = Native.ring_columns(blocks.ref, [{8, -7}])
   end
 end

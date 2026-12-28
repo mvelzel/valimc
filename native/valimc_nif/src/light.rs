@@ -174,6 +174,32 @@ fn column_handle_background<'a>(
     })
 }
 
+/// The region's `chunks` for a neighbour's ring, as handles that share their
+/// sections, or `flat` for the base profile. They come without light: the
+/// neighbour lights them alone.
+#[rustler::nif]
+fn ring_columns<'a>(
+    env: Env<'a>,
+    region: ResourceArc<Region>,
+    chunks: Vec<(i32, i32)>,
+) -> Result<Vec<(i32, i32, Term<'a>)>, Atom> {
+    with_store(&region, |store| {
+        let one = |&(cx, cz): &(i32, i32)| {
+            let term = match store.shared_column((cx, cz)).map_err(error)? {
+                Some(column) => ResourceArc::new(ColumnHandle {
+                    column,
+                    light: None,
+                    prepared: None,
+                })
+                .encode(env),
+                None => atoms::flat().encode(env),
+            };
+            Ok((cx, cz, term))
+        };
+        chunks.iter().map(one).collect()
+    })
+}
+
 /// A ring chunk as a neighbour sends it: a handle, an image (with the light
 /// it was stored with, if any) or `flat`.
 fn ring_chunk(term: Term) -> Result<(Option<Column>, Option<ChunkLight>), Atom> {

@@ -228,6 +228,7 @@ defmodule Valimc.Native do
   def halo_put(_region, _chunks), do: :erlang.nif_error(:nif_not_loaded)
   def halo_put_dirty(_region, _chunks), do: :erlang.nif_error(:nif_not_loaded)
   def halo_set(_region, _edits), do: :erlang.nif_error(:nif_not_loaded)
+  def ring_columns(_region, _chunks), do: :erlang.nif_error(:nif_not_loaded)
   def column_handle(_image), do: :erlang.nif_error(:nif_not_loaded)
   def column_handle_background(_tag, _image, _packet), do: :erlang.nif_error(:nif_not_loaded)
   def carriers_install(_states), do: :erlang.nif_error(:nif_not_loaded)

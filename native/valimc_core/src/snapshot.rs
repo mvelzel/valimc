@@ -112,7 +112,13 @@ impl ChunkSnapshot {
         let below = below.min(self.sections.len());
         (0..below).rev().find(|&s| match &*self.sections[s] {
             Storage::Single(state) => !empty(*state),
-            Storage::Indexed { palette, .. } if palette.iter().all(|&p| empty(p)) => false,
+            storage
+                if storage
+                    .palette()
+                    .is_some_and(|p| p.iter().all(|&s| empty(s))) =>
+            {
+                false
+            }
             storage => {
                 let mut filled = false;
                 storage.for_each(|_, state| filled |= !empty(state));

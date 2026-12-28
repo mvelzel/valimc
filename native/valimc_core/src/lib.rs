@@ -24,6 +24,7 @@ pub mod random_tick;
 pub mod rules;
 pub mod saved_biomes;
 pub mod section;
+pub mod shared;
 pub mod snapshot;
 pub mod spawning;
 pub mod tracker;

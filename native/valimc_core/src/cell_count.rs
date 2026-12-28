@@ -5,7 +5,11 @@
 //! only that class can start (entities' contacts, a mob's portal sweep, the
 //! blocks' own looks at the sky) without reading a cell.
 
-use crate::section::Storage;
+use crate::section::{Storage, widen};
+use crate::shared::Last;
+use std::sync::Arc;
+
+static CLASS_BITS: Last<u8> = Last::new();
 
 /// Plates, weighted plates, buttons and tripwire: what an entity standing
 /// in them reaches (`entityInside`).
@@ -22,7 +26,7 @@ pub const CLASSES: usize = 4;
 #[derive(Clone, Debug)]
 pub struct CellCounts {
     /// Class bits by state id.
-    classes: Vec<u8>,
+    classes: Arc<[u8]>,
     /// Cells of each class per local chunk `z * size + x`.
     chunks: Vec<[u32; CLASSES]>,
     /// The region's cells of each class.
@@ -32,7 +36,7 @@ pub struct CellCounts {
 impl CellCounts {
     pub fn new(chunks: usize) -> Self {
         Self {
-            classes: Vec::new(),
+            classes: Arc::default(),
             chunks: vec![[0; CLASSES]; chunks],
             totals: [0; CLASSES],
         }
@@ -42,7 +46,7 @@ impl CellCounts {
     /// caller recounts every chunk (`recount`).
     pub fn set_states(&mut self, by_class: [&[bool]; CLASSES]) {
         let n = by_class.iter().map(|b| b.len()).max().unwrap_or(0);
-        self.classes = (0..n)
+        let classes = (0..n)
             .map(|s| {
                 by_class
                     .iter()
@@ -51,6 +55,7 @@ impl CellCounts {
                     .fold(0u8, |acc, (class, _)| acc | 1 << class)
             })
             .collect();
+        self.classes = CLASS_BITS.share(classes);
     }
 
     #[inline]
@@ -141,6 +146,14 @@ impl CellCounts {
         };
         match storage {
             Storage::Single(state) => add(self.class_of(*state), crate::section::VOLUME as u32),
+            Storage::Packed { palette, cells } => {
+                let classes: Vec<u8> = palette.iter().map(|&s| self.class_of(s)).collect();
+                if classes.iter().any(|&c| c != 0) {
+                    for cell in widen(cells) {
+                        add(classes[cell as usize], 1);
+                    }
+                }
+            }
             Storage::Indexed { palette, cells } => {
                 let classes: Vec<u8> = palette.iter().map(|&s| self.class_of(s)).collect();
                 if classes.iter().any(|&c| c != 0) {

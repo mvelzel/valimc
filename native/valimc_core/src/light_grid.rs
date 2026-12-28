@@ -439,11 +439,8 @@ impl LightGrid {
         }
         let slot = self.slots[si].as_mut().unwrap();
         for (s, section) in sections.iter().enumerate() {
-            let may_emit = match &**section {
-                Storage::Single(state) => facts.emission(*state) > 0,
-                Storage::Indexed { palette, .. } => palette.iter().any(|&p| facts.emission(p) > 0),
-                Storage::Dense(_) => true,
-            };
+            let emits = |states: &[u16]| states.iter().any(|&s| facts.emission(s) > 0);
+            let may_emit = section.palette().is_none_or(emits);
             if may_emit {
                 section.for_each(|i, state| {
                     let emission = facts.emission(state);

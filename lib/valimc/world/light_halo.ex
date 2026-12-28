@@ -8,10 +8,11 @@ defmodule Valimc.World.LightHalo do
   owner ever waits on another), addressed to the neighbour section (a group
   process holds several, VMC-077j; a sibling in the same group gets its
   message from its own process): after loading, an owner sends every loaded
-  neighbour the column images of its chunks in that neighbour's ring
-  (`{:halo, key, {:hello, ...}}`); the neighbour adopts them and answers with
-  its own (`{:halo, key, {:images, ...}}`). Generated columns follow as
-  handles (VMC-081c2), durable block changes in ring chunks as edits (`{:edits, ...}`). A
+  neighbour the columns of its chunks in that neighbour's ring, as handles
+  that share its sections (`{:halo, key, {:hello, ...}}`); the neighbour adopts
+  them and answers with its own (`{:halo, key, {:images, ...}}`). Generated
+  columns follow the same way (VMC-081c2), durable block changes in ring
+  chunks as edits (`{:edits, ...}`). A
   ring chunk is unknown to light until its owner sends it (VMC-077c), and so
   is a chunk its owner has not generated: light neither enters nor leaves it.
   A ring chunk of a neighbour that unloads keeps its last known blocks.
@@ -52,10 +53,8 @@ defmodule Valimc.World.LightHalo do
   end
 
   defp images(state, other) do
-    for chunk <- ring_chunks(state, other) do
-      {:ok, image} = Blocks.column_image(state.blocks, chunk)
-      {elem(chunk, 0), elem(chunk, 1), image}
-    end
+    {:ok, columns} = Native.ring_columns(state.blocks.ref, ring_chunks(state, other))
+    columns
   end
 
   # By the Directory's route, as the registry has nobody for a section that its

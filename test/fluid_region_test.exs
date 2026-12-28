@@ -96,7 +96,8 @@ defmodule Valimc.FluidRegionTest do
     # As generation leaves it: a source without its tick, marked.
     :ok =
       Valimc.TestRegion.replace_section({ctx.pa, ctx.ea}, fn s ->
-        %{s | scheduled_ticks: ScheduledTicks.new(), post: %{chunk => {[position], []}}}
+        ticks = %{ScheduledTicks.new() | dirty: %{chunk => true}}
+        %{s | scheduled_ticks: ticks, post: %{chunk => {[position], []}}}
       end)
 
     assert {:ok, _} = Region.step({ctx.pa, ctx.ea})
