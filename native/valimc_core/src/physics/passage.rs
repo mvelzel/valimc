@@ -95,7 +95,7 @@ pub fn pass(
         sinking: false,
     };
     let ctx = falling(it.position[1], it.fall);
-    let visits = walked.get_or_init(|| Visits::walk(&catalog, visited, 0));
+    let visits = walked.visits(&catalog, visited, 0);
     if meets(source, facts, it.kind, visits) {
         columns(source, facts, it, visits, met)?;
     }

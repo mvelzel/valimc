@@ -12,6 +12,11 @@ defmodule Valimc.World.Outbox do
   acknowledgement therefore never comes before its change. A call is answered
   after what it made the group send (`flush/0`).
 
+  In a throng a player's own answers go out as fast, but not what it does for
+  others to see or hear, nor where it now stands: those wait for the group's
+  next tick, as its movement does. Sent as they came, they were a write to each
+  of four hundred connections, fifty a second to each where 27 do.
+
   Any other process has nothing gathered and sends at once, as does anything
   sent to a process that did not say it reads such messages (`reader/0`).
   """
@@ -24,6 +29,9 @@ defmodule Valimc.World.Outbox do
   @crowd 8
   # With messages waiting, what is noted waits this long for more.
   @wait_us 5_000
+  # So many around one player are a throng, whose sights wait at most a tick.
+  @throng 50
+  @tick_us 50_000
 
   @doc "The table of those that read `{:deliveries, lists}` (`Valimc.Player.PlayerList` keeps it)."
   def readers, do: @readers
@@ -32,7 +40,12 @@ defmodule Valimc.World.Outbox do
   def reader, do: :ets.insert(@readers, {self()})
 
   @doc "This process gathers what it sends, and calls `settle/0` after each callback."
-  def open, do: Process.put(@key, {0, %{}, now()})
+  def open, do: Process.put(@key, fresh(false))
+
+  defp fresh(throng) do
+    now = now()
+    %{number: 0, noted: %{}, held: %{}, sent: now, flushed: now, throng: throng}
+  end
 
   @doc "Whether this process gathers."
   def open?, do: Process.get(@key) != nil
@@ -66,13 +79,29 @@ defmodule Valimc.World.Outbox do
   @doc "Send what is noted, unless more messages wait and it has not waited long."
   def settle do
     case Process.get(@key) do
-      {_, noted, since} when noted != %{} ->
-        if now() - since >= @wait_us or
-             Process.info(self(), :message_queue_len) == {:message_queue_len, 0},
-           do: flush(),
-           else: :ok
+      %{noted: noted, held: held} when noted == %{} and held == %{} ->
+        :ok
 
-      _ ->
+      %{noted: noted} = box ->
+        now = now()
+
+        cond do
+          now - box.flushed >= @tick_us ->
+            flush()
+
+          noted != %{} and
+              (now - box.sent >= @wait_us or
+                 Process.info(self(), :message_queue_len) == {:message_queue_len, 0}) ->
+            PlayerList.settle()
+            throng = send_all(noted, box.throng)
+            Process.put(@key, %{box | noted: %{}, sent: now, throng: throng})
+            :ok
+
+          true ->
+            :ok
+        end
+
+      nil ->
         :ok
     end
   end
@@ -80,10 +109,12 @@ defmodule Valimc.World.Outbox do
   @doc "Send all that is noted."
   def flush do
     case Process.get(@key) do
-      {_, noted, _} when noted != %{} ->
+      %{noted: noted, held: held} = box when noted != %{} or held != %{} ->
         PlayerList.settle()
-        send_all(noted)
-        Process.put(@key, {0, %{}, now()})
+
+        # No place is in both.
+        throng = held |> Map.merge(noted) |> send_all(box.throng)
+        Process.put(@key, fresh(throng))
         :ok
 
       _ ->
@@ -99,34 +130,57 @@ defmodule Valimc.World.Outbox do
   defp opened(list), do: list
 
   defp note(to, message) do
-    {number, noted, since} = Process.get(@key)
+    %{number: number, noted: noted, held: held} = box = Process.get(@key)
+    item = {number, message}
 
-    noted =
-      case noted do
-        %{^to => list} -> %{noted | to => [{number, message} | list]}
-        _ -> Map.put(noted, to, [{number, message}])
+    box =
+      cond do
+        is_map_key(noted, to) ->
+          %{box | noted: Map.update!(noted, to, &[item | &1])}
+
+        box.throng and sight?(to, message) ->
+          %{box | held: Map.update(held, to, [item], &[item | &1])}
+
+        # In the order it was noted.
+        true ->
+          {before, held} = Map.pop(held, to, [])
+          %{box | noted: Map.put(noted, to, [item | before]), held: held}
       end
 
-    Process.put(@key, {number + 1, noted, since})
+    Process.put(@key, %{box | number: number + 1})
     :ok
   end
 
-  # Places that share their audience share one list.
-  defp send_all(noted) do
-    noted
-    |> Enum.group_by(fn {to, _} -> shared(to) end, fn {_, list} -> Enum.reverse(list) end)
-    |> Enum.reduce(%{}, fn {to, lists}, mail ->
-      audience = audience(to)
-      list = lists |> messages() |> shared_by(Enum.count(audience))
+  # What a player does for others to see or hear, or where its connection has it now.
+  defp sight?({:around, _, _}, {:event, {:player_packet, _, _, _, _}}), do: true
+  defp sight?(_, {:event, {:sound, _, _, _, _}}), do: true
+  defp sight?(_, {:player_out, [{:view, view}]}), do: not view.teleport_pending
+  defp sight?(_, _), do: false
 
-      Enum.reduce(audience, mail, fn pid, mail ->
-        case mail do
-          %{^pid => more} -> %{mail | pid => [list | more]}
-          _ -> Map.put(mail, pid, [list])
-        end
+  # Places that share their audience share one list. Whether a player had a
+  # throng around it, or still has if none was looked for.
+  defp send_all(noted, throng) do
+    {mail, most} =
+      noted
+      |> Enum.group_by(fn {to, _} -> shared(to) end, fn {_, list} -> Enum.reverse(list) end)
+      |> Enum.reduce({%{}, nil}, fn {to, lists}, {mail, most} ->
+        audience = audience(to)
+        count = Enum.count(audience)
+        list = lists |> messages() |> shared_by(count)
+
+        mail =
+          Enum.reduce(audience, mail, fn pid, mail ->
+            case mail do
+              %{^pid => more} -> %{mail | pid => [list | more]}
+              _ -> Map.put(mail, pid, [list])
+            end
+          end)
+
+        {mail, if(match?({:sections, _}, to), do: max(count, most || 0), else: most)}
       end)
-    end)
-    |> Enum.each(fn {pid, lists} -> mail(pid, lists) end)
+
+    Enum.each(mail, fn {pid, lists} -> mail(pid, lists) end)
+    if most, do: most >= @throng, else: throng
   end
 
   # One message alone goes as it is (`mail/2`).

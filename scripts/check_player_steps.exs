@@ -110,10 +110,8 @@ failures =
                 %{"to" => [x, y, z]} ->
                   target = %{x: x * 1.0, y: y * 1.0, z: z * 1.0}
                   flags = if(t["ground"], do: 1, else: 0)
-                  {:ok, query} = Kinetics.player_query(Kinetics.player(p), target, flags)
-
-                  {:ok, r} =
-                    Kinetics.player_move(view, query, Kinetics.player(p), target, flags, [])
+                  {:ok, {query, asked}} = Kinetics.ask(Kinetics.player(p), target, flags)
+                  {:ok, r} = Kinetics.answer(asked, view, query, [])
 
                   {moved, last} = sounds.(r.packet.heard, last, age - 1)
                   moved = moved ++ splashed.(r.packet.splash)
@@ -129,8 +127,8 @@ failures =
                   {p, [], [], last}
 
                 _ ->
-                  {:ok, query} = Kinetics.player_query(Kinetics.player(p), nil)
-                  {:ok, r} = Kinetics.player_rest(view, query, Kinetics.player(p), [])
+                  {:ok, {query, asked}} = Kinetics.ask(Kinetics.player(p), nil)
+                  {:ok, r} = Kinetics.answer(asked, view, query, [])
                   {ticked, last} = sounds.(r.tick.heard, last, age)
                   ticked = splashed.(r.tick.splash) ++ ticked
 

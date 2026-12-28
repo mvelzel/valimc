@@ -24,10 +24,10 @@ defmodule Valimc.Player.MotionQuery do
     # cost; the speed check bounds a vanilla client's move first.
     body = Kinetics.player(player)
 
-    with {:ok, query} <- Kinetics.player_query(body, target, flags),
+    with {:ok, {query, asked}} <- Kinetics.ask(body, target, flags),
          view = view || View.load(View.new(), query),
          {:ok, entities} <- Kinetics.colliders(view, query, player),
-         {:ok, r} <- Kinetics.player_move(view, query, body, target, flags, entities),
+         {:ok, r} <- Kinetics.answer(asked, view, query, entities),
          {:ok, tick} <- kinetics(r.tick),
          {:ok, rain} <- RainQuery.sample({target.x, target.y, target.z}, r.top, view, player),
          {:ok, landing} <- landing(r.landing, player) do

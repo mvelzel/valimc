@@ -120,7 +120,7 @@ defmodule Valimc.Player.State do
         fall_distance: if(motion, do: motion.fall_distance, else: 0.0),
         velocity: if(motion, do: motion.velocity, else: {0.0, 0.0, 0.0}),
         portal_cooldown: Map.get(player, :portal_cooldown, 0),
-        statistics: Map.get(kept, :statistics) || %{},
+        statistics: Statistics.counts(kept),
         pearls: Valimc.Player.Pearls.saved(Map.get(player, :pearls, %{}))
       })
 

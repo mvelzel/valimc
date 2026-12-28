@@ -7,8 +7,8 @@ Usage: run_tests.py [--partitions N] [PATH ...] [-- MIX_TEST_OPTION ...]
     python3 scripts/run_tests.py test/raid*_test.exs # some files
     python3 scripts/run_tests.py -- --seed 0
 
-The run compiles once, then packs the test files into N partitions (default 6) of
-about equal length by the durations of earlier runs, kept in the main checkout's
+The run compiles once, then packs the test files into N partitions (default 6, and
+fewer when there is less to do than starting them is worth) of about equal length by the durations of earlier runs, kept in the main checkout's
 `.local/test-timings.json`. Partitions share nothing but the build, which none
 writes: each has its own operating system process, temporary directory, listening
 ports and failure manifest. Tests that change global state therefore still run one
@@ -21,7 +21,7 @@ reported every file it was given. A run of the full suite takes a heavy-job slot
 """
 import argparse, fcntl, json, os, pathlib, re, signal, subprocess, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import heavy, toolchain
+import bounded, heavy, toolchain
 
 root = pathlib.Path(__file__).resolve().parent.parent
 logs = root / '.local/test-partitions'
@@ -30,6 +30,8 @@ timings = heavy.main_checkout() / '.local/test-timings.json'
 CONCURRENT = 4
 # Files under this many seconds run without a heavy-job slot.
 SMALL = 30
+# Each partition starts a server of its own, which only pays off for so many seconds of tests.
+WORTH = 8
 
 
 def known():
@@ -78,7 +80,7 @@ def main():
     if '--' in argv:
         argv, extra = argv[:argv.index('--')], argv[argv.index('--') + 1:]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--partitions', type=int, default=6)
+    parser.add_argument('--partitions', type=int, help='(default: 6, and fewer for a short run)')
     parser.add_argument('paths', nargs='*', help='test files or directories (default: test)')
     opts = parser.parse_args(argv)
     files = set()
@@ -93,7 +95,7 @@ def main():
         slot = heavy.acquire(sys.argv)
         os.environ['VALIMC_HEAVY_HELD'] = '1'
         os.nice(heavy.NICENESS)
-    started = time.monotonic()
+    started, watch = time.monotonic(), bounded.Watch()
     environment = dict(os.environ, MIX_ENV='test', **toolchain.environment())
     if subprocess.run(['mix', 'compile'], cwd=root, env=environment).returncode:
         return 1
@@ -101,7 +103,8 @@ def main():
     logs.mkdir(parents=True, exist_ok=True)
     for old in logs.glob('*'):
         old.unlink()
-    parts = pack(files, max(1, opts.partitions), durations)
+    count = opts.partitions or min(6, round(sum(estimate(f, durations) for f in files) / WORTH))
+    parts = pack(files, max(1, count), durations)
     running = []
     for number, part in enumerate(parts, 1):
         # Idle schedulers of one BEAM must not spin on the cores the others need.
@@ -156,7 +159,7 @@ def main():
     ok = not failed and not broken and not any(codes)
     print(f'{"PASS" if ok else "FAIL"}: {tests} tests in {len(files)} files, {len(failed)} failed, '
           f'{len(parts)} partitions, {time.monotonic() - compiled:.0f}s'
-          f' (compile {compiled - started:.0f}s); logs in {logs.relative_to(root)}')
+          f' (compile {compiled - started:.0f}s), {watch.end()}; logs in {logs.relative_to(root)}')
     if slot:
         slot.close()
     return 0 if ok else 1

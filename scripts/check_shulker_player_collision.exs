@@ -1,6 +1,5 @@
 alias Valimc.Entity.{Body, MobFacts, Store}
 alias Valimc.Player.{Kinetics, GameMode, Abilities, Input}
-alias Valimc.Physics.Kernel
 [path] = System.argv()
 cases = JSON.decode!(File.read!(path))
 unless length(cases) == 840, do: raise("Incomplete player/shulker collision fixtures")
@@ -46,20 +45,9 @@ for row <- cases do
     input: Input.loaded(%Input{})
   }
 
-  target = {x + dx, y + dy, z + dz}
-
-  {:ok, query} =
-    Kinetics.player_query(Kinetics.player(player), %{x: x + dx, y: y + dy, z: z + dz})
-
-  {:ok, result} =
-    Valimc.Native.physics_player_move(
-      Kernel.native(view, query),
-      Kinetics.player(player),
-      target,
-      0,
-      nil,
-      boxes
-    )
+  target = %{x: x + dx, y: y + dy, z: z + dz}
+  {:ok, {query, asked}} = Kinetics.ask(Kinetics.player(player), target)
+  {:ok, result} = Kinetics.answer(asked, view, query, boxes, nil)
 
   want = {point.(row["actual"]), row["accepted"]}
   got = {result.moved, result.accepted}

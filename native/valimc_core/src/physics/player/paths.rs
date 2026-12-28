@@ -4,8 +4,12 @@
 
 use super::Fault;
 use super::pose::{self, Dimensions};
+use crate::facts::AIR;
 use crate::physics::aabb::Aabb;
+use crate::physics::facts::Facts;
+use crate::physics::source::BlockSource;
 use crate::physics::sweep;
+use std::cell::OnceCell;
 
 /// One recorded movement: from, to, and the pre-collision displacement whose
 /// larger horizontal component orders the axes (none for a gap).
@@ -237,8 +241,90 @@ pub struct Visits {
     fault: Option<Fault>,
 }
 
-/// The visits of `pose`'s body along `paths`, walked on first use.
-pub type Walked = std::cell::OnceCell<Visits>;
+/// The visits of one body along its paths for every contact rule that reads
+/// them, walked on first use, and not at all where the way is clear.
+#[derive(Default)]
+pub struct Walked {
+    visits: OnceCell<Visits>,
+    clear: OnceCell<bool>,
+}
+
+/// The most cells looked at to tell whether a way is clear.
+const CLEAR_CELLS: i32 = 48;
+
+impl Walked {
+    pub fn new() -> Walked {
+        Walked::default()
+    }
+
+    /// Walked already.
+    pub fn of(visits: Visits) -> Walked {
+        Walked {
+            visits: visits.into(),
+            clear: OnceCell::new(),
+        }
+    }
+
+    /// The visits of `pose`'s body along `paths`.
+    pub fn visits(&self, catalog: &[Dimensions], paths: &[Path], pose: u8) -> &Visits {
+        self.visits
+            .get_or_init(|| Visits::walk(catalog, paths, pose))
+    }
+
+    /// Whether the visits, not walked yet, are surely all of air: nothing but
+    /// air is where the body passes, nearly always so. A walk stays in the box
+    /// around the bodies at the ends of its paths, and one so small cannot
+    /// fail.
+    pub fn clear(
+        &self,
+        source: &dyn BlockSource,
+        facts: &Facts,
+        catalog: &[Dimensions],
+        paths: &[Path],
+        pose: u8,
+    ) -> bool {
+        self.visits.get().is_none()
+            && *self
+                .clear
+                .get_or_init(|| clear(source, facts, catalog, paths, pose).unwrap_or(false))
+    }
+}
+
+fn clear(
+    source: &dyn BlockSource,
+    facts: &Facts,
+    catalog: &[Dimensions],
+    paths: &[Path],
+    pose: u8,
+) -> Option<bool> {
+    let first = pose::geometry(catalog, pose, paths.first()?.from).ok()?;
+    let mut all = first.body;
+    for p in paths {
+        if !p.axis.is_none_or(vector_ok) {
+            return None;
+        }
+        for point in [p.from, p.to] {
+            all = union(all, pose::geometry(catalog, pose, point).ok()?.body);
+        }
+    }
+    let low = all.min.map(|v| v.floor() as i32);
+    let high = all.max.map(|v| v.floor() as i32);
+    let size: [i32; 3] = std::array::from_fn(|i| high[i].saturating_sub(low[i]).saturating_add(1));
+    let cells = size[0].saturating_mul(size[1]).saturating_mul(size[2]);
+    if cells > CLEAR_CELLS || paths.len() > MAX_PATHS {
+        return None;
+    }
+    for y in low[1]..=high[1] {
+        for x in low[0]..=high[0] {
+            for z in low[2]..=high[2] {
+                if facts.flags(source.state(x, y, z)?) & AIR == 0 {
+                    return Some(false);
+                }
+            }
+        }
+    }
+    Some(true)
+}
 
 impl Visits {
     pub fn walk(catalog: &[Dimensions], paths: &[Path], pose: u8) -> Visits {

@@ -515,8 +515,7 @@ fn passed(
     })?;
     if lights {
         let at = path.last().map_or(p.position, |s| s.to);
-        let walked = Walked::new();
-        let _ = walked.set(visits);
+        let walked = Walked::of(visits);
         met.steps = contacts::touched_walked(
             source,
             facts,

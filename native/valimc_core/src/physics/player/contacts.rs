@@ -5,7 +5,7 @@
 //! returned as observations for the owner to apply.
 
 use super::Fault;
-use super::paths::{Path, Visit, Visits, Walked};
+use super::paths::{Path, Visit, Walked};
 use super::pose::{self, Dimensions};
 use super::rules::{self, Stuck};
 use crate::physics::aabb::Aabb;
@@ -73,6 +73,7 @@ pub struct Slowed {
 /// What a body's slowing contacts set: the last block's multiplier, which
 /// also resets the fall distance, whether it was inside powder snow
 /// (`setIsInPowderSnow`), and the honey block it slides down (`slowed`).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Slowing {
     pub multiplier: Option<[f64; 3]>,
     pub last: Option<Slowed>,
@@ -149,23 +150,20 @@ pub fn slowing_walked(
 ) -> Result<Slowing, Fault> {
     // Only honey acts on a player that flies.
     if b.flying && !b.sinking || b.spectator || paths.is_empty() {
-        return Ok(Slowing {
-            multiplier: None,
-            last: None,
-            powder_snow: false,
-            drifts: Vec::new(),
-            honey: None,
-        });
+        return Ok(Slowing::default());
     }
     pose::geometry(catalog, b.pose, b.feet)?;
     let feet = stuck(facts, state(source, floor(b.feet))?);
+    if walked.clear(source, facts, catalog, paths, b.pose) {
+        return Ok(Slowing::default());
+    }
     let mut ctx = *ctx;
     let mut seen = CellSet::new();
     let mut last: Option<Slowed> = None;
     let mut powder_snow = false;
     let mut drifts = Vec::new();
     let mut honey = None;
-    let visits = walked.get_or_init(|| Visits::walk(catalog, paths, b.pose));
+    let visits = walked.visits(catalog, paths, b.pose);
     visits.replay(&mut |v: &Visit| {
         if seen.contains(&v.position) {
             return Ok(());
@@ -368,11 +366,14 @@ pub fn touched_walked(
         steps: Vec::new(),
         active: hot,
     };
+    if walked.clear(source, facts, catalog, paths, b.pose) {
+        return Ok(out);
+    }
     let mut ctx = *ctx;
     let mut seen = CellSet::new();
     let mut step: Option<u32> = None;
     let mut current: Vec<Contact> = Vec::new();
-    let visits = walked.get_or_init(|| Visits::walk(catalog, paths, b.pose));
+    let visits = walked.visits(catalog, paths, b.pose);
     visits.replay(&mut |v: &Visit| {
         if seen.contains(&v.position) {
             return Ok(());

@@ -6,15 +6,17 @@
 //! are maps the connection applies.
 
 use crate::physics::{BoxT, Vec3, aabb, facts, t3, v3, view};
-use rustler::{Atom, Encoder, Env, NifMap, NifResult, NifUntaggedEnum, Term};
+use rustler::{Atom, Encoder, Env, NifMap, NifResult, NifUntaggedEnum, ResourceArc, Term};
+use std::borrow::Cow;
 use valimc_core::physics::Aabb;
 use valimc_core::physics::border::Border;
+use valimc_core::physics::facts::Facts;
 use valimc_core::physics::mob::Attributes;
 use valimc_core::physics::player::contacts::{Contact, Source, Touched};
 use valimc_core::physics::player::frame::{self, Moved, Rested};
 use valimc_core::physics::player::kinetics::Kinetics;
 use valimc_core::physics::player::paths::Path;
-use valimc_core::physics::player::pose;
+use valimc_core::physics::player::pose::{self, Dimensions};
 use valimc_core::physics::player::rules::Way;
 use valimc_core::physics::player::{Fault, Mode, Motion, Player, World};
 use valimc_core::physics::stride::Stride;
@@ -426,35 +428,74 @@ pub(crate) fn border(b: Option<(f64, f64, f64, f64)>) -> Option<Border> {
     })
 }
 
-/// The box a move (with a target) or a rest reads: `{:ok, box}` or
-/// `{:error, reason}` past the query bounds.
+/// A player as one move (with a target) or rest asks about it, read once for
+/// the box its owner loads and for the answer.
+pub struct Asked {
+    player: Player,
+    catalog: Option<Vec<Dimensions>>,
+    target: Option<[f64; 3]>,
+    flags: u8,
+    region: Aabb,
+}
+
+#[rustler::resource_impl]
+impl rustler::Resource for Asked {}
+
+impl Asked {
+    /// The poses at the player's size, the facts' own at the usual one.
+    fn catalog<'a>(&'a self, facts: &'a Facts) -> &'a [Dimensions] {
+        self.catalog.as_deref().unwrap_or(&facts.player.poses)
+    }
+}
+
+/// The box a move (with a target) or a rest reads and what answers it over
+/// that box: `{:ok, {box, asked}}` or `{:error, reason}` past the query
+/// bounds.
 #[rustler::nif]
-fn physics_player_query<'a>(
+fn physics_player_ask<'a>(
     env: Env<'a>,
     p: PlayerT,
     target: Option<Vec3>,
     flags: u8,
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
-    let catalog = pose::scaled(&facts.player.poses, p.scale as f32);
-    let p = player(&p)?;
-    let found = frame::query(&catalog, &p, target.map(v3), flags)
-        .map(|b: Aabb| (b.min[0], b.min[1], b.min[2], b.max[0], b.max[1], b.max[2]));
+    let catalog = match pose::scaled(&facts.player.poses, p.scale as f32) {
+        Cow::Borrowed(_) => None,
+        Cow::Owned(sized) => Some(sized),
+    };
+    let player = player(&p)?;
+    let target = target.map(v3);
+    let poses = catalog.as_deref().unwrap_or(&facts.player.poses);
+    let found = frame::query(poses, &player, target, flags).map(|region| {
+        let (low, high) = (region.min, region.max);
+        let asked = Asked {
+            player,
+            catalog,
+            target,
+            flags,
+            region,
+        };
+        (
+            (low[0], low[1], low[2], high[0], high[1], high[2]),
+            ResourceArc::new(asked),
+        )
+    });
     Ok(reply(env, found))
 }
 
-/// Validate a move packet to `target` with `flags` (`handleMovePlayer`):
+/// What an `Asked` finds in the world its owner loaded for it: the move
+/// packet to its target validated with its flags (`handleMovePlayer`),
 /// `{:ok, outcome}` with the acceptance, the pose and swimming, the fluid,
 /// powder snow and eye contact, the packet's and the tick's kinetics, the
 /// landing, the exhaustion and the motion after the packet and after the
-/// tick; or `{:error, reason}`.
+/// tick; without a target a resting player's tick where it stands, with the
+/// same of its pose and contacts, the tick's kinetics and the motion after
+/// it; or `{:error, reason}`.
 #[rustler::nif]
-fn physics_player_move<'a>(
+fn physics_player_answer<'a>(
     env: Env<'a>,
     view_term: Term<'a>,
-    p: PlayerT,
-    target: Vec3,
-    flags: u8,
+    asked: ResourceArc<Asked>,
     border_t: Option<(f64, f64, f64, f64)>,
     entities: Vec<BoxT>,
 ) -> NifResult<Term<'a>> {
@@ -463,56 +504,20 @@ fn physics_player_move<'a>(
     }
     let entities: Vec<Aabb> = entities.into_iter().map(aabb).collect();
     let facts = facts()?;
-    let catalog = &pose::scaled(&facts.player.poses, p.scale as f32);
-    let p = player(&p)?;
-    let region = match frame::query(catalog, &p, Some(v3(target)), flags) {
-        Ok(b) => b,
-        Err(f) => return Ok(fault(env, f)),
-    };
-    let view = view(view_term, facts, &region)?;
+    let catalog = asked.catalog(facts);
+    let view = view(view_term, facts, &asked.region)?;
     let world = World {
         source: &view,
         facts,
         border: border(border_t),
         entities: &entities,
     };
-    Ok(reply(
-        env,
-        frame::validate(&world, catalog, &p, v3(target), flags).map(|m| moved_t(&m)),
-    ))
-}
-
-/// Sample a resting player's tick where it stands: `{:ok, outcome}` with
-/// the pose, swimming, fluid, powder snow and eye contact, the tick's
-/// kinetics and the motion after it; or `{:error, reason}`.
-#[rustler::nif]
-fn physics_player_rest<'a>(
-    env: Env<'a>,
-    view_term: Term<'a>,
-    p: PlayerT,
-    border_t: Option<(f64, f64, f64, f64)>,
-    entities: Vec<BoxT>,
-) -> NifResult<Term<'a>> {
-    if entities.len() > 256 {
-        return Err(rustler::Error::BadArg);
-    }
-    let entities: Vec<Aabb> = entities.into_iter().map(aabb).collect();
-    let facts = facts()?;
-    let catalog = &pose::scaled(&facts.player.poses, p.scale as f32);
-    let p = player(&p)?;
-    let region = match frame::query(catalog, &p, None, 0) {
-        Ok(b) => b,
-        Err(f) => return Ok(fault(env, f)),
-    };
-    let view = view(view_term, facts, &region)?;
-    let world = World {
-        source: &view,
-        facts,
-        border: border(border_t),
-        entities: &entities,
-    };
-    Ok(reply(
-        env,
-        frame::rest(&world, catalog, &p).map(|r| rested_t(&r)),
-    ))
+    let p = &asked.player;
+    Ok(match asked.target {
+        Some(target) => reply(
+            env,
+            frame::validate(&world, catalog, p, target, asked.flags).map(|m| moved_t(&m)),
+        ),
+        None => reply(env, frame::rest(&world, catalog, p).map(|r| rested_t(&r))),
+    })
 }

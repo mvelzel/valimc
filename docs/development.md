@@ -29,7 +29,7 @@ A commit of docs or tickets alone needs only `scripts/audit_public_tree.py`, whi
 includes the docs lint.
 
 `scripts/run_tests.py` runs the full suite in under a minute: it packs the test
-files into six partitions (`--partitions N`) by the durations of earlier runs, each
+files into up to six partitions (`--partitions N`) by the durations of earlier runs, each
 in its own BEAM with its own temporary directory, ports and failure manifest,
 prints every failure once and exits non-zero unless every partition passed and
 reported each file it was given. It takes paths, and options for `mix test` after
@@ -39,14 +39,25 @@ on a fixed port. Plain `mix test` runs the same tests in one BEAM.
 Heavy commands go through `scripts/heavy.py`, which runs one of them on the
 host at a time (across every checkout and worktree) at low priority and queues the
 rest; `--status` shows who holds the slot. Two at once overbook ten cores: both take
-longer, and tests that wait for the server fail. Give a debugging run of your own a
-memory limit and an end, and stop what it leaves behind. Start them in the background and
+longer, and tests that wait for the server fail. Start them in the background and
 keep working; read the result instead of running them again.
+
+Whatever else runs the server, a profile, a trace or a script goes through
+`scripts/bounded.py`, which kills all of a command's processes once they take more than a
+quarter of the host's memory together (`VALIMC_MEMORY` gigabytes), and says at the end what
+they took in memory and processor time. The scripts above guard what they start in the same
+way, and in tests a process with a heap of a gigabyte is killed. Look at those numbers: a test file
+takes about 0.4 GB and 4 s of processor time, one scene with plugins 0.9 GB and 5 s.
+To repeat a test that sometimes fails, use `mix test --repeat-until-failure N FILE:LINE`,
+which starts the server once. A trace counts calls (`:call_count`, `mix profile.tprof`) or
+has the `:arity` flag: otherwise each message holds a copy of all arguments, a section's
+whole state among them.
 
 ```sh
 python3 scripts/heavy.py python3 scripts/run_tests.py
 python3 scripts/heavy.py python3 scripts/check_vanilla.py
 python3 scripts/heavy.py --status
+python3 scripts/bounded.py mix run --no-start SCRIPT
 ```
 
 Dev and test builds compile the NIF without LTO, in parallel and incrementally,
@@ -109,12 +120,13 @@ python3 scripts/check_vanilla.py --audit
 base with `origin/main`), committed or not, can affect, and prints why each was
 chosen; with `--list` it only prints them. It follows each stage's scripts, oracle
 sources and declared inputs, the facts it compares, and the global inputs (build
-files, the runner, the pin), which select everything. For ValiMC's code it uses what
+files, what runs a step, the pin), which select everything. For ValiMC's code it uses what
 the stage's checks ran: every passing stage records the functions (NIFs included)
 its checks executed and the git tree it ran on, in the main checkout's
 `.local/oracle-cache/coverage/`. A change to `lib/` or `priv/` selects the stage when
 it touches one of those functions, the module that holds them outside a function, a
-module they need at compile time, or a `priv/` file such a module reads. A change to
+module they need at compile time, or a `priv/` file such a module reads, unless the
+module compiles to the same code as then (`scripts/elixir_code.py`). A change to
 `native/` selects it when a native function it ran compiles to different code: the
 checks run on a NIF build that counts its functions, and `scripts/native_code.py`
 digests what rustc emits for each before optimisation, with the constants, tables,

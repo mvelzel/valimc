@@ -11,7 +11,9 @@ defmodule Valimc.Player.Statistics do
   player's is lost: nothing it did can still count.
 
   The counts are the session's `:statistics`, `%{type id => %{value id =>
-  count}}`, durable with the player (`Valimc.Player.State`). A statistic an
+  count}}`, durable with the player (`Valimc.Player.State`), and what every
+  tick counts is beside them until something else counts: `:statistics_ticks`,
+  so many ticks that count the same (`counts/1` adds them). A statistic an
   objective counts goes on to the scoreboard (`Scoreboard.Feed`).
   """
   alias Valimc.Data.Blocks
@@ -220,7 +222,7 @@ defmodule Valimc.Player.Statistics do
         Map.put(counts, type, Map.put(values, id, changed(values, id, change)))
       end)
 
-    Map.put(state, :statistics, counts)
+    state |> Map.put(:statistics, counts) |> Map.put(:statistics_ticks, nil)
   end
 
   defp changed(values, id, {:add, count}), do: min(Map.get(values, id, 0) + count, @max)
@@ -263,14 +265,15 @@ defmodule Valimc.Player.Statistics do
     keys = if (player.input.shared_flags &&& @shift) != 0, do: [@sneaking | keys], else: keys
 
     if Scoreboard.statistics() == %{} do
-      counts = counts(state)
+      case state do
+        %{statistics_ticks: {^keys, ticks}} ->
+          %{state | statistics_ticks: {keys, ticks + 1}}
 
-      custom =
-        Enum.reduce(keys, Map.get(counts, @custom, %{}), fn {_, id}, custom ->
-          Map.put(custom, id, changed(custom, id, {:add, 1}))
-        end)
-
-      Map.put(state, :statistics, Map.put(counts, @custom, custom))
+        _ ->
+          state
+          |> Map.put(:statistics, counts(state))
+          |> Map.put(:statistics_ticks, {keys, 1})
+      end
     else
       apply_changes(state, Map.new(keys, &{&1, {:add, 1}}))
     end
@@ -278,11 +281,30 @@ defmodule Valimc.Player.Statistics do
 
   @doc "A session's count of `statistic`."
   def get(state, statistic) do
-    {type, id} = Statistics.key(statistic)
-    count(counts(state), type, id)
+    {type, id} = key = Statistics.key(statistic)
+    count = state |> Map.get(:statistics) |> Kernel.||(%{}) |> count(type, id)
+
+    case state do
+      %{statistics_ticks: {keys, ticks}} ->
+        if key in keys, do: min(count + ticks, @max), else: count
+
+      _ ->
+        count
+    end
   end
 
   @doc "The counts of a session or a saved state."
+  def counts(%{statistics_ticks: {keys, ticks}} = state) do
+    counts = Map.get(state, :statistics) || %{}
+
+    custom =
+      Enum.reduce(keys, Map.get(counts, @custom, %{}), fn {_, id}, custom ->
+        Map.put(custom, id, changed(custom, id, {:add, ticks}))
+      end)
+
+    Map.put(counts, @custom, custom)
+  end
+
   def counts(state), do: Map.get(state, :statistics) || %{}
 
   defp count(counts, type, id), do: counts |> Map.get(type, %{}) |> Map.get(id, 0)

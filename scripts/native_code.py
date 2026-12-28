@@ -52,7 +52,7 @@ def table(env=None, again=False):
     compile. Cargo rebuilds what changed; a crate it does not rebuild keeps its parsed IR."""
     settings = environment('ir')
     home = pathlib.Path(settings['CARGO_TARGET_DIR'])
-    deps, parsed = home / 'release/deps', home / f'parsed-{version()}'
+    parsed = home / f'parsed-{version()}'
     built = subprocess.run(['cargo', 'rustc', '--release', '--quiet', '--features', 'parity', '--message-format=json'],
                            cwd=root / 'native/valimc_nif', env={**os.environ, **(env or {}), **settings},
                            stdout=subprocess.PIPE, text=True)
@@ -66,7 +66,7 @@ def table(env=None, again=False):
                for name in message['filenames']}
     parsed.mkdir(exist_ok=True)
     crates = collections.defaultdict(list)
-    for path in deps.glob('*.ll'):
+    for path in home.glob('release/build/*/*/out/*.ll'):
         crates[path.name.split('.')[0]].append(path)
     with cf.ProcessPoolExecutor() as pool:
         for crate in current & set(crates):
@@ -84,7 +84,9 @@ def table(env=None, again=False):
     if current - {path.stem for path in parsed.glob('*.pickle')}:
         # A crate was built without being read here (an interrupted run).
         shutil.rmtree(home)
-        return None if again else table(env, again=True)
+        if again:
+            raise RuntimeError(f'cargo left no LLVM IR where it is looked for, under {home}')
+        return table(env, again=True)
     entries = collections.defaultdict(list)
     for path in sorted(parsed.glob('*.pickle')):
         if path.stem not in current:

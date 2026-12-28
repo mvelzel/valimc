@@ -26,7 +26,7 @@ All failures are collected and reported; the exit status is non-zero if any fail
 import argparse, concurrent.futures as cf, contextlib, difflib, fcntl, fnmatch, hashlib, json, os, pathlib, \
     shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import heavy, java_tool, native_code, oracle_cache, stage_changes, toolchain
+import bounded, elixir_code, heavy, java_tool, native_code, oracle_cache, stage_changes, toolchain
 from vanilla_stages import ALIASES, ESTIMATES, HELPERS, INPUTS, STAGES, TAGGED_CHECK, THREADED
 
 root = java_tool.root
@@ -597,7 +597,7 @@ def changed_stages(opts, sources, timings, tree, tables):
     stage_names = [name for name, _ in STAGES]
     chosen, changed = stage_changes.select(root, rev, STAGES, stage_names, sources, INPUTS, previous, mix_env,
                                            logs, TCP, coverage_dir=shared_dir() / 'coverage', here=tree,
-                                           tables=tables)
+                                           tables=tables, modules=elixir_tables())
     chosen = [(name, why) for name, why in chosen if not (name == TCP and opts.skip_tcp)]
     short = stage_changes.git(root, 'rev-parse', '--short', rev).strip()
     seconds = sum(timings.estimate(name, True) for name, _ in chosen)
@@ -613,16 +613,22 @@ building = []
 
 
 def compiled(tables):
-    """Compiles ValiMC, beside it (while a run's checks go on too) what tells its native functions
-    apart, and returns the working copy's git tree; None with VALIMC_ORACLE_COVERAGE=0, which
-    records nothing."""
+    """Compiles ValiMC, then (while a run's checks go on) what tells its native functions apart, and
+    returns the working copy's git tree; None with VALIMC_ORACLE_COVERAGE=0, which records nothing.
+    Both build all native code, which takes some gigabytes each: not at once."""
     tree = stage_changes.worktree_tree(root) if os.environ.get('VALIMC_ORACLE_COVERAGE') != '0' else None
+    subprocess.run(['mix', 'compile'], cwd=root, env=mix_env, check=True)
     if tree:
+        if stage_changes.worktree_tree(root) == tree:
+            elixir_tables().save(tree, root / '.local/vanilla-checks/_build/lib/valimc/ebin')
         building.append(threading.Thread(
             target=tables.build, args=[stage_changes.native_tree(root, tree), lambda: native_now(root)]))
         building[-1].start()
-    subprocess.run(['mix', 'compile'], cwd=root, env=mix_env, check=True)
     return tree
+
+
+def elixir_tables():
+    return elixir_code.Tables(shared_dir() / 'modules')
 
 
 def native_now(root):
@@ -664,7 +670,7 @@ def main():
     parser.add_argument('--skip-tcp', action='store_true')
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--audit', action='store_true', help='only check stage registration and declared inputs')
-    opts = parser.parse_args()
+    opts, watch = parser.parse_args(), bounded.Watch()
     sources = oracle_cache.Sources(root, INPUTS)
     if not audit(sources):
         return 1
@@ -692,6 +698,7 @@ def main():
     slot = None
     if len(names) > HANDFUL and not os.environ.get('VALIMC_HEAVY_HELD'):
         slot = heavy.acquire(sys.argv)
+        watch.limit = 2 * bounded.limit() * bounded.GIGABYTE
         os.environ['VALIMC_HEAVY_HELD'] = mix_env['VALIMC_HEAVY_HELD'] = '1'
         os.nice(heavy.NICENESS)
     logs.mkdir(parents=True, exist_ok=True)
@@ -765,7 +772,7 @@ def main():
         total, removed = cache.prune()
         print(f'oracle cache: {cache.hits} hits ({cache.saved:.0f}s of oracle time reused), {cache.misses} runs '
               f'stored; {total / 2 ** 30:.1f} GB' + (f', {removed} old entries pruned' if removed else ''))
-    print(f'{len(names) - len(failed)}/{len(names)} stages passed in {time.monotonic() - started:.0f}s; '
+    print(f'{len(names) - len(failed)}/{len(names)} stages passed in {time.monotonic() - started:.0f}s, {watch.end()}; '
           f'logs in {logs.relative_to(root)}')
     if unverified:
         print(f'not verified (no cached extraction; run --regen --only {",".join(sorted(unverified))}): '

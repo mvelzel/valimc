@@ -537,12 +537,9 @@ defmodule Valimc.Native do
   def physics_block_bodies_dirty(_view, _bodies, _border, _fast_lava),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_player_query(_player, _target, _flags), do: :erlang.nif_error(:nif_not_loaded)
+  def physics_player_ask(_player, _target, _flags), do: :erlang.nif_error(:nif_not_loaded)
 
-  def physics_player_move(_view, _player, _target, _flags, _border, _entities \\ []),
-    do: :erlang.nif_error(:nif_not_loaded)
-
-  def physics_player_rest(_view, _player, _border, _entities \\ []),
+  def physics_player_answer(_view, _asked, _border, _entities),
     do: :erlang.nif_error(:nif_not_loaded)
 
   ## Natural spawning (VMC-042a)

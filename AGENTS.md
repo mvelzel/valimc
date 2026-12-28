@@ -69,6 +69,8 @@ Evidence (counts, seeds, runs) belongs in the ticket, never in the roadmap.
 - Heavy commands (full suites, every stage, release builds, benchmarks) run in the
   background through `scripts/heavy.py`, which lets one run on the host at a
   time. Do other work meanwhile; never re-run a heavy check to see the same result.
+  Anything else that starts the server goes through `scripts/bounded.py`, which stops it
+  at a memory limit. Pick the smallest world, file and tick count that shows the effect.
 - Actual-client testing happens at player-visible milestones, batched in runs that
   check only what a player's screen can show. One dedicated tester at `low` effort
   (Codex: a subagent with `fork_turns: "none"`; Claude Code: the `minecraft-tester`

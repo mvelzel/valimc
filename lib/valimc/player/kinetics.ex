@@ -72,7 +72,12 @@ defmodule Valimc.Player.Kinetics do
   nil) reads: `{:ok, box}`, or `{:error, reason}` past the query bounds.
   """
   def player_query(body, target, flags \\ 0) do
-    Valimc.Native.physics_player_query(
+    with {:ok, {box, _}} <- ask(body, target, flags), do: {:ok, box}
+  end
+
+  @doc "`player_query/3` with what `answer/4` answers over that box: `{:ok, {box, asked}}`."
+  def ask(body, target, flags \\ 0) do
+    Valimc.Native.physics_player_ask(
       body,
       target && {target.x * 1.0, target.y * 1.0, target.z * 1.0},
       flags
@@ -80,23 +85,16 @@ defmodule Valimc.Player.Kinetics do
   end
 
   @doc """
-  Validate the move packet of `body` (`player/1`) to `target` (`handleMovePlayer`) over
-  `view` (its query box `query`, the solid `entities` in it), in one call: the acceptance, pose, swimming, fluid, powder snow
-  and eye contact, the packet's and the tick's kinetics, the landing, the
-  exhaustion, and the motion after the packet and after the tick.
+  What `ask/3` asked over `view` (its query box `query`, the solid `entities`
+  in it): the move packet to its target (`handleMovePlayer`) validated in one
+  call, with the acceptance, pose, swimming, fluid, powder snow and eye
+  contact, the packet's and the tick's kinetics, the landing, the exhaustion,
+  and the motion after the packet and after the tick; without a target a
+  resting player's tick.
   """
-  def player_move(view, query, body, target, flags, entities) do
-    target = {target.x * 1.0, target.y * 1.0, target.z * 1.0}
-
+  def answer(asked, view, query, entities, border \\ border()) do
     Kernel.native(view, query)
-    |> Valimc.Native.physics_player_move(body, target, flags, border(), entities)
-    |> Kernel.error()
-  end
-
-  @doc "Sample a resting `body`'s tick over `view` (its query box `query`), in one call."
-  def player_rest(view, query, body, entities) do
-    Kernel.native(view, query)
-    |> Valimc.Native.physics_player_rest(body, border(), entities)
+    |> Valimc.Native.physics_player_answer(asked, border, entities)
     |> Kernel.error()
   end
 

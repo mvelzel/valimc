@@ -152,6 +152,22 @@ defmodule Bench.Crowd do
     if stuck != [], do: raise("#{length(stuck)} players do not walk")
   end
 
+  @doc "How often and how much the server wrote to its connections so far."
+  def written(clients) do
+    for port <- Port.list(),
+        {:connected, owner} <- [Port.info(port, :connected)],
+        not MapSet.member?(clients, owner),
+        {:ok, [send_cnt: count, send_oct: bytes]} <- [stat(port)],
+        reduce: {0, 0} do
+      {counts, all} -> {counts + count, all + bytes}
+    end
+  end
+
+  defp stat(port) do
+    with {:name, ~c"tcp_inet"} <- Port.info(port, :name),
+         do: :inet.getstat(port, [:send_cnt, :send_oct])
+  end
+
   def work(pid), do: Map.fetch!(ProfileWork.snapshot(), pid)
 
   @doc "What the group worked on between two of its records, in ms for each `kind` of callback."
@@ -197,6 +213,8 @@ used = fn ->
 end
 
 used_before = used.()
+own = MapSet.new(clients, &elem(&1, 1))
+{writes_before, bytes_before} = Bench.Crowd.written(own)
 {_, _} = :erlang.statistics(:runtime)
 {_, _} = :erlang.statistics(:wall_clock)
 
@@ -239,6 +257,7 @@ by = if System.get_env("BY") == "reductions", do: :reductions, else: :status
 {_, cpu} = :erlang.statistics(:runtime)
 {_, wall} = :erlang.statistics(:wall_clock)
 used = Enum.zip_with(used.(), used_before, &-/2)
+{writes, bytes} = Bench.Crowd.written(own)
 now = Bench.Crowd.work(group)
 [message_queue_len: waiting, memory: memory] = Process.info(group, [:message_queue_len, :memory])
 Bench.Crowd.walking!(group)
@@ -263,6 +282,11 @@ ticks = now.completed_ticks - before.completed_ticks
   ]
 )
 
+:io.format("~.1f writes of ~p bytes a second to each connection~n", [
+  (writes - writes_before) / players / seconds,
+  div(bytes - bytes_before, max(writes - writes_before, 1))
+])
+
 # The clients' too.
 with [instructions, cycles] <- used,
      do:
@@ -284,7 +308,6 @@ end
 
 if System.get_env("MEMORY") do
   mib = &(&1 / 1_048_576)
-  own = for {_, pid} <- clients, into: MapSet.new(), do: pid
 
   IO.puts(
     for {kind, bytes} <- :erlang.memory(), do: :io_lib.format("~s ~.1f  ", [kind, mib.(bytes)])

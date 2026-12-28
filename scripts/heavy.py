@@ -20,6 +20,8 @@ exits. Waiters get it in the order they came. Commands started under a slot (`VA
 import atexit, json, os, pathlib, signal, subprocess, sys, time
 import fcntl
 
+import bounded
+
 root = pathlib.Path(__file__).resolve().parent.parent
 NICENESS = 10
 
@@ -139,6 +141,8 @@ def run(command, measure=False):
         still.touch()
         atexit.register(still.unlink, missing_ok=True)
         quiet()
+    # The only one of its kind on the host may take twice as much as others.
+    watch = bounded.Watch(2 * bounded.limit())
     process = subprocess.Popen(command, env=dict(os.environ, VALIMC_HEAVY_HELD='1'),
                                preexec_fn=lambda: os.nice(0 if measure else NICENESS))
     # A terminal's Ctrl-C reaches the command's process group directly; a TERM or
@@ -147,6 +151,7 @@ def run(command, measure=False):
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda sig, _frame: process.send_signal(sig))
     code = process.wait()
+    print(f'heavy: {watch.end()}', file=sys.stderr)
     slot.close()
     return 128 - code if code < 0 else code
 

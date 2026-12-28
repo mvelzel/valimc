@@ -2,13 +2,14 @@
 
 A changed file selects a stage when:
 
-- it is a global input (build, toolchain, the runner, the pin): every stage;
+- it is a global input (build, toolchain, what runs a step, the pin): every stage;
 - it is one of the stage's scripts, or a file one requires: the stage;
 - it is an oracle source in the closure of one of the stage's oracle classes, or a repo
   file one of them declares (`INPUTS`), or a fact file a `same` step compares;
 - its changed lines lie in an Elixir function the stage's scripts reach in the call graph
   (`call_graph.exs`: calls, modules named as values, process modules, behaviours), or in
-  a module that function's module needs at compile time (`mix xref`);
+  a module that function's module needs at compile time (`mix xref`), and its module
+  compiles to other code than it did (`elixir_code.py`);
 - it is a `priv/` file a module reads (by name), which changes that whole module;
 - it is native code and a native function the stage ran compiles differently
   (`native_code.py`); for a stage without that record, native code reaching a NIF through
@@ -22,7 +23,7 @@ import collections, fcntl, fnmatch, hashlib, json, os, pathlib, re, shutil, subp
 import native_code
 
 GLOBAL = ['mix.exs', 'mix.lock', 'config/*', '.tool-versions', 'priv/version.json', 'native/Cargo.toml',
-          'native/Cargo.lock', 'native/*/Cargo.toml', 'native/*/build.rs', 'scripts/check_vanilla.py',
+          'native/Cargo.lock', 'native/*/Cargo.toml', 'native/*/build.rs',
           'scripts/oracle_cache.py', 'scripts/java_tool.py', 'scripts/java_runtime.py', 'scripts/pinned.py',
           'scripts/run_checks.exs', 'scripts/compiled_check.exs',
           'research/mojang-version.json']
@@ -604,10 +605,10 @@ def changed_nifs(root, changed):
             for nif in sorted(Native(root).changed_nifs(native))} if native else {}
 
 
-def changed_nodes(root, graph, changed):
+def changed_nodes(root, graph, changed, same=frozenset()):
     """{function: reason} for the Elixir functions changed paths change: their own lines (a whole
-    module for lines outside functions), compile-time dependents and the modules that read a changed
-    `priv/` file."""
+    module for lines outside functions) and compile-time dependents, but none of the modules in
+    `same`, which compile as they did; and those of the modules that read a changed `priv/` file."""
     targets, whole = {}, {}
     for path, lines in changed.items():
         if not (path.startswith('lib/') and path.endswith('.ex')):
@@ -621,6 +622,9 @@ def changed_nodes(root, graph, changed):
             for dependent in graph.compile_dependents({path}, structs=lines is None or bool(modules)):
                 for m in graph.by_file.get(dependent, ()):
                     whole.setdefault(m, f'{path} (needed by {dependent} at compile time)')
+    unchanged = {f for m in same for f in graph.functions.get(m, ())}
+    targets = {f: why for f, why in targets.items() if f not in unchanged}
+    whole = {m: why for m, why in whole.items() if m not in same}
     for path in changed:
         if path.startswith('priv/') and path != 'priv/version.json':
             base = pathlib.PurePosixPath(path).name
@@ -636,10 +640,11 @@ def changed_nodes(root, graph, changed):
 
 
 def select(root, rev, stages, stage_names, sources, inputs, previous_stages, env, scratch, tcp, changed=None,
-           coverage_dir=None, here=None, tables=None):
+           coverage_dir=None, here=None, tables=None, modules=None):
     """[(stage, reason)] for the stages the changes since `rev` (or `changed`) can affect. With
     `coverage_dir`, a stage whose recorded coverage is current is chosen by what its checks ran:
-    `here` is the working copy's git tree and `tables` the `native_code.Tables`."""
+    `here` is the working copy's git tree, `tables` the `native_code.Tables` and `modules` the
+    `elixir_code.Tables`."""
     changed = changes(root, rev) if changed is None else changed
     steps_of = dict(stages)
     reasons = {}
@@ -700,7 +705,11 @@ def select(root, rev, stages, stage_names, sources, inputs, previous_stages, env
         return [(s, reasons[s]) for s in everything if s in reasons], changed
     all_scripts = sorted({s for scripts in scripts_of.values() for s in scripts})
     graph = load_graph(root, env, all_scripts, scratch)
-    local = changed_nodes(root, graph, changed)
+
+    def same(tree):
+        return modules.same(tree, here) if modules and here else frozenset()
+
+    local = changed_nodes(root, graph, changed, same(git(root, 'rev-parse', f'{rev}^{{tree}}').strip()))
     records = load_coverage(coverage_dir) if coverage_dir and here else {}
     native_here = native_tree(root, here)
     if native_here and tables and records:
@@ -719,7 +728,7 @@ def select(root, rev, stages, stage_names, sources, inputs, previous_stages, env
         if tree not in since:
             try:
                 diff = changes(root, tree, here)
-                since[tree] = (diff, changed_nodes(root, graph, diff))
+                since[tree] = (diff, changed_nodes(root, graph, diff, same(tree)))
             except subprocess.CalledProcessError:
                 since[tree] = None
         return since[tree]

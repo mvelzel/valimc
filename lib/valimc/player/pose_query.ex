@@ -36,11 +36,11 @@ defmodule Valimc.Player.PoseQuery do
   def run(player, view \\ nil) do
     body = Kinetics.player(player)
 
-    with {:ok, query} <- Kinetics.player_query(body, nil),
+    with {:ok, {query, asked}} <- Kinetics.ask(body, nil),
          true <- Kinetics.bounded?(player, query) or {:error, :pose_query_limit},
          view = view || View.load(View.new(), query),
          {:ok, entities} <- Kinetics.colliders(view, query, player),
-         {:ok, r} <- Kinetics.player_rest(view, query, body, entities),
+         {:ok, r} <- Kinetics.answer(asked, view, query, entities),
          {:ok, tick} <- MotionQuery.kinetics(r.tick),
          {:ok, rain} <- RainQuery.sample({player.x, player.y, player.z}, r.top, view, player) do
       {:ok,

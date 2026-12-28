@@ -1,3 +1,7 @@
+# A process that takes more than a gigabyte has run away, by what waits in its mailbox mostly, and
+# is killed before it takes the host's memory.
+:erlang.system_flag(:max_heap_size, %{size: 134_217_728, kill: true, error_logger: true})
+
 # Each run (and each `--partitions` worker) gets private scratch space for world fixtures.
 run_tmp = Path.join(System.tmp_dir!(), "valimc-test-#{System.os_time()}-#{System.pid()}")
 File.mkdir_p!(run_tmp)
