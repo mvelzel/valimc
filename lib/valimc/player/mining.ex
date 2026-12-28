@@ -185,19 +185,24 @@ defmodule Valimc.Player.Mining do
   end
 
   # Digging throws dust off the side dug at each tick, and is heard each
-  # fourth, for the digger too (`ServerPlayerGameMode.tick`).
+  # fourth, for the digger too, until the block should have broken
+  # (`ServerPlayerGameMode.tick`).
   @dust 2019
   @dust_and_sound 2020
-  defp digging(state, %{attempt: %{phase: :active} = attempt, stopped: false} = mining) do
+  defp digging(state, %{attempt: %{phase: :active} = attempt, stopped: false} = mining, rate) do
     spent = state.simulation_clock.tick - attempt.started
 
-    if state.simulation_clock.tick > attempt.observed do
+    if state.simulation_clock.tick > attempt.observed and
+         match?(
+           {:ok, %{progress: done}} when done <= 1.0,
+           Valimc.Blocks.Mining.advance(rate, spent)
+         ) do
       event = if rem(spent, 4) == 0, do: @dust_and_sound, else: @dust
       publish(state, {:level_events, [{mining.position, event, mining.face}]}, mining.position)
     end
   end
 
-  defp digging(_state, _mining), do: :ok
+  defp digging(_state, _mining, _rate), do: :ok
 
   @doc "Others near see and hear `block` break; the player's client did it itself."
   def broken(state, position, block),
@@ -208,7 +213,6 @@ defmodule Valimc.Player.Mining do
 
   defp progress(state, mining) do
     block = mining.block
-    digging(state, mining)
 
     {:ok, rate} =
       MiningSpeed.rate(
@@ -219,6 +223,8 @@ defmodule Valimc.Player.Mining do
         state.player.living.effects,
         Valimc.Living.attributes(state.player.living)
       )
+
+    digging(state, mining, rate)
 
     {:ok, attempt, events} =
       if mining.attempt == nil,

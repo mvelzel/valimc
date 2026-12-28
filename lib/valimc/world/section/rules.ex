@@ -284,14 +284,27 @@ defmodule Valimc.World.Section.Rules do
         do: pending
   end
 
-  # Likewise at the cells a command's steps set.
+  # Likewise at the cells a command's steps set, and of brittle ice stepped on.
   defp step_pending(state, actions) do
+    cracked =
+      for {:crack, position} <- actions,
+          in_region?(state, position),
+          pending <- pending_tick(state, position, read_block(state, position)),
+          do: pending
+
     for {:step, position, new, old, _, _} <- actions,
         in_region?(state, position),
         state_id <- Enum.uniq([old, new]),
         pending <- pending_tick(state, position, state_id),
+        into: cracked,
         do: pending
   end
+
+  @doc "Whether the brittle ice at `position` was cracked just now, or is out of reach."
+  def rests?(state, position),
+    do:
+      not in_region?(state, position) or
+        pending_tick(state, position, read_block(state, position)) != []
 
   defp pending_tick(state, position, state_id) do
     block = Valimc.Data.Blocks.block_id(state_id)
@@ -641,6 +654,8 @@ defmodule Valimc.World.Section.Rules do
   # faces, or the one behind that through a conductor; a chest's other half too.
   @steps %{"north" => {0, -1}, "south" => {0, 1}, "west" => {-1, 0}, "east" => {1, 0}}
   @comparator Valimc.Data.Blocks.id("comparator")
+  # The blocks whose own signal is kept among the comparators' outputs.
+  @signalling for name <- ~w(comparator jukebox test_block), do: Valimc.Data.Blocks.id(name)
   @moving Valimc.Data.Blocks.id("moving_piston")
   defp read_cells(state, {x, y, z} = position) do
     with block when is_integer(block) <- hopper_block(state, position),
@@ -691,7 +706,7 @@ defmodule Valimc.World.Section.Rules do
     acted =
       for action <- Map.get(input, :actions, []),
           is_tuple(action),
-          elem(action, 0) not in [:step, :settle],
+          elem(action, 0) not in [:step, :crack, :settle],
           do: elem(action, 1)
 
     # A hand's edits, not the rain's or a drip's.
@@ -1200,16 +1215,16 @@ defmodule Valimc.World.Section.Rules do
        do: state
 
   defp forget_replaced(state, changes) do
-    gone = fn kept, block ->
+    gone = fn kept, blocks ->
       for {position, _} <- kept,
           new = changes[position],
-          Valimc.Data.Blocks.block_id(new) != block,
+          Valimc.Data.Blocks.block_id(new) not in blocks,
           do: {position, nil}
     end
 
     state
-    |> put_pistons(gone.(state.pistons, @moving))
-    |> put_outputs(gone.(state.comparators, @comparator))
+    |> put_pistons(gone.(state.pistons, [@moving]))
+    |> put_outputs(gone.(state.comparators, @signalling))
   end
 
   # Comparators' outputs the rules changed (VMC-048a): nil for one gone.

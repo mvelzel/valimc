@@ -93,7 +93,7 @@ public class PistonCollisionOracle {
       }else dynamic++;
       probe(moving,state,pos,Direction.EAST,true,false,.5f,null,"piston");
     }
-    if(grids.size()!=330||dynamic!=187)throw new AssertionError("Moved state coverage differs");
+    if(grids.size()!=330||dynamic!=227)throw new AssertionError("Moved state coverage differs: "+grids.size()+" shapes, "+dynamic+" dynamic");
     Files.writeString(Path.of(args[0]),new Gson().toJson(cases));
     if(args.length>1) {
       var registries=RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY).freeze();var fixtures=new JsonObject();
@@ -122,6 +122,6 @@ public class PistonCollisionOracle {
       }
       fixtures.add("event_demos",eventDemos);Files.writeString(Path.of(args[1]),new Gson().toJson(fixtures));
     }
-    System.out.println("PASS: "+cases.size()+" native piston snapshots / "+cases.size()*6+" clips; 330 cached/187 dynamic moved grids.");
+    System.out.println("PASS: "+cases.size()+" native piston snapshots / "+cases.size()*6+" clips; "+grids.size()+" cached/"+dynamic+" dynamic moved grids.");
   }
 }

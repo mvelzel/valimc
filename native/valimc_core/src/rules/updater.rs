@@ -352,13 +352,14 @@ impl<'r, W: World> Engine<'r, W> {
 
     /// What the block entity of `old` told is forgotten once `new`, another
     /// block, takes its place (`LevelChunk.setBlockState`): a comparator's
-    /// output, a test block's power, a moving piston.
+    /// output, a jukebox's or test block's power, a moving piston.
     pub(super) fn forget(&mut self, pos: [i32; 3], old: u16, new: u16) {
         let block = self.rules.table.block_of(old);
         if block == self.rules.table.block_of(new) {
             return;
         }
-        if [self.rules.redstone.comparator, self.rules.redstone.test].contains(&block) {
+        let redstone = &self.rules.redstone;
+        if [redstone.comparator, redstone.jukebox, redstone.test].contains(&block) {
             self.world.set_comparator_output(pos, None);
         }
         // A moving piston's `preRemoveSideEffects` (`finalTick`) finds the
@@ -443,15 +444,11 @@ impl<'r, W: World> Engine<'r, W> {
         if table.is_air(state) {
             return false;
         }
-        // Fire goes without its break particles and sound.
-        let block = table.block_of(state);
-        let fire =
-            block == self.rules.fire.fire_block() || block == self.rules.fire.soul_fire_block();
         self.report.destroyed.push(Destroyed {
             pos,
             state,
             drops: drop,
-            effects: !fire,
+            effects: true,
         });
         self.set_block(pos, table.remains[state as usize], ALL, limit)
     }
@@ -716,6 +713,7 @@ impl<'r, W: World> Engine<'r, W> {
             self.rail_neighbor_changed(pos, state, block, moved);
         } else if !self.frosted_neighbor_changed(pos, state, block)
             && !self.head_neighbor_changed(pos, state, block)
+            && !self.jukebox_neighbor_changed(pos, state)
             && !self.component_neighbor_changed(pos, state, block)
         {
             self.wild_neighbor_changed(pos, state);

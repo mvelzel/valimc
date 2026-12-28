@@ -72,6 +72,7 @@ compare = fn scene ->
         ["hit", x, y, z] -> {t, 8, x, y, z, 0}
         ["heart", x, y, z, held] -> {t, 12, x, y, z, held}
         ["resin", x, y, z, _] -> {t, 13, x, y, z, 0}
+        ["step", x, y, z] -> {t, 14, x, y, z, 0}
         ["stand", x, y, z] -> {t, 9, x, y, z, 0}
         ["charge", x, y, z, amount, catalyst] -> {t, 11, x, y, z, catalyst * 4096 + amount}
       end

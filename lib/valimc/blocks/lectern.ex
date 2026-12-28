@@ -96,8 +96,8 @@ defmodule Valimc.Blocks.Lectern do
 
   def button(_button, _page, _count), do: :invalid
 
-  @doc "`Mth.clamp(page, 0, count - 1)`: -1 for a book without pages."
-  def clamp(page, count), do: min(max(page, 0), count - 1)
+  @doc "`getPageInRange`: 0 for a book without pages."
+  def clamp(page, count), do: page |> max(0) |> min(max(count - 1, 0))
 
   @doc "`getRedstoneSignal`: the page's progress through the book, plus one with a book."
   def signal(book, page) do

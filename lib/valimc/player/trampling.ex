@@ -7,12 +7,14 @@ defmodule Valimc.Player.Trampling do
   (`Block.pushEntitiesUp`, a teleport that keeps its motion). Turtle eggs a
   player lands or stands on may lose one (VMC-043e, `TurtleEggBlock`), and
   redstone ore it stands on lights up (VMC-005e, `RedStoneOreBlock.stepOn`).
+  Brittle ice cracks under it, sneaking or not (`BrittleIceBlock.stepOn`).
   """
   alias Valimc.Admin.Protection
   alias Valimc.Blocks.Farmland
   alias Valimc.Data.Grid
   alias Valimc.World.Region
 
+  @brittle_ice MapSet.new(Valimc.Data.Blocks.states("brittle_ice"))
   @turtle_eggs MapSet.new(Valimc.Data.Blocks.states("turtle_egg"))
 
   @doc "After a move, judged by `view`, that landed on `{state, distance, cell}` (or nil)."
@@ -44,11 +46,14 @@ defmodule Valimc.Player.Trampling do
     cell = {floor(x), floor(y - 0.2), floor(z)}
 
     with true <- player.motion.on_ground,
-         false <-
-           Valimc.Player.Input.pressed?(Map.get(player, :input, %Valimc.Player.Input{}), :shift),
          block when block != nil <-
            Valimc.World.View.block(view, cell) do
+      careful =
+        Valimc.Player.Input.pressed?(Map.get(player, :input, %Valimc.Player.Input{}), :shift)
+
       cond do
+        MapSet.member?(@brittle_ice, block) -> crack(state, cell)
+        careful -> :ok
         MapSet.member?(@turtle_eggs, block) -> crush(state, cell, 100)
         Valimc.Blocks.RedstoneOre.lights(block) != nil -> light(state, cell)
         true -> :ok
@@ -59,6 +64,12 @@ defmodule Valimc.Player.Trampling do
   end
 
   defp step_on(state, _view), do: state
+
+  defp crack(state, cell) do
+    if not Protection.protected?(state.player.uuid, cell) and
+         not Valimc.Data.EntityTypes.tag?("minecraft:player", "does_not_break_brittle_ice"),
+       do: light(state, cell)
+  end
 
   defp light(state, {x, _, z} = cell) do
     with {:ok, owner} <-

@@ -486,18 +486,16 @@ impl<W: World> Engine<'_, W> {
             Kind::Bamboo => self.bamboo_bone_meal(pos),
             Kind::Lichen => self.spread_lichen(pos, state),
             Kind::SmallDripleaf => {
-                let (pos, lower) = if table.value(state, "half") == Some("lower") {
-                    (pos, state)
-                } else {
-                    let lower = self.world.get(below);
-                    if table.block_of(lower) != growth.small_dripleaf
-                        || table.value(lower, "half") != Some("lower")
-                    {
-                        // Vanilla's recursion fails on anything else.
-                        return Some(Plan::default());
-                    }
-                    (below, lower)
-                };
+                // `hasOtherHalf`.
+                let lower = table.value(state, "half") == Some("lower");
+                let other = self.world.get(if lower { above } else { below });
+                let half = if lower { "upper" } else { "lower" };
+                if table.block_of(other) != growth.small_dripleaf
+                    || table.value(other, "half") != Some(half)
+                {
+                    return None;
+                }
+                let (pos, lower) = if lower { (pos, state) } else { (below, other) };
                 Some(self.grow_small_dripleaf(pos, lower))
             }
             Kind::BigDripleaf => {

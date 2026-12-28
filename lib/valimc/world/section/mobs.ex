@@ -427,6 +427,14 @@ defmodule Valimc.World.Section.Mobs do
         do: for(step <- steps, {:trample, cell} <- step.effects, do: {:trample, cell}),
         else: []
 
+    # Brittle ice under them that does not rest.
+    cracked =
+      for step <- steps,
+          {:crack, cell} <- step.effects,
+          not Rules.rests?(state, cell),
+          uniq: true,
+          do: {:crack, cell}
+
     # Cauldrons and powder snow that put a burning mob out (VMC-005f).
     doused =
       case for(step <- steps, {:douse, cell} <- step.effects, do: cell) do
@@ -604,9 +612,10 @@ defmodule Valimc.World.Section.Mobs do
     state = Enum.reduce(hives, state, &Hives.empty(&2, &1))
 
     state =
-      if doused ++ tramples ++ eaten == [],
-        do: state,
-        else: elem(Rules.rule_run(state, %{actions: doused ++ tramples ++ eaten}), 0)
+      case doused ++ tramples ++ cracked ++ eaten do
+        [] -> state
+        actions -> elem(Rules.rule_run(state, %{actions: actions}), 0)
+      end
 
     state = Enum.reduce(seeking, state, &seek/2)
 
