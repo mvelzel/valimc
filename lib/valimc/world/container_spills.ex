@@ -49,7 +49,7 @@ defmodule Valimc.World.ContainerSpills do
             shulker_box(current, key, position, gone.block, entry, drop)
 
           %{kind: :jukebox, slots: {disc}} ->
-            eject(current, key, position, disc)
+            eject(current, key, position, disc, Jukebox.playlist_mode?(gone.block))
 
           # A lectern's book drops above its front half (VMC-032c6c).
           %{kind: :lectern, slots: {book}} ->
@@ -112,13 +112,17 @@ defmodule Valimc.World.ContainerSpills do
 
   @doc """
   A jukebox's disc popped out above it (`popOutTheItem`): at `eject_at`'s
-  spread, moving as a new item entity sets out, with the default pickup
+  spread, or `over?` the container on it, moving as a new item entity sets out, with the default pickup
   delay. `{:ok, items}`.
   """
-  def eject(items, _key, _position, nil), do: {:ok, items}
+  def eject(items, key, position, disc, over? \\ false)
+  def eject(items, _key, _position, nil, _over?), do: {:ok, items}
 
-  def eject(items, key, position, disc) do
-    {x, y, z} = Jukebox.eject_at(position, {float(), float()})
+  def eject(items, key, position, disc, over?) do
+    {x, y, z} =
+      if over?,
+        do: Jukebox.eject_over(position),
+        else: Jukebox.eject_at(position, {float(), float()})
 
     record = %{
       uuid: :crypto.strong_rand_bytes(16),

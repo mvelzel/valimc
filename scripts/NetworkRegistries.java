@@ -31,7 +31,7 @@ public final class NetworkRegistries {
     return access;
   }
 
-  private static <T> Registry<T> mapped(HolderLookup.Provider lookup, ResourceKey<? extends Registry<T>> key) {
+  static <T> Registry<T> mapped(HolderLookup.Provider lookup, ResourceKey<? extends Registry<T>> key) {
     var registry = new MappedRegistry<T>(key, Lifecycle.stable());
     lookup.lookupOrThrow(key).listElements()
       .sorted(Comparator.comparing(h -> h.key().identifier().toString()))

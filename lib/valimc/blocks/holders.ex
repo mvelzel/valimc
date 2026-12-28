@@ -6,8 +6,8 @@ defmodule Valimc.Blocks.Holders do
 
   - `:decorated_pot`: one slot and `sides`, the pot's four sides
     (`Valimc.Blocks.DecoratedPot`);
-  - `:jukebox`: one slot and `song`, the song it plays
-    (`Valimc.Blocks.Jukebox`);
+  - `:jukebox`: one slot, `song`, the song it plays, and `playlist`, the slot
+    its last disc came from (`Valimc.Blocks.Jukebox`);
   - `:chiseled_bookshelf`: six slots and `last`, the slot last changed
     (`Valimc.Blocks.ChiseledBookshelf`);
   - `:shelf`: three slots and `align`, whether its items sit at the bottom
@@ -39,7 +39,7 @@ defmodule Valimc.Blocks.Holders do
   def new(:decorated_pot),
     do: %{kind: :decorated_pot, slots: {nil}, sides: DecoratedPot.no_sides()}
 
-  def new(:jukebox), do: %{kind: :jukebox, slots: {nil}, song: nil}
+  def new(:jukebox), do: %{kind: :jukebox, slots: {nil}, song: nil, playlist: nil}
 
   def new(:chiseled_bookshelf),
     do: %{kind: :chiseled_bookshelf, slots: Tuple.duplicate(nil, 6), last: -1}
@@ -49,7 +49,7 @@ defmodule Valimc.Blocks.Holders do
 
   @doc "The fields a kind keeps beside its slots, in the order they are stored."
   def fields(:decorated_pot), do: [:sides]
-  def fields(:jukebox), do: [:song]
+  def fields(:jukebox), do: [:song, :playlist]
   def fields(:chiseled_bookshelf), do: [:last]
   def fields(:shelf), do: [:align]
   def fields(:lectern), do: [:page]
@@ -59,7 +59,8 @@ defmodule Valimc.Blocks.Holders do
       when map_size(entry) in 3..6,
       do: DecoratedPot.valid_sides?(sides)
 
-  def valid?(%{kind: :jukebox, slots: {_}, song: song} = entry) when map_size(entry) in 3..6 do
+  def valid?(%{kind: :jukebox, slots: {_}, song: song, playlist: playlist} = entry)
+      when map_size(entry) in 4..7 and (playlist == nil or is_integer(playlist)) do
     case song do
       nil ->
         true
@@ -78,7 +79,7 @@ defmodule Valimc.Blocks.Holders do
       when map_size(entry) in 3..6 and tuple_size(slots) == 3,
       do: is_boolean(align) and Enum.all?(Tuple.to_list(slots), &Valimc.Blocks.Shelf.fits?/1)
 
-  # A lectern's page lies within its book's (`Mth.clamp`, -1 for no pages).
+  # A lectern's page lies within its book's (`getPageInRange`).
   def valid?(%{kind: :lectern, slots: {book}, page: page} = entry)
       when map_size(entry) in 3..6 and is_integer(page) do
     case book do

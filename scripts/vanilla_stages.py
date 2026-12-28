@@ -941,6 +941,9 @@ STAGES = [
         ('same', '@jukebox_songs.json', 'priv/physics/jukebox_songs.json'),
         ('java', 'PotJukeboxOracle', 'cases', '@pot-jukebox-cases.json'),
         ('check', 'check_pot_jukebox.exs', '@pot-jukebox-cases.json'),
+        # VMC-110: the playlist of the chest on it.
+        ('java', 'PotJukeboxOracle', 'playlists', '@jukebox-playlists.json'),
+        ('check', 'check_playlists.exs', '@jukebox-playlists.json'),
     ]),
     # VMC-005e: what a hand does to cakes, flower pots, cauldrons and redstone ore.
     ('hand_use', [

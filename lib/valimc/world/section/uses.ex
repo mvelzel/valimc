@@ -10,8 +10,8 @@ defmodule Valimc.World.Section.Uses do
   alias Valimc.Data.Grid
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.Packets
-  alias Valimc.World.{BlockBatch, BlockEntities, Blocks, ContainerSpills, Containers, GameEvents}
-  alias Valimc.World.Section.{Hives, Machines, Menus, Rules}
+  alias Valimc.World.{BlockBatch, BlockEntities, Blocks, Containers, GameEvents}
+  alias Valimc.World.Section.{Hives, Jukeboxes, Machines, Menus, Rules}
 
   tagged(instruments(tags), do: ids(tags, "item", "noteblock_top_instruments"))
   @glass_bottle Valimc.Protocol.ItemTypes.id("glass_bottle")
@@ -333,10 +333,10 @@ defmodule Valimc.World.Section.Uses do
     end
   end
 
-  defp holder_used(state, _viewer, position, block, %{kind: :jukebox} = entry, grant) do
+  defp holder_used(state, _viewer, position, block, %{kind: :jukebox}, grant) do
     case Valimc.Blocks.Jukebox.use(block, grant.held, grant.hand) do
       {:insert, disc} ->
-        case jukebox_disc(state, position, entry, disc) do
+        case Jukeboxes.insert(state, position, disc) do
           {:ok, state} ->
             Statistics.award(grant[:player], :play_record)
             {{:consumed, grant.held}, state}
@@ -346,19 +346,8 @@ defmodule Valimc.World.Section.Uses do
         end
 
       :eject ->
-        {disc} = entry.slots
-
-        with {:ok, items} <-
-               ContainerSpills.eject(state.entities.store, state.key, position, disc),
-             {:ok, state} <-
-               jukebox_disc(
-                 %{state | entities: %{state.entities | store: items}},
-                 position,
-                 entry,
-                 nil
-               ) do
-          {:used, publish_item_views(state)}
-        else
+        case Jukeboxes.pop(state, position) do
+          {:ok, state} -> {:used, publish_item_views(state)}
           _ -> :pass
         end
 
@@ -603,55 +592,6 @@ defmodule Valimc.World.Section.Uses do
     packet = Packets.block_event(position, 1, data, Valimc.Data.Blocks.block_id(block))
     Valimc.World.publish(route_key(state), {:sound, {x + 0.5, y + 0.5, z + 0.5}, 64.0, packet})
     state
-  end
-
-  # `JukeboxBlockEntity.setTheItem`: the disc, `has_record` and the song,
-  # with its level events, in one step. `:error` changes nothing.
-  def jukebox_disc(state, position, entry, disc) do
-    {song, events} = Valimc.Blocks.Jukebox.set_disc(entry.song, disc)
-
-    with {:ok, containers, _} <-
-           Containers.put_holder(state.containers, position, entry.revision, %{
-             slots: {disc},
-             song: song
-           }) do
-      state = Rules.notify_container_changed(%{state | containers: containers}, position)
-      state = jukebox_record(state, position, disc != nil)
-      if disc != nil, do: GameEvents.emit_at(:block_change, position)
-
-      # `JukeboxSongPlayer.stop`; a playing one sounds as it ticks.
-      if List.keymember?(events, 1011, 0),
-        do:
-          GameEvents.emit_at(
-            :jukebox_stop_play,
-            position,
-            nil,
-            Blocks.get(state.blocks, position)
-          )
-
-      if events != [],
-        do: publish_level_events(state, for({t, d} <- events, do: {position, t, d}))
-
-      {:ok, state}
-    else
-      _ -> :error
-    end
-  end
-
-  # `notifyItemChangedInJukebox`: `has_record` follows the disc, the entry
-  # staying through the state change.
-  defp jukebox_record(state, position, record) do
-    block = Blocks.get(state.blocks, position)
-    next = Valimc.Blocks.Jukebox.with_record(record)
-
-    with true <- Valimc.Blocks.Jukebox.jukebox?(block) and next != block,
-         {:ok, batch} <- BlockBatch.prepare(%{position => next}),
-         {:ok, proposal} <- Rules.block_proposal(state, batch) do
-      {state, effects} = Rules.apply_blocks(state, batch, proposal, true)
-      Rules.release_blocks(state, effects)
-    else
-      _ -> state
-    end
   end
 
   # Shears on a full beehive or a pumpkin (VMC-039c, `Valimc.Blocks.Shearing`):

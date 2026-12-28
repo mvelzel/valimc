@@ -86,7 +86,8 @@ defmodule Valimc.TableConnectionTest do
     {body, client} = Client.await(client, :play, "open_screen")
     {id, body} = Wire.take_varint(body)
     assert id in 1..127
-    assert {12, _title} = Wire.take_varint(body)
+    {type, _title} = Wire.take_varint(body)
+    assert type == Valimc.Menus.Menu.type_id("crafting")
     {body, client} = Client.await(client, :play, "container_set_content")
     client = Client.auto_reply(client, :play, "container_set_content", body)
     {_, client} = Client.await(client, :play, "set_cursor_item")
