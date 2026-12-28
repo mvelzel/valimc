@@ -120,5 +120,5 @@ File.write!(
 )
 
 IO.puts(
-  "PASS:11990 actual table click traces across1180 profiles, exact visible/owned results and drops, both permissions and hidden equipment."
+  "PASS:11990 actual table click traces across 1201 profiles, exact visible/owned results and drops, both permissions and hidden equipment."
 )

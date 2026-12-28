@@ -9,7 +9,7 @@ true =
     facts["protocol"] == Valimc.Data.Version.protocol() and
     facts["server_sha1"] == Valimc.Data.Version.server_sha1()
 
-true = length(facts["cases"]) == 36_036 and length(facts["routes"]) == 4_974
+true = length(facts["cases"]) == 36_036 and length(facts["routes"]) == 5_058
 
 stack = fn
   nil ->
@@ -90,5 +90,5 @@ kinds = {:furnace, :smoker, :blast_furnace}
   end)
 
 IO.puts(
-  "PASS: #{accepted} native cooking pickup/shift/number/offhand plans; #{refused} swaps of oversized stacks refused; all4974 stock shift routes. Item hooks/XP/journal/live admission remain separate."
+  "PASS: #{accepted} native cooking pickup/shift/number/offhand plans; #{refused} swaps of oversized stacks refused; all 5,058 stock shift routes. Item hooks/XP/journal/live admission remain separate."
 )

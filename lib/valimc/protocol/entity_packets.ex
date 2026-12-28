@@ -112,7 +112,10 @@ defmodule Valimc.Protocol.EntityPackets do
     ])
   end
 
-  @doc "Absolute linear-path synchronization; simulation owns the supplied accepted position."
+  @doc """
+  Absolute linear-path synchronization; simulation owns the supplied accepted position.
+  The head looks where `head_yaw` says, or with the body.
+  """
   def position(%{entity_id: id, x: x, y: y, z: z, on_ground: on_ground} = entity) do
     entity_id!(id)
 
@@ -124,16 +127,17 @@ defmodule Valimc.Protocol.EntityPackets do
 
     yaw = Map.get(entity, :yaw, 0.0)
     pitch = Map.get(entity, :pitch, 0.0)
+    head = Map.get(entity, :head_yaw, yaw)
 
     check(
-      coordinate?(yaw, 1_000_000) and coordinate?(pitch, 1_000_000),
+      Enum.all?([yaw, pitch, head], &coordinate?(&1, 1_000_000)),
       "invalid entity rotation"
     )
 
     Packets.packet("entity_position_sync", [
       Wire.varint(id),
       # PositionPath.Type.LINEAR, followed by the final Vec3 (no velocity).
-      <<0, x::float-64, y::float-64, z::float-64, yaw::float-32, pitch::float-32,
+      <<0, x::float-64, y::float-64, z::float-64, yaw::float-32, pitch::float-32, head::float-32,
         if(on_ground, do: 1, else: 0)>>
     ])
   end

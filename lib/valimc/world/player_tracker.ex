@@ -156,6 +156,7 @@ defmodule Valimc.World.PlayerTracker do
            | base: position,
              yaw: yaw,
              pitch: pitch,
+             head: yaw,
              on_ground: on_ground,
              riding: false,
              teleport_delay: 0

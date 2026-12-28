@@ -74,6 +74,7 @@ defmodule Valimc.Net.Status do
     |> Map.merge(%{
       sample: if(Valimc.config(:hide_online_players), do: [], else: PlayerList.sample(@sample)),
       icon: favicon(),
+      contact: with("" <- Valimc.config(:status_contact), do: nil),
       signed: SignedChat.enforced?()
     })
     |> encode("ValiMC " <> Valimc.version())
@@ -96,12 +97,12 @@ defmodule Valimc.Net.Status do
       enforcesSecureChat: facts.signed
     }
 
-    status =
-      if facts.icon,
-        do: Map.put(status, :favicon, "data:image/png;base64," <> Base.encode64(facts.icon)),
-        else: status
+    icon = facts.icon && "data:image/png;base64," <> Base.encode64(facts.icon)
 
-    status |> :json.encode() |> IO.iodata_to_binary()
+    shown =
+      for {key, value} <- [favicon: icon, contact: facts.contact], value != nil, do: {key, value}
+
+    status |> Map.merge(Map.new(shown)) |> :json.encode() |> IO.iodata_to_binary()
   end
 
   # Who does not want to be listed is counted under no name.
@@ -112,24 +113,25 @@ defmodule Valimc.Net.Status do
 
   @doc """
   The answer to a server list from before Minecraft 1.7, which opens with 254 where a
-  handshake has its length: `{:ok, bytes}` or `:no` for anything else.
+  handshake has its length: `{:ok, bytes, host}`, `host` being the address it says it
+  asks, or `:no` for anything else.
   """
   def legacy(bytes), do: legacy(bytes, &facts/0)
 
   @doc "The same for a server of which `facts` tells."
   def legacy(<<254>>, facts) do
     facts = facts.()
-    {:ok, legacy_text("#{facts.motd}§#{facts.online}§#{facts.max}")}
+    {:ok, legacy_text("#{facts.motd}§#{facts.online}§#{facts.max}"), ""}
   end
 
-  def legacy(<<254, 1>>, facts), do: {:ok, version_1(facts.())}
+  def legacy(<<254, 1>>, facts), do: {:ok, version_1(facts.()), ""}
 
   def legacy(<<254, 1, 250, size::16, channel::binary-size(size)-unit(16), rest::binary>>, facts) do
     with "MC|PingHost" <- :unicode.characters_to_binary(channel, {:utf16, :big}),
          <<length::16, body::binary>> when byte_size(body) == length <- rest,
-         <<version, size::16, _host::binary-size(size)-unit(16), port::signed-32, _::binary>>
+         <<version, size::16, host::binary-size(size)-unit(16), port::signed-32, _::binary>>
          when version >= 73 and port <= 65_535 <- body do
-      {:ok, version_1(facts.())}
+      {:ok, version_1(facts.()), :unicode.characters_to_binary(host, {:utf16, :big})}
     else
       _ -> :no
     end

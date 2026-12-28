@@ -19,7 +19,7 @@ defmodule Valimc.Session.Messages do
   alias Valimc.Player.{CreativeInventory, Items, ItemUse, Menus, Mining, Movement}
   alias Valimc.Player.{Advancements, Statistics, Vitals}
 
-  import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2]
+  import Valimc.Protocol.Codec, only: [send_packets: 2, reject: 2, say_goodbye: 2]
 
   alias Valimc.Menus.Inventory
   alias Valimc.Data.{Latency, Metrics}
@@ -62,11 +62,23 @@ defmodule Valimc.Session.Messages do
         "Connection closed after exception: " <> Exception.format(:error, exception, stack)
       end)
 
+      apologize(state)
       {:stop, :normal, state}
   catch
     {:disconnect, _reason, current} -> {:stop, :normal, current}
     {:disconnect, _reason} -> {:stop, :normal, state}
   end
+
+  # Its client is told as vanilla's is. The state may be what broke.
+  defp apologize(%{phase: phase} = state) when phase in [:login, :configuration, :play] do
+    say_goodbye(state, Valimc.Text.message("disconnect.packetError"))
+  rescue
+    _ -> :ok
+  catch
+    {:disconnect, _reason, _state} -> :ok
+  end
+
+  defp apologize(_state), do: :ok
 
   @doc """
   Route `message`: a session job's outcome (`Valimc.Player.Jobs`), else

@@ -7,6 +7,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.CommandContextBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.*;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Method;
@@ -94,6 +95,13 @@ public class CommandTreeOracle {
     var parsing = CommandBox.class.getDeclaredField("dispatcher");
     parsing.setAccessible(true);
     parsed = (CommandDispatcher<ParseContext>) parsing.get(parser);
+  }
+
+  /** Runs `command` as a server does: parsed for what its source may, then executed. */
+  static int execute(CommandDispatcher<CommandSourceStack> dispatcher, String command, CommandSourceStack source)
+      throws CommandSyntaxException {
+    return ParseBox.fromFullTree(dispatcher).parse(command, ParseContext.of(source)).unpack()
+        .executeAll(source, ExecutionCommandSource.resultConsumer());
   }
 
   static void write(String path, JsonElement json) throws Exception {

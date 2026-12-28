@@ -14,6 +14,7 @@ defmodule Valimc.Commands.LootData.Modifiers do
   alias Valimc.Protocol.DataRegistries, as: Registries
 
   alias Valimc.Data.{Blocks, ComponentTypes, Float32, NBT}
+  alias Valimc.Living.Durability
   alias Valimc.Menus.Recipes
   alias Valimc.Menus.Recipes.Assembly
   alias Valimc.Protocol.ItemStack
@@ -626,8 +627,10 @@ defmodule Valimc.Commands.LootData.Modifiers do
             |> MapSet.difference(MapSet.new(Map.keys(set)))
       })
 
-    # `applyComponentsAndValidate`: what does not go together changes nothing.
-    if Stacks.empty?(next) or match?({:ok, _}, encoded(next)), do: next, else: stack
+    # `applyComponentsAndValidate`: what does not go together, or is worn
+    # through, changes nothing.
+    valid = match?({:ok, _}, encoded(next)) and not Durability.broken?(next)
+    if Stacks.empty?(next) or valid, do: next, else: stack
   end
 
   defp apply(:set_attributes, {modifiers, replace}, stack, context) do

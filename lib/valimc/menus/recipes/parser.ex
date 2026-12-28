@@ -14,6 +14,7 @@ defmodule Valimc.Menus.Recipes.Parser do
   by its name.
   """
   alias Valimc.Data.{Float32, PotionTypes}
+  alias Valimc.Living.Durability
   alias Valimc.Menus.Recipes.Display
   alias Valimc.Protocol.{Data, ItemData, ItemPredicate, ItemStack, ItemTypes, Wire}
   alias Valimc.Text
@@ -498,9 +499,11 @@ defmodule Valimc.Menus.Recipes.Parser do
     {:component_error, reason} -> refuse("bad #{key}: #{reason}")
   end
 
-  @doc "`ItemStackTemplate.create`: the stack of a template, nil for one no stack can be."
+  @doc "`ItemStackTemplate.create`: the stack of a template, nil for one no stack can be
+  or that is worn through."
   def stack(template) do
-    ItemStack.normalize(template)
+    stack = ItemStack.normalize(template)
+    if not Durability.broken?(stack), do: stack
   catch
     _ -> nil
   end

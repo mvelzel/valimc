@@ -8,7 +8,7 @@ true =
     raw["data_version"] == Valimc.Data.Version.data_version() and
     raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
-true = length(raw["cases"]) == 14_922
+true = length(raw["cases"]) == 9 * Valimc.Protocol.ItemTypes.count()
 states = Enum.map(~w(furnace smoker blast_furnace), &Data.item_block(Data.item(&1)))
 
 for row <- raw["cases"], speed <- [0.0, 1.0, 2.0] do

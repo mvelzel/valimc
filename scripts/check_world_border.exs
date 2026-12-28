@@ -170,7 +170,7 @@ case System.argv() do
                       {component, result} = Command.query(border)
                       {border, [{component, false}], result}
                     else
-                      operation = Command.operation(function, arguments, source.position)
+                      operation = Command.operation(function, arguments, source)
 
                       case Border.command(border, operation, row["game_time"]) do
                         {:ok, next, outcome} ->

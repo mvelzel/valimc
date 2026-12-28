@@ -48,6 +48,7 @@ public class OmenOracle {
     private Body() { super(null, null, null, null); }
     public boolean isSpectator() { return spectator; }
     public boolean isCreative() { return false; }
+    public boolean isSilent() { return false; }
     public PlayerAdvancements getAdvancements() { return none; }
     public void awardStat(Stat<?> stat, int count) {}
     void event(String kind, MobEffectInstance effect) {

@@ -56,7 +56,7 @@ defmodule Valimc.WorldPresetsTest do
 
     :ok = Generator.create(ctx.base, 77, level_type: "minecraft:flat", generator_settings: flat)
     spec = World.Spec.fetch(ctx.base)
-    assert World.Spec.client_info(spec, :overworld) |> elem(1)
+    assert World.Spec.flat?(spec, :overworld)
     refute World.Spec.decorated?(spec, :overworld)
     # The spawn search finds the moss surface: one above the fourth layer.
     assert {:ok, %{spawn: %{position: {0, -60, 0}}}} = World.Settings.read(ctx.base)

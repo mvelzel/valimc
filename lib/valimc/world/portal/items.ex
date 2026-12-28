@@ -43,6 +43,9 @@ defmodule Valimc.World.Portal.Items do
   def item?(%ItemStack{item_id: id}), do: id in [@flint, @charge, @eye]
   def item?(_), do: false
 
+  @doc "Whether it lights fires (flint and steel, a fire charge)."
+  def lighter?(%ItemStack{item_id: id}), do: id in [@flint, @charge]
+
   @doc "Start the use of `command` (from `Valimc.Player.Placement`) in a task."
   def start(command, connection) do
     {:ok,

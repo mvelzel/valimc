@@ -315,6 +315,7 @@ defmodule Valimc.Entity.Observer do
       z: z,
       yaw: Map.get(view, :yaw, 0.0),
       pitch: Map.get(view, :pitch, 0.0),
+      head_yaw: Map.get(view, :head_yaw, Map.get(view, :yaw, 0.0)),
       on_ground: view.on_ground
     }
 

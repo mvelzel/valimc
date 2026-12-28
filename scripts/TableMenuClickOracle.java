@@ -127,7 +127,7 @@ public class TableMenuClickOracle extends PlayerCraftingOracle {
       }
       for(boolean creative:new boolean[]{false,true})observe(manager,cases,creative,Map.of(),Map.of(),stack("oak_planks",17),new int[][]{action(ContainerInput.QUICK_CRAFT,-999,8),action(ContainerInput.QUICK_CRAFT,1,9),action(ContainerInput.QUICK_CRAFT,9,9),action(ContainerInput.QUICK_CRAFT,-999,10)});
       Files.writeString(Path.of(args[0]),new Gson().toJson(cases));
-      System.out.println("PASS:"+cases.size()+" actual CraftingMenu/ResultSlot click traces across1180 ordinary profiles, both permissions, result gestures, cursor/storage boundaries and hidden equipment.");
+      System.out.println("PASS:"+cases.size()+" actual CraftingMenu/ResultSlot click traces across 1201 ordinary profiles, both permissions, result gestures, cursor/storage boundaries and hidden equipment.");
     }
   }
 }

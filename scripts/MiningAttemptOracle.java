@@ -40,7 +40,7 @@ public class MiningAttemptOracle {
    }
    rows.add(row);count++;
   }
-  // Actual pinned delayed-tick behavior is captured separately, never silently copied.
+  // Whether a stopped attempt finishes by itself, whenever it began.
   var limits=new JsonArray();
   for(int start:new int[]{0,123}){
    var l=(L)u.allocateInstance(L.class);l.server=(S)u.allocateInstance(S.class);l.state=Blocks.STONE.defaultBlockState();l.events=new ArrayList<>();

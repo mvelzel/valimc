@@ -45,11 +45,10 @@ for row <- facts["traces"] do
 end
 
 unless facts["delayed_limit"] == [
-         %{"started" => 0, "destroyed" => false, "delayed" => true},
+         %{"started" => 0, "destroyed" => true, "delayed" => false},
          %{"started" => 123, "destroyed" => true, "delayed" => false}
        ],
-       do:
-         raise("Pinned native delayed-tick behavior changed; review intentional elapsed-tick fix")
+       do: raise("A stopped native attempt no longer finishes by itself")
 
 unless length(facts["traces"]) == 490, do: raise("Missing native mining attempt traces")
 

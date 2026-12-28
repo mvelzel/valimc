@@ -25,7 +25,9 @@ encoded =
         actual.uuid,
         Valimc.Protocol.Wire.string(actual.name),
         Valimc.Protocol.Packets.properties(actual.properties),
-        <<0::128>>
+        <<0::128>>,
+        # No connection options.
+        <<0>>
       ])
 
     :json.encode(%{

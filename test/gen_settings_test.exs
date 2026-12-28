@@ -9,11 +9,6 @@ defmodule Valimc.GenSettingsTest do
   alias Valimc.Worldgen.{GenSettings, Generator}
   alias Valimc.World.{Settings, Spec}
 
-  defp hashed(seed) do
-    <<hashed::little-signed-64, _::binary>> = :crypto.hash(:sha256, <<seed::little-signed-64>>)
-    hashed
-  end
-
   setup do
     dir = Path.join(System.tmp_dir!(), "valimc-settings-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf(dir) end)
@@ -24,7 +19,7 @@ defmodule Valimc.GenSettingsTest do
     :ok = Generator.create(ctx.dir, 20_261_020, features: false, structures: false)
     spec = Spec.fetch(ctx.dir)
     assert spec.settings == GenSettings.create("minecraft:normal", nil, 20_261_020, false)
-    assert Spec.client_info(spec, :overworld) == {hashed(20_261_020), false}
+    refute Spec.flat?(spec, :overworld)
 
     # Presets ValiMC does not generate yet are refused.
     other = Path.join(ctx.dir, "other")
@@ -41,7 +36,7 @@ defmodule Valimc.GenSettingsTest do
     flat = Spec.fetch(Path.join(ctx.dir, "flat"))
     assert flat.settings == nil
     assert GenSettings.overworld(Spec.settings(flat))["type"] == "minecraft:flat"
-    assert Spec.client_info(flat, :overworld) == {0, true}
+    assert Spec.flat?(flat, :overworld)
   end
 
   test "an import records the world's settings; an export writes them", ctx do
@@ -81,10 +76,10 @@ defmodule Valimc.GenSettingsTest do
     {:ok, _} = Valimc.Storage.Anvil.Import.run(source, imported)
     {:ok, meta} = imported |> Spec.path() |> File.read!() |> JSON.decode()
     assert meta["generator"] == %{"type" => "imported", "seed" => 777, "settings" => settings}
-    # Imports keep flat terrain outside their chunks, but clients get the seed.
+    # Imports keep flat terrain outside their chunks, but clients learn the source's kind.
     spec = Spec.fetch(imported)
     assert Spec.generation(spec, :overworld) == nil
-    assert Spec.client_info(spec, :overworld) == {hashed(777), false}
+    refute Spec.flat?(spec, :overworld)
 
     assert Settings.read(imported) ==
              {:ok,

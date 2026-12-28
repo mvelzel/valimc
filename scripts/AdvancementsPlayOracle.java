@@ -373,7 +373,7 @@ public class AdvancementsPlayOracle {
         var messages = new ArrayList<JsonObject>();
         var source = source(players.get(0), messages);
         try {
-          row.addProperty("result", dispatcher.execute(input, source));
+          row.addProperty("result", CommandTreeOracle.execute(dispatcher, input, source));
         } catch (CommandSyntaxException e) {
           if (e.getCursor() >= 0) throw new AssertionError("parse failure: " + input + ": " + e.getMessage());
           source.sendFailure(ComponentUtils.fromMessage(e.getRawMessage()));

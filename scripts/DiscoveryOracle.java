@@ -22,7 +22,7 @@ public final class DiscoveryOracle {
 
   public static void main(String[] args) throws Exception {
     var lines=new ArrayList<String>();
-    var ctor=MinecraftServicesDiscoveryService.class.getDeclaredConstructor(Proxy.class,boolean.class,Supplier.class);
+    var ctor=MinecraftServicesDiscoveryService.class.getDeclaredConstructor(Proxy.class,boolean.class,Supplier.class,String.class);
     ctor.setAccessible(true);
     var mapper=ObjectMapper.create();
     String route="https://sessionserver.mojang.com/session/minecraft/hasJoined";
@@ -35,7 +35,7 @@ public final class DiscoveryOracle {
       if(i%5!=0)endpoints.add("verify",verify);
       session.add("endpoints",endpoints);discovery.add("session",session);doc.add("discovery",discovery);
       var value=mapper.readValue(doc.toString(),DiscoveryResponse.class);
-      var service=ctor.newInstance(Proxy.NO_PROXY,false,(Supplier<DiscoveryResponse>)()->value);
+      var service=ctor.newInstance(Proxy.NO_PROXY,false,(Supplier<DiscoveryResponse>)()->value,"test");
       String selected=null;
       try{selected=service.getUrl(Service.SESSION,"verify");}catch(RuntimeException expected){}
       var row=new JsonObject();row.addProperty("body",doc.toString());

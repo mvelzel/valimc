@@ -41,18 +41,17 @@ defmodule Valimc.Player.Packets do
   defp spawn_info(player, last_death) do
     dimension = Map.get(player, :dimension, :overworld)
     facts = Valimc.World.Dimension.facts(dimension)
-    {hashed_seed, flat?} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)
+    flat? = Valimc.World.Spec.flat?(Valimc.World.Spec.current(), dimension)
     overworld = dimension == :overworld
 
     [
       Wire.varint(facts.type_id),
       Wire.string(Valimc.World.Dimension.name(dimension)),
-      <<hashed_seed::signed-64>>,
       Wire.varint(
         Valimc.Player.GameMode.id(Map.get(player, :game_mode, %Valimc.Player.GameMode{}).current)
       ),
       previous_mode(Map.get(player, :game_mode, %Valimc.Player.GameMode{}).previous),
-      <<0, if(flat?, do: 1, else: 0)>>,
+      Wire.bool(flat?),
       death_location(last_death, Map.get(player, :death_dimension, :overworld)),
       Wire.varint(Map.get(player, :portal_cooldown, 0)),
       Wire.varint(if(overworld, do: 63, else: facts.sea_level))

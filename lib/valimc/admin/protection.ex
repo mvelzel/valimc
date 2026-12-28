@@ -24,9 +24,14 @@ defmodule Valimc.Admin.Protection do
 
   @doc "What tells a player that the spawn's protection kept it from `position`."
   def message({x, y, z}) do
-    text = Text.translatable("build.spawn_protection", ["#{x}, #{y}, #{z}"])
-    Packets.overlay(Text.style(text, [{"color", "red"}]))
+    refused(Text.translatable("build.spawn_protection", ["#{x}, #{y}, #{z}"]))
   end
+
+  @doc "What tells a player that nothing is built above (`:above`) or below (`:below`) `limit`."
+  def limit_message(:above, limit), do: refused(Text.translatable("build.tooHigh", [limit]))
+  def limit_message(:below, limit), do: refused(Text.translatable("build.tooLow", [limit]))
+
+  defp refused(text), do: Packets.overlay(Text.style(text, [{"color", "red"}]))
 
   defp near_spawn?(x, z, radius) do
     {sx, _, sz} = Spawn.position()

@@ -19,11 +19,23 @@ defmodule Valimc.Player.Placement do
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Blocks.Placement, as: Rules
   alias Valimc.Blocks.{Jigsaw, StructureBlock, TestBlock, TestInstance}
-  alias Valimc.Protocol.{ItemStack, Packets, UseItemOn}
+  alias Valimc.Protocol.{Packets, UseItemOn}
   alias Valimc.Player.Advancements.Events
   alias Valimc.Player.Jobs
   alias Valimc.Player.DebugStick
-  alias Valimc.Player.{CreativeInventory, Gliding, ItemUse, Menus, Mining, Noise, Signs, Swing}
+
+  alias Valimc.Player.{
+    Buckets,
+    CreativeInventory,
+    Gliding,
+    ItemUse,
+    Menus,
+    Mining,
+    Noise,
+    Signs,
+    Swing
+  }
+
   alias Valimc.Player.Statistics
   alias Valimc.Menus.Inventory
   alias Valimc.Player.Input
@@ -37,6 +49,7 @@ defmodule Valimc.Player.Placement do
   @placement %CollisionContext{kind: :entity, placement: true}
   @bone_meal Valimc.Protocol.Data.item("bone_meal")
   @honeycomb Valimc.Protocol.Data.item("honeycomb")
+  @empty_bucket Valimc.Protocol.Data.item("bucket")
   @end_crystal Valimc.Protocol.Data.item("end_crystal")
   @armor_stand Valimc.Protocol.Data.item("armor_stand")
   @mud Valimc.Data.Blocks.default_state("mud")
@@ -87,6 +100,32 @@ defmodule Valimc.Player.Placement do
     state.life_stage == :alive and Protection.protected?(state.player.uuid, position) and
       Mining.reachable?(state, position) and
       Valimc.Living.Interaction.valid_hit?(position, cursor)
+  end
+
+  # What would have built past the world's top or bottom, and did not, is told
+  # why (`wasBlockPlacementAttempt`).
+  defp limited(state, %{face: face, position: {_, y, _}}, stack) when face in 0..1 do
+    {low, height} = Valimc.World.Dimension.bounds(state.player.dimension)
+    top = low + height - 1
+
+    message =
+      cond do
+        face == 1 and y >= top -> Protection.limit_message(:above, top)
+        face == 0 and y <= low -> Protection.limit_message(:below, low)
+        true -> nil
+      end
+
+    if message != nil and builds?(stack) and not Valimc.Player.Cooldowns.active?(state, stack),
+      do: send_packets(state, [message])
+  end
+
+  defp limited(_state, _request, _stack), do: :ok
+
+  defp builds?(nil), do: false
+
+  defp builds?(stack) do
+    Rules.block_item?(stack.item_id) or Valimc.World.Portal.Items.lighter?(stack) or
+      (Buckets.bucket?(stack) and stack.item_id != @empty_bucket)
   end
 
   # What transforms a block counts on the block as it was too, `state`.
@@ -434,7 +473,7 @@ defmodule Valimc.Player.Placement do
         state = counted(state, command)
         splash(state, request.position)
         GameEvents.emit_at(:fluid_place, request.position)
-        Valimc.Player.Hand.fill(state, request.hand, ItemStack.new("glass_bottle"))
+        Valimc.Player.Hand.consume(state, request.hand)
       else
         _ -> CreativeInventory.resync_inventory(state)
       end
@@ -500,6 +539,7 @@ defmodule Valimc.Player.Placement do
   end
 
   defp run(state, %{kind: :correction, request: request}) do
+    limited(state, request, Inventory.held(state.inventory, request.hand))
     state = CreativeInventory.resync_inventory(state)
     acknowledge(state, request)
   end
@@ -703,6 +743,7 @@ defmodule Valimc.Player.Placement do
         Noise.make_at(state.player, :block_place, position, block)
         counted(state, command)
       else
+        limited(state, command.request, command.stack)
         state
       end
 
@@ -959,6 +1000,7 @@ defmodule Valimc.Player.Placement do
 
   @doc "The portal item's use ended (`Valimc.World.Portal.Items`): it wears and is acknowledged."
   def ignited(state, command, outcome, after_ack) do
+    if match?({:refused, _}, outcome), do: limited(state, command.request, command.stack)
     state = Valimc.World.Portal.Items.used(state, command, outcome)
     send_packets(state, [Packets.ack(command.request.sequence) | after_ack])
     state

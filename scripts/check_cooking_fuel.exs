@@ -8,7 +8,7 @@ true =
     raw["data_version"] == Valimc.Data.Version.data_version() and
     raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
-true = length(raw["callbacks"]) == 79_584
+true = length(raw["callbacks"]) == 48 * Valimc.Protocol.ItemTypes.count()
 
 for row <- raw["callbacks"] do
   stack =

@@ -249,6 +249,7 @@ impl Tracker {
             self.teleport_delay = 0;
             self.base = position;
             self.rotation = rotation;
+            self.head = angle(seen.head_yaw);
             entry(out, id, ids.position_sync, |p| {
                 varint(p, id as u32);
                 // PositionPath.Type.LINEAR, then the final position.
@@ -258,6 +259,7 @@ impl Tracker {
                 }
                 p.extend_from_slice(&(seen.yaw as f32).to_be_bytes());
                 p.extend_from_slice(&(seen.pitch as f32).to_be_bytes());
+                p.extend_from_slice(&(seen.head_yaw as f32).to_be_bytes());
                 p.push(ground);
             });
         } else if moved {
@@ -462,8 +464,12 @@ mod tests {
         let mut out = Vec::new();
         let mut s = seen(0.5);
         s.on_ground = false;
+        s.head_yaw = 90.0;
         t.tick(9, &s, &[], &IDS, &mut out);
-        assert_eq!(packets(&out)[0].1, 3);
+        // It tells the head too, which then needs no packet of its own.
+        let sent = packets(&out);
+        assert_eq!((sent.len(), sent[0].1, t.head), (1, 3, 64));
+        assert_eq!(sent[0].2[34..], [0x42, 0xb4, 0, 0, 0]);
         out.clear();
         t.tick(9, &seen(20.0), &[], &IDS, &mut out);
         assert_eq!(packets(&out)[0].1, 3);

@@ -12,6 +12,7 @@ rows =
       z: row["z"],
       yaw: row["yaw"],
       pitch: row["pitch"],
+      head_yaw: row["head_yaw"],
       on_ground: row["ground"]
     }
 

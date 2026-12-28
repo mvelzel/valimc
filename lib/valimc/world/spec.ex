@@ -193,20 +193,13 @@ defmodule Valimc.World.Spec do
   def settings(%__MODULE__{settings: settings}), do: settings || GenSettings.legacy(:flat)
 
   @doc """
-  What the client learns about `dimension` in its spawn information: the hashed
-  seed (`BiomeManager.obfuscateSeed`: the first eight bytes of the SHA-256 of
-  the seed, both little-endian) and whether it is flat. ValiMC's flat profile
-  has no seed (0) in the overworld; the Nether and the End have the world's.
+  Whether clients learn that `dimension` is flat, which lowers its horizon.
+  ValiMC's flat profile is.
   """
-  def client_info(%__MODULE__{settings: nil}, :overworld), do: {0, true}
+  def flat?(%__MODULE__{settings: nil}, :overworld), do: true
 
-  def client_info(%__MODULE__{settings: settings}, :overworld),
-    do: {hashed(settings["seed"]), GenSettings.overworld(settings)["type"] == "minecraft:flat"}
+  def flat?(%__MODULE__{settings: settings}, :overworld),
+    do: GenSettings.overworld(settings)["type"] == "minecraft:flat"
 
-  def client_info(%__MODULE__{seed: seed}, _dimension), do: {hashed(seed), false}
-
-  defp hashed(seed) do
-    <<hashed::little-signed-64, _::binary>> = :crypto.hash(:sha256, <<seed::little-signed-64>>)
-    hashed
-  end
+  def flat?(%__MODULE__{}, _dimension), do: false
 end

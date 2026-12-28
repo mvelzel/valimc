@@ -493,17 +493,20 @@ defmodule Valimc.CommandConnectionTest do
     assert values["minecraft:tnt_explosion_drop_decay"] == "false"
     assert values["minecraft:random_tick_speed"] == "3"
 
-    # The screen sets rules; an unknown one and a bad value are skipped.
+    # The screen sets rules; one of an experiment and a bad value are skipped.
     entries = [
       {"minecraft:immediate_respawn", "true"},
-      {"minecraft:no_such_rule", "true"},
+      {"minecraft:max_minecart_speed", "9"},
       {"minecraft:random_tick_speed", "-4"},
       {"minecraft:limited_crafting", "true"}
     ]
 
     Client.send_packet(client, :play, "set_game_rule", [
       Wire.varint(length(entries)),
-      for({key, value} <- entries, do: [Wire.string(key), Wire.string(value)])
+      for {rule, value} <- entries do
+        id = Valimc.Data.BuiltinRegistries.id("minecraft:game_rule", rule)
+        [Wire.varint(id), Wire.string(value)]
+      end
     ])
 
     {<<11, 1.0::float-32>>, client} = Client.await(client, :play, "game_event")

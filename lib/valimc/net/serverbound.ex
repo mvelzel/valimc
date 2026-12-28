@@ -7,16 +7,17 @@ defmodule Valimc.Net.Serverbound do
   alias Valimc.Session.ChatWindow
   alias Valimc.Text.Identifier
 
-  alias Valimc.Net.{LoginFlow, Welcome}
+  alias Valimc.Net.{Address, LoginFlow, Welcome}
 
   import Valimc.Protocol.Codec,
     only: [send_packets: 2, crypt_bytes: 3, reject: 2]
 
   def handle_packet(%{phase: :handshake} = state, 0, payload) do
     {version, payload} = Wire.take_varint(payload)
-    {_host, payload} = Wire.take_string(payload, 255)
+    {host, payload} = Wire.take_string(payload, 1024)
     <<_port::16, payload::binary>> = payload
     {intent, <<>>} = Wire.take_varint(payload)
+    if not Address.accepted?(host), do: throw({:disconnect, :connection_rejected})
 
     case intent do
       1 ->

@@ -44,14 +44,28 @@ defmodule Valimc.HandUseConnectionTest do
   end
 
   defp use_on(player, position, face \\ 1) do
+    send_use(player, position, face)
+    synced(player)
+  end
+
+  # What the server says until it acknowledges a use.
+  defp messages(client) do
+    {id, body, client} = Client.read(client)
+
+    case Valimc.Protocol.Data.name(:play, :clientbound, id) do
+      "block_changed_ack" -> []
+      "system_chat" -> [body | messages(client)]
+      _ -> messages(client)
+    end
+  end
+
+  defp send_use(player, position, face \\ 1) do
     Client.send_packet(player.client, :play, "use_item_on", [
       Wire.varint(0),
       Wire.position(position),
       <<face, 0.5::float-32, 0.25::float-32, 0.5::float-32, 0, 0>>,
       Wire.varint(1)
     ])
-
-    synced(player)
   end
 
   defp use_item(player, yaw \\ 0.0, pitch \\ 0.0) do
@@ -160,7 +174,13 @@ defmodule Valimc.HandUseConnectionTest do
     assert TestBlocks.get(at) == Blocks.default_state("mud")
     assert held(player) == ItemStack.new("glass_bottle")
 
-    hold(player, nil)
+    # It leaves what it says it does.
+    TestBlocks.set(at, Blocks.default_state("dirt"))
+    hold(player, %{bottle | removed: MapSet.new(["minecraft:use_remainder"])})
+    player = use_on(player, at, 4)
+    assert TestBlocks.get(at) == Blocks.default_state("mud")
+    assert held(player) == nil
+
     ground = {x, y + 1, z}
     dot = %{"north" => "none", "south" => "none", "east" => "none", "west" => "none"}
     cross = Map.new(dot, fn {side, _} -> {side, "side"} end)
@@ -337,6 +357,33 @@ defmodule Valimc.HandUseConnectionTest do
     player = act(player, "release_use_item", {0, 0, 0})
     assert state(player).active_use == nil
     assert held(player) == spyglass
+
+    use_item(player)
+    player = synced(player)
+    assert %{kind: :spyglass} = state(player).active_use
+    player = act(player, "cancel_use_item", {0, 0, 0})
+    assert state(player).active_use == nil
+  end
+
+  test "what would build above the world's top says how high that is" do
+    stone = ItemStack.new("stone")
+    player = join(:survival, %{36 => stone})
+    {x, _, z} = player.at
+    TestConn.replace(player.pid, &put_in(&1.player.y, 318.0))
+    top = {x, 319, z}
+    put(top, Blocks.default_state("stone"))
+
+    told = fn stack ->
+      hold(player, stack)
+      send_use(player, top)
+      messages(player.client)
+    end
+
+    limit = Valimc.Admin.Protection.limit_message(:above, 319) |> elem(1) |> IO.iodata_to_binary()
+    assert told.(stone) == [limit]
+    assert told.(ItemStack.new("flint_and_steel")) == [limit]
+    assert told.(ItemStack.new("stick")) == []
+    assert TestBlocks.get(top) == Blocks.default_state("stone")
   end
 
   test "a compass follows the lodestone it was used on until that is gone" do
