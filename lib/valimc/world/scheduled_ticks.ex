@@ -188,7 +188,7 @@ defmodule Valimc.World.ScheduledTicks do
     frozen =
       Enum.reduce(cold, ticks.frozen, fn {chunk, list}, acc ->
         list = Enum.sort(list)
-        Map.put(acc, chunk, {:frozen, length(list), :erlang.term_to_binary(list)})
+        Map.put(acc, chunk, packed(list))
       end)
 
     # The index keeps only unfrozen ticks.
@@ -309,8 +309,7 @@ defmodule Valimc.World.ScheduledTicks do
             acc
             | containers: Map.delete(acc.containers, chunk),
               index: Map.drop(acc.index, for({_, _, _, p, b} <- list, do: {p, b})),
-              frozen:
-                Map.put(acc.frozen, chunk, {:frozen, length(list), :erlang.term_to_binary(list)})
+              frozen: Map.put(acc.frozen, chunk, packed(list))
           }
         end)
     end
@@ -340,6 +339,8 @@ defmodule Valimc.World.ScheduledTicks do
     end)
   end
 
+  defp packed(list), do: {:frozen, length(list), :erlang.term_to_binary(list)}
+
   # A container's entries in order, frozen or not.
   defp entries({:frozen, _, binary}), do: :erlang.binary_to_term(binary)
   defp entries(container), do: :gb_sets.to_list(container)
@@ -365,7 +366,8 @@ defmodule Valimc.World.ScheduledTicks do
 
   @doc """
   The ticks of a section's `{:ticks, _}` records, in vanilla order across
-  chunks (due, then priority; each chunk's own order is kept).
+  chunks (due, then priority; each chunk's own order is kept), frozen: a chunk's
+  thaw as it ticks.
   """
   def from_records(records) do
     entries =
@@ -375,7 +377,19 @@ defmodule Valimc.World.ScheduledTicks do
         do: {pos, block, due, priority}
       )
       |> Enum.sort_by(fn {_, _, due, priority} -> {due, priority} end)
+      |> Enum.uniq_by(fn {pos, block, _, _} -> {pos, block} end)
+      |> Enum.with_index(fn {pos, block, due, priority}, n -> {due, priority, n, pos, block} end)
 
-    %{schedule_all(new(), entries) | shift: Map.get(records, {:ticks, :shift}, 0)}
+    frozen =
+      entries
+      |> Enum.group_by(fn {_, _, _, {x, _, z}, _} -> {x >>> 4, z >>> 4} end)
+      |> Map.new(fn {chunk, list} -> {chunk, packed(list)} end)
+
+    %{
+      new()
+      | frozen: frozen,
+        sequence: length(entries),
+        shift: Map.get(records, {:ticks, :shift}, 0)
+    }
   end
 end

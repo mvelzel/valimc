@@ -30,7 +30,7 @@ defmodule Valimc.Entity.Tracking do
   (`stills`) and tick only once their view changed: a wall of frames costs a
   tick nothing.
   """
-  alias Valimc.Entity.{Hanging, NativeBody, NativeMobs, Sheet, Tracker, View}
+  alias Valimc.Entity.{Hanging, NativeBody, NativeMobs, Shared, Sheet, Tracker, View}
   alias Valimc.Protocol.Packets
 
   defstruct trackers: %{},
@@ -186,6 +186,21 @@ defmodule Valimc.Entity.Tracking do
     if :erts_debug.same(tracking.last, views) and :erts_debug.same(tracking.players, player_views),
       do: :same,
       else: {:rebased, %{tracking | last: views, players: player_views}}
+  end
+
+  @doc """
+  A tracking that came in a message with a store: what it and the store's views,
+  `views` before and `shared` after `Valimc.Entity.Shared.bodies/1`, have alike is
+  one term again.
+  """
+  def shared(%__MODULE__{} = tracking, views, shared) do
+    natives =
+      Map.new(tracking.natives, fn {id, stub} ->
+        {id, %{stub | shown: Shared.term(stub.shown)}}
+      end)
+
+    last = if tracking.last === views, do: shared, else: Shared.bodies(tracking.last)
+    %{tracking | natives: natives, last: last}
   end
 
   defp quiet(%{events: [_ | _]} = view), do: %{view | events: []}
@@ -366,9 +381,11 @@ defmodule Valimc.Entity.Tracking do
         {id, tracker}, acc ->
           case views do
             %{^id => view} ->
-              if MapSet.member?(pending, id) or MapSet.member?(simulated, view.chunk),
-                do: tick_one(acc, id, tracker, view),
-                else: acc
+              if MapSet.member?(pending, id) or
+                   (not Tracker.idle?(tracker, tracking.tick) and
+                      MapSet.member?(simulated, view.chunk)),
+                 do: tick_one(acc, id, Tracker.counted(tracker, tracking.tick), view),
+                 else: acc
 
             _ ->
               acc

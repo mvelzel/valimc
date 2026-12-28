@@ -17,6 +17,8 @@ defmodule Valimc.World.ItemStep do
   stepped over published rows and the current border, those the kernel could
   not step left out.
   """
+  def steps([]), do: []
+
   def steps(items) do
     for {:ok, item} <- run(Valimc.World.View.new(), items, Valimc.World.Clock.border_snapshot()),
         ItemMotionState.valid?(item.motion),
@@ -29,6 +31,8 @@ defmodule Valimc.World.ItemStep do
   its `target` (nil when it follows no player), jumping at random in lava;
   `first` on its first tick.
   """
+  def orb_steps([]), do: []
+
   def orb_steps(orbs) do
     for {:ok, orb} <-
           run_orbs(Valimc.World.View.new(), orbs, Valimc.World.Clock.border_snapshot()),

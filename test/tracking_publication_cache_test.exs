@@ -51,6 +51,31 @@ defmodule Valimc.TrackingPublicationCacheTest do
     end)
   end
 
+  test "a tracker left alone while its entity rests sends what one ticked every tick does" do
+    for type <- ["minecraft:minecart", "minecraft:arrow", "minecraft:cow"] do
+      {store, id, tracking} = create(type)
+      here = MapSet.new([{0, 0}])
+      :rand.seed(:exsss, {5, 6, 7})
+
+      Enum.reduce(1..900, {tracking, tracking, store.views}, fn tick, {rests, ticks, views} ->
+        views =
+          if :rand.uniform(45) == 1 do
+            {x, y, z} = views[id].at
+            put_in(views[id].at, {x + :rand.uniform(3) / 100, y, z})
+          else
+            views
+          end
+
+        # One whose view may have changed is ticked, whatever its interval.
+        ticks = %{ticks | pending: MapSet.new([id])}
+        {rests, a} = pass(rests, views, tick, here)
+        {ticks, b} = pass(ticks, views, tick, here)
+        assert a == b, "#{type} at #{tick}"
+        {rests, ticks, views}
+      end)
+    end
+  end
+
   test "moves, data, colliders, a new tracker and removal rewrite the rows they touch" do
     # A native shulker, as an owner's is; its section changes it.
     {store, id, tracking} =

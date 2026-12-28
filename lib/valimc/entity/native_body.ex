@@ -17,7 +17,7 @@ defmodule Valimc.Entity.NativeBody do
   resource, never through this row.
   """
   alias Valimc.Data.Float32
-  alias Valimc.Entity.{Body, Mob, Tags}
+  alias Valimc.Entity.{Body, Mob, Shared, Tags}
   alias Valimc.Protocol.{BossPackets, EntityPackets, Packets}
 
   defstruct [
@@ -61,7 +61,7 @@ defmodule Valimc.Entity.NativeBody do
 
   @doc "A new row over `previous`: a nil `shown` keeps what was shown."
   def merge(%__MODULE__{shown: nil} = row, %__MODULE__{shown: shown}), do: %{row | shown: shown}
-  def merge(%__MODULE__{} = row, _previous), do: row
+  def merge(%__MODULE__{} = row, _previous), do: %{row | shown: Shared.term(row.shown)}
 
   @doc """
   The physical box at `{x, y, z}` (`Body.box/2`): a shulker's opens with its

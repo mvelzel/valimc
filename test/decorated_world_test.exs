@@ -126,8 +126,12 @@ defmodule Valimc.DecoratedWorldTest do
            end) == parts.post_processing
 
     # One record per chunk holds its ticks (VMC-077w).
-    assert Enum.sort(Map.keys(stored.ticks.index)) ==
-             Enum.sort(for {p, b, _, _} <- parts.ticks, do: {p, b})
+    waiting =
+      for chunk <- ScheduledTicks.chunks(stored.ticks),
+          {_, _, position, block} <- ScheduledTicks.chunk_record(stored.ticks, chunk),
+          do: {position, block}
+
+    assert Enum.sort(waiting) == Enum.sort(for {p, b, _, _} <- parts.ticks, do: {p, b})
 
     # The scheduler dropped the proto chunks the region made durable.
     Valimc.TestWait.until(fn ->
@@ -141,7 +145,7 @@ defmodule Valimc.DecoratedWorldTest do
     assert ScheduledTicks.size(ticks) == length(parts.ticks)
 
     for {position, state, 0, 0} <- Enum.take(parts.ticks, 50),
-        do: assert(Map.has_key?(ticks.index, {position, state}))
+        do: assert(ScheduledTicks.scheduled?(ticks, position, state))
 
     # The region serves the blocks of the full chunks.
     {:ok, blocks} = World.Blocks.new(@key, %{}, parts.columns)

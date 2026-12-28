@@ -196,6 +196,10 @@ defmodule Valimc.World.Blocks do
   @doc "The states of the box `min..max` in this region, x fastest, then y, then z."
   def read_box(%__MODULE__{} = blocks, min, max), do: Native.read_box(blocks.ref, min, max)
 
+  @doc "Whether a block here may be a portal's; most sections hold none, and need not look."
+  def portals?(%__MODULE__{} = blocks),
+    do: Native.region_may_hold_portals(blocks.ref) != {:ok, false}
+
   @doc "A `position => block` map; out-of-region positions read the base profile."
   def get_many(%__MODULE__{} = blocks, positions) do
     positions = Enum.uniq(positions)

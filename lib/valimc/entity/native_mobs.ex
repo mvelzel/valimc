@@ -84,6 +84,28 @@ defmodule Valimc.Entity.NativeMobs do
   def age(%__MODULE__{ref: ref}, tick, budget, min_y),
     do: Native.mob_section_age_tick(ref, tick, budget, min_y * 1.0)
 
+  @doc """
+  What `age/4` tells of several sections in one call, `calls` each by its key
+  with the mask of its chunks that owe a tick: `%{key => told}`, without those
+  of which there is nothing to tell.
+  """
+  def age_all([], _tick, _min_y), do: %{}
+
+  def age_all(calls, tick, min_y) do
+    told =
+      for({_, %__MODULE__{ref: ref}, mask} <- calls, do: {ref, mask})
+      |> Native.mob_sections_age(tick, min_y * 1.0)
+
+    by_place(calls, told, 0, %{})
+  end
+
+  defp by_place(_calls, [], _at, all), do: all
+
+  defp by_place([{key, _, _} | calls], [{at, told} | rest], at, all),
+    do: by_place(calls, rest, at + 1, Map.put(all, key, told))
+
+  defp by_place([_ | calls], told, at, all), do: by_place(calls, told, at + 1, all)
+
   @doc "A native mob's row as it is now, its position and idle and lived counts."
   def body(%__MODULE__{ref: ref}, id) do
     {position, row, idle, lived} = Native.mob_section_body(ref, id)

@@ -423,7 +423,11 @@ defmodule Valimc.World.Section.Items do
     # A native mob's section renewed the cooldowns of those on cooldown and
     # names the touch of one off it (VMC-081d).
     {natives, others} = Enum.split_with(local, &Map.get(&1, :native, false))
-    {others, travel} = EntityPortals.contacts(others, entries, read, free)
+
+    {others, travel} =
+      if others != [] and Blocks.portals?(state.blocks),
+        do: EntityPortals.contacts(others, entries, read, free),
+        else: {others, nil}
 
     native =
       if free,

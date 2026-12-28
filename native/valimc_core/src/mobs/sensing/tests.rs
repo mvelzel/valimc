@@ -323,6 +323,43 @@ fn nearest_takes_the_first_closest_that_passes() {
 }
 
 #[test]
+fn a_section_misses_no_player_with_its_near_ones_alone() {
+    let facts = fixture();
+    let (physics, states) = physics();
+    let blocks = scene();
+    let level = Level::new(
+        &blocks,
+        &Unknown,
+        &facts,
+        &physics,
+        &states,
+        LegacyRandom::new(1),
+    );
+    // Every 37 blocks along a line past the section `0..128`.
+    let players: Vec<SensedPlayer> = (0..40u8)
+        .map(|n| player(n + 1, [n as f64 * 37.0 - 700.0, 64.0, n as f64 * 3.0]))
+        .collect();
+    let all: Sensing = Sensing::new(players.into(), vec![], vec![]);
+    let mut near: Sensing = Sensing::new(all.players.clone(), vec![], vec![]);
+    near.around([0.0, 0.0, 128.0, 128.0]);
+    let count = |range| near.players_near([5.0, 64.0, 5.0], range).count();
+    assert!(count(128.0) < 12);
+    // No list is long enough for a wider look.
+    assert_eq!(count(129.0), 40);
+    for range in [-1.0, 1.0, 16.0, 64.0, 128.0, 300.0] {
+        // (The last two stand outside the area.)
+        for x in [0.0, 64.0, 128.0, -90.0, 400.0] {
+            let at = [x, 64.0, 60.0];
+            let mut c = Conditions::new(false);
+            c.sight = false;
+            c.range = range;
+            let found = |s: &Sensing| nearest_player(&level, s, &mut me(at), &c, at).map(|p| p.id);
+            assert_eq!(found(&near), found(&all), "{range} from {x}");
+        }
+    }
+}
+
+#[test]
 fn grid_queries_equal_linear_ones_after_resensing() {
     let facts = fixture();
     let (physics, states) = physics();

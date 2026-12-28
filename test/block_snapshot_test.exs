@@ -10,6 +10,23 @@ defmodule Valimc.BlockSnapshotTest do
   alias Valimc.Data.Blocks, as: BlockRegistry
   alias Valimc.World.Blocks
 
+  test "a section tells whether it may hold a portal" do
+    {:ok, blocks} = Blocks.new({0, 0})
+    # One that does not count its blocks may hold any.
+    assert Blocks.portals?(blocks)
+    portals = Valimc.World.Portal.Contact.states()
+    Blocks.counted_states(blocks, %{contact: [], portal: portals, daylight: [], beacon: []})
+    refute Blocks.portals?(blocks)
+
+    for name <- ~w(nether_portal end_portal end_gateway) do
+      before = Blocks.get(blocks, {3, 70, 3})
+      :ok = Blocks.put(blocks, %{{3, 70, 3} => BlockRegistry.default_state(name)})
+      assert Blocks.portals?(blocks)
+      :ok = Blocks.put(blocks, %{{3, 70, 3} => before})
+      refute Blocks.portals?(blocks)
+    end
+  end
+
   test "a snapshot reads as the store did when it was published" do
     {:ok, blocks} = Blocks.new({0, 0})
     stone = BlockRegistry.default_state("stone")

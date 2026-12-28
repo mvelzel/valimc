@@ -34,7 +34,7 @@ defmodule Valimc.World.RegionData do
   }
 
   alias Valimc.Entity.{Body, Publication, Store, ExperienceOrbs, Tracking, ItemMerges}
-  alias Valimc.Entity.{Display, EntityData, NativeBody, Projectile, Tags}
+  alias Valimc.Entity.{Display, EntityData, NativeBody, Projectile, Shared, Tags}
   alias Valimc.Native
   alias Valimc.World.ContainerSpills
 
@@ -500,9 +500,10 @@ defmodule Valimc.World.RegionData do
   @doc """
   The entity phase (`item_tick/2`) up to the mobs' turns: `{state, step}`,
   with `step` `{:moving, left}` where the entities move; `mob_turns/1` and
-  `after_mobs/4` go on from there.
+  `after_mobs/4` go on from there. `aged` is what the mobs' timers told where
+  they ran already (`ageing/1`), else nil.
   """
-  def before_mobs(state, now) do
+  def before_mobs(state, now, aged \\ nil) do
     state = travel_item(state)
 
     state =
@@ -514,7 +515,23 @@ defmodule Valimc.World.RegionData do
           ),
         else: state
 
-    if Tickets.simulating?(state.tickets), do: simulate_items(state, now), else: {state, :idle}
+    if Tickets.simulating?(state.tickets),
+      do: simulate_items(state, now, aged),
+      else: {state, :idle}
+  end
+
+  @doc """
+  The native mobs whose timers run this tick with the mask of their chunks,
+  for `NativeMobs.age_all/3`, or nil: there are none, they wait or may yet, or
+  their chunks owe more than this tick.
+  """
+  def ageing(%{entities: entities} = state) do
+    native = entities.store.native
+
+    if native != nil and entities.simulate and entities.age_debt == %{} and
+         entities.dropped == [] and entities.portal == nil and
+         Tickets.simulating?(state.tickets) and not planning?(state),
+       do: {state.key, native, mask(state, :simulated)}
   end
 
   @doc "`{state, call | nil}`: the mobs' turns this tick, for `Valimc.World.MobTurns`."
@@ -558,7 +575,7 @@ defmodule Valimc.World.RegionData do
       )
   end
 
-  defp simulate_items(state, now) do
+  defp simulate_items(state, now, aged) do
     # A planning worker's result replaces the item map, so ageing waits while one
     # runs; the skipped ticks are owed and applied at once, so despawn timing
     # never stalls.
@@ -584,7 +601,7 @@ defmodule Valimc.World.RegionData do
             ready,
             elem(Valimc.World.Dimension.bounds(state.dimension), 0),
             state.game_tick,
-            if(owed === ready, do: mask(state, :simulated))
+            aged || if(owed === ready, do: mask(state, :simulated))
           ),
         else: {nil, []}
 
@@ -610,12 +627,10 @@ defmodule Valimc.World.RegionData do
 
       {state, {:moving, left}}
     else
-      state =
-        if state.entities.simulate,
-          do: %{state | entities: %{state.entities | age_debt: owed}},
-          else: state
-
-      {state, :waited}
+      # What the mobs' timers told already holds, whatever waits.
+      store = Store.aged(state.entities.store, aged || [])
+      debt = if state.entities.simulate, do: owed, else: state.entities.age_debt
+      {%{state | entities: %{state.entities | store: store, age_debt: debt}}, :waited}
     end
   end
 
@@ -3416,6 +3431,22 @@ defmodule Valimc.World.RegionData do
         jobs: Jobs.watch(state.jobs),
         generation: generation
     }
+  end
+
+  @doc """
+  A section that came in a message, whose terms were written out as often as they
+  are referred to: what its mobs have alike is one term again (`Entity.Shared`).
+  """
+  def shared(%{entities: %{store: store, tracking: tracking} = entities} = state) do
+    views = Shared.bodies(store.views)
+
+    entities = %{
+      entities
+      | store: %{store | entries: Shared.bodies(store.entries), views: views},
+        tracking: Tracking.shared(tracking, store.views, views)
+    }
+
+    %{state | entities: entities}
   end
 
   # Commit, send and wait until the frames are appended, then checkpoint

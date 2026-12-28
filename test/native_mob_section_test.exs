@@ -85,6 +85,46 @@ defmodule Valimc.NativeMobSectionTest do
     assert push.(-1.0) == {true, -0.5 + force}
   end
 
+  test "the timers of several sections in one call tell what each tells alone" do
+    Valimc.Entity.MobFacts.install!()
+    {:ok, body} = Body.new("minecraft:cow")
+
+    # The second section's cow dies, the third's chunk does not tick.
+    make = fn ->
+      for {x, id} <- [{0, 1}, {2, 2}, {4, 3}] do
+        ref = Native.mob_section_new(x, 0)
+        at = {x * 128 + 1.5, 64.0, 2.5}
+        Native.mob_section_insert(ref, [{id, Store.body_record(body, <<id::128>>, at)}], true)
+        if id != 1, do: {:ok, _} = Native.mob_section_kill(ref, id)
+        {ref, if(id == 3, do: 0, else: 1)}
+      end
+    end
+
+    {alone, together} = {make.(), make.()}
+    keys = [:first, :second, :third]
+
+    calls =
+      for {key, {ref, mask}} <- Enum.zip(keys, together),
+          do: {key, %Valimc.Entity.NativeMobs{ref: ref}, mask}
+
+    told =
+      for tick <- 1..21 do
+        each =
+          for {key, {ref, mask}} <- Enum.zip(keys, alone),
+              told = Native.mob_section_age_tick(ref, tick, mask, -64.0),
+              told != [],
+              into: %{},
+              do: {key, told}
+
+        assert Valimc.Entity.NativeMobs.age_all(calls, tick, -64) == each
+        each
+      end
+
+    # Its poof, then its end.
+    assert [%{second: [{2, _, [_], false}]}, %{second: [{2, _, _, true}]}] =
+             told |> Enum.drop(1) |> Enum.filter(&(&1 != %{})) |> Enum.take(2)
+  end
+
   test "which places have a mob near them is what their positions say" do
     Valimc.Entity.MobFacts.install!()
     {:ok, body} = Body.new("minecraft:cow")

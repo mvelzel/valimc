@@ -207,8 +207,7 @@ fn players(t: &mut Turn) {
     let pos = t.pos();
     let mut near: Vec<(f64, Ref)> = t
         .sensing
-        .players
-        .iter()
+        .players_near(pos, range)
         .map(|p| (sensing::distance_sq(pos, p.position), p))
         .filter(|(d, p)| p.mode != GameMode::Spectator && *d < range * range)
         .map(|(d, p)| (d, Entity::<Extra>::Player(p).reference()))

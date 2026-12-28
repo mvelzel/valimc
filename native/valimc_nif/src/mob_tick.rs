@@ -36,6 +36,7 @@ use crate::mob_section_level::{self, LevelEnv};
 use crate::mob_term;
 use crate::physics::{self as physics_nif, SnapshotArc, Vec3, View};
 use crate::region::Region;
+use crate::share::{Helpers, share};
 use rustler::{Atom, Encoder, Env, LocalPid, NifResult, ResourceArc, Term};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -1254,6 +1255,21 @@ fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResu
             .collect();
         physics_nif::union(&boxes).map(|b| b.inflate(66.0))
     };
+    // The players its mobs may touch, and those that stand in it with whom
+    // they touch: their places among all, and their boxes.
+    let [x, z] = [key.0, key.1].map(|k| (k * 128) as f64);
+    let (touching, pushers): (Vec<usize>, Vec<Pusher>) = pushers
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            let b = &p.bbox;
+            reach.is_some_and(|reach| b.intersects(&reach))
+                || b.min[0] < x + 136.0
+                    && b.max[0] > x - 8.0
+                    && b.min[2] < z + 136.0
+                    && b.max[2] > z - 8.0
+        })
+        .unzip();
     // The group's native solids within reach that take no turn here.
     if let Some(reach) = reach {
         let mut add = |section: &MobSection| {
@@ -1428,6 +1444,9 @@ fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResu
         SectionAi::begin(ctx, &mut level, players, extras.items, mobs, &guest)
     };
     ai.sensing.holders = holders;
+    // (Guests and those that move away are within this too.)
+    ai.sensing
+        .around([x - 64.0, z - 64.0, x + 192.0, z + 192.0]);
     for id in held {
         if let Some(slot) = inner.section.get_mut(id) {
             let held = Effect::Own {
@@ -1491,7 +1510,10 @@ fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResu
     let ours = claims.iter().map(tickets).collect();
     *res.notes.lock().map_err(|_| bad())? = ms::Notes { claims, held };
     res.noted.store(noted, Ordering::Release);
-    let crammed = crammed.into_iter().map(|(p, n)| (uuids[p], n)).collect();
+    let crammed = crammed
+        .into_iter()
+        .map(|(p, n)| (uuids[touching[p]], n))
+        .collect();
     Ok(Turned {
         random,
         crammed,
@@ -1845,7 +1867,48 @@ fn mob_section_age_tick<'a>(
                 .collect(),
         ),
     };
-    let aged = tick::age(&mut inner.section, &owed, tick, min_y - 64.0);
+    Ok(aged(env, &rules, &mut inner, &owed, (tick, min_y))?.encode(env))
+}
+
+/// `mob_section_age_tick` for the sections of a group, each with the mask of
+/// its chunks that owe a tick (VMC-100): what it tells, by a section's place in
+/// `sections`, of those only where it tells anything.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn mob_sections_age<'a>(
+    env: Env<'a>,
+    sections: Vec<(ResourceArc<MobSectionRes>, u64)>,
+    tick: Option<i64>,
+    min_y: f64,
+) -> NifResult<Vec<(usize, Vec<Term<'a>>)>> {
+    let rules = ms::rules()?;
+    let mut out = Vec::new();
+    for (i, (res, mask)) in sections.iter().enumerate() {
+        let mut inner = ms::owned(env, res)?;
+        let (at, mask) = (inner.section.section, *mask);
+        let told = aged(
+            env,
+            &rules,
+            &mut inner,
+            &Owed::One { at, mask },
+            (tick, min_y),
+        )?;
+        if !told.is_empty() {
+            out.push((i, told));
+        }
+    }
+    Ok(out)
+}
+
+/// The timers of a section for a game tick over a floor: `{id, row | nil,
+/// events, done}` of each mob with something to tell.
+fn aged<'a>(
+    env: Env<'a>,
+    rules: &Rules,
+    inner: &mut ms::Inner,
+    owed: &Owed,
+    (tick, min_y): (Option<i64>, f64),
+) -> NifResult<Vec<Term<'a>>> {
+    let aged = tick::age(&mut inner.section, owed, tick, min_y - 64.0);
     let mut out = Vec::new();
     for a in aged {
         let slot = inner.section.peek_kept(a.id).ok_or_else(bad)?;
@@ -1857,16 +1920,16 @@ fn mob_section_age_tick<'a>(
             && (slot
                 .row
                 .as_ref()
-                .is_none_or(|k| !k.matches(&rules, ty, &slot.mob))
+                .is_none_or(|k| !k.matches(rules, ty, &slot.mob))
                 || !slot
                     .shown
                     .as_ref()
-                    .is_some_and(|s| publish::shows(&rules, ty, &slot.mob, s)));
+                    .is_some_and(|s| publish::shows(rules, ty, &slot.mob, s)));
         if !(row_changed || done || !a.events.is_empty()) {
             continue;
         }
         let row = if row_changed {
-            mob_term::encode(env, &ms::row(&rules, slot, false))?
+            mob_term::encode(env, &ms::row(rules, slot, false))?
         } else {
             rustler::types::atom::nil().encode(env)
         };
@@ -1874,13 +1937,13 @@ fn mob_section_age_tick<'a>(
             (
                 a.id,
                 row,
-                mob_term::encode(env, &ms::events_value(&rules, &a.events))?,
+                mob_term::encode(env, &ms::events_value(rules, &a.events))?,
                 done,
             )
                 .encode(env),
         );
     }
-    Ok(out.encode(env))
+    Ok(out)
 }
 
 /// Where redstone's entity contacts see a mob: one whose move out waits is
@@ -1942,6 +2005,9 @@ fn near_contacts(stores: &CellMap<(i32, i32), &ColumnStore>) -> Option<CellSet<(
     Some(near)
 }
 
+/// The sections whose mobs one thread looks at as fast as another starts.
+const LOOKED: usize = 40;
+
 /// The mobs of a group's sections (`{its mobs | nil, its region}`) as
 /// redstone's entity contacts see them, those only that touch a contact block
 /// (VMC-100): `[{count, packed}]` by section, each mob `<<min x, y, z, max x,
@@ -1971,28 +2037,42 @@ fn mobs_contacts<'a>(
         })
         .collect();
     let near = near_contacts(&stores);
-    sections
+    let held: Vec<(usize, &ResourceArc<MobSectionRes>)> = sections
         .iter()
-        .map(|(mobs, _)| {
-            let (mut n, mut out) = (0, Vec::new());
-            if let Some(mobs) = mobs.as_ref().filter(|_| !stores.is_empty()) {
-                let inner = ms::read(mobs)?;
-                let section = &inner.section;
-                let held = section.chunks();
-                let held = held.filter(|c| near.as_ref().is_none_or(|near| near.contains(c)));
-                let ids = section.in_chunks(held).into_iter();
-                let slots = ids.filter_map(|id| section.get(id));
-                for b in slots.filter_map(|slot| contact_box(&rules, slot)) {
-                    if touches(&stores, size, &b) {
-                        b.iter().for_each(|v| out.extend(v.to_be_bytes()));
-                        out.push(1);
-                        n += 1;
-                    }
-                }
+        .enumerate()
+        .filter_map(|(i, (mobs, _))| Some((i, mobs.as_ref()?)))
+        .filter(|_| !stores.is_empty())
+        .collect();
+    // They only read, so they look on as many threads as there is work for.
+    let helpers = Helpers::ask((held.len() / LOOKED).saturating_sub(1));
+    let met = share(helpers.0, held.len(), |next| {
+        let mut met = Vec::new();
+        while let Some((i, mobs)) = next().map(|at| held[at]) {
+            let inner = ms::read(mobs).ok()?;
+            let section = &inner.section;
+            let chunks = section.chunks();
+            let chunks = chunks.filter(|c| near.as_ref().is_none_or(|near| near.contains(c)));
+            let ids = section.in_chunks(chunks).into_iter();
+            let boxes = ids.filter_map(|id| contact_box(&rules, section.get(id)?));
+            let boxes: Vec<_> = boxes.filter(|b| touches(&stores, size, b)).collect();
+            if !boxes.is_empty() {
+                met.push((i, boxes));
             }
-            Ok((n, crate::bytes(env, out)))
-        })
-        .collect()
+        }
+        Some(met)
+    });
+    let met: Option<Vec<_>> = met.into_iter().collect();
+    let met = met.ok_or_else(|| ms::fail(crate::atoms::poisoned()))?;
+    let mut out = vec![(0, crate::bytes(env, Vec::new())); sections.len()];
+    for (i, boxes) in met.concat() {
+        let mut packed = Vec::with_capacity(boxes.len() * 49);
+        for b in &boxes {
+            b.iter().for_each(|v| packed.extend(v.to_be_bytes()));
+            packed.push(1);
+        }
+        out[i] = (boxes.len(), crate::bytes(env, packed));
+    }
+    Ok(out)
 }
 
 /// Mob `id`'s row (the store's `NativeBody`) as it is now, on demand.

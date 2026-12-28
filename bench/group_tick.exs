@@ -102,6 +102,17 @@ defmodule Bench.GroupTick do
     end
   end
 
+  # That group after 300 ticks, unless it joined another meanwhile.
+  def settled(uuids) do
+    {{pid, _} = owner, _} = group(uuids)
+    _ = ticks(owner, 300)
+
+    case group(uuids) do
+      {{^pid, _}, _} = same -> same
+      _ -> settled(uuids)
+    end
+  end
+
   defp epoch(%{sections: sections}) do
     with {_, section, _} <- sections |> :maps.iterator() |> :maps.next(),
          do: section.resource.epoch
@@ -147,8 +158,7 @@ uuids =
     end
   end
 
-{owner, sections} = Bench.GroupTick.group(uuids)
-_ = Bench.GroupTick.ticks(owner, 300)
+{owner, sections} = Bench.GroupTick.settled(uuids)
 ready = System.monotonic_time(:millisecond) - started
 IO.puts("#{sections} sections, ready in #{ready} ms, process #{System.pid()}")
 

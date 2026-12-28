@@ -1095,13 +1095,12 @@ impl<'t, 'w> Turn<'t, 'w> {
         let hooks = self.hooks;
         let (level, sensing, mut eyes) = self.split();
         let mobs = with_kinds(level, hooks, kinds, |select| sensing.mobs_in(select, b));
-        let candidates = sensing
-            .players
-            .iter()
-            .map(Entity::Player)
-            .filter(|&p| players(level, p))
-            .chain(mobs.into_iter().map(|i| Entity::Mob(sensing.mob_at(i))));
         with_conditions(level, targeting, |c| {
+            let candidates = sensing
+                .players_for(c, eyes.position())
+                .map(Entity::Player)
+                .filter(|&p| players(level, p))
+                .chain(mobs.into_iter().map(|i| Entity::Mob(sensing.mob_at(i))));
             sensing::nearest(level, &mut eyes, candidates, c, point).map(Seen::of)
         })
     }

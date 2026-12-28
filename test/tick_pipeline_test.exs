@@ -51,8 +51,27 @@ defmodule Valimc.TickPipelineTest do
 
     # Stored dues are relative to the shift, which a rebase moves.
     loaded = ScheduledTicks.from_records(Map.put(records, {:ticks, :shift}, 96))
+    # What is loaded stays off the heap until its chunk ticks.
+    assert loaded.containers == %{} and loaded.index == %{} and loaded.dirty == %{}
+    assert ScheduledTicks.size(loaded) == 1 and ScheduledTicks.scheduled?(loaded, {0, 0, 0}, 1)
     assert {[], _} = ScheduledTicks.take_due(loaded, 100, chunks)
     assert {[{{0, 0, 0}, 1}], _} = ScheduledTicks.take_due(loaded, 101, chunks)
+  end
+
+  test "loaded ticks run in the order they were stored in, across chunks" do
+    entries = for x <- 0..40, do: {{x, rem(x * 7, 5), 0}, 1, 3 + rem(x, 3), rem(x, 2)}
+    stored = ScheduledTicks.schedule_all(ScheduledTicks.new(), entries)
+    chunks = ScheduledTicks.chunks(stored)
+    records = Map.new(chunks, &{{:ticks, &1}, ScheduledTicks.chunk_record(stored, &1)})
+    loaded = ScheduledTicks.from_records(records)
+
+    for chunk <- chunks,
+        do: assert(ScheduledTicks.chunk_record(loaded, chunk) == records[{:ticks, chunk}])
+
+    {ran, left} = ScheduledTicks.take_due(loaded, 9, chunks)
+    order = Map.new(entries, fn {position, _, due, priority} -> {position, {due, priority}} end)
+    assert length(ran) == 41 and ScheduledTicks.size(left) == 0
+    assert ran == Enum.sort_by(ran, fn {position, _} -> order[position] end)
   end
 
   test "leaves are held to 2048 a tick, in order, and nothing else is" do

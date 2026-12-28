@@ -467,6 +467,20 @@ impl<X, S> Conditions<'_, X, S> {
     }
 }
 
+/// How far a list of near players reaches, in blocks: beyond it no mob
+/// despawns later or targets anyone.
+const NEAR: f64 = 128.0;
+
+/// The players near a section, so that its mobs do not go over all of a wide
+/// group's.
+#[derive(Debug)]
+struct Near {
+    /// Seen from here (`x0, z0, x1, z1`) nobody within `NEAR` is missing.
+    area: [f64; 4],
+    /// Their places among all players, in order.
+    players: Vec<usize>,
+}
+
 /// The entities a section's mobs sense in one tick.
 #[derive(Debug, Default)]
 pub struct Sensing<X = ()> {
@@ -477,6 +491,7 @@ pub struct Sensing<X = ()> {
     index: CellMap<Uuid, usize>,
     by_type: CellMap<u16, Vec<usize>>,
     grid: Option<Grid>,
+    near: Option<Near>,
     /// The mobs of other sections that hold leads of this one's, as they are
     /// now; None: its section is not at hand, and its leads wait.
     pub holders: Vec<(Uuid, Option<SensedMob<X>>)>,
@@ -504,8 +519,52 @@ impl<X> Sensing<X> {
             index,
             by_type,
             grid,
+            near: None,
             holders: Vec::new(),
         }
+    }
+
+    /// Lists the players near `area` (`x0, z0, x1, z1`), for `players_near`.
+    pub fn around(&mut self, area: [f64; 4]) {
+        let [x0, z0, x1, z1] = area;
+        let near = |p: &SensedPlayer| {
+            let [x, _, z] = p.position;
+            (x0 - NEAR..=x1 + NEAR).contains(&x) && (z0 - NEAR..=z1 + NEAR).contains(&z)
+        };
+        let players = self.players.iter().enumerate();
+        self.near = Some(Near {
+            area,
+            players: players.filter(|(_, p)| near(p)).map(|(i, _)| i).collect(),
+        });
+    }
+
+    /// The players, in order; those farther than `range` from `at` may be
+    /// left out.
+    pub fn players_near(&self, at: [f64; 3], range: f64) -> impl Iterator<Item = &SensedPlayer> {
+        let near = self.near.as_ref().filter(|n| {
+            let [x0, z0, x1, z1] = n.area;
+            range <= NEAR && (x0..=x1).contains(&at[0]) && (z0..=z1).contains(&at[2])
+        });
+        let (some, all) = match near {
+            Some(near) => (&near.players[..], &[][..]),
+            None => (&[][..], &self.players[..]),
+        };
+        some.iter().map(|&i| &self.players[i]).chain(all)
+    }
+
+    /// The players a search under `conditions` from `at` may find.
+    pub fn players_for<S>(
+        &self,
+        conditions: &Conditions<X, S>,
+        at: [f64; 3],
+    ) -> impl Iterator<Item = &SensedPlayer> {
+        // (Nobody is seen from farther than the range, `visibility`; no range
+        // is any distance.)
+        let range = match conditions.range {
+            range if range > 0.0 => range.max(2.0),
+            _ => f64::INFINITY,
+        };
+        self.players_near(at, range)
     }
 
     /// `World.mob_list/1`: the section's mobs as sensed now.
@@ -754,8 +813,8 @@ pub fn nearest_player<'a, X, S: Seer<X>>(
     conditions: &Conditions<X, S>,
     point: [f64; 3],
 ) -> Option<&'a SensedPlayer> {
-    let players = sensing.players.iter().map(Entity::Player);
-    match nearest(level, seer, players, conditions, point)? {
+    let players = sensing.players_for(conditions, seer.position());
+    match nearest(level, seer, players.map(Entity::Player), conditions, point)? {
         Entity::Player(p) => Some(p),
         _ => None,
     }

@@ -370,6 +370,8 @@ defmodule Valimc.World.Section.Rules do
       contact_mobs(state, key, :after) != [] or loose_contacts(state, store) != []
   end
 
+  @around_contacts {__MODULE__, :around_contacts}
+
   # What moves in `store` in a chunk an entity can touch a contact block from:
   # it reaches a chunk beside its own at most.
   defp loose_contacts(state, store) do
@@ -377,21 +379,34 @@ defmodule Valimc.World.Section.Rules do
       once(:around_contacts, fn ->
         by_section = once(:contact_chunks, fn -> group_contact_chunks(state) end)
 
-        if Enum.any?(by_section, fn {_, chunks} -> chunks == :all end),
-          do: :all,
-          else:
-            for(
-              {_, chunks} <- by_section,
-              {cx, cz} <- chunks,
-              dx <- -1..1,
-              dz <- -1..1,
-              into: %{},
-              do: {{cx + dx, cz + dz}, true}
-            )
+        # They seldom change, and are many.
+        case Process.get(@around_contacts) do
+          {^by_section, around} ->
+            around
+
+          _ ->
+            around = around(by_section)
+            Process.put(@around_contacts, {by_section, around})
+            around
+        end
       end)
 
     near? = if around == :all, do: fn _ -> true end, else: &is_map_key(around, &1)
     Valimc.Entity.Spatial.loose(store.spatial, near?)
+  end
+
+  defp around(by_section) do
+    if Enum.any?(by_section, fn {_, chunks} -> chunks == :all end),
+      do: :all,
+      else:
+        for(
+          {_, chunks} <- by_section,
+          {cx, cz} <- chunks,
+          dx <- -1..1,
+          dz <- -1..1,
+          into: %{},
+          do: {{cx + dx, cz + dz}, true}
+        )
   end
 
   defp contact_boxes(state, passing) do

@@ -41,7 +41,9 @@ use crate::mobs::living::mob::{self as living_mob, Type};
 use crate::mobs::model::{Control, Mind, NativeMob, Slot};
 use crate::mobs::patch;
 use crate::mobs::random::LegacyRandom;
-use crate::mobs::sensing::{Kind as RefKind, Ref, SensedMob, Sensing, Uuid};
+use crate::mobs::sensing::{
+    GameMode, Kind as RefKind, Ref, SensedMob, SensedPlayer, Sensing, Uuid,
+};
 use crate::mobs::vitals;
 use crate::path::{Evaluator, PathFacts};
 use std::sync::{Arc, LazyLock};
@@ -938,14 +940,6 @@ fn finalize<'w>(
 /// idle for over 600 ticks it draws its chance to go.
 fn despawn_check(t: &mut Turn, ty: Type) {
     let pos = t.pos();
-    let nearest = t
-        .sensing
-        .players
-        .iter()
-        .filter(|p| p.mode != crate::mobs::sensing::GameMode::Spectator)
-        .map(|p| fmath::distance_sq(pos, p.position))
-        .reduce(|a, b| if b < a { b } else { a });
-    let Some(nearest) = nearest else { return };
     let distance = t
         .level
         .facts
@@ -954,6 +948,19 @@ fn despawn_check(t: &mut Turn, ty: Type) {
         .get(&ty.facts.category)
         .map_or(32, |c| c.no_despawn_distance) as f64;
     let d2 = distance * distance;
+    let plays = |p: &&SensedPlayer| p.mode != GameMode::Spectator;
+    let nearest = t
+        .sensing
+        .players_near(pos, distance)
+        .filter(plays)
+        .map(|p| fmath::distance_sq(pos, p.position))
+        .reduce(|a, b| if b < a { b } else { a });
+    let nearest = match nearest {
+        Some(nearest) => nearest,
+        // All of them are farther than that.
+        None if t.sensing.players.iter().any(|p| plays(&p)) => f64::INFINITY,
+        None => return,
+    };
     if t.mind.no_action > 600 {
         let n = t.int(800);
         if !(n == 0 && nearest > d2) && nearest < d2 {

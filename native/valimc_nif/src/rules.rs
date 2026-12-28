@@ -62,6 +62,7 @@
 use crate::region::Region;
 use crate::{atoms, binary, reply};
 use rustler::{Atom, Binary, Env, NifResult, ResourceArc, Term};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use valimc_core::attribute::{Attribute, BlockAttributes};
 use valimc_core::column::ColumnStore;
@@ -755,12 +756,9 @@ fn run_locked(
 /// (`random_phase`'s), and the seed of its run.
 type Drawing = (ResourceArc<Region>, Vec<(i32, i32)>, u64, u32, i64);
 
-/// The threads that draw for `busy` sections: a section takes some 25 µs, a
-/// thread about as long to start.
-fn helpers(busy: usize) -> usize {
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-    (busy / 12).min(cores / 2).clamp(1, 4)
-}
+/// The sections worth a thread: one takes some 25 µs, a thread about as long
+/// to start.
+const DRAWN: usize = 12;
 
 /// The random phases of a group's `sections` (VMC-100), each as a run with
 /// `packed`'s level, options and context and nothing else to do: the places in
@@ -789,25 +787,33 @@ fn random_ticks(
     let drawn: Vec<(&u64, &u32, &i64)> = sections.iter().map(|s| (&s.2, &s.3, &s.4)).collect();
     // Each section draws from its own generator and all only read, so they
     // draw on as many threads as there is work for.
-    let left = Mutex::new(random.iter_mut().enumerate());
-    let draw = || {
+    let busy: Vec<_> = random
+        .iter_mut()
+        .enumerate()
+        .filter(|(i, _)| *drawn[*i].0 != 0)
+        .map(|(i, ticks)| (i, Mutex::new(ticks)))
+        .collect();
+    let places: HashMap<(i32, i32), usize> = stores
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.chunk_min, i))
+        .collect();
+    let (places, drawable) = (&places, &stores);
+    let around = |i: usize| {
+        let ((x, z), size) = (stores[i].chunk_min, stores[i].chunk_size);
+        let beside = (-1..=1).flat_map(move |dx| (-1..=1).map(move |dz| (dx, dz)));
+        beside
+            .filter(|&by| by != (0, 0))
+            .filter_map(move |(dx, dz)| places.get(&(x + dx * size, z + dz * size)))
+            .map(move |&j| drawable[j])
+    };
+    let helpers = crate::share::Helpers::ask((busy.len() / DRAWN).saturating_sub(1));
+    let drew = crate::share::share(helpers.0, busy.len(), |next| {
         let (mut acted, mut failed) = (Vec::new(), false);
-        loop {
-            let next = left.lock().unwrap_or_else(|e| e.into_inner()).next();
-            let Some((i, ticks)) = next else {
-                return (acted, failed);
-            };
-            let (&mask, &per_section, &seed) = drawn[i];
-            if mask == 0 {
-                continue;
-            }
-            let (x, z) = stores[i].chunk_min;
-            let size = stores[i].chunk_size;
-            let mut near = vec![stores[i]];
-            near.extend(stores.iter().enumerate().filter_map(|(j, s)| {
-                let (dx, dz) = ((s.chunk_min.0 - x).abs(), (s.chunk_min.1 - z).abs());
-                (j != i && dx <= size && dz <= size).then_some(*s)
-            }));
+        while let Some((i, ticks)) = next().map(|at| &busy[at]) {
+            let mut ticks = ticks.lock().unwrap_or_else(|e| e.into_inner());
+            let (&mask, &per_section, &seed) = drawn[*i];
+            let near: Vec<_> = std::iter::once(stores[*i]).chain(around(*i)).collect();
             let generator = ticks.generator();
             let outcome = valimc_core::rules::live::run_ticking(
                 &rules.rules,
@@ -816,28 +822,19 @@ fn random_ticks(
                 &input,
                 &mut Random::legacy(seed),
                 Some(NORMAL_BUDGET),
-                Some((&RandomPhase { per_section, mask }, &mut *ticks)),
+                Some((&RandomPhase { per_section, mask }, &mut ticks)),
             );
             failed |= outcome.is_err();
             if !matches!(outcome, Ok(Some(outcome)) if outcome.nothing()) {
                 ticks.set_generator(generator);
-                acted.push(i);
+                acted.push(*i);
             }
         }
-    };
-    let busy = drawn.iter().filter(|d| *d.0 != 0).count();
-    let (mut acted, failed) = std::thread::scope(|scope| {
-        let helpers: Vec<_> = (1..helpers(busy)).map(|_| scope.spawn(draw)).collect();
-        let mut all = draw();
-        for helper in helpers {
-            let (acted, failed) = helper
-                .join()
-                .unwrap_or_else(|e| std::panic::resume_unwind(e));
-            all.0.extend(acted);
-            all.1 |= failed;
-        }
-        all
+        (acted, failed)
     });
+    drop(busy);
+    let failed = drew.iter().any(|(_, failed)| *failed);
+    let mut acted: Vec<usize> = drew.into_iter().flat_map(|(acted, _)| acted).collect();
     acted.sort_unstable();
     for (guard, ticks) in guards.iter_mut().zip(random) {
         guard.random = ticks;

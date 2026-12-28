@@ -61,7 +61,7 @@ defmodule Valimc.World.Region do
   }
 
   alias Valimc.World.Section.Rules
-  alias Valimc.Entity.{Store, Tracking}
+  alias Valimc.Entity.{NativeMobs, Store, Tracking}
   alias Valimc.Storage.Log
   alias Valimc.Player.Host
 
@@ -1251,6 +1251,8 @@ defmodule Valimc.World.Region do
   end
 
   defp put_section(state, key, token, resource) do
+    resource = RegionData.shared(resource)
+
     resource = %{
       resource
       | storage: %{resource.storage | route: state.route || resource.storage.owner}
@@ -2470,8 +2472,10 @@ defmodule Valimc.World.Region do
 
     {steps, state} =
       ProfileWork.phase(:entities, fn ->
+        aged = aged(state, keys)
+
         Enum.map_reduce(keys, state, fn key, acc ->
-          {resource, step} = RegionData.before_mobs(enter(acc, key), now)
+          {resource, step} = RegionData.before_mobs(enter(acc, key), now, aged[key])
           {{key, step}, acc |> put_resource(key, resource) |> deliver_rules(key)}
         end)
       end)
@@ -2501,6 +2505,22 @@ defmodule Valimc.World.Region do
       |> contacts(steps)
       |> track(keys)
     end)
+  end
+
+  # The mobs' timers of all sections run in one call: what they told, by key.
+  defp aged(state, keys) do
+    calls = for key <- keys, call = RegionData.ageing(state.sections[key].resource), do: call
+
+    case calls do
+      [] ->
+        %{}
+
+      [{key, _, _} | _] ->
+        %{game_tick: tick} = state.sections[key].resource
+        floor = elem(Valimc.World.Dimension.bounds(state.dimension), 0)
+        told = NativeMobs.age_all(calls, tick, floor)
+        Map.new(calls, fn {key, _, _} -> {key, Map.get(told, key, [])} end)
+    end
   end
 
   # Where every entity is now, its section's or another's.
@@ -3191,7 +3211,7 @@ defmodule Valimc.World.Region do
       for key <- keys do
         %{resource: resource, admission: token} = state.sections[key]
         :ok = Native.region_give(resource.blocks.ref, target)
-        :ok = Valimc.Entity.NativeMobs.give(resource.entities.store.native, target)
+        :ok = NativeMobs.give(resource.entities.store.native, target)
         give_publication(resource.publication, target, key)
         Registry.unregister(Valimc.RegionRegistry, section(state, key))
         {key, token, %{resource | siblings: %{}}}

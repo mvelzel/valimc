@@ -166,15 +166,20 @@ defmodule Valimc.Entity.Store do
           uniq: true,
           do: {Grid.chunk_key(e.x, e.z), ticks}
 
-    {state, more} = age_natives(state, budget, minimum_y, game_tick)
+    {state, more} =
+      aged_natives(state, NativeMobs.age(state.native, game_tick, budget, minimum_y))
+
     {state, expired ++ more}
   end
 
   @doc """
-  Advance counters only in chunks with an eligible tick budget. `mask`: those
+  Advance counters only in chunks with an eligible tick budget. `natives`:
+  what `NativeMobs.age/4` told of the native mobs, or what to ask it: those
   chunks as a mask (`NativeMobs.simulated_mask/2`) where each owes one tick.
   """
-  def age_chunks(state, chunk_ticks, minimum_y, game_tick, mask \\ nil) do
+  def age_chunks(state, chunk_ticks, minimum_y, game_tick, natives \\ nil) do
+    floor = minimum_y - 64
+
     # Every mob is native (VMC-081d) and ages in its section, in one call:
     # only the other kinds' memberships are walked (VMC-081j).
     # Resting items age on their chunk's clock (VMC-081l): only the awake
@@ -196,6 +201,7 @@ defmodule Valimc.Entity.Store do
       if count * 2 >= map_size(entries) do
         for {id, entry} <- entries,
             not native_entry?(entry),
+            not timeless?(entry, floor),
             not Spatial.resting?(state.spatial, id),
             ticks = Map.get(chunk_ticks, Grid.chunk_key(entry.entity.x, entry.entity.z)),
             is_integer(ticks) and ticks > 0,
@@ -204,7 +210,9 @@ defmodule Valimc.Entity.Store do
       else
         for {ids, ticks} <- memberships,
             id <- ids,
-            not native_entry?(entries[id]),
+            entry = entries[id],
+            not native_entry?(entry),
+            not timeless?(entry, floor),
             into: %{},
             do: {id, ticks}
       end
@@ -213,32 +221,43 @@ defmodule Valimc.Entity.Store do
     {state, resting} = age_resting(state, chunk_ticks, game_tick)
     expired = resting ++ expired
 
-    budget =
+    aged =
       cond do
-        state.native == nil ->
-          []
+        state.native == nil or is_list(natives) ->
+          natives || []
 
-        mask != nil ->
-          mask
+        natives != nil ->
+          NativeMobs.age(state.native, game_tick, natives, minimum_y)
 
         true ->
-          for({chunk, ticks} <- chunk_ticks, is_integer(ticks) and ticks > 0, do: {chunk, ticks})
+          budget =
+            for {chunk, ticks} <- chunk_ticks, is_integer(ticks) and ticks > 0, do: {chunk, ticks}
+
+          NativeMobs.age(state.native, game_tick, budget, minimum_y)
       end
 
-    {state, more} = age_natives(state, budget, minimum_y, game_tick)
+    {state, more} = aged_natives(state, aged)
     {state, expired ++ more}
   end
 
-  # The native mobs' timers (`NativeMobs.age/4`): only those whose row or
-  # events changed come back, and those done (dead and gone, or fallen
-  # out of the world) expire.
-  defp age_natives(%__MODULE__{native: nil} = state, _budget, _minimum_y, _game_tick),
-    do: {state, []}
+  # An object's one timer is its portal cooldown (`Body.tick/2`), and a leash
+  # knot counts its ticks: most have nothing to age, resting carts and stuck
+  # arrows by the hundred.
+  defp timeless?(%{kind: :object, body: %{portal_cooldown: 0, type: type}, entity: e}, floor),
+    do: type != "minecraft:leash_knot" and e.y >= floor
 
-  defp age_natives(state, budget, minimum_y, game_tick) do
-    state.native
-    |> NativeMobs.age(game_tick, budget, minimum_y)
-    |> Enum.reduce({state, []}, fn {id, row, events, done}, {items, expired} ->
+  defp timeless?(_entry, _floor), do: false
+
+  @doc "What the native mobs' timers told, of those that go on."
+  def aged(state, told), do: state |> aged_natives(told) |> elem(0)
+
+  # Of the native mobs' timers (`NativeMobs.age/4`) only those whose row or
+  # events changed come back, and those done (dead and gone, or fallen
+  # out of the world), which expire.
+  defp aged_natives(state, []), do: {state, []}
+
+  defp aged_natives(state, aged) do
+    Enum.reduce(aged, {state, []}, fn {id, row, events, done}, {items, expired} ->
       case items.entries[id] do
         nil ->
           {items, expired}
@@ -546,34 +565,27 @@ defmodule Valimc.Entity.Store do
        do: {state, []}
 
   defp age_resting(state, chunk_ticks, game_tick) do
-    Enum.reduce(chunk_ticks, {state, []}, fn
-      {chunk, ticks}, {acc, expired} when is_integer(ticks) and ticks > 0 ->
-        case acc.clocks do
-          %{^chunk => _}
-          when game_tick != nil and :erlang.map_get(chunk, acc.aged_at) == game_tick ->
-            {acc, expired}
+    Enum.reduce(state.clocks, {state, []}, fn {chunk, clock}, {acc, expired} ->
+      ticks = Map.get(chunk_ticks, chunk)
 
-          %{^chunk => clock} ->
-            acc = %{
-              acc
-              | clocks: Map.put(acc.clocks, chunk, clock + ticks),
-                aged_at: Map.put(acc.aged_at, chunk, game_tick)
-            }
+      if is_integer(ticks) and ticks > 0 and
+           (game_tick == nil or :erlang.map_get(chunk, acc.aged_at) != game_tick) do
+        acc = %{
+          acc
+          | clocks: Map.put(acc.clocks, chunk, clock + ticks),
+            aged_at: Map.put(acc.aged_at, chunk, game_tick)
+        }
 
-            gone =
-              for id <- Spatial.due(acc.spatial, chunk, clock + ticks),
-                  %{rest: _} = entry <- [acc.entries[id]],
-                  settled(acc, entry).motion.age >= 6000,
-                  do: {acc.epoch, id, entry.revision}
+        gone =
+          for id <- Spatial.due(acc.spatial, chunk, clock + ticks),
+              %{rest: _} = entry <- [acc.entries[id]],
+              settled(acc, entry).motion.age >= 6000,
+              do: {acc.epoch, id, entry.revision}
 
-            {acc, gone ++ expired}
-
-          _ ->
-            {acc, expired}
-        end
-
-      _, acc ->
-        acc
+        {acc, gone ++ expired}
+      else
+        {acc, expired}
+      end
     end)
   end
 

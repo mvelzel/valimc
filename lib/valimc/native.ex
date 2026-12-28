@@ -114,6 +114,7 @@ defmodule Valimc.Native do
   def region_inhabited(_region), do: :erlang.nif_error(:nif_not_loaded)
   def region_inhabited_set(_region, _chunks), do: :erlang.nif_error(:nif_not_loaded)
   def region_give(_region, _to), do: :erlang.nif_error(:nif_not_loaded)
+  def region_may_hold_portals(_region), do: :erlang.nif_error(:nif_not_loaded)
   def get_blocks(_region, _positions), do: :erlang.nif_error(:nif_not_loaded)
   def read_box(_region, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
   def set_pistons(_region, _kept, _gone), do: :erlang.nif_error(:nif_not_loaded)
@@ -348,6 +349,8 @@ defmodule Valimc.Native do
 
   def mob_section_age_tick(_section, _tick, _budget, _min_y),
     do: :erlang.nif_error(:nif_not_loaded)
+
+  def mob_sections_age(_sections, _tick, _min_y), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_section_school(_section, _id, _leader, _school), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_body(_section, _id), do: :erlang.nif_error(:nif_not_loaded)

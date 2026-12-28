@@ -41,7 +41,10 @@ defmodule Valimc.Entity.Tracker do
     :shown,
     event_seq: 0,
     track_deltas: true,
+    # Its ticks so far, and its owner's tick at the last that did anything
+    # (`counted/2`): those since then only count.
     tick: 0,
+    at: nil,
     teleport_delay: 0,
     interval: 20
   ]
@@ -62,6 +65,21 @@ defmodule Valimc.Entity.Tracker do
       incarnation: System.unique_integer([:positive, :monotonic])
     }
   end
+
+  @doc """
+  `tracker` as it is at its owner's tick `now`: a tick in which neither its entity
+  changed nor its interval ended (`idle?/2`) does nothing but count, and is left out.
+  """
+  def counted(%__MODULE__{at: nil} = tracker, now), do: %{tracker | at: now}
+
+  def counted(%__MODULE__{tick: tick, at: at} = tracker, now),
+    do: %{tracker | tick: tick + max(now - at - 1, 0), at: now}
+
+  @doc "Whether its tick `now` would only count, while its entity stays as it was."
+  def idle?(%__MODULE__{at: nil}, _now), do: false
+
+  def idle?(%__MODULE__{tick: tick, at: at, interval: interval}, now),
+    do: rem(tick + max(now - at - 1, 0), interval) != 0
 
   @doc "The tracker of a body's `view` (its type's interval; events already in the view are sent)."
   def new_body(view) do

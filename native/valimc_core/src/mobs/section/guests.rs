@@ -10,38 +10,76 @@
 use super::{MobSection, Slot, note};
 use crate::mobs::riding::{self, Mount};
 
-/// How far around the turning mobs guests are taken in, in chunks: the
-/// widest box a common mob looks in (48 blocks).
+/// How far around the turning mobs guests are taken in at most, in chunks:
+/// the widest box a common mob looks in (48 blocks).
 const REACH: i32 = 3;
 
-/// The chunks within `REACH` of a section's turning mobs.
+/// How many chunks away the mobs are that `slot`'s turn may look for.
+fn looks(slot: &Slot) -> i32 {
+    // One at rest looks for none; it may be woken before its turn.
+    if slot.quiet {
+        return 1;
+    }
+    match slot.mob.body.entity_type.as_str() {
+        // Those that look for their own kind, for whom to flee or for nobody
+        // at all look 10 blocks far, and follow to 16.
+        "minecraft:bat"
+        | "minecraft:chicken"
+        | "minecraft:cod"
+        | "minecraft:cow"
+        | "minecraft:glow_squid"
+        | "minecraft:mooshroom"
+        | "minecraft:pig"
+        | "minecraft:rabbit"
+        | "minecraft:salmon"
+        | "minecraft:sheep"
+        | "minecraft:squid"
+        | "minecraft:tropical_fish" => 1,
+        _ => REACH,
+    }
+}
+
+/// The chunks around a section's turning mobs in which others matter to them.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Reach {
     corner: (i32, i32),
-    rows: [u32; (8 + 2 * REACH) as usize],
+    rows: [u32; SIDE],
+}
+
+/// A section's chunks and those around it that `REACH` spans, in a row.
+const SIDE: usize = (8 + 2 * REACH) as usize;
+
+/// `rows` and what is within `reach` chunks of them.
+fn spread(mut rows: [u32; SIDE], reach: usize) -> [u32; SIDE] {
+    for row in rows.iter_mut() {
+        *row = (1..=reach).fold(*row, |all, d| all | *row << d | *row >> d);
+    }
+    let own = rows;
+    for (z, row) in rows.iter_mut().enumerate() {
+        let near = &own[z.saturating_sub(reach)..SIDE.min(z + reach + 1)];
+        *row = near.iter().fold(0, |all, r| all | r);
+    }
+    rows
 }
 
 impl Reach {
     /// Around the mobs `ids` of `section`.
     pub fn of(section: &MobSection, ids: &[i32]) -> Reach {
-        const SIDE: i32 = 8 + 2 * REACH;
         let (sx, sz) = section.section;
         let corner = (sx * 8 - REACH, sz * 8 - REACH);
-        let mut rows = [0u32; SIDE as usize];
+        // Where those stand that look one chunk far, two, three.
+        let mut standing = [[0u32; SIDE]; REACH as usize];
         for slot in ids.iter().filter_map(|&id| section.get(id)) {
             let (x, z) = (slot.chunk.0 - corner.0, slot.chunk.1 - corner.1);
-            if (0..SIDE).contains(&x) && (0..SIDE).contains(&z) {
-                rows[z as usize] |= 1 << x;
+            if (0..SIDE as i32).contains(&x) && (0..SIDE as i32).contains(&z) {
+                standing[looks(slot) as usize - 1][z as usize] |= 1 << x;
             }
         }
-        for row in rows.iter_mut() {
-            *row = (1..=REACH).fold(*row, |all, d| all | *row << d | *row >> d);
-        }
-        let own = rows;
-        for (z, row) in rows.iter_mut().enumerate() {
-            let reach = REACH as usize;
-            let near = &own[z.saturating_sub(reach)..own.len().min(z + reach + 1)];
-            *row = near.iter().fold(0, |all, r| all | r);
+        let mut rows = [0u32; SIDE];
+        for (i, standing) in standing.into_iter().enumerate() {
+            for (row, more) in rows.iter_mut().zip(spread(standing, i + 1)) {
+                *row |= more;
+            }
         }
         Reach { corner, rows }
     }
@@ -223,4 +261,26 @@ impl MobSection {
 fn stacked(slot: &Slot) -> bool {
     let riding = &slot.mob.body.mob.riding;
     riding.is_passenger() || riding.passengers.iter().any(|p| !p.player)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_around_a_chunk_spreads_as_far_as_asked() {
+        let mut rows = [0u32; SIDE];
+        rows[5] = 1 << 4;
+        rows[SIDE - 1] = 1;
+        for reach in 1..=REACH as usize {
+            let wide = spread(rows, reach);
+            for (z, row) in wide.iter().enumerate() {
+                for x in 0..SIDE {
+                    let within = |cx: usize, cz: usize| x.abs_diff(cx).max(z.abs_diff(cz)) <= reach;
+                    let near = within(4, 5) || within(0, SIDE - 1);
+                    assert_eq!(row >> x & 1 == 1, near, "{x}, {z} at {reach}");
+                }
+            }
+        }
+    }
 }

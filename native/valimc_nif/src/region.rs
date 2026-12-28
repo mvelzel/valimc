@@ -208,6 +208,14 @@ pub(crate) fn packed_blocks<'a>(env: Env<'a>, blocks: &[(i32, i32, i32, u16)]) -
     out.into()
 }
 
+/// Whether any of its blocks may be a portal's (`CellCounts::may_hold`).
+#[rustler::nif]
+fn region_may_hold_portals(region: ResourceArc<Region>) -> Result<bool, Atom> {
+    with_store(&region, |store| {
+        Ok(store.cells.may_hold(valimc_core::cell_count::PORTAL))
+    })
+}
+
 /// The states at packed positions, as big-endian u16 in input order.
 #[rustler::nif]
 fn get_blocks<'a>(
