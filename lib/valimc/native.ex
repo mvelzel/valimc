@@ -332,7 +332,8 @@ defmodule Valimc.Native do
   def mob_section_tick_dirty(_section, _source, _tick, _mask, _random, _extra),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_sections_tick(_world, _tick, _calls), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_sections_start(_world, _tick, _calls), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_sections_done(_running), do: :erlang.nif_error(:nif_not_loaded)
 
   ## A connection's entities (VMC-100)
 

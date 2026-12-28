@@ -26,6 +26,7 @@ defmodule Valimc.World.Hearts do
     NearSpawner,
     RegionData,
     Sounds,
+    TickedBlocks,
     Tickets
   }
 
@@ -148,7 +149,8 @@ defmodule Valimc.World.Hearts do
   @doc "The hearts' part of a tick; `ops` as `Valimc.World.Listening`'s."
   def tick(state, ops) do
     {state, gone} =
-      Enum.reduce(state.sections, {state, []}, fn {key, %{resource: resource}}, {acc, gone} ->
+      Enum.reduce(TickedBlocks.sections(state, ops), {state, []}, fn {key, %{resource: resource}},
+                                                                     {acc, gone} ->
         case sync(resource) do
           {^resource, []} -> {acc, gone}
           {synced, lost} -> {put(acc, key, synced), [{key, lost} | gone]}
@@ -163,7 +165,8 @@ defmodule Valimc.World.Hearts do
       end
 
     hearts =
-      for {key, %{resource: %{hearts: %{blocks: blocks}} = resource}} <- state.sections,
+      for {key, %{resource: %{hearts: %{blocks: blocks}} = resource}} <-
+            TickedBlocks.sections(state, ops),
           blocks != %{},
           {position, _} <- blocks,
           ticks?(resource, position),
@@ -492,7 +495,8 @@ defmodule Valimc.World.Hearts do
   # `tearDown` of those no heart holds; one whose section is mid-write waits.
   defp leave(state, ops) do
     waiting =
-      for {key, %{resource: %{hearts: %{leaving: [_ | _] = leaving}}}} <- state.sections,
+      for {key, %{resource: %{hearts: %{leaving: [_ | _] = leaving}}}} <-
+            TickedBlocks.sections(state, ops),
           do: {key, leaving}
 
     Enum.reduce(Enum.sort(waiting), state, fn {key, leaving}, acc ->
@@ -530,7 +534,7 @@ defmodule Valimc.World.Hearts do
   # A creaking whose heart is there and does not hold it dies (`Creaking.tick`).
   defp unprotected(state, ops) do
     lost =
-      for {key, %{resource: %{entities: %{store: store}}}} <- state.sections,
+      for {key, %{resource: %{entities: %{store: store}}}} <- TickedBlocks.sections(state, ops),
           Store.has_type?(store, @creaking),
           {id,
            %{body: %{type: @creaking, alive: true, data: %{home: home, unprotected: false}}} =

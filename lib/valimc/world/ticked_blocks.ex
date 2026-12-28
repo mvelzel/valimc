@@ -13,6 +13,7 @@ defmodule Valimc.World.TickedBlocks do
   without them costs a comparison a tick.
   """
   alias Valimc.Data.{Grid, JavaRandom, NBT}
+  alias Valimc.Entity.Store
   alias Valimc.World.{BlockEntities, RegionData, RegionGeneration, Tickets}
   alias Valimc.World.Blocks, as: Cells
   alias Valimc.World.Section.Rules
@@ -32,13 +33,38 @@ defmodule Valimc.World.TickedBlocks do
     BlockEntities.fill(entities, new)
   end
 
+  @creaking "minecraft:creaking"
+
+  @doc """
+  The sections with anything for the hearts (`Valimc.World.Hearts`), the trial
+  spawners or the vaults to do: few of a group have, so they are looked for once and
+  handed to each (`held` of its `ops`).
+  """
+  def held(state),
+    do: for({key, %{resource: resource}} <- state.sections, holds?(resource), do: key)
+
+  defp holds?(%{hearts: hearts, trials: trials, vaults: vaults} = resource) do
+    entries = resource.block_entities.entries
+
+    entries !== hearts.seen or entries !== trials.seen or entries !== vaults.seen or
+      hearts.blocks != %{} or trials.blocks != %{} or vaults.blocks != %{} or
+      hearts.leaving != [] or trials.leaving != [] or
+      Store.has_type?(resource.entities.store, @creaking)
+  end
+
+  @doc "The `{key, section}`s of `ops`' `held`, or all."
+  def sections(state, %{held: keys}),
+    do: for(key <- keys, %{^key => section} <- [state.sections], do: {key, section})
+
+  def sections(state, _ops), do: state.sections
+
   @doc """
   The group with `field` of its sections as their block entities of `type` are,
   each read by `read.(fields, known)`: an entry, from the compound's fields and
   the entry it was before, if any.
   """
-  def sync(state, field, type, read) do
-    Enum.reduce(state.sections, state, fn {key, %{resource: resource}}, acc ->
+  def sync(state, ops, field, type, read) do
+    Enum.reduce(sections(state, ops), state, fn {key, %{resource: resource}}, acc ->
       if resource.block_entities.entries === Map.fetch!(resource, field).seen,
         do: acc,
         else: put(acc, key, synced(resource, field, type, read))
@@ -67,8 +93,8 @@ defmodule Valimc.World.TickedBlocks do
   end
 
   @doc "`{section, position}` of those of `field` that tick, in order."
-  def ticking(state, field) do
-    for {key, %{resource: %{^field => %{blocks: blocks}} = resource}} <- state.sections,
+  def ticking(state, ops, field) do
+    for {key, %{resource: %{^field => %{blocks: blocks}} = resource}} <- sections(state, ops),
         blocks != %{},
         {{x, _, z} = position, _} <- blocks,
         Tickets.simulated?(resource.tickets, Grid.chunk_key(x, z)) do

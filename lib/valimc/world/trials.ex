@@ -95,10 +95,10 @@ defmodule Valimc.World.Trials do
 
   @doc "The spawners' part of tick `time`; `ops` as `Valimc.World.Listening`'s."
   def tick(state, time, ops) do
-    state = TickedBlocks.sync(state, :trials, @type_id, &read/2)
+    state = TickedBlocks.sync(state, ops, :trials, @type_id, &read/2)
 
     state
-    |> TickedBlocks.ticking(:trials)
+    |> TickedBlocks.ticking(ops, :trials)
     |> Enum.reduce(state, fn {key, position}, acc -> run(acc, key, position, time, ops) end)
     |> leave(ops)
   end
@@ -354,7 +354,8 @@ defmodule Valimc.World.Trials do
   # whose section is mid-write waits.
   defp leave(state, ops) do
     waiting =
-      for {key, %{resource: %{trials: %{leaving: [_ | _] = leaving}}}} <- state.sections,
+      for {key, %{resource: %{trials: %{leaving: [_ | _] = leaving}}}} <-
+            TickedBlocks.sections(state, ops),
           do: {key, leaving}
 
     Enum.reduce(Enum.sort(waiting), state, fn {key, leaving}, acc ->

@@ -36,6 +36,20 @@ defmodule Valimc.MobTurnsTest do
     assert Enum.count(alone, fn {_, _, {from, to}} -> from != to end) > 20
   end
 
+  test "the group's process is told how many mobs turn, and free until they did" do
+    Valimc.Entity.MobFacts.install!()
+    {world, natives} = group()
+    calls = for key <- @keys, do: {key, call(world, natives[key], 1, 77)}
+    test = self()
+    did = MobTurns.run(calls, &send(test, {:meanwhile, &1}))
+    assert_received {:meanwhile, 40}
+    assert did |> Map.keys() |> Enum.sort() == Enum.sort(@keys)
+
+    # One section's turns are the process's own.
+    MobTurns.run(Enum.take(calls, 1), &send(test, {:meanwhile, &1}))
+    refute_received {:meanwhile, _}
+  end
+
   test "a turn that fails fails its group" do
     Valimc.Entity.MobFacts.install!()
     {world, natives} = group()

@@ -290,16 +290,21 @@ defmodule Valimc.World.Section.Carts do
 
   @doc """
   The minecarts as redstone's contacts see them, `{low, high, {:cart, nil |
-  {:container, signal}}}`: the section's `:own`, those `:beside` it in its
-  group (one over the border may stand on a rail here), or those `{:near,
+  {:container, signal}}}`: the section's `:own`, those of them that may press what
+  they did not a tick ago (`:unsettled`, `Vehicles.settled?/2`), those `:beside` it in
+  its group (one over the border may stand on a rail here), or those `{:near,
   cells}`, within four blocks of one of them.
   """
   def contacts(state, which) do
-    stores = if which == :own, do: [{state.key, state.entities.store}], else: near_fleet(state)
+    stores =
+      if which in [:own, :unsettled],
+        do: [{state.key, state.entities.store}],
+        else: near_fleet(state)
 
     for {key, store} <- stores,
         which != :beside or key != state.key,
         id <- Spatial.vehicles(store.spatial),
+        which != :unsettled or not Vehicles.settled?(state, id),
         %{entity: e, body: %{type: type} = body} <- [store.entries[id]],
         Cart.cart?(type),
         near?(which, e) do

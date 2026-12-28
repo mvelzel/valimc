@@ -63,6 +63,24 @@ defmodule Valimc.GroupHeapTest do
     |> Task.await()
   end
 
+  test "a group collects while enough mobs turn elsewhere" do
+    collections = fn mobs ->
+      Task.async(fn ->
+        count = fn -> elem(Process.info(self(), :garbage_collection), 1)[:minor_gcs] end
+        GroupHeap.follow(false, 5 * @words)
+        # The first one after its sizes changed is a full one.
+        :erlang.garbage_collect(self(), type: :minor)
+        before = count.()
+        GroupHeap.collect(mobs)
+        count.() - before
+      end)
+      |> Task.await()
+    end
+
+    assert collections.(5_000) == 1
+    assert collections.(10) == 0
+  end
+
   test "each player has its share of the heap, up to a most" do
     assert GroupHeap.words(0, 8_000_000) == nil
     assert GroupHeap.words(3, nil) == nil

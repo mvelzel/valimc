@@ -57,6 +57,7 @@ defmodule Valimc.World.Region do
     Spawning,
     TickClock,
     TickPipeline,
+    TickedBlocks,
     Trials,
     Vaults
   }
@@ -1658,26 +1659,27 @@ defmodule Valimc.World.Region do
   defp put_resource(state, key, resource) do
     # Peers are a callback-local projection. Retaining them here roots old
     # versions of every sibling store; enter/2 supplies current peers next time.
-    resource = %{resource | siblings: %{}, knotted: nil, fleet: nil, busy: nil}
-
-    {section, sections} =
-      Map.get_and_update!(state.sections, key, &{&1, %{&1 | resource: resource}})
-
+    resource = %{resource | siblings: %{}}
+    %{^key => section} = sections = state.sections
+    %{peers: peers, knotted: knotted, fleet: fleet, busy: busy, touched: touched} = state
     store = resource.entities.store
-    knotted = marked(state.knotted, key, Store.has_type?(store, "minecraft:leash_knot"))
-    fleet = Fleet.mark(state.fleet, key, Valimc.World.Section.fleet?(store))
-    busy = marked(state.busy, key, Valimc.World.Section.write_busy(resource) != nil)
+    state = %{state | sections: %{sections | key => %{section | resource: resource}}}
 
-    %{
-      state
-      | sections: sections,
-        peers: peer(state.peers, key, resource),
-        knotted: knotted,
-        fleet: fleet,
-        busy: busy,
-        touched: touch(state.touched, key, section.resource, resource)
-    }
+    # Most of this is as it was, and the group's state is wide.
+    state
+    |> renew(:peers, peers, peer(peers, key, resource))
+    |> renew(
+      :knotted,
+      knotted,
+      marked(knotted, key, Store.has_type?(store, "minecraft:leash_knot"))
+    )
+    |> renew(:fleet, fleet, Fleet.mark(fleet, key, Valimc.World.Section.fleet?(store)))
+    |> renew(:busy, busy, marked(busy, key, Valimc.World.Section.planning?(resource)))
+    |> renew(:touched, touched, touch(touched, key, section.resource, resource))
   end
+
+  defp renew(state, field, was, now),
+    do: if(:erts_debug.same(was, now), do: state, else: Map.put(state, field, now))
 
   # What was `entered` and came back the very same is as it is.
   defp put_changed(state, key, entered, resource),
@@ -1706,20 +1708,30 @@ defmodule Valimc.World.Region do
   end
 
   # A section's state as its code runs: with what it reads of its siblings
-  # and its group's native mob world.
-  defp enter(state, key),
-    do: %{
-      state.sections[key].resource
-      | siblings: state.peers,
-        mob_world: state.mob_world,
-        knotted: state.knotted,
-        fleet: state.fleet,
-        busy: state.busy
-    }
+  # and its group's native mob world. All but the siblings it mostly has still.
+  defp enter(state, key) do
+    %{^key => %{resource: resource}} = state.sections
+    %{mob_world: world, knotted: knotted, fleet: fleet, busy: busy} = state
+
+    case resource do
+      %{mob_world: ^world, knotted: ^knotted, fleet: ^fleet, busy: ^busy} ->
+        %{resource | siblings: state.peers}
+
+      _ ->
+        %{
+          resource
+          | siblings: state.peers,
+            mob_world: world,
+            knotted: knotted,
+            fleet: fleet,
+            busy: busy
+        }
+    end
+  end
 
   defp peer(peers, key, resource) do
     absent = resource.generation.absent
-    busy = Valimc.World.Section.write_busy(resource) != nil
+    busy = Valimc.World.Section.planning?(resource)
 
     # What the block rules read of it besides its cells: its comparators'
     # outputs and its containers (VMC-048a).
@@ -2400,7 +2412,9 @@ defmodule Valimc.World.Region do
 
       state =
         Enum.reduce(keys, state, fn key, acc ->
-          if RegionData.blocks_due?(acc.sections[key].resource, tick, acc.peers),
+          %{^key => %{resource: resource}} = acc.sections
+
+          if RegionData.blocks_due?(resource, tick, acc.peers),
             do: within(acc, key, &RegionData.block_ticks(&1, tick)),
             else: acc
         end)
@@ -2488,7 +2502,7 @@ defmodule Valimc.World.Region do
         end)
       end)
 
-    did = ProfileWork.phase(:mobs, fn -> MobTurns.run(calls) end)
+    did = ProfileWork.phase(:mobs, fn -> MobTurns.run(calls, &GroupHeap.collect/1) end)
 
     ProfileWork.phase(:entities, fn ->
       steps
@@ -2526,7 +2540,7 @@ defmodule Valimc.World.Region do
     # Most have nobody who may touch a block.
     for key <- moved, near == :all or MapSet.member?(near, key), reduce: state do
       acc ->
-        if Rules.contacting?(first, key, acc.sections[key].resource.entities.store),
+        if Rules.contacting?(first, key, acc.sections[key].resource),
           do: within(acc, key, &RegionData.redstone_contacts/1),
           else: acc
     end
@@ -2563,11 +2577,11 @@ defmodule Valimc.World.Region do
     Enum.reduce(phases, state, fn phase, state ->
       ProfileWork.phase(phase, fn ->
         Enum.reduce(keys, state, fn key, acc ->
-          if TickPipeline.idle?(acc.sections[key].resource, phase) do
-            acc
-          else
-            within(acc, key, &TickPipeline.run(&1, phase, tick, now))
-          end
+          %{^key => %{resource: resource}} = acc.sections
+
+          if TickPipeline.idle?(resource, phase),
+            do: acc,
+            else: within(acc, key, &TickPipeline.run(&1, phase, tick, now))
         end)
       end)
     end)
@@ -2578,10 +2592,12 @@ defmodule Valimc.World.Region do
     ProfileWork.phase(:listening, fn ->
       state = %{state | strides: footsteps(state, tick)}
 
+      held = Map.put(listeners(), :held, TickedBlocks.held(state))
+
       state
-      |> Hearts.tick(listeners())
-      |> Trials.tick(tick, listeners())
-      |> Vaults.tick(tick, listeners())
+      |> Hearts.tick(held)
+      |> Trials.tick(tick, held)
+      |> Vaults.tick(tick, held)
       |> Listening.tick(tick, listeners())
     end)
   end

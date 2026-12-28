@@ -12,8 +12,9 @@ defmodule Valimc.World.MobTurns do
   they would do one section after another in that order, however many run at
   once.
 
-  The group waits for the call, so its sections stay its own, and a turn that
-  fails fails the group as it would in it.
+  The group waits for what they did, so its sections stay its own, and a turn that
+  fails fails the group as it would in it. Until then its process is free for what
+  concerns neither mobs nor blocks: `meanwhile`.
   """
   alias Valimc.Entity.MobTicks
   alias Valimc.Native
@@ -38,11 +39,14 @@ defmodule Valimc.World.MobTurns do
     Enum.sort_by(calls, fn {{x, z}, _} -> {Integer.mod(x, 3), Integer.mod(z, 3), x, z} end)
   end
 
-  @doc "What the turns of `calls` (`[{key, call}]`) did, by key."
-  @spec run([{key, call}]) :: %{key => term}
-  def run(calls) do
+  @doc """
+  What the turns of `calls` (`[{key, call}]`) did, by key. Where several threads take
+  them, `meanwhile` runs here, told how many mobs turn.
+  """
+  @spec run([{key, call}], (non_neg_integer -> term)) :: %{key => term}
+  def run(calls, meanwhile \\ fn _mobs -> :ok end) do
     calls = order(calls)
-    if together?(calls), do: side_by_side(calls), else: Map.new(calls, &turn/1)
+    if together?(calls), do: side_by_side(calls, meanwhile), else: Map.new(calls, &turn/1)
   end
 
   @doc "One section's turns."
@@ -59,17 +63,14 @@ defmodule Valimc.World.MobTurns do
 
   defp together?(_), do: false
 
-  defp side_by_side([{_, %{source: {:world, world}, tick: tick}} | _] = calls) do
-    did =
-      Native.mob_sections_tick(
-        world,
-        tick,
-        for(
-          {key, call} = turn <- calls,
+  defp side_by_side([{_, %{source: {:world, world}, tick: tick}} | _] = calls, meanwhile) do
+    given =
+      for {key, call} = turn <- calls,
           do: {key, call.native.ref, call.mask, call.random, call.extra, weight(turn)}
-        )
-      )
 
+    running = Native.mob_sections_start(world, tick, given)
+    given |> Enum.map(&elem(&1, 5)) |> Enum.sum() |> meanwhile.()
+    did = Native.mob_sections_done(running)
     Enum.zip_with(calls, did, fn {key, _}, did -> {key, MobTicks.report(did)} end) |> Map.new()
   end
 

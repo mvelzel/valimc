@@ -15,6 +15,7 @@ use rustler::{Env, NifResult, ResourceArc, Term};
 use std::collections::BinaryHeap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 
 /// The mobs whose turns are worth another thread: some 10 µs each, and a
 /// thread costs about 30.
@@ -145,30 +146,33 @@ type Call<'a> = (
     usize,
 );
 
-/// The turns of the group's sections `calls`, in their order, over its `world`
-/// in game tick `tick`: `[what mob_section_tick returns]`, by call.
-#[rustler::nif(schedule = "DirtyCpu")]
-fn mob_sections_tick<'a>(
-    env: Env<'a>,
-    world: ResourceArc<MobWorldRes>,
-    tick: i64,
-    calls: Vec<Call<'a>>,
-) -> NifResult<Vec<Term<'a>>> {
-    let bad = || rustler::Error::BadArg;
-    let mut sections = Vec::with_capacity(calls.len());
-    let mut turns = Vec::with_capacity(calls.len());
-    for (key, res, mask, random, extra, mobs) in calls {
-        sections.push((key, mobs));
-        let call = Turns::decode(res, Some(tick), mask, random, extra)?;
-        turns.push((Mutex::new(Some(call)), Mutex::new(None::<Turned>)));
-    }
+/// What the turns of the sections did, in their order; None where one failed.
+type Did = Option<Vec<Turned>>;
+
+/// Turns under way on threads of their own, until `mob_sections_done` takes
+/// what they did. Those nobody takes end by themselves.
+struct Running(Mutex<Option<JoinHandle<Did>>>);
+
+#[rustler::resource_impl]
+impl rustler::Resource for Running {}
+
+/// The turns of `calls`, each with its section's key and mobs, over `world`.
+fn turns(
+    world: &ResourceArc<MobWorldRes>,
+    calls: Vec<Turns>,
+    sections: &[((i32, i32), usize)],
+) -> Did {
+    let turns: Vec<_> = calls
+        .into_iter()
+        .map(|call| (Mutex::new(Some(call)), Mutex::new(None::<Turned>)))
+        .collect();
     let mobs: usize = sections.iter().map(|s| s.1).sum();
-    let plan = Plan::new(&sections);
+    let plan = Plan::new(sections);
     let helpers = Helpers::ask(plan.helpers(mobs));
     let worked = run(plan, helpers.0, |i| {
         let (call, did) = &turns[i];
         let call = call.lock().ok().and_then(|mut c| c.take());
-        let turned = call.and_then(|call| call.take(&world).ok());
+        let turned = call.and_then(|call| call.take(world).ok());
         let worked = turned.is_some();
         did.lock().is_ok_and(|mut did| {
             *did = turned;
@@ -176,16 +180,39 @@ fn mob_sections_tick<'a>(
         })
     });
     drop(helpers);
-    if !worked {
-        return Err(bad());
+    let did = turns.into_iter().map(|(_, did)| did.into_inner().ok()?);
+    if worked { did.collect() } else { None }
+}
+
+/// Starts the turns of the group's sections `calls`, in their order, over its
+/// `world` in game tick `tick`; the group does other things meanwhile, none of
+/// them with its mobs or blocks.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn mob_sections_start(
+    world: ResourceArc<MobWorldRes>,
+    tick: i64,
+    calls: Vec<Call>,
+) -> NifResult<ResourceArc<Running>> {
+    let mut sections = Vec::with_capacity(calls.len());
+    let mut decoded = Vec::with_capacity(calls.len());
+    for (key, res, mask, random, extra, mobs) in calls {
+        sections.push((key, mobs));
+        decoded.push(Turns::decode(res, Some(tick), mask, random, extra)?);
     }
-    turns
-        .into_iter()
-        .map(|(_, did)| {
-            let did = did.into_inner().ok().flatten().ok_or_else(bad)?;
-            did.encode(env)
-        })
-        .collect()
+    let thread = std::thread::Builder::new()
+        .spawn(move || turns(&world, decoded, &sections))
+        .map_err(|_| rustler::Error::Term(Box::new("no thread")))?;
+    Ok(ResourceArc::new(Running(Mutex::new(Some(thread)))))
+}
+
+/// What the turns `mob_sections_start` began did, once they are over:
+/// `[what mob_section_tick returns]`, by call.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn mob_sections_done<'a>(env: Env<'a>, running: ResourceArc<Running>) -> NifResult<Vec<Term<'a>>> {
+    let bad = || rustler::Error::BadArg;
+    let thread = running.0.lock().ok().and_then(|mut t| t.take());
+    let did = thread.and_then(|t| t.join().ok()?).ok_or_else(bad)?;
+    did.into_iter().map(|did| did.encode(env)).collect()
 }
 
 #[cfg(test)]

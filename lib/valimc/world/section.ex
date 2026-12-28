@@ -145,7 +145,12 @@ defmodule Valimc.World.Section do
 
   @doc "The group's other sections whose stores a plan holds."
   def busy_siblings(%{busy: %MapSet{} = busy} = state),
-    do: if(MapSet.size(busy) == 0, do: [], else: Enum.sort(MapSet.delete(busy, state.key)))
+    do:
+      if(MapSet.size(busy) == 0,
+        do: [],
+        else:
+          for(key <- Enum.sort(busy), key != state.key, is_map_key(state.siblings, key), do: key)
+      )
 
   def busy_siblings(state),
     do: for({key, %{busy: true}} <- state.siblings, key != state.key, do: key)

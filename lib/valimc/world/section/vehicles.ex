@@ -121,14 +121,29 @@ defmodule Valimc.World.Section.Vehicles do
           read = Enum.map(chunks, &published(state, &1)),
           Enum.all?(read),
           into: %{},
-          do: {id, {body, {e.x, e.y, e.z}, chunks, read, border}}
+          do: {id, {body, {e.x, e.y, e.z}, chunks, read, border, state.game_tick}}
 
     %{state | resting_carts: Map.merge(state.resting_carts, resting)}
   end
 
+  @doc """
+  Whether vehicle `id` has rested since before this tick: it touches what it did
+  then, and a block that changed under it would have woken it.
+  """
+  def settled?(state, id) do
+    case state.resting_carts do
+      %{^id => {_, _, _, _, _, since}} -> since < state.game_tick
+      _ -> false
+    end
+  end
+
+  @doc "Whether any vehicle of the section is not `settled?/2`."
+  def unsettled?(%{entities: %{store: %{spatial: %{vehicles: vehicles}}}} = state),
+    do: Enum.any?(vehicles, fn {id, _} -> not settled?(state, id) end)
+
   defp rests?(state, id, %{entity: e, body: body}, apart, border) do
     case state.resting_carts do
-      %{^id => {^body, at, chunks, read, ^border}} ->
+      %{^id => {^body, at, chunks, read, ^border, _since}} ->
         at == {e.x, e.y, e.z} and apart[id] == at and
           Enum.map(chunks, &published(state, &1)) == read and alone?(state, id, at, chunks)
 

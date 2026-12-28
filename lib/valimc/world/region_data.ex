@@ -1214,7 +1214,9 @@ defmodule Valimc.World.RegionData do
     if inputs == [] and orbs == [] do
       Items.start_item_merging(state, now)
     else
-      steps = Valimc.World.ItemStep.steps(inputs) ++ Valimc.World.ItemStep.orb_steps(orbs)
+      steps =
+        Enum.map(Valimc.World.ItemStep.steps(inputs), &come_to_rest/1) ++
+          Valimc.World.ItemStep.orb_steps(orbs)
 
       state =
         put_in(
@@ -1226,6 +1228,17 @@ defmodule Valimc.World.RegionData do
       state
     end
   end
+
+  # What is left of a slide halves each tick for a minute before it is nothing. Of
+  # this much an item goes no further than three millionths of a block, on ice; without
+  # it the next tick lets it rest.
+  @slide 1.0e-7
+
+  defp come_to_rest(%{motion: %{on_ground: true, velocity: {vx, vy, vz}} = motion} = step)
+       when abs(vx) < @slide and abs(vz) < @slide,
+       do: %{step | motion: %{motion | velocity: {0.0, vy, 0.0}}}
+
+  defp come_to_rest(step), do: step
 
   # A mob's interaction (VMC-081d): its section's (`kinds::interact`) with
   # the shearing tables rolled here; `{:ok, {:native, position, row,

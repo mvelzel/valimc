@@ -179,6 +179,17 @@ defmodule Valimc.ItemSimulationRegionTest do
     wait(ctx, fn -> state(ctx).entities.store.entries[id].entity.y < y - 0.5 end)
   end
 
+  @tag motion: %ItemMotionState{velocity: {0.2, 0.0, 0.1}}
+  test "an item that slid rests once its slide is too slow to see", ctx do
+    alias Valimc.Entity.Spatial
+    # The slide halves each tick, for a minute until it is nothing.
+    for _ <- 1..10, do: step(ctx, 12)
+    %{store: store} = state(ctx).entities
+    [{id, entry}] = Map.to_list(store.entries)
+    assert entry.entity.x > hd(ctx.records).x + 0.5
+    assert Spatial.resting?(store.spatial, id)
+  end
+
   # An owner sends one entity at a time: the others wait awake (VMC-097j).
   @tag count: 3
   test "items lying where a portal opens each go in in their turn", ctx do

@@ -67,67 +67,76 @@ defmodule Valimc.Entity.Publication do
   def publish(table, epoch, tick, publication) do
     %{views: views, rows: rows, sources: sources, sheets: sheets, frame: frame} = publication
 
-    # Before the rows that name them.
-    Enum.each(sheets, fn
-      {chunk, <<>>, _} -> :ets.delete(table, {:sheet, chunk})
-      {chunk, sheet, sights} -> :ets.insert(table, {{:sheet, chunk}, tick, sheet, sights})
-    end)
+    # One write for all that is there, and no reader sees half of it.
+    written =
+      Enum.reduce(sheets, [], fn
+        {chunk, <<>>, _}, written -> gone(table, {:sheet, chunk}, written)
+        {chunk, sheet, sights}, written -> [{{:sheet, chunk}, tick, sheet, sights} | written]
+      end)
 
-    Enum.each(views, fn
-      {id, nil} -> :ets.delete(table, {:entity, id})
-      {id, view} -> :ets.insert(table, {{:entity, id}, tick, view})
-    end)
+    written =
+      Enum.reduce(views, written, fn
+        {id, nil}, written -> gone(table, {:entity, id}, written)
+        {id, view}, written -> [{{:entity, id}, tick, view} | written]
+      end)
 
-    Enum.each(sources, fn
-      {id, nil} -> :ets.delete(table, {:entity_source, id})
-      {id, view} -> :ets.insert(table, {{:entity_source, id}, view})
-    end)
+    written =
+      Enum.reduce(sources, written, fn
+        {id, nil}, written -> gone(table, {:entity_source, id}, written)
+        {id, view}, written -> [{{:entity_source, id}, view} | written]
+      end)
 
-    if rows != %{} or sheets != [] do
-      [{:entity_index, index, revision}] = :ets.lookup(table, :entity_index)
+    written =
+      if rows != %{} or sheets != [],
+        do: indexed(table, epoch, rows, sheets, written),
+        else: written
 
-      {index, revision} =
-        Enum.reduce(rows, {index, revision}, fn
-          {chunk, row}, {index, revision} when row == %{} ->
-            :ets.delete(table, {:entities, chunk})
-            :ets.delete(table, {:sights, chunk})
-            :ets.delete(table, {:colliders, chunk})
-            :ets.delete(table, {:touches, chunk})
-            {Map.delete(index, chunk), revision + 1}
+    written =
+      if frame == <<>>,
+        do: written,
+        else: [{{:frame, rem(tick, @ring)}, tick, frame}, {:frame_tick, tick} | written]
 
-          {chunk, row}, {index, revision} ->
-            stamp = {epoch, revision + 1}
-            {ids, sights, touches, colliders} = survey(:maps.to_list(row), <<>>, [], [], [])
-            publish_colliders(table, {:colliders, chunk}, stamp, colliders)
-            publish_touches(table, {:touches, chunk}, touches)
-
-            :ets.insert(table, [
-              {{:entities, chunk}, stamp, ids},
-              {{:sights, chunk}, sights}
-            ])
-
-            {Map.put(index, chunk, revision + 1), revision + 1}
-        end)
-
-      # Chunks where native mobs only moved.
-      {index, revision} =
-        Enum.reduce(sheets, {index, revision}, fn {chunk, _, _}, {index, revision} = acc ->
-          if is_map_key(index, chunk) and not is_map_key(rows, chunk),
-            do: {%{index | chunk => revision + 1}, revision + 1},
-            else: acc
-        end)
-
-      :ets.insert(table, {:entity_index, index, revision})
-      # Published after the rows: an unchanged section needs no chunk lookups.
-      :ets.insert(table, {:entity_revision, {epoch, revision}})
-    end
-
-    if frame != <<>> do
-      :ets.insert(table, {{:frame, rem(tick, @ring)}, tick, frame})
-      :ets.insert(table, {:frame_tick, tick})
-    end
-
+    if written != [], do: :ets.insert(table, written)
     :ok
+  end
+
+  defp gone(table, key, written) do
+    :ets.delete(table, key)
+    written
+  end
+
+  # The chunks' rows and the index of them.
+  defp indexed(table, epoch, rows, sheets, written) do
+    [{:entity_index, index, revision}] = :ets.lookup(table, :entity_index)
+
+    {index, revision, written} =
+      Enum.reduce(rows, {index, revision, written}, fn
+        {chunk, row}, {index, revision, written} when row == %{} ->
+          :ets.delete(table, {:entities, chunk})
+          :ets.delete(table, {:sights, chunk})
+          :ets.delete(table, {:colliders, chunk})
+          :ets.delete(table, {:touches, chunk})
+          {Map.delete(index, chunk), revision + 1, written}
+
+        {chunk, row}, {index, revision, written} ->
+          stamp = {epoch, revision + 1}
+          {ids, sights, touches, colliders} = survey(:maps.to_list(row), <<>>, [], [], [])
+          publish_colliders(table, {:colliders, chunk}, stamp, colliders)
+          publish_touches(table, {:touches, chunk}, touches)
+          written = [{{:entities, chunk}, stamp, ids}, {{:sights, chunk}, sights} | written]
+          {Map.put(index, chunk, revision + 1), revision + 1, written}
+      end)
+
+    # Chunks where native mobs only moved.
+    {index, revision} =
+      Enum.reduce(sheets, {index, revision}, fn {chunk, _, _}, {index, revision} = acc ->
+        if is_map_key(index, chunk) and not is_map_key(rows, chunk),
+          do: {%{index | chunk => revision + 1}, revision + 1},
+          else: acc
+      end)
+
+    # An unchanged section needs no chunk lookups.
+    [{:entity_index, index, revision}, {:entity_revision, {epoch, revision}} | written]
   end
 
   @doc "Section incarnation and publication revision; empty chunks need no rows."

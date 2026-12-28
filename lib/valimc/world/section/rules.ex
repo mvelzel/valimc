@@ -51,7 +51,8 @@ defmodule Valimc.World.Section.Rules do
     Machines,
     Menus,
     Sculk,
-    Springs
+    Springs,
+    Vehicles
   }
 
   @note_block Valimc.Data.Blocks.id("note_block")
@@ -340,19 +341,20 @@ defmodule Valimc.World.Section.Rules do
           not (entry.kind == :object and Body.still?(entry.body.type)),
           do: entry
 
-    contact_boxes(state, passing) ++ contact_mobs(state, state.key, :before)
+    contact_boxes(state, passing, :own) ++ contact_mobs(state, state.key, :before)
   end
 
   @doc """
   Those of `contact_entities/1` whose cells reach a chunk that holds a contact
-  block, in this section or one beside it: only they can touch one.
+  block, in this section or one beside it: only they can touch one. Minecarts that rest
+  touched what they do before.
   """
   def contacting(state) do
     %{entries: entries} = store = state.entities.store
     passing = for id <- loose_contacts(state, store), do: Map.fetch!(entries, id)
 
     boxes =
-      with [_ | _] = boxes <- contact_boxes(state, passing),
+      with [_ | _] = boxes <- contact_boxes(state, passing, :unsettled),
            chunks when chunks != :all <- contact_chunks(state) do
         chunks = MapSet.new(chunks)
         Enum.filter(boxes, &reaches?(&1, chunks))
@@ -362,12 +364,13 @@ defmodule Valimc.World.Section.Rules do
   end
 
   @doc """
-  Whether `contacting/1` of the section `key`, which holds `store`, may find
-  anybody, asked of any section of the group.
+  Whether `contacting/1` of `section`, of key `key`, may find anybody, asked of any
+  section of the group.
   """
-  def contacting?(state, key, store) do
-    standing(state, key) != [] or store.spatial.vehicles != %{} or
-      contact_mobs(state, key, :after) != [] or loose_contacts(state, store) != []
+  def contacting?(state, key, section) do
+    standing(state, key) != [] or Vehicles.unsettled?(section) or
+      contact_mobs(state, key, :after) != [] or
+      loose_contacts(state, section.entities.store) != []
   end
 
   @around_contacts {__MODULE__, :around_contacts}
@@ -409,13 +412,13 @@ defmodule Valimc.World.Section.Rules do
         )
   end
 
-  defp contact_boxes(state, passing) do
+  defp contact_boxes(state, passing, carts) do
     players =
       for %{box: {x0, y0, z0, x1, y1, z1}} <- standing(state, state.key),
           do: {{x0, y0, z0}, {x1, y1, z1}, :living}
 
     # Minecarts press detector rails too, and say what they carry (VMC-046b2).
-    carts = Carts.contacts(state, :own)
+    carts = Carts.contacts(state, carts)
     players ++ carts ++ for(entry <- passing, box = Redstone.entity_box(entry), do: box)
   end
 
@@ -1020,13 +1023,25 @@ defmodule Valimc.World.Section.Rules do
 
   # The group's other sections beside this one (`{key, peer}`), by key
   # rather than by walking every section of the group.
-  def neighbours(%{key: {sx, sz}, siblings: siblings}) do
-    for dx <- -1..1,
-        dz <- -1..1,
-        {dx, dz} != {0, 0},
-        key = {sx + dx, sz + dz},
-        {:ok, peer} <- [Map.fetch(siblings, key)],
-        do: {key, peer}
+  def neighbours(%{siblings: siblings}) when siblings == %{}, do: []
+
+  def neighbours(%{key: {x, z}, siblings: siblings}) do
+    []
+    |> beside(siblings, {x + 1, z + 1})
+    |> beside(siblings, {x + 1, z})
+    |> beside(siblings, {x + 1, z - 1})
+    |> beside(siblings, {x, z + 1})
+    |> beside(siblings, {x, z - 1})
+    |> beside(siblings, {x - 1, z + 1})
+    |> beside(siblings, {x - 1, z})
+    |> beside(siblings, {x - 1, z - 1})
+  end
+
+  defp beside(found, siblings, key) do
+    case siblings do
+      %{^key => peer} -> [{key, peer} | found]
+      _ -> found
+    end
   end
 
   # The chunks of this section and those beside it that hold a block an entity
@@ -1037,7 +1052,20 @@ defmodule Valimc.World.Section.Rules do
     if by_section == %{} do
       []
     else
-      near = for {key, _} <- [{state.key, nil} | neighbours(state)], do: by_section[key] || []
+      {x, z} = state.key
+      own = Map.get(by_section, state.key, [])
+
+      near = [
+        own
+        | for dx <- -1..1,
+              dz <- -1..1,
+              {dx, dz} != {0, 0},
+              key = {x + dx, z + dz},
+              is_map_key(by_section, key) do
+            Map.fetch!(by_section, key)
+          end
+      ]
+
       if :all in near, do: :all, else: Enum.concat(near)
     end
   end

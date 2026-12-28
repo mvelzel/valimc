@@ -13,11 +13,17 @@ defmodule Valimc.World.GroupHeap do
   copies the whole heap, and the next does so again. The VM starts from the least
   limit after each, however many it holds, so the limit follows what the group
   holds (VMC-100). What a group lets go of after it survived one waits for a full
-  collection, so there is one after every ten others.
+  collection, so there is one after every twenty others.
+
+  While threads take the turns of a wide group's mobs its process has nothing to do,
+  and collects then (`collect/1`): that takes no time of the tick as long as the turns do.
   """
 
-  # With 40 a group of 50 players kept 600 MB more, most of it chunks as they had been.
-  @full_after 10
+  # Twice as many hold on to chunks as they had been for longer.
+  @full_after 20
+
+  # So many mobs' turns take about as long as a collection.
+  @worth 1000
 
   # As fast for one player as eight times as much.
   @each 1_000_000
@@ -76,5 +82,13 @@ defmodule Valimc.World.GroupHeap do
     else
       _ -> last
     end
+  end
+
+  @doc "Collects while the turns of `mobs` mobs run elsewhere, unless there are too few to hide it."
+  def collect(mobs) when mobs < @worth, do: :ok
+
+  def collect(_mobs) do
+    :erlang.garbage_collect(self(), type: :minor)
+    :ok
   end
 end

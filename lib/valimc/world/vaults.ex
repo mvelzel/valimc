@@ -42,10 +42,10 @@ defmodule Valimc.World.Vaults do
 
   @doc "The vaults' part of tick `time`; `ops` as `Valimc.World.Listening`'s."
   def tick(state, time, ops) do
-    state = TickedBlocks.sync(state, :vaults, @type_id, &read/2)
+    state = TickedBlocks.sync(state, ops, :vaults, @type_id, &read/2)
 
     state
-    |> TickedBlocks.ticking(:vaults)
+    |> TickedBlocks.ticking(ops, :vaults)
     |> Enum.reduce(state, fn {key, position}, acc -> run(acc, key, position, time, ops) end)
   end
 

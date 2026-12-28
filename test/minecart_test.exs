@@ -360,6 +360,27 @@ defmodule Valimc.MinecartTest do
     assert entry(ctx.owner).entity.x < before - 0.05
   end
 
+  test "a resting minecart keeps its detector rail pressed, and presses one put under it", ctx do
+    track(ctx, -2, 4, %{0 => rail("detector_rail")})
+    put(ctx, "minecraft:minecart", 0)
+    here = {ctx.x, @y, ctx.z}
+    resting = fn -> Valimc.TestRegion.section(ctx.owner).resting_carts != %{} end
+    until(ctx, 60, fn -> powered?(ctx.owner, here) and resting.() end)
+
+    # The rail asks every 20 ticks who is on it.
+    for _ <- 1..50 do
+      step(ctx, 1)
+      assert powered?(ctx.owner, here)
+    end
+
+    assert resting.()
+    set(ctx.owner, [{here, Blocks.state("rail", %{"shape" => "east_west"})}])
+    until(ctx, 60, resting)
+    step(ctx, 3)
+    set(ctx.owner, [{here, rail("detector_rail")}])
+    until(ctx, 3, fn -> powered?(ctx.owner, here) end)
+  end
+
   test "a resting minecart falls once what it stands on goes", ctx do
     track(ctx, -2, 4)
     put(ctx, "minecraft:chest_minecart", 0)
