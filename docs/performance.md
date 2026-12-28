@@ -78,7 +78,8 @@ settings added. What M5 cost is in [VMC-096](tickets/done/VMC-096.md#speed); M6 
 ## Many players
 
 `bench/swarm.py`: clients in a process of their own join a release and act twenty times a second.
-Taken on December 26, 2026 at 03ef9cfe. The numbers are the most players for whom an answer to a
+Taken on December 26, 2026 at 03ef9cfe, before the work of [VMC-100](tickets/VMC-100.md): 20 players
+400 blocks apart are answered in 28 ms since. The numbers are the most players for whom an answer to a
 block action took under 50 ms at the 99th percentile; counts were tried in steps, and
 [VMC-057b](tickets/done/VMC-057b.md) has the next one up.
 
@@ -97,50 +98,115 @@ and one main process carries them all.
 
 ## Compared with other servers
 
-The same clients doing the same on six servers for 26.3, one after another, on the Mac above and
-all its cores: view 10, simulation 10, 30 seconds after everyone had their view. "Answer" is the time from
-a player's block action until the server's word on it. A server that answers once a tick has 25 ms
+The same clients doing the same on five servers, one after another, on the Mac above and all its
+cores, on December 28, 2026: ValiMC at 18505e280, vanilla 26.3, Paper 26.3 build 278, Folia 26.3
+build 31 and Pumpkin's nightly of that day (3b66305, for 26.4, as it takes no 26.3 client). View 10,
+simulation 10, 30 seconds after everyone had their view, or after four minutes. One run each, so
+differences under some 10 % say nothing.
+
+"Tick" is the mean each server states, of the busiest group or region where the world is
+divided; above 50 ms a server falls behind. "Answer" is the time from a
+player's block action until the server's word on it. A server that answers once a tick has 25 ms
 in the middle at best; ValiMC answers when the action comes in. "Mobs shown" is what a player had
 around them at the end: a server with fewer mobs had less to do. Java servers had 4 GB of heap from
 the start, so their memory says little. How it was made even is in [VMC-059a](tickets/done/VMC-059a.md).
 
+### 200 players joining at once, flat world
+
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 9 ms | 0 / 11 ms | 1.3 s | 1.1 | 1.1 GB | 114 | 200 |
+| Vanilla | 13 ms | 39 / 74 ms | 4.7 s | 1.4 | 3.3 GB | 90 | 200 |
+| Paper | 9 ms | 35 / 59 ms | 8.5 s | 0.6 | 4.0 GB | 42 | 200 |
+| Folia | 11 ms | 37 / 63 ms | 18.8 s | 0.7 | 3.8 GB | 40 | 200 |
+| Pumpkin | 13 ms | 90 / 127 ms | 4.3 s | 1.7 | 0.5 GB | 160 | 200 |
+
 ### 200 players walking together, flat world
 
-| | Last whole view | Answer, p50 / p99 | Cores | Memory | Mobs shown to each | Players left |
-|---|---:|---:|---:|---:|---:|---:|
-| ValiMC | 1.2 s | 5 / 30 ms | 3.7 | 1.2 GB | 108 | 200 |
-| Vanilla | 4.0 s | 172 / 983 ms | 5.0 | 3.4 GB | 99 | 200 |
-| Paper | 11.0 s | 754 / 4719 ms | 4.4 | 6.6 GB | 45 | 200 |
-| Folia | 14.3 s | 51 / 127 ms | 2.6 | 3.9 GB | 38 | 200 |
-| SteelMC | 0.9 s | 37 / 37 ms | 0.5 | 0.2 GB | 0 | 200 |
-| Pumpkin | 1.5 s | 106 / 119 ms | 5.2 | 0.7 GB | 119 | 178 |
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 11 ms | 13 / 20 ms | 1.2 s | 1.6 | 1.2 GB | 108 | 200 |
+| Vanilla | 41 ms | 221 / 1376 ms | 4.2 s | 4.4 | 3.4 GB | 82 | 200 |
+| Paper | 21 ms | 786 / 3146 ms | 8.2 s | 4.2 | 7.4 GB | 45 | 200 |
+| Folia | 18 ms | 59 / 111 ms | 14.3 s | 2.6 | 3.8 GB | 43 | 200 |
+| Pumpkin | 39 ms | 98 / 111 ms | 1.6 s | 6.3 | 0.6 GB | 168 | 200 |
 
-Half of vanilla's ticks take 33 ms or less and Paper's 18; what falls behind is the sending.
-Twenty ticks took 3.4 seconds to reach vanilla's clients.
+What falls behind in vanilla and Paper is also the sending: twenty ticks took 5 seconds to reach half of
+vanilla's clients.
+
+### 400 players walking together, flat world
+
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 30 ms | 43 / 655 ms | 1.4 s | 3.9 | 1.3 GB | 95 | 400 |
+| Vanilla | stopped | – | – | – | – | – | 0 |
+| Paper | stopped | – | – | – | – | – | 0 |
+| Folia | 52 ms | 2.4 / 4.7 s | 31 never | 4.6 | 4.8 GB | 37 | 392 |
+| Pumpkin | 870 ms | 24 / 33 s | 37.0 s | 8.0 | 0.8 GB | 157 | 395 |
+
+Vanilla and Paper stood still for 60 seconds with 347 and 303 players in, upon which their own watchdogs
+stopped them. ValiMC did 15 to 19 ticks a second near the end.
 
 ### 200 builders side by side, flat world
 
-| | Last whole view | Answer, p50 / p99 | Cores | Memory | Mobs shown to each | Players left |
-|---|---:|---:|---:|---:|---:|---:|
-| ValiMC | 1.3 s | 8 / 53 ms | 2.3 | 1.3 GB | 101 | 200 |
-| Vanilla | 4.0 s | 43 / 102 ms | 2.6 | 3.4 GB | 140 | 200 |
-| Paper | 6.5 s | 39 / 49 ms | 1.3 | 4.1 GB | 27 | 200 |
-| Folia | 16.1 s | 24 / 86 ms | 1.6 | 3.9 GB | 27 | 200 |
-| SteelMC | 1.0 s | 16 / 26 ms | 0.4 | 0.2 GB | 0 | 200 |
-| Pumpkin | 0.8 s | 86 / 94 ms | 1.5 | 0.6 GB | 138 | 199 |
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 12 ms | 6 / 53 ms | 1.3 s | 2.2 | 1.2 GB | 97 | 200 |
+| Vanilla | 22 ms | 29 / 94 ms | 3.8 s | 2.7 | 3.4 GB | 133 | 200 |
+| Paper | 9 ms | 28 / 37 ms | 6.5 s | 1.2 | 4.0 GB | 20 | 200 |
+| Folia | 19 ms | 63 / 78 ms | 14.9 s | 1.6 | 3.8 GB | 28 | 200 |
+| Pumpkin | 14 ms | 70 / 119 ms | 2.0 s | 1.5 | 0.6 GB | 185 | 200 |
 
-### 200 players joining at once, flat world
+### 20 players 400 blocks apart, generated world, midnight
 
-| | Last whole view | Answer, p50 / p99 | Cores | Memory | Mobs shown to each | Players left |
-|---|---:|---:|---:|---:|---:|---:|
-| ValiMC | 1.8 s | 0 / 11 ms | 1.3 | 1.4 GB | 78 | 200 |
-| Vanilla | 4.6 s | 37 / 74 ms | 1.4 | 3.3 GB | 93 | 200 |
-| Paper | 8.3 s | 33 / 59 ms | 0.6 | 4.0 GB | 42 | 200 |
-| Folia | 18.7 s | 39 / 66 ms | 0.7 | 3.8 GB | 44 | 200 |
-| SteelMC | 1.0 s | 28 / 53 ms | 0.4 | 0.2 GB | 0 | 200 |
-| Pumpkin | 3.9 s | 82 / 111 ms | 0.7 | 1.0 GB | 121 | 128 |
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 26 ms | 16 / 28 ms | 14.4 s | 1.6 | 1.4 GB | 146 | 20 |
+| Vanilla | 53 ms | 78 / 131 ms | 3 never | 1.3 | 4.5 GB | 154 | 20 |
+| Paper | 28 ms | 70 / 78 ms | 52.7 s | 0.7 | 4.8 GB | 114 | 20 |
+| Folia | 29 ms | 43 / 55 ms | 50.9 s | 0.7 | 4.6 GB | 115 | 20 |
+| Pumpkin | 36 ms | 94 / 147 ms | 15.7 s | 0.9 | 1.2 GB | 154 | 20 |
+
+### 50 players 400 blocks apart, generated world, midnight
+
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 57 ms | 82 / 123 ms | 29.5 s | 3.1 | 2.3 GB | 143 | 50 |
+| Vanilla | 87 ms | 139 / 221 ms | 50 never | 2.1 | 4.5 GB | 163 | 50 |
+| Paper | 69 ms | 106 / 156 ms | 114.9 s | 1.4 | 4.8 GB | 113 | 50 |
+| Folia | 71 ms | 111 / 164 ms | 114.6 s | 1.4 | 4.5 GB | 114 | 50 |
+| Pumpkin | 101 ms | 254 / 344 ms | 37.8 s | 1.2 | 2.5 GB | 150 | 50 |
+
+Nobody keeps twenty ticks a second here: ValiMC does 17, Folia and Paper 14, vanilla 12 and Pumpkin
+10. ValiMC had a large and a small group in this run and states 27 ms over both; the 57 is the large one's.
+In another run, with all in one group, it stated 57.5. Folia had everyone in one region too.
+
+### 20 players 2,000 blocks apart, generated world, midnight
+
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 3 ms | 0 / 2 ms | 12.4 s | 1.3 | 1.6 GB | 134 | 20 |
+| Vanilla | 52 ms | 78 / 147 ms | 20 never | 2.3 | 4.4 GB | 148 | 20 |
+| Paper | 29 ms | 74 / 82 ms | 70.5 s | 0.7 | 4.7 GB | 120 | 20 |
+| Folia | 8 ms | 43 / 61 ms | 63.8 s | 0.7 | 4.5 GB | 113 | 20 |
+| Pumpkin | 35 ms | 123 / 131 ms | 25.3 s | 0.9 | 1.9 GB | 147 | 20 |
+
+Here every player is a group of their own, which is what ValiMC is built for; 99 of 100 of its ticks took
+less than 4.4 ms. Folia's busiest region had six players.
+
+### 20 players flying into new terrain, 400 blocks apart
+
+| | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory | Mobs shown to each | Players left |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ValiMC | 26 ms | 20 / 43 ms | 11.0 s | 2.3 | 2.3 GB | 38 | 20 |
+| Vanilla | 25 ms | 66 / 188 ms | 13 never | 3.7 | 4.5 GB | 38 | 20 |
+| Paper | 36 ms | 61 / 86 ms | 53.7 s | 2.2 | 4.8 GB | 20 | 20 |
+| Folia | 34 ms | 51 / 86 ms | 55.6 s | 2.1 | 4.6 GB | 20 | 20 |
+| Pumpkin | 24 ms | 94 / 115 ms | 16.9 s | 2.0 | 1.2 GB | 51 | 20 |
 
 ### 200 players walking together, 20 of whom read 20 kB a second
+
+Taken on December 26 with older builds of ValiMC (03ef9cfe) and Pumpkin, and not repeated since.
 
 | | Last whole view | Answer, p50 / p99 | Cores | Memory | Mobs shown to each | Players left |
 |---|---:|---:|---:|---:|---:|---:|
@@ -155,65 +221,6 @@ Paper kept what the slow ones had not read until its 4 GB of network memory was 
 lost nearly everyone. Folia and vanilla kept them and stalled others. ValiMC lets a client go that
 stays too far behind, here all twenty.
 
-### 20 players 400 blocks apart, generated world, midnight
-
-| | Last whole view | Answer, p50 / p99 | Cores | Memory | Mobs shown to each | Players left |
-|---|---:|---:|---:|---:|---:|---:|
-| ValiMC | 28.8 s | 51 / 94 ms | 1.5 | 2.2 GB | 154 | 20 |
-| Vanilla | 59.5 s | 78 / 94 ms | 1.1 | 4.5 GB | 164 | 20 |
-| Paper | 37.1 s | 37 / 49 ms | 0.5 | 4.8 GB | 119 | 20 |
-| Folia | 37.2 s | 70 / 78 ms | 0.6 | 4.6 GB | 121 | 20 |
-
-Paper does this best. A tick of ValiMC's one group takes 46 of the 50 ms there are,
-vanilla's 36 and Paper's 22.
-
-### 20 players 2,000 blocks apart, generated world, midnight
-
-| | Last whole view | Answer, p50 / p99 | Cores | Memory | Mobs shown to each | Players left |
-|---|---:|---:|---:|---:|---:|---:|
-| ValiMC | 21.2 s | 0 / 1 ms | 2.6 | 3.5 GB | 143 | 20 |
-| Vanilla | 19 of 20 never | 82 / 164 ms | 2.1 | 4.5 GB | 157 | 20 |
-| Paper | 64.8 s | 37 / 82 ms | 0.7 | 4.8 GB | 113 | 20 |
-| Folia | 64.6 s | 37 / 59 ms | 0.7 | 4.6 GB | 113 | 20 |
-
-Here every player is a group of their own, which is what ValiMC is built for. It costs three to four
-times the processor time of Paper and Folia, with a quarter more mobs, all of them awake.
-
-### 20 players flying into new terrain, 400 blocks apart
-
-| | Last whole view | Answer, p50 / p99 | Cores | Memory | Mobs shown to each | Players left |
-|---|---:|---:|---:|---:|---:|---:|
-| ValiMC | 41.6 s | 61 / 111 ms | 3.0 | 2.9 GB | 38 | 20 |
-| Vanilla | 13 of 20 never | 43 / 131 ms | 3.3 | 4.5 GB | 49 | 20 |
-| Paper | 54.5 s | 51 / 78 ms | 2.1 | 4.8 GB | 20 | 20 |
-| Folia | 53.8 s | 74 / 98 ms | 2.1 | 4.6 GB | 20 | 20 |
-
-ValiMC falls behind here: its group needs 57 ms a tick and does 15 to 17 a second, where Paper
-needs 34 and vanilla 29. It generates the terrain fastest.
-
-### The newest Pumpkin
-
-Pumpkin moves fast, so it was measured again on December 28, 2026: its 7a8734e, for 26.4, against
-ValiMC at 14113499, in turns on a quiet machine. Nobody was thrown out. The crowds are one run each,
-the last row the medians of three; a tick is the mean each server states.
-
-| | | Tick | Answer, p50 / p99 | Last whole view | Cores | Memory |
-|---|---|---:|---:|---:|---:|---:|
-| 100 walking together | ValiMC | 7 ms | 1 / 7 ms | 1.2 s | 1.2 | 0.8 GB |
-| | Pumpkin | 15 ms | 102 / 111 ms | 1.6 s | 2.4 | 0.4 GB |
-| 200 walking together | ValiMC | 12 ms | 3 / 18 ms | 1.2 s | 1.9 | 1.2 GB |
-| | Pumpkin | 39 ms | 115 / 123 ms | 1.7 s | 6.4 | 0.6 GB |
-| 400 walking together | ValiMC | 23 ms | 98 / 238 ms | 2.1 s | 4.2 | 1.2 GB |
-| | Pumpkin | 841 ms | 22 / 30 s | 34.5 s | 8.0 | 0.9 GB |
-| 50, 400 blocks apart | ValiMC | 66 ms | 98 / 164 ms | 39.0 s | 2.6 | 3.0 GB |
-| | Pumpkin | 105 ms | 262 / 360 ms | 44.1 s | 1.2 | 2.6 GB |
-
-Twice the crowd costs ValiMC twice the tick or less. Part of the gap in a crowd is that Pumpkin also
-had monsters there by day: a player was shown 160 to 180 mobs, and 90 to 105 on ValiMC. Apart they were
-shown as many. Pumpkin needs less of the processor when players are apart, and less memory; with 50
-apart that gap has closed since, as ValiMC then needed 2.4 GB in one run where the same build before
-it needed 3.3. The tables above are older and show both slower than they are.
-
 ### What the others lack
 
 - **Vanilla** lacks nothing; it is the measure.
@@ -222,20 +229,19 @@ it needed 3.3. The tables above are older and show both slower than they are.
   quarters in a generated world. Folia also refuses `/scoreboard`, `/team`, `/function`, `/datapack`,
   `/reload`, `/data`, `/tag`, `/schedule`, `/bossbar`, `/trigger`, `/loot`, `/item`, `/clone` and
   `/spreadplayers`.
-- **SteelMC** is in early development. The only mobs were the animals that came with the terrain,
-  and `/tp` left 197 of 200 builders where they were, so its low numbers are for a crowd that stands
-  at the spawn. It is not in the tables of the generated world for that reason: 17 to 20 of its 20
-  players never got to their places.
-- **Pumpkin** is in early development. It threw players out for a "Wrong teleport" with the same
-  clients that every other server accepted: 69 of 200 while joining, 22 walking, 50 beside slow
-  readers. In the generated world it brought hardly any player a whole view (none, 6 and 1 of 20), and
-  they stood without terrain most of the time, so it is not in those tables either.
+- **Pumpkin** is in early development. It threw nobody out for a "Wrong teleport" any more, as it did
+  on December 26. In a crowd it had monsters by day, so its players were shown half as many mobs again.
+- **SteelMC** is in early development too. On December 26 its only mobs were the animals that came with
+  the terrain and `/tp` left 197 of 200 builders where they were, so it is no longer compared.
 - **ValiMC** runs no Java plugins or mods. What it does differently from vanilla is in
   [compatibility](compatibility.md).
 
-In these runs ValiMC answered soonest of the servers that simulate the whole game when many stand
-together and when players are far apart. A few hundred blocks apart Paper is ahead, and Paper needs
-less of the processor nearly everywhere.
+In each of these shapes ValiMC's middle answer is the soonest and everyone has their view first, and it is
+the only one that keeps 400 players in one place. Its tick is the shortest or within the noise of the
+shortest, except among builders, where Paper's is shorter with a fifth of the mobs. It is behind in two
+things. Paper and Folia need half to three quarters of its processor time when players stand still, build
+or are apart, and Pumpkin less than ValiMC when they build, are apart or fly. And Pumpkin needs about half
+the memory, except with players apart in a generated world, where the two are level.
 
 ## Matched work in the generator
 

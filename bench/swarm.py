@@ -717,6 +717,8 @@ def main():
                 work['commands'] = [SAFE, 'tp @s {x} {y} {z}']
     if not servers:
         parser.error('--server is needed')
+    if any(kind == 'folia' for kind, _ in servers) and any('spreadplayers' in each for work in works for each in work['commands']):
+        parser.error('Folia has no `spreadplayers` and would leave everyone at the spawn: give it the --places of a record')
     rows, behind = [], set()
     for work in works:
         if options.restart:
