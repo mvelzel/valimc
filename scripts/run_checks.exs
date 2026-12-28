@@ -99,7 +99,15 @@ for %{"script" => script, "args" => args, "log" => log} = entry <- entries do
 
   ok =
     receive do
-      {:DOWN, ^ref, :process, ^pid, reason} -> reason == :normal
+      {:DOWN, ^ref, :process, ^pid, :normal} ->
+        true
+
+      # Something it was linked to took it down, which it could not tell itself.
+      {:DOWN, ^ref, :process, ^pid, reason} ->
+        if reason != :check_failed,
+          do: IO.write(device, "FAIL: the check ended: #{inspect(reason, limit: 50)}\n")
+
+        false
     end
 
   functions = if coverage?, do: covered.()
