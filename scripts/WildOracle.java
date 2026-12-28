@@ -43,10 +43,11 @@ import net.minecraft.world.ticks.LevelTicks;
  * woods whose logs are cut, copper of every shape beside redstone (bulbs, heads and big dripleaves
  * among it), gardens of mushrooms, vines and chorus, caves of dripstone and sulfur over cauldrons and mud,
  * shores with sponges, scaffolding and suspicious sand, meadows of eyeblossoms, and pale oaks
- * with creaking hearts (VMC-043m4), whose block entities look at them and let resin out.
+ * with creaking hearts (VMC-043m4), whose block entities look at them and let resin out, and
+ * icicles over brittle ice (VMC-110).
  *
  * Each game tick applies its actions (a set cell, random ticks of cells that tick randomly, the
- * hour eyeblossoms turn, a projectile's hit on a dripleaf, an entity standing on one), then runs
+ * hour eyeblossoms turn, a projectile's hit on a dripleaf, an entity standing on one or stepping on brittle ice), then runs
  * the due block and fluid ticks. Per tick the cell writes in order and the events: level events, -2
  * mud that dried under what stands on it, -5 a block that fell (its state, and above it the damage
  * a block fallen, 255 for one that leaves no item), -6 a sound, -7 an eyeblossom's trail.
@@ -54,7 +55,7 @@ import net.minecraft.world.ticks.LevelTicks;
  * Usage: WildOracle OUT [SCENES [SEED]]
  */
 public class WildOracle {
-  static final int MIN_X=120,MAX_X=136,MIN_Z=-8,MAX_Z=8,EDGE=24,HEIGHT=16,FLOOR=60,TICKS=300,KINDS=7;
+  static final int MIN_X=120,MAX_X=136,MIN_Z=-8,MAX_Z=8,EDGE=24,HEIGHT=16,FLOOR=60,TICKS=300,KINDS=8;
 
   static class Probe extends StormOracle.Probe {
     TriState blossoms;Map<BlockPos,Integer> sky;List<FallingBlockEntity> fallen;
@@ -308,8 +309,37 @@ public class WildOracle {
     for(int i=0;i<110;i++){var heart=hearts.get(s.random.nextInt(hearts.size()));s.act(s.random.nextInt(TICKS),s.one(2)?"resin":"heart",heart.getX(),heart.getY(),heart.getZ(),s.random.nextInt(4)/3);}
   }
 
+  /**
+   * Icicles under packed ice, warm in places and with magma below some, that grow, melt and lose
+   * their hold, and floors of brittle ice under many steps, some made by water beside blue ice.
+   */
+  static void glacier(Scene s){
+    int top=FLOOR+4+s.random.nextInt(4);var roots=new ArrayList<BlockPos>();
+    for(int x=MIN_X;x<MAX_X;x++)for(int z=MIN_Z;z<MAX_Z;z++){
+      s.put(x,top,z,s.any(Blocks.PACKED_ICE,Blocks.PACKED_ICE,Blocks.PACKED_ICE,Blocks.PACKED_ICE,Blocks.BLUE_ICE,Blocks.STONE));
+      if(s.one(24))s.put(x,FLOOR,z,state(Blocks.MAGMA_BLOCK));
+    }
+    for(int i=0;i<3;i++)s.put(s.x(),FLOOR+1+s.random.nextInt(3),s.z(),s.any(Blocks.GLOWSTONE,Blocks.TORCH,Blocks.SOUL_LANTERN));
+    for(int i=0;i<110;i++){
+      var root=new BlockPos(s.x(),top-1,s.z());spike(s,Blocks.ICICLE,root,Direction.DOWN,1+s.random.nextInt(Math.min(4,top-FLOOR-2)));roots.add(root);
+      if(s.one(6)&&s.free(root.getX(),FLOOR+1,root.getZ()))s.put(root.getX(),FLOOR+1,root.getZ(),s.any(Blocks.MAGMA_BLOCK,Blocks.OAK_SLAB));
+    }
+    for(int i=0;i<24;i++)spike(s,Blocks.ICICLE,new BlockPos(s.x(),FLOOR+1,s.z()),Direction.UP,1+s.random.nextInt(3));
+    for(int i=0;i<4;i++){
+      int x=s.x(),z=s.z();
+      for(int dx=0;dx<4;dx++)for(int dz=0;dz<4;dz++)if(!s.one(5))s.put(x+dx,FLOOR,z+dz,state(Blocks.BRITTLE_ICE).setValue(BrittleIceBlock.AGE,s.random.nextInt(4)));
+      for(int k=0;k<60;k++)s.act(s.random.nextInt(TICKS),"step",x+s.random.nextInt(4),FLOOR,z+s.random.nextInt(4));
+    }
+    for(int i=0;i<3;i++){
+      var pos=new BlockPos(s.x(),FLOOR+1,s.z());s.set(10+s.random.nextInt(60),pos.below(),state(Blocks.BLUE_ICE));
+      s.set(80+s.random.nextInt(60),pos,state(Blocks.BLUE_ICE));s.set(150+s.random.nextInt(60),pos.relative(s.side()),state(Blocks.WATER));
+    }
+    for(int i=0;i<12;i++){var root=roots.get(s.random.nextInt(roots.size()));s.set(120+s.random.nextInt(TICKS-120),s.one(3)?root:root.above(),state(Blocks.STONE_BRICK_WALL));}
+    for(int i=0;i<6;i++)s.set(s.random.nextInt(TICKS),new BlockPos(s.x(),FLOOR,s.z()),state(Blocks.GLASS_PANE));
+  }
+
   /** The random ticks a scene of each kind takes a tick. */
-  static final int[] DRAWS={10,10,36,40,0,2,0};
+  static final int[] DRAWS={10,10,36,40,0,2,0,40};
 
   static boolean draws(BlockState state){
     var block=state.getBlock();
@@ -318,7 +348,7 @@ public class WildOracle {
   }
 
   public static void main(String[] args)throws Exception{
-    int count=args.length>1?Integer.parseInt(args[1]):70;long seed=args.length>2?Long.parseLong(args[2]):31_004L;
+    int count=args.length>1?Integer.parseInt(args[1]):80;long seed=args.length>2?Long.parseLong(args[2]):31_004L;
     var probe=FluidOracle.probe(Probe.class,seed);var random=new Random(seed);
     probe.open=new int[StormOracle.WIDTH*StormOracle.DEPTH];probe.floor=FLOOR;probe.living=List.of();
     Method tickBlock=ServerLevel.class.getDeclaredMethod("tickBlock",BlockPos.class,Block.class);tickBlock.setAccessible(true);
@@ -330,13 +360,13 @@ public class WildOracle {
     var levelRandom=Level.class.getDeclaredField("random");levelRandom.setAccessible(true);
     var hurts=FallingBlockEntity.class.getDeclaredField("fallDamagePerDistance");hurts.setAccessible(true);
     var cancel=FallingBlockEntity.class.getDeclaredField("cancelDrop");cancel.setAccessible(true);
-    var stander=(StormOracle.Stub)StormOracle.unsafe().allocateInstance(StormOracle.Stub.class);StormOracle.set(Entity.class,"onGround",stander,true);
+    var stander=(StormOracle.Stub)StormOracle.unsafe().allocateInstance(StormOracle.Stub.class);StormOracle.set(Entity.class,"onGround",stander,true);StormOracle.set(Entity.class,"type",stander,net.minecraft.world.entity.EntityTypes.ARMOR_STAND);
     var lookup=FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.BIOME);var types=FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.DIMENSION_TYPE);
     var scenes=new JsonArray();var tally=new TreeMap<String,Integer>();int crossed=0;
     for(int n=0;n<count;n++){
       int kind=n%KINDS;long levelSeed=random.nextLong(),zoomSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
-      // Mud gives no water in the Nether, where water evaporates.
-      var world=kind==3&&n%4==1?"the_nether":"overworld";probe.dimension=world.equals("overworld")?Level.OVERWORLD:Level.NETHER;
+      // Mud gives no water in the Nether, where water evaporates and icicles melt.
+      var world=(kind==3||kind==7)&&n/KINDS%4==1?"the_nether":"overworld";probe.dimension=world.equals("overworld")?Level.OVERWORLD:Level.NETHER;
       probe.type=types.getOrThrow(ResourceKey.create(Registries.DIMENSION_TYPE,Identifier.parse("minecraft:"+world))).value();
       Holder<Biome> plains=lookup.getOrThrow(ResourceKey.create(Registries.BIOME,Identifier.parse("minecraft:plains")));
       probe.biomes=new BiomeManager((qx,qy,qz)->plains,zoomSeed);probe.blossoms=TriState.DEFAULT;
@@ -351,7 +381,7 @@ public class WildOracle {
       }
       probe.cells=new HashMap<>();probe.fallen=new ArrayList<>();var s=new Scene(random,probe);
       for(int x=MIN_X-EDGE;x<MAX_X+EDGE;x++)for(int z=MIN_Z-EDGE;z<MAX_Z+EDGE;z++){s.put(x,FLOOR-1,z,state(Blocks.STONE));s.put(x,FLOOR,z,state(Blocks.STONE));}
-      switch(kind){case 0->wood(s);case 1->copper(s);case 2->garden(s);case 3->cave(s);case 4->shore(s);case 5->meadow(s);default->hearts(s);}
+      switch(kind){case 0->wood(s);case 1->copper(s);case 2->garden(s);case 3->cave(s);case 4->shore(s);case 5->meadow(s);case 6->hearts(s);default->glacier(s);}
       for(int t=0;t<TICKS;t++)for(int i=0;i<DRAWS[kind];i++)s.act(t,"random",0,0,0);
       var steps=new JsonArray();var last=new HashMap<>(probe.cells);probe.relight(last.keySet());
       for(int t=0;t<TICKS;t++){
@@ -374,6 +404,10 @@ public class WildOracle {
                 if(action.get(4).getAsInt()==1)heart.setCreakingInfo(new UUID(1,2));
                 var next=(BlockState)heartState.invoke(null,probe,there,pos,heart);if(next!=there)probe.setBlockAndUpdate(pos,next);
               }
+            }
+            case "step"->{
+              if(!there.is(Blocks.BRITTLE_ICE))continue;
+              there.getBlock().stepOn(probe,pos,there,stander);
             }
             case "hit","stand"->{
               if(!there.is(Blocks.BIG_DRIPLEAF))continue;
@@ -411,7 +445,10 @@ public class WildOracle {
           else if(b instanceof VineBlock)what="vines";
           else if(b instanceof ChorusFlowerBlock||b instanceof ChorusPlantBlock)what="chorus grew";
           else if(a instanceof ChorusPlantBlock)what="chorus broke";
-          else if(b instanceof SpeleothemBlock&&(old.isAir()||a==Blocks.WATER))what="speleothems grew "+(b==Blocks.SULFUR_SPIKE?"sulfur":"dripstone");
+          else if(b instanceof SpeleothemBlock&&(old.isAir()||a==Blocks.WATER))what="speleothems grew "+(b==Blocks.SULFUR_SPIKE?"sulfur":b==Blocks.ICICLE?"ice":"dripstone");
+          else if(a==Blocks.ICICLE&&b!=Blocks.ICICLE)what="icicles went";
+          else if(a==Blocks.BRITTLE_ICE)what=a==b?"brittle ice cracked":"brittle ice broke";
+          else if(b==Blocks.BRITTLE_ICE)what="brittle ice froze";
           else if(b==Blocks.CLAY)what="mud dried";
           else if(b instanceof LayeredCauldronBlock||b==Blocks.LAVA_CAULDRON)what="cauldrons filled "+(b==Blocks.LAVA_CAULDRON?"lava":"water");
           else if(b==Blocks.SPONGE&&world.equals("the_nether"))what="sponges dried";
@@ -445,7 +482,8 @@ public class WildOracle {
       Map.entry("chorus grew",60),Map.entry("chorus broke",10),Map.entry("speleothems grew dripstone",40),Map.entry("speleothems grew sulfur",5),Map.entry("mud dried",20),Map.entry("cauldrons filled water",30),
       Map.entry("cauldrons filled lava",1),Map.entry("sponges soaked",10),Map.entry("sponges dried",4),Map.entry("eyeblossoms",300),Map.entry("potted eyeblossoms",20),Map.entry("dripleaves tilted",60),Map.entry("heads powered",10),
       Map.entry("scaffolding moved",10),Map.entry("fell scaffolding",5),Map.entry("fell pointed_dripstone",30),Map.entry("fell suspicious_sand",10),
-      Map.entry("hearts awake",40),Map.entry("hearts dormant",40),Map.entry("hearts uprooted",40),Map.entry("resin",200));
+      Map.entry("hearts awake",40),Map.entry("hearts dormant",40),Map.entry("hearts uprooted",40),Map.entry("resin",200),
+      Map.entry("speleothems grew ice",20),Map.entry("icicles went",60),Map.entry("fell icicle",60),Map.entry("brittle ice cracked",60),Map.entry("brittle ice broke",20),Map.entry("brittle ice froze",3));
     for(var entry:least.entrySet())if(count>=60&&tally.getOrDefault(entry.getKey(),0)<entry.getValue())throw new AssertionError("thin scenes: "+entry.getKey()+" in "+tally);
     System.out.println("PASS: "+count+" scenes of "+TICKS+" ticks, "+crossed+" of them on both sides of a section line: "+tally);
   }

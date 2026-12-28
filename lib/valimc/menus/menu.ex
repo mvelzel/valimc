@@ -19,7 +19,7 @@ defmodule Valimc.Menus.Menu do
   """
   use Valimc.Data.Tags
   alias Valimc.Blocks.{Brewing, Cooking, CookingBlocks, CookingRecipes}
-  alias Valimc.Data.HostileFacts
+  alias Valimc.Data.{BuiltinRegistries, HostileFacts}
   alias Valimc.Menus.Inventory
   alias Valimc.Protocol.{Data, ItemStack, ItemTypes}
 
@@ -61,6 +61,9 @@ defmodule Valimc.Menus.Menu do
   def stonecutter(choice), do: %__MODULE__{kind: :stonecutter, choice: choice}
   def beacon, do: %__MODULE__{kind: :beacon}
 
+  @doc "A chest's on a jukebox (`JukeboxMenu`, VMC-110): its type; it is a three-row chest's else."
+  def jukebox, do: %__MODULE__{kind: :jukebox}
+
   def dispenser(kind) when kind in [:dropper, :dispenser],
     do: %__MODULE__{kind: :dispenser, block: kind}
 
@@ -99,29 +102,48 @@ defmodule Valimc.Menus.Menu do
   def size(%__MODULE__{kind: :shulker_box}), do: 27
   def size(%__MODULE__{kind: :mount, mount: %{columns: columns}}), do: 2 + columns * 3
 
+  # The types by name; a menu's type by its kind.
+  @types Map.new(
+           ~w(generic_9x1 generic_9x2 generic_9x3 generic_9x4 generic_9x5 generic_9x6 generic_3x3
+              crafter_3x3 jukebox anvil beacon blast_furnace brewing_stand crafting enchantment
+              furnace grindstone hopper lectern loom merchant shulker_box smithing smoker
+              cartography_table stonecutter),
+           &{&1, BuiltinRegistries.id("minecraft:menu", "minecraft:" <> &1)}
+         )
+  @kinds %{
+    dispenser: "generic_3x3",
+    crafter: "crafter_3x3",
+    jukebox: "jukebox",
+    merchant: "merchant",
+    enchanting: "enchantment",
+    anvil: "anvil",
+    grindstone: "grindstone",
+    smithing: "smithing",
+    beacon: "beacon",
+    cartography: "cartography_table",
+    loom: "loom",
+    stonecutter: "stonecutter",
+    shulker_box: "shulker_box",
+    brewing: "brewing_stand",
+    hopper: "hopper"
+  }
+
+  @doc "The window type `name` by its registry id."
+  def type_id(name), do: Map.fetch!(@types, name)
+
   @doc "The window type a menu opens with (`open_screen`)."
-  def type(%__MODULE__{kind: :chest, rows: rows}), do: {:ok, rows - 1}
+  def type(%__MODULE__{kind: :chest, rows: rows}), do: {:ok, type_id("generic_9x#{rows}")}
   def type(%__MODULE__{kind: :cooking, block: block}), do: cooking_type(CookingBlocks.kind(block))
-  def type(%__MODULE__{kind: :hopper}), do: {:ok, 16}
-  def type(%__MODULE__{kind: :dispenser}), do: {:ok, 6}
-  def type(%__MODULE__{kind: :crafter}), do: {:ok, 7}
-  def type(%__MODULE__{kind: :merchant}), do: {:ok, 19}
-  def type(%__MODULE__{kind: :enchanting}), do: {:ok, 13}
-  def type(%__MODULE__{kind: :anvil}), do: {:ok, 8}
-  def type(%__MODULE__{kind: :grindstone}), do: {:ok, 15}
-  def type(%__MODULE__{kind: :smithing}), do: {:ok, 21}
-  def type(%__MODULE__{kind: :beacon}), do: {:ok, 9}
-  def type(%__MODULE__{kind: :cartography}), do: {:ok, 23}
-  def type(%__MODULE__{kind: :loom}), do: {:ok, 18}
-  def type(%__MODULE__{kind: :stonecutter}), do: {:ok, 24}
-  def type(%__MODULE__{kind: :shulker_box}), do: {:ok, 20}
-  def type(%__MODULE__{kind: :brewing}), do: {:ok, 11}
+
+  def type(%__MODULE__{kind: kind}) when is_map_key(@kinds, kind),
+    do: {:ok, type_id(@kinds[kind])}
+
   def type(_), do: {:error, :invalid_menu}
 
   @doc "The window type of a furnace-family block's kind."
-  def cooking_type(:furnace), do: {:ok, 14}
-  def cooking_type(:smoker), do: {:ok, 22}
-  def cooking_type(:blast_furnace), do: {:ok, 10}
+  def cooking_type(kind) when kind in [:furnace, :smoker, :blast_furnace],
+    do: {:ok, type_id(Atom.to_string(kind))}
+
   def cooking_type(_), do: {:error, :invalid_cooking_kind}
 
   @doc "The address of window slot `slot`."

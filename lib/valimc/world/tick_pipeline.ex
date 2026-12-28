@@ -9,7 +9,7 @@ defmodule Valimc.World.TickPipeline do
   including each cooking processor (VMC-080j). Phases never wait for storage
   (VMC-063); a full write queue defers their commits to a later tick.
   """
-  alias Valimc.World.{RegionData, Tickets}
+  alias Valimc.World.{RegionData, Section, Tickets}
 
   # A phase takes all of a group's sections before the next begins, and each
   # section's sibling effects are delivered before the next section is entered,
@@ -34,7 +34,7 @@ defmodule Valimc.World.TickPipeline do
 
   # Jukeboxes tick after the hoppers that fill or empty them (VMC-032c6).
   def run(resource, :hoppers, _tick, _now),
-    do: resource |> RegionData.hoppers() |> RegionData.jukeboxes()
+    do: resource |> RegionData.hoppers() |> Section.Jukeboxes.tick()
 
   def run(resource, :cooking, _tick, now),
     do: simulated(resource, &RegionData.cooking_tick(&1, now))

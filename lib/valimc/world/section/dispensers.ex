@@ -377,7 +377,14 @@ defmodule Valimc.World.Section.Dispensers do
   # An armour stand stands in front, whatever is there, facing away.
   defp behave(:place_armor_stand, state, source) do
     record = Stands.made(source.stack, source.front, turn(source.step), false)
-    {:done, state |> spent(source) |> Machines.adopt([record])}
+    {x, y, z} = source.front
+
+    heard = fn ->
+      at = {x + 0.5, y * 1.0, z + 0.5}
+      Sounds.play_at(at, "minecraft:entity.armor_stand.place", :block, 0.75, 0.8)
+    end
+
+    {:done, state |> spent(source) |> Machines.adopt([record]), heard}
   end
 
   # Flint and steel lights a sulfur cube that holds an explosive block, else sets fire in

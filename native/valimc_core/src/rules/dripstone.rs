@@ -1,9 +1,10 @@
-//! Speleothems in live play (VMC-031d): pointed dripstone and sulfur spikes
-//! grow (`SpeleothemBlock.growStalactiteOrStalagmiteIfPossible`), break and
-//! fall when their hold goes, and dripstone's drops dry mud and fill the
-//! cauldrons below (`PointedDripstoneBlock.maybeTransferFluid`,
-//! `AbstractCauldronBlock.tick`). Their shape update is decoration's
-//! (`worldgen::speleothem`).
+//! Speleothems in live play (VMC-031d): pointed dripstone, sulfur spikes and
+//! icicles grow (`SpeleothemBlock.growStalactiteOrStalagmiteIfPossible`),
+//! break and fall when their hold goes, and dripstone's drops dry mud and fill
+//! the cauldrons below (`PointedDripstoneBlock.maybeTransferFluid`,
+//! `AbstractCauldronBlock.tick`). Icicles only grow down and lose what hangs
+//! or stands on their first cell to warmth (`IcicleBlock.randomTick`). Their
+//! shape update is decoration's (`worldgen::speleothem`).
 
 use super::at;
 use super::updater::{ALL, Engine, UPDATE_LIMIT, World};
@@ -28,6 +29,27 @@ const WATER_FILLS: i32 = 1047;
 /// Mud is two sixteenths lower than clay (`Block.pushEntitiesUp`), in the
 /// snow layers `Report::raised` counts: a ninth layer's worth.
 const RAISED_BY_CLAY: i32 = 9;
+/// The brightest block light an icicle bears.
+const ICICLE_LIGHT: i32 = 4;
+
+/// Which speleothem a block is: what it grows on, how long and which way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Spike {
+    Dripstone,
+    Sulfur,
+    Icicle,
+}
+
+impl Spike {
+    /// `getMaxGrowthLength`.
+    fn longest(self) -> i32 {
+        match self {
+            Spike::Dripstone => 7,
+            Spike::Sulfur => 2,
+            Spike::Icicle => 4,
+        }
+    }
+}
 
 fn points(table: &BlockTable, state: u16, tip: usize) -> bool {
     let toward = if tip == UP { "up" } else { "down" };
@@ -150,23 +172,62 @@ impl<W: World> Engine<'_, W> {
         Some((source, above, fluid))
     }
 
-    /// The random tick of a speleothem: dripstone passes its fluid on, then
-    /// either grows.
-    pub(super) fn speleothem_random_tick(&mut self, pos: [i32; 3], state: u16, dripstone: bool) {
-        if dripstone {
-            let draw = self.world.next_float();
-            if draw <= DRIPS_WATER {
-                self.drip(pos, state, draw);
+    /// The random tick of a speleothem: dripstone passes its fluid on, an
+    /// icicle may melt, then each may grow.
+    pub(super) fn speleothem_random_tick(&mut self, pos: [i32; 3], state: u16, spike: Spike) {
+        match spike {
+            Spike::Dripstone => {
+                let draw = self.world.next_float();
+                if draw <= DRIPS_WATER {
+                    self.drip(pos, state, draw);
+                }
             }
+            Spike::Icicle if self.icicle_melts(pos, state) => return,
+            _ => {}
         }
         if self.world.next_float() < GROWS {
-            let grown = self
-                .decide(|e| e.growth_of(pos, state, dripstone))
-                .flatten();
+            let grown = self.decide(|e| e.growth_of(pos, state, spike)).flatten();
             for (cell, new) in grown.into_iter().flatten() {
                 self.set_block(cell, new, ALL, UPDATE_LIMIT);
             }
         }
+    }
+
+    /// `IcicleBlock.randomTick` where it is too warm, but for a first cell: a
+    /// stalactite falls from there, a stalagmite and a tip with something
+    /// under it break. Whether it did either.
+    fn icicle_melts(&mut self, pos: [i32; 3], state: u16) -> bool {
+        let table = self.rules.table.clone();
+        let falls = self.decide(|e| {
+            let up = points(&table, state, UP);
+            let behind = e.world.get(at(pos, usize::from(!up)));
+            if table.block_of(behind) != table.block_of(state) || !e.melts_icicles(pos) {
+                return None;
+            }
+            let tip = thick(&table, state, "tip") || thick(&table, state, "tip_merge");
+            Some(!up && (!tip || e.empty(at(pos, DOWN))))
+        });
+        match falls.flatten() {
+            Some(true) => self.fall_down(pos),
+            Some(false) => {
+                self.destroy(pos, true, UPDATE_LIMIT);
+            }
+            None => return false,
+        }
+        true
+    }
+
+    /// `IcicleBlock.wouldMelt`.
+    fn melts_icicles(&mut self, pos: [i32; 3]) -> bool {
+        if self.here(|a| &a.water_evaporates, pos) || self.world.block_light(pos) > ICICLE_LIGHT {
+            return true;
+        }
+        let rules = self.rules;
+        let below = at(pos, DOWN);
+        [below, at(below, DOWN)].into_iter().any(|cell| {
+            let there = self.world.get(cell);
+            rules.table.in_tag(there, &rules.wild.melts_icicles)
+        })
     }
 
     /// `isStalactiteStartPos`: a stalactite's topmost cell.
@@ -228,7 +289,7 @@ impl<W: World> Engine<'_, W> {
         &mut self,
         pos: [i32; 3],
         state: u16,
-        dripstone: bool,
+        spike: Spike,
     ) -> Option<Vec<([i32; 3], u16)>> {
         let rules = self.rules;
         let table = rules.table.as_ref();
@@ -236,21 +297,35 @@ impl<W: World> Engine<'_, W> {
         if !self.starts(pos, state) {
             return None;
         }
-        // `canGrow`: under its own block, dripstone's with a water source on it.
+        // `canGrow`: under its own block, dripstone's with a water source on
+        // it, an icicle's where it stays cold.
         let base = table.block_of(self.world.get(at(pos, UP)));
-        let grows = if dripstone {
-            let above = self.world.get(at(at(pos, UP), UP));
-            base == rules.wild.dripstone_block && table.fluid(above) == FLUID_WATER
-        } else {
-            base == rules.wild.sulfur
+        let grows = match spike {
+            Spike::Dripstone => {
+                let above = self.world.get(at(at(pos, UP), UP));
+                base == rules.wild.dripstone_block && table.fluid(above) == FLUID_WATER
+            }
+            Spike::Sulfur => base == rules.wild.sulfur,
+            Spike::Icicle => base == rules.wild.packed_ice && !self.melts_icicles(pos),
         };
         if !grows {
             return None;
         }
-        let tip = self.tip_below(pos, state, if dripstone { 7 } else { 2 })?;
+        let tip = self.tip_below(pos, state, spike.longest())?;
         let tip_state = self.world.get(tip);
         if !self.hangs_free(tip_state) || !self.tip_grows(tip, block, DOWN) {
             return None;
+        }
+        // `getNaturalGrowthDirections`, an icicle's only one drawn too.
+        if spike == Spike::Icicle {
+            self.world.next_int(1);
+            let front = self.world.get(at(tip, DOWN));
+            // `shouldMergeTips`: it stays apart from a stalagmite's tip.
+            return if table.is_air(front) {
+                self.grown(tip, block, DOWN)
+            } else {
+                None
+            };
         }
         if self.world.next_bool() {
             return self.grown(tip, block, DOWN);
@@ -272,7 +347,7 @@ impl<W: World> Engine<'_, W> {
                     return self.grown(below, block, UP);
                 }
             }
-            if dripstone && !self.drips_through(cell, there) {
+            if spike == Spike::Dripstone && !self.drips_through(cell, there) {
                 return None;
             }
         }
@@ -335,6 +410,12 @@ impl<W: World> Engine<'_, W> {
             }
             return;
         }
+        self.fall_down(pos);
+    }
+
+    /// `spawnFallingStalactite`: what hangs from `pos` down to its tip falls.
+    fn fall_down(&mut self, pos: [i32; 3]) {
+        let table = self.rules.table.clone();
         let mut cell = pos;
         while self.world.owns(cell) {
             let there = self.world.get(cell);

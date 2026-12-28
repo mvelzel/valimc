@@ -324,17 +324,25 @@ fn fluid_scene(
                     };
                     run(&mut scene, &input, &mut random)?;
                 }
-                12 | 13 => {
-                    let actions = [if kind == 12 {
-                        Action::Heart {
+                12..=14 => {
+                    let actions = [match kind {
+                        12 => Action::Heart {
                             pos,
                             held: value == 1,
-                        }
-                    } else {
-                        Action::Resin { pos }
+                        },
+                        13 => Action::Resin { pos },
+                        _ => Action::Crack { pos },
                     }];
+                    // Brittle ice asks whether it rests.
+                    let waiting: Vec<_> = (scene.keys.iter())
+                        .filter_map(|&(at, kind)| match kind {
+                            Kind::Block(block) if at == pos => Some((at, block)),
+                            _ => None,
+                        })
+                        .collect();
                     let input = Input {
                         actions: &actions,
+                        pending: &waiting,
                         options,
                         level: Some(&level),
                         ..Input::default()

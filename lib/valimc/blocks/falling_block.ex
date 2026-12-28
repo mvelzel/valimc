@@ -23,7 +23,10 @@ defmodule Valimc.Blocks.FallingBlock do
   alias Valimc.Data.{BlockFacts, Blocks}
 
   @powder "ConcretePowderBlock"
-  @speleothems ["PointedDripstoneBlock", "SulfurSpikeBlock"]
+  @speleothems ["PointedDripstoneBlock", "SulfurSpikeBlock", "IcicleBlock"]
+
+  @doc "Whether `state` is a speleothem's, whose tip hurts what it falls on."
+  def speleothem?(state), do: Blocks.class(state) in @speleothems
 
   # `read` answers nil outside the region and the build height, so a block
   # on the world's floor stays (`pos.getY() >= level.getMinY()`).

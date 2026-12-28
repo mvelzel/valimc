@@ -60,7 +60,8 @@ defmodule Valimc.BeaconConnectionTest do
     use_block(client, ctx)
     {body, client} = Client.await(client, :play, "open_screen")
     {id, body} = Wire.take_varint(body)
-    assert {9, _title} = Wire.take_varint(body)
+    {type, _title} = Wire.take_varint(body)
+    assert type == Valimc.Menus.Menu.type_id("beacon")
 
     TestWait.until(fn ->
       TestPlayer.tick(pid)

@@ -148,7 +148,8 @@ defmodule Valimc.LecternConnectionTest do
     {body, client} = Client.await(client, :play, "open_screen")
     {id, body} = Wire.take_varint(body)
     # `minecraft:lectern`, one slot and no inventory.
-    assert {17, _} = Wire.take_varint(body)
+    {type, _} = Wire.take_varint(body)
+    assert type == Valimc.Menus.Menu.type_id("lectern")
     client = content(client)
     assert client.inventory.container == id and client.inventory.items == [book(3)]
     client = page(client, id, 0)

@@ -12,7 +12,7 @@ defmodule Valimc.ChestSpillRegionTest do
     {rx, rz} = key
     span = Valimc.Data.Grid.region_size() * 16
     position = {rx * span + 40, 64, rz * span + 40}
-    {:ok, chest} = Valimc.Blocks.ChestPlacement.single_state(0.0, 89)
+    chest = Valimc.Data.Blocks.state("chest", %{"facing" => "north", "waterlogged" => "true"})
 
     named = %{
       ItemStack.new("oak_planks", 99)

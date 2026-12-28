@@ -12,7 +12,16 @@ defmodule Valimc.World.Section.Slots do
   alias Valimc.Native
   alias Valimc.Protocol.ItemStack
   alias Valimc.World.Blocks
-  alias Valimc.World.Section.{Cargo, Hangings, Machines, Menus, Rules, Saddlebags, Uses}
+
+  alias Valimc.World.Section.{
+    Cargo,
+    Hangings,
+    Jukeboxes,
+    Machines,
+    Menus,
+    Rules,
+    Saddlebags
+  }
 
   # Blocks that keep items but are no `Container` themselves.
   @no_containers [nil, :lectern, :campfire]
@@ -161,8 +170,8 @@ defmodule Valimc.World.Section.Slots do
 
   # `notifyItemChangedInJukebox`: a jukebox shows and plays its disc at once.
   defp disc(state, position) do
-    with %{kind: :jukebox, slots: {disc}} = entry <- state.containers.entries[position],
-         {:ok, state} <- Uses.jukebox_disc(state, position, entry, disc) do
+    with %{kind: :jukebox, slots: {disc}} <- state.containers.entries[position],
+         {:ok, state} <- Jukeboxes.set(state, position, disc) do
       state
     else
       _ -> state

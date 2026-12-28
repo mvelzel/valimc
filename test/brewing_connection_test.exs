@@ -130,7 +130,8 @@ defmodule Valimc.BrewingConnectionTest do
     {_, client} = Client.await(client, :play, "block_changed_ack")
     {body, client} = Client.await(client, :play, "open_screen")
     {id, body} = Wire.take_varint(body)
-    assert {11, _} = Wire.take_varint(body)
+    {type, _} = Wire.take_varint(body)
+    assert type == Valimc.Menus.Menu.type_id("brewing_stand")
     client = content(client)
     assert client.inventory.container == id and length(client.inventory.items) == 41
 

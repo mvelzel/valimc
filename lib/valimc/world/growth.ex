@@ -32,7 +32,8 @@ defmodule Valimc.World.Growth do
                nether_wart cocoa sweet_berry_bush kelp weeping_vines twisting_vines cave_vines
                bamboo_sapling bamboo snow ice
                brown_mushroom red_mushroom vine chorus_flower open_eyeblossom closed_eyeblossom
-               potted_open_eyeblossom potted_closed_eyeblossom pointed_dripstone sulfur_spike) ++
+               potted_open_eyeblossom potted_closed_eyeblossom pointed_dripstone sulfur_spike
+               icicle) ++
               Map.keys(@growth_facts["saplings"]) ++
               for([name | _] <- @facts["runs"], String.ends_with?(name, "_leaves"), do: name) ++
               for(

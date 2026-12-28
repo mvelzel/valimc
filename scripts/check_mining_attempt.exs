@@ -44,11 +44,22 @@ for row <- facts["traces"] do
   end
 end
 
-unless facts["delayed_limit"] == [
-         %{"started" => 0, "destroyed" => true, "delayed" => false},
-         %{"started" => 123, "destroyed" => true, "delayed" => false}
-       ],
-       do: raise("A stopped native attempt no longer finishes by itself")
+# A dig let go early goes on by itself, whenever it began.
+{:ok, rate} = Mining.rate(Valimc.Data.Blocks.state("stone"), 1.0, true)
+{:ok, attempt, _} = MiningAttempt.start({0, 0, 0}, Valimc.Data.Blocks.state("stone"), rate, 0)
+{:ok, attempt, _} = MiningAttempt.stop(attempt, attempt.state, rate, 5)
+
+attempt =
+  Enum.reduce_while(6..65, attempt, fn tick, attempt ->
+    {:ok, attempt, _} = MiningAttempt.tick(attempt, attempt.state, rate, tick)
+    if attempt.phase == :ready, do: {:halt, attempt}, else: {:cont, attempt}
+  end)
+
+ours = %{"destroyed" => attempt.phase == :ready, "delayed" => attempt.phase == :finishing}
+
+for row <- facts["delayed_limit"],
+    Map.delete(row, "started") != ours,
+    do: raise("Native delayed mining differs #{inspect(row)}: #{inspect(ours)}")
 
 unless length(facts["traces"]) == 490, do: raise("Missing native mining attempt traces")
 

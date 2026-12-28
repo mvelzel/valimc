@@ -16,6 +16,7 @@ defmodule Valimc.Player.Dust do
   @heard 16.0
   @still {0.0, 0.0, 0.0}
   @scale Float32.round(0.2)
+  @honey Valimc.Data.Blocks.default_state("honey_block")
 
   @doc """
   After a move that landed on `{state, distance, cell}` (or nil) having
@@ -56,6 +57,8 @@ defmodule Valimc.Player.Dust do
          false <- BlockFacts.air?(block),
          {sound, volume, pitch} <- AiFacts.fall_sound(block) do
       play(state, sound, volume * 0.5, pitch * 0.75)
+      # `HoneyBlock.fallOn` plays it once more.
+      if block == @honey, do: play(state, sound, volume * 0.5, pitch * 0.75)
     end
 
     :ok

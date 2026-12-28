@@ -65,7 +65,9 @@ import net.minecraft.world.phys.shapes.*;
  *   fences and doors. Bit 49: fire can burn it (`FireBlock.canBurn`). Bit 50: a collision shape
  *   larger than its cell (`hasLargeCollisionShape`). Bit 51: it renders no model
  *   (`RenderShape.INVISIBLE`: what an iron golem's sprint particles skip, VMC-044a2). Bit 52: it
- *   suffocates who has its head in it (`isSuffocating`, VMC-097i). Bits 53 to 55: `#portals`, `#fences` and `#doors`. Every predicate runs against a level that
+ *   suffocates who has its head in it (`isSuffocating`, VMC-097i). Bits 53 to 55: `#portals`, `#fences` and `#doors`. Bits
+ *   56 to 60: as 37 to 41 of the outline shape. Bit 61: its block entity holds items, and it is no half
+ *   of a double chest (`JukeboxBlockEntity.isInPlaylistMode`). Every predicate runs against a level that
  *   fails on any read, so none depends on the neighbourhood; the states whose answers read the
  *   level (moving pistons, shulker boxes) are listed in `level_dependent` and have no sturdy
  *   face or full collision face.
@@ -113,7 +115,7 @@ public class BlockFactsOracle {
       "simple_waterlogged","full_shape","center_support_down","falling","redstone_conductor","signal_source",
       "covers_wall_post","covers_wall_north","covers_wall_east","covers_wall_south","covers_wall_west",
       "connection_exception","iron_bars","stairs","fence_gate","wall","fence","door","flammable","large_collision","invisible","suffocating","portal",
-      "in_fences","in_doors");
+      "in_fences","in_doors","outline_covers_wall_post","outline_covers_wall_north","outline_covers_wall_east","outline_covers_wall_south","outline_covers_wall_west","single_container");
   static final Gson GSON=new Gson();
 
   /** One value per state: an index into a palette of distinct JSON values, or a small integer. */
@@ -388,9 +390,12 @@ public class BlockFactsOracle {
       catch(IllegalStateException e){levelDependent.add(name);}
       if(state.isSignalSource())flags|=1L<<36;
       try{
-        var bottom=state.getCollisionShape(level,ORIGIN).getFaceShape(Direction.DOWN);
-        if(covers(bottom,post))flags|=1L<<37;
-        int bit=38;for(var d:List.of(Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST))if(covers(bottom,sides.get(d)))flags|=1L<<bit++;else bit++;
+        // An outline shape asks for the blocks of `#wall_side_shape_override`.
+        for(int outline=0;outline<2;outline++){
+          var bottom=(outline==0?state.getCollisionShape(level,ORIGIN):state.getShape(level,ORIGIN)).getFaceShape(Direction.DOWN);int bit=37+19*outline;
+          if(covers(bottom,post))flags|=1L<<bit;
+          for(var d:List.of(Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST)){bit++;if(covers(bottom,sides.get(d)))flags|=1L<<bit;}
+        }
       }catch(IllegalStateException e){levelDependent.add(name);}
       if(Block.isExceptionForConnection(state))flags|=1L<<42;
       if(block instanceof IronBarsBlock)flags|=1L<<43;
@@ -409,9 +414,10 @@ public class BlockFactsOracle {
       // What moves asks the tags where the block engine asks the classes.
       if(state.is(BlockTags.FENCES))flags|=1L<<54;
       if(state.is(BlockTags.DOORS))flags|=1L<<55;
+      if(block instanceof EntityBlock with&&with.newBlockEntity(ORIGIN,state) instanceof net.minecraft.world.Container&&(!(block instanceof ChestBlock)||ChestBlock.getBlockType(state)==DoubleBlockCombiner.BlockType.SINGLE))flags|=1L<<61;
       column.set(id,new JsonPrimitive(flags));
     }
-    if(FLAG_BITS.size()!=56)throw new AssertionError("flag names");
+    if(FLAG_BITS.size()!=62)throw new AssertionError("flag names");
     return column;
   }
 
@@ -455,7 +461,7 @@ public class BlockFactsOracle {
       if(offsetBlocks.contains(block)){
         var offset=state.getOffset(BlockPos.ZERO);if(offset.y!=0.0)throw new AssertionError("Unexpected vertical offset");
         value.add("shape",geometry(state.getCollisionShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO).move(-offset.x,-offset.y,-offset.z)));
-        value.addProperty("max_offset",((Float)maxOffset.invoke(block)).doubleValue());offsets++;
+        value.addProperty("max_offset",state.hasOffsetFunction()?((Float)maxOffset.invoke(block)).doubleValue():0.0);offsets++;
       }else if(!(block instanceof ScaffoldingBlock||block instanceof PowderSnowBlock||block instanceof ShulkerBoxBlock||block instanceof MovingPistonBlock))
         throw new AssertionError("Unclassified contextual shape "+state);
       column.set(id,value);

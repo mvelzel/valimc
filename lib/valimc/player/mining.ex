@@ -189,16 +189,18 @@ defmodule Valimc.Player.Mining do
   end
 
   # Digging throws dust off the side dug at each tick, and is heard each
-  # fourth, for the digger too (`ServerPlayerGameMode.tick`), until it has
-  # done more than breaks the block.
+  # fourth, for the digger too, until the block should have broken
+  # (`ServerPlayerGameMode.tick`).
   @dust 2019
   @dust_and_sound 2020
   defp digging(state, %{attempt: %{phase: :active} = attempt, stopped: false} = mining, rate) do
     spent = state.simulation_clock.tick - attempt.started
 
-    with true <- state.simulation_clock.tick > attempt.observed,
-         {:ok, %{progress: done}} when is_number(done) and done <= 1.0 <-
-           Valimc.Blocks.Mining.advance(rate, spent) do
+    if state.simulation_clock.tick > attempt.observed and
+         match?(
+           {:ok, %{progress: done}} when done <= 1.0,
+           Valimc.Blocks.Mining.advance(rate, spent)
+         ) do
       event = if rem(spent, 4) == 0, do: @dust_and_sound, else: @dust
       publish(state, {:level_events, [{mining.position, event, mining.face}]}, mining.position)
     end

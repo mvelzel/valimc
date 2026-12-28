@@ -1,12 +1,13 @@
 defmodule Valimc.Menus.Packets do
   @moduledoc "The packets of a player's menus (VMC-077r): screens, their contents and properties."
+  alias Valimc.Menus.Menu
   alias Valimc.Protocol.{ItemStack, Packets, Wire}
 
   def inventory(inventory),
     do: inventory_content(0, inventory, Valimc.Menus.Inventory.display_contents(inventory))
 
   def open_table(container) when container in 1..127 do
-    open_screen(container, 12, default("container.crafting"))
+    open_screen(container, Menu.type_id("crafting"), default("container.crafting"))
   end
 
   @doc """
@@ -15,7 +16,7 @@ defmodule Valimc.Menus.Packets do
   other container screens take one too.
   """
   def open_chest(container, rows, name \\ nil) when container in 1..127 and rows in 1..6 do
-    {:ok, type} = Valimc.Menus.Menu.type(Valimc.Menus.Menu.chest(rows))
+    {:ok, type} = Menu.type(Menu.chest(rows))
 
     open_screen(
       container,
@@ -24,9 +25,19 @@ defmodule Valimc.Menus.Packets do
     )
   end
 
+  @doc "The screen of a chest on a jukebox (`JukeboxMenu`, VMC-110)."
+  def open_jukebox(container, name \\ nil) when container in 1..127 do
+    {:ok, type} = Menu.type(Menu.jukebox())
+    open_screen(container, type, name || default("container.chest"))
+  end
+
+  @doc "Its data slot: the playlist's slot, -1 for none."
+  def playlist_property(_container, nil), do: []
+  def playlist_property(container, slot), do: [property(container, 0, slot)]
+
   @doc "A hopper's, dropper's or dispenser's screen (VMC-049a)."
   def open_machine(container, kind, name \\ nil) when container in 1..127 do
-    {:ok, type} = Valimc.Menus.Menu.type(Valimc.Menus.Menu.machine(kind))
+    {:ok, type} = Menu.type(Menu.machine(kind))
     open_screen(container, type, name || default("container." <> Atom.to_string(kind)))
   end
 
@@ -43,13 +54,13 @@ defmodule Valimc.Menus.Packets do
   """
   def open_storage(container, kind, name \\ nil)
       when container in 1..127 and is_map_key(@storage_titles, kind) do
-    {:ok, type} = Valimc.Menus.Menu.type(Valimc.Menus.Menu.storage(kind))
+    {:ok, type} = Menu.type(Menu.storage(kind))
     open_screen(container, type, name || default(Map.fetch!(@storage_titles, kind)))
   end
 
   def storage_inventory(container, kind, storage, inventory) when container in 1..127 do
     {:ok, contents} =
-      Valimc.Menus.Menu.contents(Valimc.Menus.Menu.storage(kind), storage, inventory)
+      Menu.contents(Menu.storage(kind), storage, inventory)
 
     inventory_content(container, inventory, contents)
   end
@@ -68,27 +79,27 @@ defmodule Valimc.Menus.Packets do
 
   def mount_inventory(container, mount, storage, inventory) when container in 1..127 do
     {:ok, contents} =
-      Valimc.Menus.Menu.contents(Valimc.Menus.Menu.mount(mount), storage, inventory)
+      Menu.contents(Menu.mount(mount), storage, inventory)
 
     inventory_content(container, inventory, contents)
   end
 
   def machine_inventory(container, kind, storage, inventory) when container in 1..127 do
     {:ok, contents} =
-      Valimc.Menus.Menu.contents(Valimc.Menus.Menu.machine(kind), storage, inventory)
+      Menu.contents(Menu.machine(kind), storage, inventory)
 
     inventory_content(container, inventory, contents)
   end
 
   @doc "A brewing stand's screen (VMC-034o)."
   def open_brewing(container, name \\ nil) when container in 1..127 do
-    {:ok, type} = Valimc.Menus.Menu.type(Valimc.Menus.Menu.brewing())
+    {:ok, type} = Menu.type(Menu.brewing())
     open_screen(container, type, name || default("container.brewing"))
   end
 
   def brewing_inventory(container, brewing, inventory) when container in 1..127 do
     {:ok, contents} =
-      Valimc.Menus.Menu.contents(Valimc.Menus.Menu.brewing(), brewing.slots, inventory)
+      Menu.contents(Menu.brewing(), brewing.slots, inventory)
 
     inventory_content(container, inventory, contents)
   end
@@ -98,15 +109,15 @@ defmodule Valimc.Menus.Packets do
 
   @doc "A crafter's screen (`CrafterMenu`, VMC-032c6e)."
   def open_crafter(container, name \\ nil) when container in 1..127 do
-    {:ok, type} = Valimc.Menus.Menu.type(Valimc.Menus.Menu.crafter(0))
+    {:ok, type} = Menu.type(Menu.crafter(0))
     open_screen(container, type, name || default("container.crafter"))
   end
 
   @doc "A crafter's grid, the inventory and the grid's result."
   def crafter_inventory(container, crafter, inventory) when container in 1..127 do
     {:ok, contents} =
-      Valimc.Menus.Menu.contents(
-        Valimc.Menus.Menu.crafter(crafter.disabled),
+      Menu.contents(
+        Menu.crafter(crafter.disabled),
         crafter.slots,
         inventory
       )
@@ -122,13 +133,13 @@ defmodule Valimc.Menus.Packets do
   end
 
   def open_cooking(container, kind, name \\ nil) when container in 1..127 do
-    {:ok, type} = Valimc.Menus.Menu.cooking_type(kind)
+    {:ok, type} = Menu.cooking_type(kind)
     open_screen(container, type, name || default("container." <> Atom.to_string(kind)))
   end
 
   @doc "A merchant's screen (VMC-044b2), its title a text component (its name)."
   def open_merchant(container, title) when container in 1..127 do
-    {:ok, type} = Valimc.Menus.Menu.type(Valimc.Menus.Menu.merchant())
+    {:ok, type} = Menu.type(Menu.merchant())
 
     Packets.packet("open_screen", [
       Wire.varint(container),
@@ -201,7 +212,7 @@ defmodule Valimc.Menus.Packets do
   player's inventory (`LecternMenu`), and its data slot, the page.
   """
   def open_lectern(container) when container in 1..127,
-    do: open_screen(container, 17, default("container.lectern"))
+    do: open_screen(container, Menu.type_id("lectern"), default("container.lectern"))
 
   def lectern_inventory(container, %{slots: {book}}, inventory) when container in 1..127,
     do: inventory_content(container, inventory, [book])
@@ -211,7 +222,7 @@ defmodule Valimc.Menus.Packets do
 
   @doc "An enchanting table's screen (VMC-038a)."
   def open_enchanting(container, name \\ nil) when container in 1..127,
-    do: open_screen(container, 13, name || default("container.enchant"))
+    do: open_screen(container, Menu.type_id("enchantment"), name || default("container.enchant"))
 
   @doc "An enchanting table's slots: the item, the lapis and the inventory."
   def enchanting_inventory(container, inventory) when container in 1..127,
@@ -219,12 +230,12 @@ defmodule Valimc.Menus.Packets do
       inventory_content(
         container,
         inventory,
-        elem(Valimc.Menus.Menu.contents(Valimc.Menus.Menu.enchanting(), nil, inventory), 1)
+        elem(Menu.contents(Menu.enchanting(), nil, inventory), 1)
       )
 
   @doc "A beacon's screen (VMC-045b1), its name or the default."
   def open_beacon(container, name) when container in 1..127,
-    do: open_screen(container, 9, name || default("container.beacon"))
+    do: open_screen(container, Menu.type_id("beacon"), name || default("container.beacon"))
 
   @doc "A beacon's slots: the payment and the inventory."
   def beacon_inventory(container, inventory) when container in 1..127,
@@ -232,7 +243,7 @@ defmodule Valimc.Menus.Packets do
       inventory_content(
         container,
         inventory,
-        elem(Valimc.Menus.Menu.contents(Valimc.Menus.Menu.beacon(), nil, inventory), 1)
+        elem(Menu.contents(Menu.beacon(), nil, inventory), 1)
       )
 
   @doc "A beacon's data slots: its levels and effects (`encodeEffect`: an id and one, or 0)."
@@ -245,22 +256,27 @@ defmodule Valimc.Menus.Packets do
 
   @doc "An anvil's or a grindstone's screen (VMC-038b)."
   def open_workstation(container, :anvil) when container in 1..127,
-    do: open_screen(container, 8, default("container.repair"))
+    do: open_screen(container, Menu.type_id("anvil"), default("container.repair"))
 
   def open_workstation(container, :grindstone) when container in 1..127,
-    do: open_screen(container, 15, default("container.grindstone_title"))
+    do: open_screen(container, Menu.type_id("grindstone"), default("container.grindstone_title"))
 
   def open_workstation(container, :smithing) when container in 1..127,
-    do: open_screen(container, 21, default("container.upgrade"))
+    do: open_screen(container, Menu.type_id("smithing"), default("container.upgrade"))
 
   def open_workstation(container, :cartography) when container in 1..127,
-    do: open_screen(container, 23, default("container.cartography_table"))
+    do:
+      open_screen(
+        container,
+        Menu.type_id("cartography_table"),
+        default("container.cartography_table")
+      )
 
   def open_workstation(container, :loom) when container in 1..127,
-    do: open_screen(container, 18, default("container.loom"))
+    do: open_screen(container, Menu.type_id("loom"), default("container.loom"))
 
   def open_workstation(container, :stonecutter) when container in 1..127,
-    do: open_screen(container, 24, default("container.stonecutter"))
+    do: open_screen(container, Menu.type_id("stonecutter"), default("container.stonecutter"))
 
   @doc "An anvil's or a grindstone's slots: the inputs, the result and the inventory."
   def workstation_inventory(container, inventory, result) when container in 1..127 do
@@ -282,23 +298,23 @@ defmodule Valimc.Menus.Packets do
       inventory_content(
         container,
         inventory,
-        elem(Valimc.Menus.Menu.contents(Valimc.Menus.Menu.table(), nil, inventory), 1)
+        elem(Menu.contents(Menu.table(), nil, inventory), 1)
       )
 
   def chest_inventory(container, rows, storage, inventory) when container in 1..127 do
     {:ok, contents} =
-      Valimc.Menus.Menu.contents(Valimc.Menus.Menu.chest(rows), storage, inventory)
+      Menu.contents(Menu.chest(rows), storage, inventory)
 
     inventory_content(container, inventory, contents)
   end
 
   def cooking_inventory(container, cooking, inventory) when container in 1..127 do
-    {:ok, contents} = Valimc.Menus.Menu.cooking_contents(cooking, inventory)
+    {:ok, contents} = Menu.cooking_contents(cooking, inventory)
     inventory_content(container, inventory, contents)
   end
 
   def cooking_properties(container, cooking) when container in 1..127 do
-    {:ok, properties} = Valimc.Menus.Menu.properties(cooking)
+    {:ok, properties} = Menu.properties(cooking)
 
     for {value, index} <- Enum.with_index(properties),
         do:

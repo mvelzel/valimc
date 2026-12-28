@@ -163,7 +163,7 @@ defmodule Check.Dispensers do
      <<x::signed-32, y::signed-32, z::signed-32, volume::float-32, pitch::float-32, _::64>>} =
       Wire.take_varint(rest)
 
-    [["sound", name, source] ++ cell({x / 8, y / 8, z / 8}, @at) ++ [volume, pitch]]
+    [["sound", name, source] ++ cell({x / 8, y / 8, z / 8}, @at) ++ [volume, pitch(name, pitch)]]
   end
 
   defp packet({@particles, payload}) do
@@ -174,6 +174,19 @@ defmodule Check.Dispensers do
 
     [["particles", y - elem(@at, 1), count, dx, dy, dz, speed]]
   end
+
+  # These sound as the level's random has it.
+  @random %{
+    "minecraft:item.flintandsteel.use" => {0.8, 1.2},
+    "minecraft:entity.blaze.shoot" => {0.8, 1.2},
+    "minecraft:entity.wind_charge.throw" => {1 / 3, 0.5}
+  }
+  defp pitch(name, pitch) when is_map_key(@random, name) do
+    {least, most} = @random[name]
+    if pitch >= least and pitch <= most, do: :any, else: pitch
+  end
+
+  defp pitch(_name, pitch), do: pitch
 
   @doc "Vanilla's rows of a case, its places from the dispenser's."
   def theirs(row) do
@@ -189,7 +202,7 @@ defmodule Check.Dispensers do
             ["game", name, x - ox, y - oy, z - oz]
 
           ["sound", name, source, x, y, z, volume, pitch] ->
-            pitch = Valimc.Data.Float32.round(pitch)
+            pitch = pitch(name, Valimc.Data.Float32.round(pitch))
             source = Enum.find_index(~w(master music record weather block), &(&1 == source))
             ["sound", name, source, x - ox, y - oy, z - oz, volume, pitch]
 
@@ -274,7 +287,7 @@ served =
 for %{"item" => name} = row <- needs,
     not is_map_key(served, name),
     not Dispensing.spawn_egg?(ItemStack.new(name)),
-    do: halt.("Nothing known", row, Dispensing.behaviour(ItemStack.new(name)), row["needs"])
+    do: halt.("Nothing known", row, Dispensing.behaviours(ItemStack.new(name)), row["needs"])
 
 if length(needs) + length(items) != Valimc.Protocol.ItemTypes.count() - 1,
   do: raise("Not the whole registry")

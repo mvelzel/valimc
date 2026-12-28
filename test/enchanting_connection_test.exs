@@ -105,7 +105,8 @@ defmodule Valimc.EnchantingConnectionTest do
 
     {body, client} = Client.await(client, :play, "open_screen")
     {id, body} = Wire.take_varint(body)
-    assert {13, _title} = Wire.take_varint(body)
+    {type, _title} = Wire.take_varint(body)
+    assert type == Valimc.Menus.Menu.type_id("enchantment")
     {body, client} = Client.await(client, :play, "container_set_content")
     client = Client.auto_reply(client, :play, "container_set_content", body)
 
@@ -148,7 +149,9 @@ defmodule Valimc.EnchantingConnectionTest do
            end)
   end
 
-  defp open(client, ctx, type) do
+  defp open(client, ctx, name) do
+    type = Valimc.Menus.Menu.type_id(name)
+
     Client.send_packet(client, :play, "use_item_on", [
       Wire.varint(0),
       Wire.position(target(ctx)),
@@ -178,7 +181,7 @@ defmodule Valimc.EnchantingConnectionTest do
 
     seed(ctx, %{36 => ItemStack.new("diamond_sword"), 37 => book}, "anvil")
     {client, pid} = login(ctx)
-    {id, client} = open(client, ctx, 8)
+    {id, client} = open(client, ctx, "anvil")
 
     # Window 30 and 31 are hotbar 0 and 1.
     click(client, id, 30, "quick_move")
@@ -209,7 +212,7 @@ defmodule Valimc.EnchantingConnectionTest do
 
     seed(ctx, %{36 => sword}, "grindstone")
     {client, pid} = login(ctx)
-    {id, client} = open(client, ctx, 15)
+    {id, client} = open(client, ctx, "grindstone")
     click(client, id, 30, "quick_move")
 
     Valimc.TestWait.until(fn ->
@@ -245,7 +248,7 @@ defmodule Valimc.EnchantingConnectionTest do
     )
 
     {client, pid} = login(ctx)
-    {id, client} = open(client, ctx, 21)
+    {id, client} = open(client, ctx, "smithing")
 
     # Windows 31, 32 and 33 are hotbar 0 to 2.
     for window <- [31, 32, 33], do: click(client, id, window, "quick_move")
@@ -274,7 +277,7 @@ defmodule Valimc.EnchantingConnectionTest do
     map = %{ItemStack.new("filled_map", 2) | components: %{"minecraft:map_id" => id}}
     seed(ctx, %{36 => map, 37 => ItemStack.new("paper", 3)}, "cartography_table")
     {client, pid} = login(ctx)
-    {window, client} = open(client, ctx, 23)
+    {window, client} = open(client, ctx, "cartography_table")
     for slot <- [30, 31], do: click(client, window, slot, "quick_move")
     click(client, window, 2, "pickup")
     {sound, client} = Client.await(client, :play, "sound")
@@ -303,7 +306,7 @@ defmodule Valimc.EnchantingConnectionTest do
 
     seed(ctx, slots, "loom")
     {client, pid} = login(ctx)
-    {window, client} = open(client, ctx, 18)
+    {window, client} = open(client, ctx, "loom")
 
     # Windows 31, 32 and 33 are hotbar 0 to 2.
     for slot <- [31, 32], do: click(client, window, slot, "quick_move")

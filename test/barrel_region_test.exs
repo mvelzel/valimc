@@ -133,7 +133,8 @@ defmodule Valimc.BarrelRegionTest do
     assert_receive {:event, {:sound, {fx, fy, fz}, 16.0, packet}}
     assert {fx, fy, fz} == {x + 0.5, y + 0.5, z + 0.0}
     body = IO.iodata_to_binary(elem(packet, 1))
-    assert <<142, 1, 4, _::binary>> = body
+    open = Valimc.Protocol.SoundEvents.holder("minecraft:block.barrel.open")
+    assert <<^open::binary-size(byte_size(^open)), 4, _::binary>> = body
 
     second_ref = make_ref()
 
@@ -160,7 +161,9 @@ defmodule Valimc.BarrelRegionTest do
     assert Valimc.TestBlocks.get(at) == barrel("north", true)
     Region.unsubscribe_container(ctx.oa, second, second_ref)
     assert_receive {:event, {:sound, {^fx, ^fy, ^fz}, 16.0, packet}}
-    assert <<141, 1, 4, _::binary>> = IO.iodata_to_binary(elem(packet, 1))
+    close = Valimc.Protocol.SoundEvents.holder("minecraft:block.barrel.close")
+    body = IO.iodata_to_binary(elem(packet, 1))
+    assert <<^close::binary-size(byte_size(^close)), 4, _::binary>> = body
     assert Valimc.TestBlocks.get(at) == barrel("north")
     assert %{kind: :barrel} = entry(ctx.oa, at)
   end

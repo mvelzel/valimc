@@ -267,20 +267,23 @@ defmodule Valimc.AnvilBlockEntityTest do
           kind: :jukebox,
           revision: 1,
           slots: {disc},
-          song: {Valimc.Blocks.Jukebox.song(disc), 40}
+          song: {Valimc.Blocks.Jukebox.song(disc), 40},
+          playlist: 5
         })
 
       assert {:compound, %{"id" => {:string, "minecraft:music_disc_cat"}}} =
                jukebox["RecordItem"]
 
       assert jukebox["ticks_since_song_started"] == {:long, 40}
+      assert jukebox["playlist_position"] == {:int, 5}
 
       {:compound, empty} =
         BlockEntity.container_tag({0, 64, 0}, "minecraft:jukebox", %{
           kind: :jukebox,
           revision: 1,
           slots: {nil},
-          song: nil
+          song: nil,
+          playlist: nil
         })
 
       refute Map.has_key?(empty, "RecordItem") or Map.has_key?(empty, "Items")
@@ -310,8 +313,13 @@ defmodule Valimc.AnvilBlockEntityTest do
         {"decorated_pot", %{kind: :decorated_pot, slots: {stack("wheat", 5)}, sides: sides}},
         {"decorated_pot", Valimc.Blocks.Holders.new(:decorated_pot)},
         {"jukebox",
-         %{kind: :jukebox, slots: {disc}, song: {Valimc.Blocks.Jukebox.song(disc), 40}}},
-        {"jukebox", %{kind: :jukebox, slots: {disc}, song: nil}},
+         %{
+           kind: :jukebox,
+           slots: {disc},
+           song: {Valimc.Blocks.Jukebox.song(disc), 40},
+           playlist: nil
+         }},
+        {"jukebox", %{kind: :jukebox, slots: {disc}, song: nil, playlist: 26}},
         {"chiseled_bookshelf",
          %{
            kind: :chiseled_bookshelf,

@@ -9,7 +9,7 @@ defmodule Valimc.PackRegistriesTest do
   alias Valimc.Commands.{Datapacks, Functions, Source}
   alias Valimc.Commands.Functions.Reader
   alias Valimc.Commands.LootData.Requirements
-  alias Valimc.Data.{Environment, Registries, Tags}
+  alias Valimc.Data.{AiFacts, Environment, Registries, Tags}
   alias Valimc.Menus.Inventory
   alias Valimc.Native
   alias Valimc.Player.GameMode
@@ -116,6 +116,37 @@ defmodule Valimc.PackRegistriesTest do
     assert log =~ "minecraft:a_violet"
     assert biomes.(own) == "minecraft:plains"
     assert biomes.(before) == "minecraft:desert"
+  end
+
+  @tag :tmp_dir
+  test "a pack's sound set is what its blocks sound like", %{tmp_dir: dir} do
+    stone = Valimc.Data.Blocks.default_state("stone")
+    planks = Valimc.Data.Blocks.default_state("oak_planks")
+    plain = AiFacts.place_sound(planks)
+    id = &Valimc.Data.BuiltinRegistries.id("minecraft:sound_event", "minecraft:" <> &1)
+    refute AiFacts.step_sound(stone).sound == id.("block.wool.step")
+
+    pack!(dir, [
+      {"data/minecraft/block_sound_set/stone.json",
+       %{
+         "volume" => 0.5,
+         "pitch" => 2.0,
+         "step_sound" => "minecraft:block.wool.step",
+         "place_sound" => %{"sound_id" => "t:thump"}
+       }}
+    ])
+
+    in_force = Tags.in_force()
+    on_exit(fn -> Tags.publish(Tags.prepare(in_force)) end)
+    Tags.publish(Tags.prepare(Datapacks.tags_at_start!(dir)))
+
+    wool = id.("block.wool.step")
+    assert %{sound: ^wool, volume: 0.5, pitch: 2.0} = AiFacts.step_sound(stone)
+
+    assert AiFacts.fall_sound(stone) == nil
+    assert {thump, 0.5, 2.0} = AiFacts.place_sound(stone)
+    assert Registries.own_sounds(Tags.current())["t:thump"] == thump
+    assert AiFacts.place_sound(planks) == plain
   end
 
   describe "in play" do
