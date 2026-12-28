@@ -103,7 +103,7 @@ defmodule Valimc.Protocol.Wire do
       cond do
         threshold == nil -> data
         size < threshold -> [<<0>>, data]
-        true -> [varint(size), :zlib.compress(data)]
+        true -> [varint(size), Valimc.Native.dispatch(:zlib_compress, size, [data])]
       end
 
     IO.iodata_to_binary([varint(IO.iodata_length(body)), body])

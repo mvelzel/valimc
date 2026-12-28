@@ -46,6 +46,8 @@ defmodule Valimc.Native do
   @twins %{
     nbt_read: {8, :nbt_read_dirty},
     lz4_decode_stream: {0.5, :lz4_decode_stream_dirty},
+    # Per byte of a packet, what a chunk's take.
+    zlib_compress: {2, :zlib_compress_dirty},
     set_blocks: {40, :set_blocks_dirty},
     block_updates: {2_000, :block_updates_dirty},
     light_update: {15_625, :light_update_dirty},
@@ -632,6 +634,8 @@ defmodule Valimc.Native do
 
   def nbt_read(_bytes, _byte_limit, _nodes, _depth), do: :erlang.nif_error(:nif_not_loaded)
   def nbt_read_dirty(_bytes, _byte_limit, _nodes, _depth), do: :erlang.nif_error(:nif_not_loaded)
+  def zlib_compress(_iodata), do: :erlang.nif_error(:nif_not_loaded)
+  def zlib_compress_dirty(_iodata), do: :erlang.nif_error(:nif_not_loaded)
   def lz4_decode_stream(_bytes, _max), do: :erlang.nif_error(:nif_not_loaded)
   def lz4_decode_stream_dirty(_bytes, _max), do: :erlang.nif_error(:nif_not_loaded)
   def column_image_of(_sections), do: :erlang.nif_error(:nif_not_loaded)

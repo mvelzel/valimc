@@ -2,7 +2,7 @@
 //! fact table, installed once), `region` (the Region resource each region
 //! owner holds), `rules` (block updates over it, VMC-077m), `light`, `climate`
 //! (biome zoom and temperature at a block),
-//! `codec` (disk NBT, LZ4 and column images), `sys`,
+//! `codec` (disk NBT, LZ4 and column images), `deflate` (packets), `sys`,
 //! `worldgen`, `loot` and, in dev, test and bench
 //! builds, `parity` (oracle and benchmark entry points). Inputs are validated
 //! by valimc_core.
@@ -27,6 +27,7 @@ mod climate;
 mod codec;
 #[cfg(valimc_coverage)]
 mod coverage;
+mod deflate;
 mod enchant;
 mod facts;
 #[cfg(feature = "parity")]

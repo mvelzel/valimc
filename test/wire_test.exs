@@ -73,4 +73,19 @@ defmodule Valimc.WireTest do
       assert {:error, :invalid_use_item} = UseItem.decode(bytes)
     end
   end
+
+  test "packets are compressed as any zlib reads them, whatever their size" do
+    :rand.seed(:exsss, {1, 2, 3})
+    same = fn n -> :binary.copy(<<7>>, n) end
+
+    for size <- [256, 257, 5_000, 70_000, 700_000],
+        data <- [:rand.bytes(size), same.(size), :rand.bytes(div(size, 2)) <> same.(size)] do
+      packed = Valimc.Native.zlib_compress([<<1>>, [data]])
+      assert :zlib.uncompress(packed) == <<1>> <> data
+      assert Valimc.Native.zlib_compress_dirty(<<1>> <> data) == packed
+      assert byte_size(packed) < byte_size(data) + 400
+      frame = Wire.frame(5, data, 256)
+      assert {:ok, 5, ^data, <<>>} = Wire.next_frame(frame, byte_size(frame) + size + 9, 256)
+    end
+  end
 end
