@@ -12,7 +12,9 @@ defmodule Valimc.Player.Inputs do
 
   # No message with packets waits at the group; one does; one does, and
   # packets are held here for it. Only the connection adds and only the group
-  # takes, so an exchange of the state decides who acts on what was added.
+  # takes, so an exchange of the state decides who acts on what was added. The
+  # connection sends again only once the group has gone idle, which it does
+  # with nothing held: a later message would else overtake what it still takes.
   @idle 0
   @waiting 1
   @held 2
@@ -40,9 +42,14 @@ defmodule Valimc.Player.Inputs do
 
   @doc "The group came to a message with `packets`: those, and what was held since, in order."
   def take(ref, packets) do
-    if :atomics.exchange(ref, 1, @idle) == @held,
-      do: packets ++ held(ref),
-      else: packets
+    case :atomics.compare_exchange(ref, 1, @waiting, @idle) do
+      @held ->
+        :atomics.put(ref, 1, @waiting)
+        take(ref, packets ++ held(ref))
+
+      _ ->
+        packets
+    end
   end
 
   @doc "The session ended: nobody takes what it did not."

@@ -23,19 +23,24 @@ defmodule Valimc.PlayerInputsTest do
   end
 
   test "none is lost or overtaken while both sides run" do
-    ref = Inputs.new()
-    group = self()
-    last = 20_000
+    last = 3_000
 
-    connection =
+    # Many at once, so that either side is often interrupted between two steps.
+    run = fn _ ->
+      ref = Inputs.new()
+      group = self()
+
       spawn_link(fn ->
         for n <- 1..last do
           with {:send, packets} <- Inputs.add(ref, n, [n]), do: send(group, {:inputs, packets})
         end
       end)
 
-    assert gather(ref, last, []) == Enum.to_list(1..last)
-    refute Process.alive?(connection) and :ets.member(Inputs, ref)
+      gather(ref, last, []) == Enum.to_list(1..last)
+    end
+
+    rounds = Task.async_stream(1..100, run, max_concurrency: 40, timeout: 60_000)
+    assert Enum.count(rounds, &(&1 != {:ok, true})) == 0
   end
 
   defp gather(ref, last, got) do
