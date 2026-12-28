@@ -128,6 +128,8 @@ pub struct Slot {
     /// (`tick::TurnWorld::travel_cached`): kept while those overrides are
     /// the very term they were computed from.
     pub travel: Option<super::tick::TravelCache>,
+    /// Its last step, while it stands still and the blocks around it stay.
+    pub rest: Option<Box<crate::physics::mob::Rest>>,
 }
 
 impl Slot {
@@ -153,6 +155,7 @@ impl Slot {
             tracker: None,
             noted: false,
             travel: None,
+            rest: None,
         }
     }
 }
@@ -382,10 +385,14 @@ impl MobSection {
         if changed.is_empty() {
             return;
         }
-        for slot in self.slots.values_mut().filter(|s| s.quiet) {
+        let still = |s: &&mut Box<Slot>| s.quiet || s.rest.is_some();
+        for slot in self.slots.values_mut().filter(still) {
             let (x, z) = slot.chunk;
             let mut near = (x - 1..=x + 1).flat_map(|x| (z - 1..=z + 1).map(move |z| (x, z)));
-            slot.quiet = !near.any(|c| changed.contains(&c));
+            if near.any(|c| changed.contains(&c)) {
+                slot.quiet = false;
+                slot.rest = None;
+            }
         }
     }
 
@@ -918,6 +925,18 @@ impl MobSection {
         out.sort_unstable();
         out.dedup();
         out
+    }
+
+    /// Whether a mob stands less than `reach` from `at` along each axis.
+    pub fn beside(&self, at: [f64; 3], reach: f64) -> bool {
+        let edge = |by: f64| chunk_of([at[0] + by, at[1], at[2] + by]);
+        let ((x0, z0), (x1, z1)) = (edge(-reach), edge(reach));
+        let chunks = (x0..=x1).flat_map(|x| (z0..=z1).map(move |z| (x, z)));
+        chunks
+            .filter_map(|chunk| self.chunks.get(&chunk))
+            .flatten()
+            .filter_map(|id| self.slots.get(id))
+            .any(|slot| (0..3).all(|axis| (slot.mob.position[axis] - at[axis]).abs() < reach))
     }
 
     /// Whether its position is in this section.

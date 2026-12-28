@@ -596,11 +596,20 @@ def record(work, kind, target, options, attempt=1):
     return whole
 
 
+def tick_ms(whole):
+    """How long the server says its ticks took, or None where it was not asked."""
+    said = ' '.join(whole['result']['server']['said'].values())
+    found = re.search(r'Average time per tick: ([0-9.]+) ?ms', said)
+    return float(found[1]) if found else None
+
+
 def keeps_up(whole):
     """Whether its clients played on: all of them to the end, twenty ticks a second, and half of
     the answers within a quarter of one. A server may send its clock on time while its world or
-    its players' packets fall behind, which only the answers show."""
+    its players' packets fall behind, which its ticks' own time and the answers show."""
     clients = whole['result']['clients']
+    if (tick_ms(whole) or 0) > 50:
+        return False
     second, answer = clients['twenty_ticks'], clients['answer']
     return (clients['timing']['playing_at_end'] >= whole['workload']['players']
             and bool(second and second.get('count')) and second['p50_ms'] <= 1050
@@ -608,12 +617,12 @@ def keeps_up(whole):
 
 
 def curve(rows):
-    print(f"\n{'':22}{'players':>8}{'twenty ticks':>14}{'answer p50/p99':>18}{'cores':>7}{'G instr/s':>11}{'MiB':>7}")
+    print(f"\n{'':22}{'players':>8}{'twenty ticks':>14}{'tick':>10}{'answer p50/p99':>18}{'cores':>7}{'G instr/s':>11}{'MiB':>7}")
     for whole in rows:
         clients, server = whole['result']['clients'], whole['result']['server']
         answer, second = clients['answer'] or {}, clients['twenty_ticks'] or {}
         print(f"{whole['target']['kind'] + ' ' + whole['workload']['name']:22}{whole['workload']['players']:>8}"
-              f"{second.get('p50_ms', 0):>11.0f} ms{answer.get('p50_ms', 0):>10.0f} / {answer.get('p99_ms', 0):<5.0f}"
+              f"{second.get('p50_ms', 0):>11.0f} ms{tick_ms(whole) or 0:>7.1f} ms{answer.get('p50_ms', 0):>10.0f} / {answer.get('p99_ms', 0):<5.0f}"
               f"{server['cores_used']:>7}{server.get('instructions_per_s_m', 0) / 1000:>11.1f}"
               f"{server['memory_mib']:>7}{'' if keeps_up(whole) else '  behind'}")
 

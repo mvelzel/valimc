@@ -8,6 +8,7 @@
 //! damage, air, burning, lava) come back as observations.
 
 use super::aabb::Aabb;
+use super::border::Border;
 use super::cells::CellMap;
 use super::collide::{self, Extra};
 use super::facts::FluidSet;
@@ -561,6 +562,58 @@ pub struct Ticked {
     pub bounced: bool,
 }
 
+/// The tick of a mob that stands still, which left it where it was: while
+/// the blocks around it stay the same (whoever keeps this forgets it
+/// otherwise), the same mob ticks the same, so it is not worked out again.
+#[derive(Clone, Debug)]
+pub struct Rest {
+    before: Mob,
+    ticked: Ticked,
+    border: Option<Border>,
+    /// What its owner sensed where it stands.
+    pub sensed: Option<Sensed>,
+}
+
+/// The fluids a body of `size` met at `position`, those below `dry_below`
+/// kept off it, and whether its eyes were in water and in which block.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sensed {
+    pub position: [f64; 3],
+    pub size: [f64; 3],
+    pub dry_below: Option<f64>,
+    pub depths: Depths,
+    pub eye: (bool, u16),
+}
+
+impl Rest {
+    /// The rest of `before`, whose tick was `ticked`, if it is one.
+    fn of(before: &Mob, ticked: &Ticked, border: Option<Border>) -> Option<Rest> {
+        (before.still() && placed(before) == placed(&ticked.mob)).then(|| Rest {
+            before: before.clone(),
+            ticked: ticked.clone(),
+            border,
+            sensed: None,
+        })
+    }
+
+    /// What the tick of `mob` is, if it is the one kept: where it looks is
+    /// all that may differ.
+    fn again(&mut self, mob: &Mob, border: Option<Border>) -> Option<Ticked> {
+        if self.border != border || !mob.still() || placed(mob) != placed(&self.before) {
+            return None;
+        }
+        for kept in [&mut self.before, &mut self.ticked.mob] {
+            (kept.yaw, kept.head_yaw) = (mob.yaw, mob.head_yaw);
+        }
+        (self.before == *mob).then(|| self.ticked.clone())
+    }
+}
+
+/// Where a mob is and how it moves, to the bit: a tick may tell 0 from -0.
+fn placed(m: &Mob) -> [[u64; 3]; 2] {
+    [m.position, m.velocity].map(|v| v.map(f64::to_bits))
+}
+
 /// What `LivingEntity.checkFallDamage` raises dust by: the block landed on,
 /// how far it had fallen before the move that ended there, and where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -803,6 +856,21 @@ pub fn control(mob: &mut Mob, block: Option<(f64, u64)>, in_liquid: bool) -> boo
 }
 
 impl Mob {
+    /// Whether nothing but its motion moves it, so where it looks does not
+    /// matter to its tick.
+    fn still(&self) -> bool {
+        self.alive
+            && self.control == Control::Wait
+            && [self.strafe, self.up, self.forward] == [0.0; 3]
+            && !self.jump
+            && !self.rise
+            && self.pre_move.is_none()
+            && self.hop.is_none()
+            && self.float.is_none()
+            && self.driven.is_none()
+            && self.impulse.iter().all(|push| *push == [0.0; 3])
+    }
+
     fn catalog(&self) -> [Dimensions; 1] {
         [self.size]
     }
@@ -2166,6 +2234,19 @@ impl Ticker {
     /// pushes. The ticked mob carries its motion after its own pushes; the
     /// mobs it pushed come back with their new motion.
     pub fn step(&mut self, w: &World, i: usize, mob: Mob, players: &[Pusher]) -> Stepped {
+        self.step_or_rest(w, i, mob, players, &mut None)
+    }
+
+    /// `step` of a mob whose last one may have been its `rest`, which this
+    /// one leaves there where it is again.
+    pub fn step_or_rest(
+        &mut self,
+        w: &World,
+        i: usize,
+        mob: Mob,
+        players: &[Pusher],
+        rest: &mut Option<Box<Rest>>,
+    ) -> Stepped {
         self.place(i, mob);
         let mut result = self.colliders(i, w).and_then(|boxes| {
             let local = World {
@@ -2174,7 +2255,18 @@ impl Ticker {
                 border: w.border,
                 entities: &boxes,
             };
-            tick(&local, &self.current[i])
+            let mob = &self.current[i];
+            let alone = boxes.is_empty();
+            let again = rest.as_mut().filter(|_| alone);
+            if let Some(ticked) = again.and_then(|rest| rest.again(mob, w.border)) {
+                return Ok(ticked);
+            }
+            *rest = None;
+            let ticked = tick(&local, mob)?;
+            if alone {
+                *rest = Rest::of(mob, &ticked, w.border).map(Box::new);
+            }
+            Ok(ticked)
         });
         if let Ok(t) = &result {
             self.place(i, t.mob.clone());

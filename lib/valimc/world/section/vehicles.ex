@@ -11,6 +11,7 @@ defmodule Valimc.World.Section.Vehicles do
   import Valimc.World.Section
   alias Valimc.Data.{Box, EntityTypes, Grid}
   alias Valimc.Entity.{Boat, Body, NativeBody, Spatial, Store}
+  alias Valimc.Native
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.World.{Clock, Dimension, Explosion, View}
   alias Valimc.World.Section.{Boats, CarriedBoats, Carts, Items, Plans, Riding, Rules, Shots}
@@ -61,18 +62,18 @@ defmodule Valimc.World.Section.Vehicles do
         {id, entry}
       end
 
-    {resting, moving} = Enum.split_with(simulated, &rests?(state, &1))
+    resting = resting(state, simulated)
+    moving = Enum.reject(simulated, fn {id, _} -> is_map_key(resting, id) end)
 
     {boats, carts} =
       Enum.split_with(moving, fn {_, %{body: %{type: type}}} -> Boat.boat?(type) end)
 
-    resting = Map.take(state.resting_carts, Enum.map(resting, &elem(&1, 0)))
     {%{state | resting_carts: resting}, boats, carts}
   end
 
   # How far around a resting vehicle anything that moves ends its rest: past
   # what `around/3` and the kernel read.
-  @alone 7
+  @alone 7.0
 
   @doc """
   The vehicles `ids`, whose tick changed nothing and did nothing, may rest
@@ -131,6 +132,22 @@ defmodule Valimc.World.Section.Vehicles do
   defp held(%{entities: %Store{} = store}), do: store
   defp held(%{entities: %{store: store}}), do: store
 
+  # What is kept of those of `vehicles` that rest on.
+  defp resting(state, vehicles) do
+    case Enum.filter(vehicles, &rests?(state, &1)) do
+      [] ->
+        %{}
+
+      still ->
+        refs = for {_, %{native: %{ref: ref}}} <- near_stores(state), do: ref
+        places = for {_, %{entity: e}} <- still, do: {e.x, e.y, e.z}
+        beside = Native.mob_sections_beside(refs, places, @alone)
+        ids = for {{id, _}, false} <- Enum.zip(still, beside), do: id
+        Map.take(state.resting_carts, ids)
+    end
+  end
+
+  # Whether neither a player nor anything else but a mob is near.
   defp alone?(state, id, {x, y, z}, chunks) do
     near? = fn {ox, oy, oz} ->
       abs(ox - x) < @alone and abs(oy - y) < @alone and abs(oz - z) < @alone
@@ -144,11 +161,9 @@ defmodule Valimc.World.Section.Vehicles do
       not Enum.any?(chunks, fn chunk ->
         store = held(holder(state, chunk))
 
-        Enum.any?([:mob, :object], fn kind ->
-          Enum.any?(Spatial.ids(store.spatial, chunk, kind), fn other ->
-            %{entity: e} = store.entries[other]
-            other != id and near?.({e.x, e.y, e.z})
-          end)
+        Enum.any?(Spatial.ids(store.spatial, chunk, :object), fn other ->
+          %{entity: e} = store.entries[other]
+          other != id and near?.({e.x, e.y, e.z})
         end)
       end)
   end

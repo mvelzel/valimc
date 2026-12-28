@@ -852,32 +852,51 @@ pub fn apply_ticked(mob: &mut NativeMob, t: &Ticked) {
 /// `MobTicks.sense_fluids/2`: the fluid depths and eye state `baseTick`
 /// refreshes before the AI, over the ticker's view; unchanged where the
 /// view cannot read them.
-pub fn sense(rules: &Rules, ty: Type, world: &World, mob: &mut NativeMob) {
-    let [width, height, eye] = living_body::dimensions(rules, ty, &mob.body);
-    let [x, y, z] = mob.position;
-    let half = width / 2.0;
-    let body = Aabb::new([x - half, y, z - half], [x + half, y + height, z + half]);
-    let below = mob.body.mob.riding.dry_below;
-    let found = match fluid::rider_contacts(world.source, world.facts, &body, below) {
-        Ok(Some(found)) => found,
-        _ => return,
-    };
-    let depths = fluid::depths(&found);
-    let eye_at = [x, y + eye, z];
-    let Ok((water, _)) = fluid::eyes_in(world.source, world.facts, &found, eye_at) else {
-        return;
-    };
-    let p = eye_at.map(|v| v.floor() as i32);
-    let Some(state) = world.source.state(p[0], p[1], p[2]) else {
-        return;
+pub fn sense(
+    rules: &Rules,
+    ty: Type,
+    world: &World,
+    mob: &mut NativeMob,
+    known: Option<kernel::Sensed>,
+) -> Option<kernel::Sensed> {
+    let size = living_body::dimensions(rules, ty, &mob.body);
+    let (position, dry_below) = (mob.position, mob.body.mob.riding.dry_below);
+    let here =
+        |k: &kernel::Sensed| (k.position, k.size, k.dry_below) == (position, size, dry_below);
+    let sensed = match known.filter(here) {
+        Some(known) => known,
+        None => sense_at(world, position, size, dry_below)?,
     };
     let motion = &mut mob.body.mob.motion;
-    motion.water = depths.water;
-    motion.lava = depths.lava;
+    motion.water = sensed.depths.water;
+    motion.lava = sensed.depths.lava;
     motion.eye = Eye {
-        water,
-        state: state as i32,
+        water: sensed.eye.0,
+        state: sensed.eye.1.into(),
     };
+    Some(sensed)
+}
+
+fn sense_at(
+    world: &World,
+    position: [f64; 3],
+    size: [f64; 3],
+    dry_below: Option<f64>,
+) -> Option<kernel::Sensed> {
+    let ([x, y, z], [width, height, eye]) = (position, size);
+    let half = width / 2.0;
+    let body = Aabb::new([x - half, y, z - half], [x + half, y + height, z + half]);
+    let found = fluid::rider_contacts(world.source, world.facts, &body, dry_below).ok()??;
+    let eye_at = [x, y + eye, z];
+    let (water, _) = fluid::eyes_in(world.source, world.facts, &found, eye_at).ok()?;
+    let [ex, ey, ez] = eye_at.map(|v| v.floor() as i32);
+    Some(kernel::Sensed {
+        position,
+        size,
+        dry_below,
+        depths: fluid::depths(&found),
+        eye: (water, world.source.state(ex, ey, ez)?),
+    })
 }
 
 /// `PowderSnowBlock.entityInside`: a mob moving across with its feet in
@@ -1167,6 +1186,7 @@ struct Taker<'m> {
     id: i32,
     mob: &'m mut NativeMob,
     travel: &'m mut Option<TravelCache>,
+    rest: &'m mut Option<Box<kernel::Rest>>,
 }
 
 impl Tick {
@@ -1377,6 +1397,7 @@ impl Tick {
                                 id,
                                 mob: &mut slot.mob,
                                 travel: &mut slot.travel,
+                                rest: &mut slot.rest,
                             };
                             let ok = if dragon {
                                 self.dragon_turn(tw, ai, section, ticker, taker)
@@ -1500,7 +1521,7 @@ impl Tick {
             if dismounts {
                 let under = section.get_mut(p).is_some_and(|slot| {
                     rules.of(&slot.mob.body.entity_type).is_some_and(|ty| {
-                        sense(rules, ty, tw.world, &mut slot.mob);
+                        sense(rules, ty, tw.world, &mut slot.mob, None);
                         vitals::eyes_under(rules, &slot.mob)
                     })
                 });
@@ -1544,6 +1565,7 @@ impl Tick {
                 id: p,
                 mob: &mut slot.mob,
                 travel: &mut slot.travel,
+                rest: &mut slot.rest,
             };
             let steer = steered.as_mut().map(|(id, v)| (*id, &mut v.mob));
             let ok = self.turn(tw, ai, section, ticker, taker, steer);
@@ -1733,7 +1755,8 @@ impl Tick {
         mob.body.velocity = ticker.current[i].velocity;
         // It moves from here (`setOldPosAndRot`): its body turns by that.
         let from = mob.position;
-        sense(rules, ty, tw.world, mob);
+        let known = taker.rest.as_ref().and_then(|rest| rest.sensed);
+        let sensed = sense(rules, ty, tw.world, mob, known);
         let ghostly = tw
             .kinds
             .kind(ty.id)
@@ -1826,7 +1849,17 @@ impl Tick {
                 &set
             }
         };
-        let (result, _) = ticker.step(world, i, input, tw.players);
+        // Doors stand open for this tick alone.
+        let mut passing = None;
+        let rest = if doors.is_some() {
+            &mut passing
+        } else {
+            &mut *taker.rest
+        };
+        let (result, _) = ticker.step_or_rest(world, i, input, tw.players, rest);
+        if let Some(rest) = rest {
+            rest.sensed = sensed;
+        }
         let Ok(mut t) = result else {
             self.turns.get_mut(&id).expect("turn").out = out;
             return false;

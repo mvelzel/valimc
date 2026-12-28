@@ -348,7 +348,7 @@ pub(crate) fn sync<'r>(
             rows.insert(
                 SnapshotArc(handle.clone()),
                 0..=valimc_core::column::SECTIONS - 1,
-                &facts.shapes,
+                facts,
             );
         }
     }

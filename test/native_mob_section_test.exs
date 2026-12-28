@@ -85,6 +85,45 @@ defmodule Valimc.NativeMobSectionTest do
     assert push.(-1.0) == {true, -0.5 + force}
   end
 
+  test "which places have a mob near them is what their positions say" do
+    Valimc.Entity.MobFacts.install!()
+    {:ok, body} = Body.new("minecraft:cow")
+    :rand.seed(:exsss, {1, 2, 3})
+
+    spot = fn by ->
+      {by + :rand.uniform() * 128, 60 + :rand.uniform() * 20, :rand.uniform() * 40}
+    end
+
+    mobs = for section <- [0, 1], do: for(_ <- 1..40, do: spot.(section * 128))
+
+    refs =
+      for {places, section} <- Enum.with_index(mobs) do
+        ref = Native.mob_section_new(section, 0)
+        ids = Enum.with_index(places, section * 100 + 1)
+
+        Native.mob_section_insert(
+          ref,
+          for({at, id} <- ids, do: {id, Store.body_record(body, <<id::128>>, at)}),
+          true
+        )
+
+        ref
+      end
+
+    places = [{1000.0, 64.0, 0.0} | for(_ <- 1..300, do: spot.(:rand.uniform() * 130 - 5))]
+
+    expected =
+      for {x, y, z} <- places do
+        Enum.any?(Enum.concat(mobs), fn {ox, oy, oz} ->
+          abs(ox - x) < 7.0 and abs(oy - y) < 7.0 and abs(oz - z) < 7.0
+        end)
+      end
+
+    assert true in expected and false in expected
+    assert Native.mob_sections_beside(refs, places, 7.0) == expected
+    assert Native.mob_sections_beside([], places, 7.0) == List.duplicate(false, 301)
+  end
+
   test "mobs join on either scheduler alike, and a villager weighs two" do
     Valimc.Entity.MobFacts.install!()
 
@@ -197,6 +236,27 @@ defmodule Valimc.NativeMobSectionTest do
     # Its view publishes its row.
     view = store(ctx).views[e.entity.entity_id]
     assert view.body == e.body and view.alive
+  end
+
+  test "a mob that stands still falls once what it stands on goes, and floats in what comes",
+       ctx do
+    {x, z} = ctx.at
+    {bx, bz} = {floor(x), floor(z)}
+    summon(ctx, "minecraft:wolf", <<1::128>>, {x, 64.0, z})
+    step(ctx, 30)
+    y = fn -> entry(ctx, <<1::128>>).entity.y end
+    assert y.() == 64.0
+
+    # Water flows over it: its motion there is another's.
+    Valimc.TestBlocks.set({bx, 64, bz}, Valimc.Data.Blocks.default_state("water"))
+    step(ctx, 20)
+    assert Store.record(entry(ctx, <<1::128>>)).mob.motion.water > 0.0
+    Valimc.TestBlocks.set({bx, 64, bz}, 0)
+    step(ctx, 60)
+
+    for dx <- -3..3, dz <- -3..3, do: Valimc.TestBlocks.set({bx + dx, 63, bz + dz}, 0)
+    step(ctx, 10)
+    assert y.() < 64.0
   end
 
   test "a player's hit, a name tag and /kill go through its section", ctx do

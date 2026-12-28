@@ -129,9 +129,22 @@ pub struct EntityTypes {
     /// By registry id.
     pub types: Vec<EntityType>,
     pub ids: CellMap<String, u16>,
+    /// The id of one of the types whose names have the same `end`: turns look
+    /// types up by name all the time.
+    ends: Vec<u16>,
     pub categories: CellMap<String, Category>,
     /// Entity data fields: `name => (index, serializer)`.
     pub fields: CellMap<String, (i32, i32)>,
+}
+
+const ENDS: u32 = 10;
+
+/// A number below `1 << ENDS` of a name's last eight bytes and its length,
+/// none for a shorter one.
+fn end(name: &str) -> Option<usize> {
+    let last = u64::from_le_bytes(*name.as_bytes().last_chunk()?);
+    let mixed = (last ^ name.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    Some((mixed >> (u64::BITS - ENDS)) as usize)
 }
 
 impl EntityTypes {
@@ -224,6 +237,12 @@ impl EntityTypes {
             .collect::<Option<Vec<_>>>()
             .ok_or("entity type ids are not contiguous")?;
         let ids = types.iter().map(|t| (t.name.clone(), t.id)).collect();
+        let mut ends = vec![0; 1 << ENDS];
+        for t in &types {
+            if let Some(end) = end(&t.name) {
+                ends[end] = t.id;
+            }
+        }
         let categories = map(json.field("categories")?, |_, c| {
             Ok(Category {
                 max: int(c.field("max")?)?,
@@ -239,6 +258,7 @@ impl EntityTypes {
         Ok(EntityTypes {
             types,
             ids,
+            ends,
             categories,
             fields,
         })
@@ -246,6 +266,16 @@ impl EntityTypes {
 
     /// The registry id of type `name` (with or without namespace).
     pub fn id(&self, name: &str) -> Option<u16> {
+        if let Some(end) = end(name) {
+            let id = self.ends[end];
+            if self
+                .types
+                .get(usize::from(id))
+                .is_some_and(|t| t.name == name)
+            {
+                return Some(id);
+            }
+        }
         self.ids.get(super::namespaced(name).as_ref()).copied()
     }
 

@@ -36,6 +36,7 @@ use valimc_core::mobs::sensing::{Kind as RefKind, Ref};
 use valimc_core::mobs::term::{Map, NIL, Value};
 use valimc_core::mobs::tick::{self, Effect};
 
+mod beside;
 mod rows;
 mod waypoints;
 

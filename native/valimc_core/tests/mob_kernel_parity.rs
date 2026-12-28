@@ -44,9 +44,10 @@ const EXPECTED: &[(u64, bool, u64, u64)] = &[
     (6, true, 0x6a1fd3d434604217, 0xd94219ae23ac7ab2),
 ];
 
-fn run(seed: u64, crowded: bool) -> (u64, u64) {
+fn run(seed: u64, crowded: bool, restless: bool) -> (u64, u64) {
     let mix = if crowded { CROWDED } else { MIXED };
     let mut scene = Scene::new(seed, mix, 40);
+    scene.restless = restless;
     let mut mobs = Digest::new();
     let mut items = Digest::new();
     // `MOB_PARITY_TRACE=PREFIX` writes every line digested, to compare runs.
@@ -85,6 +86,7 @@ fn run(seed: u64, crowded: bool) -> (u64, u64) {
         }
         lines.iter().for_each(|l| write(l));
     }
+    assert!(scene.rested > 0, "no mob of scene {seed} stands still");
     (mobs.0, items.0)
 }
 
@@ -101,7 +103,7 @@ fn mob_and_item_kernels_match_their_recorded_results() {
     let print = std::env::var("MOB_PARITY_PRINT").is_ok();
     let mut failures = Vec::new();
     for &(seed, crowded) in cases {
-        let (mobs, items) = run(seed, crowded);
+        let (mobs, items) = run(seed, crowded, true);
         if print {
             println!("    ({seed}, {crowded}, 0x{mobs:016x}, 0x{items:016x}),");
         }
@@ -109,6 +111,8 @@ fn mob_and_item_kernels_match_their_recorded_results() {
             Some(&(_, _, m, i)) if m == mobs && i == items => {}
             _ => failures.push((seed, crowded, mobs, items)),
         }
+        // A mob that stands still takes its last step again to the bit.
+        assert_eq!(run(seed, crowded, false), (mobs, items), "scene {seed}");
     }
     assert!(failures.is_empty(), "digests differ: {failures:x?}");
 }
@@ -123,7 +127,7 @@ fn print_extended_digests() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(40);
     for seed in 1000..1000 + seeds {
-        let (mobs, items) = run(seed, seed % 4 == 0);
+        let (mobs, items) = run(seed, seed % 4 == 0, false);
         println!("{seed} 0x{mobs:016x} 0x{items:016x}");
     }
 }

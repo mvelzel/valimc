@@ -28,7 +28,6 @@ use crate::mobs::facts::ai::GoalFact;
 use crate::mobs::model::{Body, FamilyData, Mind, MindState, Mob, NativeMob, TravelKind};
 use crate::mobs::sensing::SensedItem;
 use crate::mobs::term::{Atom, Value};
-use crate::physics::cells::CellMap;
 use crate::physics::mob::Ticked;
 
 pub mod gear;
@@ -681,13 +680,14 @@ pub fn fresh_like(t: &Turn) -> Option<Body> {
 /// The ported families by entity type id.
 pub struct Registry {
     kinds: Vec<Box<dyn Kind>>,
-    by_type: CellMap<u16, usize>,
+    /// By type id.
+    by_type: Vec<Option<u8>>,
 }
 
 impl std::fmt::Debug for Registry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Registry")
-            .field("types", &self.by_type.len())
+            .field("types", &self.types().count())
             .finish()
     }
 }
@@ -729,14 +729,15 @@ impl Registry {
     /// A registry of `kinds`, each type's goals checked against vanilla's
     /// (the AI facts' `goals` and `targets` of each type that has them).
     pub fn of(facts: &MobFacts, kinds: Vec<Box<dyn Kind>>) -> Result<Registry, String> {
-        let mut by_type = CellMap::default();
+        let mut by_type = vec![None; facts.entities.types().count()];
         for (i, kind) in kinds.iter().enumerate() {
             for name in kind.types() {
                 let id = facts
                     .entities
                     .id(name)
                     .ok_or_else(|| format!("{}: unknown type {name}", kind.module()))?;
-                if by_type.insert(id, i).is_some() {
+                let i = u8::try_from(i).map_err(|_| "too many families")?;
+                if by_type[usize::from(id)].replace(i).is_some() {
                     return Err(format!("{name} has two families"));
                 }
                 if let Some(ai) = facts.ai.mob(id) {
@@ -756,17 +757,20 @@ impl Registry {
 
     /// The family of type `type_id`; None: a plain mob's type.
     pub fn kind(&self, type_id: u16) -> Option<&dyn Kind> {
-        self.by_type.get(&type_id).map(|&i| &*self.kinds[i])
+        let i = (*self.by_type.get(usize::from(type_id))?)?;
+        Some(&*self.kinds[usize::from(i)])
     }
 
     /// Whether type `type_id` is native.
     pub fn native(&self, type_id: u16) -> bool {
-        self.by_type.contains_key(&type_id)
+        self.kind(type_id).is_some()
     }
 
     /// The native types.
     pub fn types(&self) -> impl Iterator<Item = u16> + '_ {
-        self.by_type.keys().copied()
+        (0..)
+            .zip(&self.by_type)
+            .filter_map(|(id, kind)| kind.map(|_| id))
     }
 }
 

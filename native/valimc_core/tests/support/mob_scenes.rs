@@ -16,7 +16,7 @@ use valimc_core::physics::facts::{
 };
 use valimc_core::physics::item::{self, ItemBody};
 use valimc_core::physics::mob::{
-    Attributes, Control, CubeJump, Float, Hop, Mob, Pusher, Ticked, Ticker, Travel,
+    Attributes, Control, CubeJump, Float, Hop, Mob, Pusher, Rest, Ticked, Ticker, Travel,
 };
 use valimc_core::physics::player::pose::Dimensions;
 use valimc_core::physics::player::{Fault, World};
@@ -505,7 +505,7 @@ pub fn rows(columns: &[((i32, i32), Column)], facts: &Facts) -> Rows<Arc<ChunkSn
     for (chunk, column) in columns {
         let snapshot = Arc::new(ChunkSnapshot::new(*chunk, column, 1, None));
         // The sections a tick's region reaches (y 40..=127).
-        rows.insert(snapshot, 6..=11, &facts.shapes);
+        rows.insert(snapshot, 6..=11, facts);
     }
     rows
 }
@@ -757,6 +757,11 @@ pub struct Scene {
     pub items: Vec<ItemBody>,
     pub players: Vec<Pusher>,
     pub rng: Rng,
+    /// Each mob's last step while it stands still, unless `restless`.
+    pub rests: Vec<Option<Box<Rest>>>,
+    pub restless: bool,
+    /// How many steps left a rest.
+    pub rested: usize,
 }
 
 /// The mix of kinds a scene draws from.
@@ -829,6 +834,9 @@ impl Scene {
             })
             .collect();
         Scene {
+            rests: vec![None; mobs.len()],
+            restless: false,
+            rested: 0,
             facts,
             rows,
             border: Some(Border {
@@ -976,8 +984,13 @@ impl Scene {
             let current = ticker.current[i].clone();
             let input = Scene::think(&mut self.plans[i], &mut self.rng, current);
             let start = std::time::Instant::now();
-            let (result, pushed) = ticker.step(&world, i, input, &self.players);
+            let rest = &mut self.rests[i];
+            let (result, pushed) = ticker.step_or_rest(&world, i, input, &self.players, rest);
             let ns = start.elapsed().as_nanos() as u64;
+            self.rested += usize::from(rest.is_some());
+            if self.restless {
+                *rest = None;
+            }
             observe(self.kinds[i], &result, &pushed, ns);
             results.push(result);
         }

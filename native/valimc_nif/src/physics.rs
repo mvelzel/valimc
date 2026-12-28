@@ -128,6 +128,13 @@ impl<S: std::ops::Deref<Target = valimc_core::snapshot::ChunkSnapshot>> BlockSou
         }
     }
 
+    fn fluid_near(&self, x: i32, y: i32, z: i32) -> bool {
+        match self {
+            View::Rows(r) => r.fluid_near(x, y, z),
+            View::States(_) | View::Scene(_) => true,
+        }
+    }
+
     fn moving(&self, x: i32, y: i32, z: i32) -> Option<valimc_core::piston::Moving> {
         match self {
             View::Rows(r) => r.moving(x, y, z),
@@ -163,7 +170,7 @@ pub(crate) fn view<'a>(
     let highest = ((region.max[1] + 2.0).floor() as i32 + 64).clamp(0, 383) >> 4;
     let mut rows = Rows::new(outside);
     for snapshot in snapshots {
-        rows.insert(snapshot, lowest as usize..=highest as usize, &facts.shapes);
+        rows.insert(snapshot, lowest as usize..=highest as usize, facts);
     }
     Ok(View::Rows(rows))
 }
@@ -955,7 +962,7 @@ pub(crate) fn owned_view(term: Term, facts: &Facts, region: &Aabb) -> NifResult<
         rows.insert(
             SnapshotArc(snapshot),
             lowest as usize..=highest as usize,
-            &facts.shapes,
+            facts,
         );
     }
     Ok(View::Rows(rows))

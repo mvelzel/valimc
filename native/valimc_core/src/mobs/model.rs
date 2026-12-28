@@ -262,10 +262,8 @@ pub struct Attributes(pub Arc<Vec<(String, AttributeOverride)>>);
 
 impl Attributes {
     pub fn get(&self, id: &str) -> Option<&AttributeOverride> {
-        self.0
-            .binary_search_by(|(k, _)| k.as_bytes().cmp(id.as_bytes()))
-            .ok()
-            .map(|i| &self.0[i].1)
+        // A mob has a few, and most of their names differ in length.
+        self.0.iter().find(|(k, _)| k == id).map(|(_, o)| o)
     }
 
     /// The override of `id`, made empty (`%{base: nil, modifiers: []}`) if

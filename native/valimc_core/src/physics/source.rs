@@ -6,7 +6,8 @@
 //! (`AirWhereUnreadable`).
 
 use super::cells::CellMap;
-use super::table::{LARGE, MOVING_PISTON, ShapeTable};
+use super::facts::{EMPTY, Facts};
+use super::table::{LARGE, MOVING_PISTON};
 use crate::column::{MIN_Y, SECTIONS};
 use crate::piston::Moving;
 use crate::section::Storage;
@@ -32,6 +33,11 @@ pub trait BlockSource {
         true
     }
 
+    /// The same for a fluid (true when unknown).
+    fn fluid_near(&self, _x: i32, _y: i32, _z: i32) -> bool {
+        true
+    }
+
     /// The moving block at a position holding a moving piston (VMC-048b),
     /// `None` where it has no block entity.
     fn moving(&self, _x: i32, _y: i32, _z: i32) -> Option<Moving> {
@@ -39,12 +45,31 @@ pub trait BlockSource {
     }
 }
 
-fn special(storage: &Storage, table: &ShapeTable) -> bool {
-    let any = |s: u16| table.special(s) & (LARGE | MOVING_PISTON) != 0;
-    match storage {
-        Storage::Single(s) => any(*s),
-        Storage::Indexed { palette, .. } => palette.iter().any(|&s| any(s)),
-        Storage::Dense(_) => true,
+/// What a section may hold.
+#[derive(Clone, Copy)]
+struct Holds {
+    /// A large collision shape or a moving piston.
+    special: bool,
+    fluid: bool,
+}
+
+impl Holds {
+    const ALL: Holds = Holds {
+        special: true,
+        fluid: true,
+    };
+
+    fn of(storage: &Storage, facts: &Facts) -> Holds {
+        let states = match storage {
+            Storage::Single(s) => std::slice::from_ref(s),
+            Storage::Indexed { palette, .. } => palette,
+            Storage::Dense(_) => return Holds::ALL,
+        };
+        let special = |&s: &u16| facts.shapes.special(s) & (LARGE | MOVING_PISTON) != 0;
+        Holds {
+            special: states.iter().any(special),
+            fluid: states.iter().any(|&s| facts.fluid(s).kind != EMPTY),
+        }
     }
 }
 
@@ -52,8 +77,8 @@ fn special(storage: &Storage, table: &ShapeTable) -> bool {
 /// `S` holds a snapshot: borrowed for one query, or shared by a kernel
 /// resource for a whole tick (VMC-043e).
 pub struct Rows<S> {
-    /// Per chunk its snapshot and which sections may hold special colliders.
-    chunks: Vec<(S, [bool; SECTIONS])>,
+    /// Per chunk its snapshot and what its sections may hold.
+    chunks: Vec<(S, [Holds; SECTIONS])>,
     /// Each chunk's place in `chunks`.
     index: CellMap<(i32, i32), u32>,
     /// The chunk read last and its place: most reads are of the chunk the
@@ -75,25 +100,27 @@ impl<S: Deref<Target = ChunkSnapshot>> Rows<S> {
         }
     }
 
-    /// Add a chunk's snapshot (replacing one of the same chunk); `table`
-    /// decides which of the sections `near` (those the query reaches) hold
-    /// special colliders, others count as if they might.
-    pub fn insert(&mut self, snapshot: S, near: RangeInclusive<usize>, table: &ShapeTable) {
-        let special =
-            std::array::from_fn(|s| !near.contains(&s) || special(&snapshot.sections[s], table));
+    /// Add a chunk's snapshot (replacing one of the same chunk); of
+    /// the sections `near` (those the query reaches) it is known what they
+    /// hold, the others count as if they held anything.
+    pub fn insert(&mut self, snapshot: S, near: RangeInclusive<usize>, facts: &Facts) {
+        let holds = std::array::from_fn(|s| match near.contains(&s) {
+            true => Holds::of(&snapshot.sections[s], facts),
+            false => Holds::ALL,
+        });
         let chunk = snapshot.chunk;
         match self.index.get(&chunk) {
-            Some(&i) => self.chunks[i as usize] = (snapshot, special),
+            Some(&i) => self.chunks[i as usize] = (snapshot, holds),
             None => {
                 self.index.insert(chunk, self.chunks.len() as u32);
-                self.chunks.push((snapshot, special));
+                self.chunks.push((snapshot, holds));
             }
         }
     }
 
-    /// A chunk's snapshot and special sections.
+    /// A chunk's snapshot and what its sections hold.
     #[inline]
-    fn chunk(&self, chunk: (i32, i32)) -> Option<&(S, [bool; SECTIONS])> {
+    fn chunk(&self, chunk: (i32, i32)) -> Option<&(S, [Holds; SECTIONS])> {
         let (last, i) = self.last.get();
         let i = if last == chunk && i != NONE {
             i
@@ -159,10 +186,17 @@ impl<S: Deref<Target = ChunkSnapshot>> BlockSource for Rows<S> {
 
     fn special_near(&self, x: i32, y: i32, z: i32) -> bool {
         match (self.chunk((x >> 4, z >> 4)), local(y)) {
-            (Some((_, special)), Some(local)) => special[local >> 4],
+            (Some((_, holds)), Some(local)) => holds[local >> 4].special,
             (Some(_), None) => false,
             // Unreadable: the scan reads it and fails.
             (None, _) => true,
+        }
+    }
+
+    fn fluid_near(&self, x: i32, y: i32, z: i32) -> bool {
+        match (self.chunk((x >> 4, z >> 4)), local(y)) {
+            (Some((_, holds)), Some(local)) => holds[local >> 4].fluid,
+            _ => true,
         }
     }
 
@@ -187,6 +221,10 @@ impl BlockSource for AirWhereUnreadable<'_> {
 
     fn special_near(&self, x: i32, y: i32, z: i32) -> bool {
         self.0.special_near(x, y, z)
+    }
+
+    fn fluid_near(&self, x: i32, y: i32, z: i32) -> bool {
+        self.0.fluid_near(x, y, z)
     }
 
     fn moving(&self, x: i32, y: i32, z: i32) -> Option<Moving> {

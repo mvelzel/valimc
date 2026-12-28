@@ -59,6 +59,17 @@ pub(super) fn surface(
     })
 }
 
+/// Whether every section `body` reaches into is known to hold no fluid.
+fn dry(source: &dyn BlockSource, body: &Aabb) -> bool {
+    let sections = |axis: usize| {
+        let at = |v: f64| v.floor() as i32 >> 4;
+        at(body.min[axis])..=at(body.max[axis])
+    };
+    sections(0).all(|x| {
+        sections(1).all(|y| sections(2).all(|z| !source.fluid_near(x << 4, y << 4, z << 4)))
+    })
+}
+
 /// The fluid cells whose surface reaches the body's bottom (plus the inset),
 /// in scan order. `None` for a degenerate body.
 pub fn contacts(
@@ -70,6 +81,9 @@ pub fn contacts(
         return Ok(None);
     };
     let mut out = Vec::new();
+    if dry(source, body) {
+        return Ok(Some(out));
+    }
     for p in cells {
         let (_, fluid) = fluid_at(source, facts, p)?;
         let top = surface(source, facts, p, fluid)?;
