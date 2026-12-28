@@ -183,22 +183,17 @@ defmodule Valimc.Commands.Source do
     do: Coordinates.position(coordinates, origin(source, coordinates), source.rotation)
 
   @doc "`Vec2Argument.getVec2`: `{x, z}`, as floats."
-  def vec2(%__MODULE__{position: {x, _, z}}, {:world, [at_x, at_z]}) do
-    [x, z] =
-      for {{relative, value}, origin} <- [{at_x, x}, {at_z, z}],
-          do: Float32.round(if(relative, do: value + origin, else: value) * 1.0)
-
-    {x, z}
+  def vec2(%__MODULE__{} = source, coordinates) do
+    {x, _, z} = position(source, coordinates)
+    {Float32.round(x * 1.0), Float32.round(z * 1.0)}
   end
 
   def block_pos(%__MODULE__{} = source, coordinates),
     do: Coordinates.block(coordinates, origin(source, coordinates), source.rotation)
 
   # Local coordinates start at the source's anchor.
-  defp origin(source, {:local, _, _, _}),
-    do: anchored(source.position, entity(source), source.anchor)
-
-  defp origin(source, _world), do: source.position
+  defp origin(source, {:world, _}), do: source.position
+  defp origin(source, _local), do: anchored(source.position, entity(source), source.anchor)
 
   @doc """
   A block position inside the world (`Level.isInWorldBounds`: the build height,

@@ -5,6 +5,7 @@ use crate::{atoms, binary, bytes};
 use rustler::{Atom, Binary, Encoder, Env, NewBinary, Term};
 use valimc_core::column::HEIGHT;
 use valimc_core::saved_biomes::{self, SavedBiomes};
+use valimc_core::worldgen::zoom;
 use valimc_core::{Storage, nbt};
 
 // ---- Disk NBT (VMC-020) ----
@@ -213,6 +214,67 @@ fn column_image_of<'a>(env: Env<'a>, sections: Vec<SectionSpec>) -> Result<Binar
     Ok(bytes(env, column.to_image()))
 }
 
+/// A section's values: the palette, the packed longs and their bits.
+type PalettedSpec<'a> = (Vec<u16>, Binary<'a>, u32);
+
+/// Vanilla's paletted storage of `values`, `None` for more than it holds.
+fn paletted<'a>(env: Env<'a>, values: &[u16], min_bits: u32) -> Option<PalettedSpec<'a>> {
+    let (palette, longs) = valimc_core::section::pack_vanilla(values, min_bits)?;
+    let mut data = NewBinary::new(env, longs.len() * 8);
+    let out = data.as_mut_slice().as_chunks_mut::<8>().0;
+    for (bytes, long) in out.iter_mut().zip(&longs) {
+        *bytes = long.to_be_bytes();
+    }
+    let bits = match palette.len() {
+        1 => 0,
+        n => min_bits.max((n - 1).ilog2() + 1),
+    };
+    Some((palette, data.into(), bits))
+}
+
+/// The biomes per block of an older chunk (`ChunkStatusTasks.upscaleBiomes`):
+/// from its noise biomes, 64 big-endian ids for each of `sections` ones above
+/// `min_section`, and those of the chunks around it, by X and then Z. One that
+/// is not there, which is empty, has what the chunk has at its side.
+#[rustler::nif]
+fn upscale_biomes<'a>(
+    env: Env<'a>,
+    seed: i64,
+    chunk: (i32, i32),
+    (min_section, sections): (i32, i32),
+    around: Vec<Binary<'a>>,
+) -> Result<Vec<PalettedSpec<'a>>, Atom> {
+    let size = sections as usize * 128;
+    let right = |(i, quarts): (usize, &Binary)| quarts.len() == size || (i != 4 && quarts.is_empty());
+    if around.len() != 9 || !around.iter().enumerate().all(right) {
+        return Err(atoms::invalid_biomes());
+    }
+    let biomes = zoom::block_biomes(
+        zoom::biome_zoom_seed(seed),
+        chunk,
+        (min_section, sections),
+        |qx, qy, qz| {
+            let (x, z) = (qx - chunk.0 * 4, qz - chunk.1 * 4);
+            let y = (qy - min_section * 4).clamp(0, sections * 4 - 1);
+            let near = ((x >> 2) + 1) * 3 + (z >> 2) + 1;
+            let (quarts, x, z) = match &around[near as usize] {
+                none if none.is_empty() => (&around[4], x.clamp(0, 3), z.clamp(0, 3)),
+                there => (there, x & 3, z & 3),
+            };
+            let at = (y * 16 + z * 4 + x) as usize * 2;
+            u16::from_be_bytes([quarts[at], quarts[at + 1]])
+        },
+    );
+    biomes
+        .iter()
+        .map(|storage| {
+            let mut values = [0; valimc_core::section::VOLUME];
+            storage.for_each(|i, biome| values[i] = biome);
+            paletted(env, &values, 0).ok_or(atoms::invalid_biomes())
+        })
+        .collect()
+}
+
 /// The biome ids column images hold (VMC-008c5): the saved id of each network
 /// id and the network id of each saved one; both empty where they are the same.
 #[rustler::nif]
@@ -263,17 +325,6 @@ fn pack_paletted<'a>(env: Env<'a>, values: Binary<'a>, min_bits: u32) -> Result<
         .iter()
         .map(|b| u16::from_be_bytes(*b))
         .collect();
-    let (palette, longs) =
-        valimc_core::section::pack_vanilla(&values, min_bits).ok_or(atoms::invalid_layers())?;
-    let mut data = NewBinary::new(env, longs.len() * 8);
-    for (bytes, long) in data
-        .as_mut_slice()
-        .as_chunks_mut::<8>()
-        .0
-        .iter_mut()
-        .zip(&longs)
-    {
-        *bytes = long.to_be_bytes();
-    }
-    Ok((palette, Binary::from(data)).encode(env))
+    let (palette, data, _) = paletted(env, &values, min_bits).ok_or(atoms::invalid_layers())?;
+    Ok((palette, data).encode(env))
 }

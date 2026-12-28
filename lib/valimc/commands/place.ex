@@ -29,7 +29,6 @@ defmodule Valimc.Commands.Place do
 
   @template_ids Valimc.Worldgen.Facts.templates()
   @pool_ids Valimc.Worldgen.Facts.template_pools()
-  @structure_ids Valimc.Worldgen.Facts.structures()
 
   @doc "`PlaceCommand.SUGGEST_TEMPLATES`: every template id, the world's own among them."
   def suggest(["place", "template", "template"], _arguments, _source),
@@ -60,7 +59,6 @@ defmodule Valimc.Commands.Place do
   # ---- jigsaw ----
 
   defp jigsaw(%{"pool" => pool, "target" => target, "max_depth" => depth} = arguments, source) do
-    unless pool?(pool), do: Error.fail!("commands.place.jigsaw.invalid", [pool])
     pos = position(source, arguments["position"])
     put_jigsaw!(source, %{pool: pool, target: target, levels: depth, keep: false}, pos)
 
@@ -84,7 +82,6 @@ defmodule Valimc.Commands.Place do
   # ---- structure ----
 
   defp structure(%{"structure" => id} = arguments, source) do
-    unless id in @structure_ids, do: Error.fail!("commands.place.structure.invalid", [id])
     pos = position(source, arguments["pos"])
     place!(source, {"structure", [id], 0, 1.0, false}, pos, "commands.place.structure.failed")
     {x, y, z} = pos

@@ -643,6 +643,8 @@ defmodule Valimc.Native do
   def column_layers_image(_layers, _biome), do: :erlang.nif_error(:nif_not_loaded)
   def pack_paletted(_values, _min_bits), do: :erlang.nif_error(:nif_not_loaded)
 
+  def upscale_biomes(_seed, _chunk, _sections, _around), do: :erlang.nif_error(:nif_not_loaded)
+
   ## Sys
 
   def fsync_dir(_path), do: :erlang.nif_error(:nif_not_loaded)

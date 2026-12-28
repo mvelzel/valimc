@@ -75,22 +75,15 @@ public class CommandTreeOracle {
   static void initialize() throws Exception {
     SharedConstants.tryDetectVersion();
     Bootstrap.bootStrap();
-    var initial = VanillaRegistries.createWorldLookup();
-    BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(initial).forEach(p -> p.apply());
+    // As a server holds them, tags too: what no tag names is then an error.
+    var world = StructureOracle.serverRegistries();
     try (var resources = new MultiPackResourceManager(PackType.SERVER_DATA,
         List.of(ServerPacksSource.createVanillaPackSource().fullResources()))) {
-      var access = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
-      var pending = net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, access);
-      var statics = net.minecraft.tags.TagLoader.buildUpdatedLookups(access, pending);
-      var staticKeys = statics.stream().map(r -> r.key()).collect(Collectors.toSet());
-      var base = HolderLookup.Provider.create(Stream.concat(
-          initial.listRegistries().filter(r -> !staticKeys.contains(r.key())), statics.stream()));
-      var loaded = RegistryDataLoader.load(resources, base.listRegistries().toList(),
+      var loaded = RegistryDataLoader.load(resources, world.listRegistries().toList(),
           RegistryDataLoader.RELOADABLE_REGISTRIES, Runnable::run).join();
       var keys = loaded.listRegistryKeys().collect(Collectors.toSet());
       lookup = HolderLookup.Provider.create(Stream.concat(
-          base.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
-      for (var tags : pending) tags.apply();
+          world.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
     }
     var context = CommandBuildContext.simple(FeatureFlags.DEFAULT_FLAGS);
     var commands = new Commands(d -> {
@@ -163,7 +156,10 @@ public class CommandTreeOracle {
       row.addProperty("type", rule.valueClass() == Boolean.class ? "bool" : "int");
       row.addProperty("default", serialize(rule));
       // VMC-006d: an integer rule's bounds, as its argument parses them.
-      if (rule.argument() instanceof com.mojang.brigadier.arguments.IntegerArgumentType bounds) {
+      if (net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(rule.argument()) instanceof net.minecraft.commands.arguments.IntegerArgument argument) {
+        var original = net.minecraft.commands.arguments.BrigadierWrapperArgument.class.getDeclaredField("original");
+        original.setAccessible(true);
+        var bounds = (com.mojang.brigadier.arguments.IntegerArgumentType) original.get(argument);
         row.addProperty("min", bounds.getMinimum());
         if (bounds.getMaximum() != Integer.MAX_VALUE) row.addProperty("max", bounds.getMaximum());
       }
@@ -191,6 +187,14 @@ public class CommandTreeOracle {
     var predicates = new JsonArray();
     BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE.keySet().stream().map(Object::toString).sorted().forEach(predicates::add);
     out.add("item_predicates", predicates);
+    // What loot data may ask for, by where it is used.
+    var contexts = new JsonObject();
+    BuiltInRegistries.CONTEXT_KEY_SET.keySet().stream().sorted().forEach(id -> {
+      var allowed = new JsonArray();
+      BuiltInRegistries.CONTEXT_KEY_SET.getValue(id).allowed().stream().map(key -> key.name().getPath()).sorted().forEach(allowed::add);
+      contexts.add(id.getPath(), allowed);
+    });
+    out.add("contexts", contexts);
     // Particle types: network id and, for types that need options, vanilla's message for `{}`.
     var particles = new JsonArray();
     for (var type : BuiltInRegistries.PARTICLE_TYPE) {
@@ -279,6 +283,14 @@ public class CommandTreeOracle {
   // ---- parse cases ----
 
   static final String[] INPUTS = {
+    // 26.4: local coordinates along the ground, bounds of times, tags of effects, names at once.
+    "/forceload add ^1 ^2", "/forceload add ^1", "/forceload add ^1 2", "/forceload add 1 ^2", "/forceload query ^ ^0.5",
+    "/spreadplayers ^ ^1 1 2 false @a", "/spreadplayers ^ 1 1 2 false @a", "/worldborder center ^1.5 ^-2", "/worldborder center ^",
+    "/time set 2147483647", "/time set 2147483648", "/time set 1e3d", "/time set 89478.48d", "/time set 89478.5d", "/time add -2147483648",
+    "/time add -2147483649", "/time set 0.5t", "/time set -0.5t", "/time set 1.4999999999999999t", "/schedule function a:b 0t",
+    "/effect give @s #minecraft:nothing", "/effect clear @s #", "/effect give @s minecraft:freezing 5 1 true",
+    "/advancement grant @s only minecraft:nothing", "/recipe give @s minecraft:nothing", "/place structure minecraft:nothing",
+    "/place jigsaw minecraft:nothing minecraft:bottom 2", "/locate structure minecraft:nothing",
     "", " ", "missing", "MISSING", "gamemode", "gamemode ", "gamemode  creative", "gamemode creative",
     "gamemode creative ", "gamemode Creative", "gamemode creative @s", "gamemode creative @s extra",
     "gamemode survival Alice", "gamemode survival @a[", "gamemode survival @a[gamemode=creative]",
@@ -414,7 +426,8 @@ public class CommandTreeOracle {
     var vanillaPaths = new IdentityHashMap<CommandNode<ParseContext>, List<String>>();
     collectPaths(parsed.getRoot(), List.of(), vanillaPaths);
     int outside = 0, unsupported = 0;
-    int compared = 0;
+    int compared = 0, wrong = 0;
+    var differing = new ArrayList<String>();
     for (var element : results) {
       var result = element.getAsJsonObject();
       var input = result.get("input").getAsString();
@@ -448,10 +461,13 @@ public class CommandTreeOracle {
         for (var hex : result.getAsJsonArray("messages")) messages.add(componentJson(decode(hex.getAsString())));
         actual.add("messages", messages);
       }
-      if (!expected.equals(actual))
-        throw new AssertionError("Parse differs at level " + level + " for /" + input + "\n vanilla " + expected + "\n valimc  " + actual);
+      if (!expected.equals(actual)) {
+        if (differing.size() < 40) differing.add("level " + level + " /" + input + "\n vanilla " + expected + "\n valimc  " + actual);
+        wrong++;
+      }
       compared++;
     }
+    if (wrong > 0) throw new AssertionError(wrong + " parse outcomes differ:\n" + String.join("\n", differing));
     if (compared + outside + unsupported != INPUTS.length * 2) throw new AssertionError("Missing parse results: " + compared);
     System.out.println("PASS: Mojang decoded ValiMC's graphs (" + nodes + " nodes at levels 0 and 4) as vanilla's "
       + "usable tree pruned to implemented commands; " + compared + " parse outcomes equal vanilla's; " + outside

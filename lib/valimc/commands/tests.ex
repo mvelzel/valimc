@@ -6,7 +6,7 @@ defmodule Valimc.Commands.Tests do
   """
   alias Valimc.Blocks.TestInstance
   alias Valimc.Commands.{Feedback, Source, Structures, TestRun, TestRuns, TestWorld}
-  alias Valimc.Data.{Blocks, Box, GameTests, Grid}
+  alias Valimc.Data.{Blocks, Box, GameTests, Grid, Registries, Tags}
   alias Valimc.Physics.Clip
   alias Valimc.Player.{Look, PlayerList}
   alias Valimc.Protocol.TestBlocks
@@ -24,11 +24,29 @@ defmodule Valimc.Commands.Tests do
   @once {1, true}
 
   @doc "`/test …`."
+  def test(%{"tests" => {:matching, _, _} = tests, literals: [kind | _]} = arguments, source),
+    do: act(kind, %{arguments | "tests" => matching!(tests)}, source)
+
   def test(%{literals: [kind | _]} = arguments, source), do: act(kind, arguments, source)
 
   @doc "The tests there are, as `suggestTestInstanceIds` names them."
   def suggest(_path, _arguments, _source),
     do: {:resources, GameTests.names()}
+
+  # `ResourceSelectorArgument.Result`: all whose name `pattern` fits, at least one.
+  defp matching!({:matching, registry, pattern}) do
+    fits =
+      pattern
+      |> Regex.escape()
+      |> String.replace("\\*", ".*")
+      |> String.replace("\\?", ".")
+      |> then(&Regex.compile!("\\A" <> &1 <> "\\z"))
+
+    case Enum.filter(Registries.names(Tags.current(), registry), &(&1 =~ fits)) do
+      [] -> Error.fail!("argument.resource_selector.not_found", [pattern, registry])
+      names -> names
+    end
+  end
 
   # ---- Running ----
 

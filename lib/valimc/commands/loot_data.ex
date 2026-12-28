@@ -16,7 +16,7 @@ defmodule Valimc.Commands.LootData do
   """
   alias Valimc.Blocks.Loot
   alias Valimc.Commands.LootData.{Conditions, Context, Draws, Modifiers, Numbers}
-  alias Valimc.Commands.LootData.{SlotSources, Tables}
+  alias Valimc.Commands.LootData.{SlotSources, Tables, Validation}
   alias Valimc.Protocol.DataRegistries, as: Registries
   alias Valimc.Data.{Facts, Tags}
   alias Valimc.Native
@@ -191,7 +191,9 @@ defmodule Valimc.Commands.LootData do
   @doc "What `kind` is called."
   def name(kind), do: String.replace(@directories[kind], "_", " ")
 
-  # The names in a term, `{kind, id}`.
+  @doc "The other elements `term` names, `{kind, id}`."
+  def names(term), do: references(term, published().tags)
+
   defp references(term, tags), do: term |> references(tags, []) |> Enum.uniq()
 
   defp references({:ref, kind, id}, _tags, found) when kind in @kinds, do: [{kind, id} | found]
@@ -332,9 +334,18 @@ defmodule Valimc.Commands.LootData do
 
   @doc """
   `ResourceOrIdArgument` of `kind`: `{{:ref, kind, id}, reader}`, or the term of what is
-  written there. `known` tells whether an id is known where that is not `find/2`'s to say.
+  written there, if all it asks for is there in `context`. `known` tells whether an id is known where that is not `find/2`'s to say.
   """
-  def parse(reader, kind, known \\ nil) do
+  def parse(reader, kind, context, known \\ nil) do
+    {term, _} = parsed = parse_known(reader, kind, known)
+
+    if Validation.problems(kind, term, context) != [],
+      do: Error.fail!("argument.resource.validation_failed")
+
+    parsed
+  end
+
+  defp parse_known(reader, kind, known) do
     if written?(reader) do
       {tag, reader} = Snbt.parse(reader)
 

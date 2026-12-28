@@ -15,7 +15,7 @@ facts = facts_path |> File.read!() |> JSON.decode!()
 names = Data.registries()["minecraft:worldgen/biome"] |> List.to_tuple()
 
 digest = fn states, biomes, s ->
-  biome_text = for <<id::16 <- binary_part(biomes, s * 128, 128)>>, do: [elem(names, id), "\n"]
+  biome_text = for <<id::16 <- binary_part(biomes, s * 8192, 8192)>>, do: [elem(names, id), "\n"]
 
   :crypto.hash(:sha256, [binary_part(states, s * 8192, 8192), biome_text])
   |> Base.encode16(case: :lower)

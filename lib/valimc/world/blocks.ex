@@ -296,7 +296,7 @@ defmodule Valimc.World.Blocks do
 
   @doc """
   A chunk's states (24 × 4096 big-endian u16, section index order) and biome
-  registry ids (24 × 64); flat columns report plains.
+  registry ids (as many); flat columns report plains.
   """
   def dump_column(%__MODULE__{} = blocks, {cx, cz}) do
     plains = Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")

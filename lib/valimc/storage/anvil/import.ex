@@ -1,13 +1,17 @@
 defmodule Valimc.Storage.Anvil.Import do
   @moduledoc """
-  Import a vanilla 26.3 world into a new ValiMC world directory (VMC-021d).
-  Region and entity chunks of 26.2 and 26.3's snapshots are upgraded first, as
-  vanilla's data fixers upgrade them (`Valimc.Storage.DataFix`, VMC-028d).
+  Import a vanilla world into a new ValiMC world directory (VMC-021d). Region and
+  entity chunks of older versions are upgraded first, as vanilla's data fixers
+  upgrade them (`Valimc.Storage.DataFix`, VMC-028d).
 
   Every full chunk of the overworld, the Nether and the End (VMC-055b3) becomes a
   column image in its ValiMC region's checkpoint (`RegionStorage.import/4`);
   chunks of other statuses are left out (the overworld shows flat terrain
-  there, the others generate). The spawn comes from `level.dat`.
+  there, the others generate). A chunk from before 26.4 has a biome for every four
+  blocks; those of each block are made of them and of the chunks around it, with the
+  world's seed, as vanilla makes them. At the edge of what the world has, where
+  vanilla would first generate the next chunk's, the nearest of its own stand in. The
+  spawn comes from `level.dat`.
 
   The world is never in memory at once (VMC-055b2). A vanilla region file holds
   whole ValiMC regions, so each is converted and written by a task of its own, as
@@ -82,6 +86,8 @@ defmodule Valimc.Storage.Anvil.Import do
       spool = Path.join(destination, @spool)
 
       with {:ok, jobs} <- jobs(source, raids, fight) do
+        jobs = for job <- jobs, do: Map.put(job, :seed, Map.get(generator, "seed", 0))
+
         strays =
           jobs
           |> Enum.filter(& &1.entities)
@@ -518,37 +524,32 @@ defmodule Valimc.Storage.Anvil.Import do
   # A region file: column images of its full chunks, skipped statuses, errors.
   defp convert(%{chunks: nil}), do: %{chunks: [], skipped: %{}, errors: []}
 
-  defp convert(%{chunks: path, dimension: dimension}) do
-    case RegionFile.chunks(path) do
-      {:ok, chunks} ->
-        {acc, _cache} =
-          Enum.reduce(chunks, {%{chunks: [], skipped: %{}, errors: []}, %{}}, fn
-            {_pos, :absent}, acc ->
-              acc
+  defp convert(%{chunks: path, dimension: dimension} = job) do
+    none = %{chunks: [], noise: %{}, skipped: %{}, errors: []}
 
-            {pos, {:error, reason}}, {acc, cache} ->
-              {%{acc | errors: [{pos, reason} | acc.errors]}, cache}
+    with {:ok, chunks} <- RegionFile.chunks(path) do
+      {found, _cache} =
+        Enum.reduce(chunks, {none, %{}}, fn
+          {_pos, :absent}, acc ->
+            acc
 
-            {pos, {:ok, bytes}}, {acc, cache} ->
-              {result, cache} =
-                with {:ok, tag} <- NBT.read(bytes),
-                     {:ok, tag} <- upgrade(:chunk, tag, dimension) do
-                  case column(tag, cache) do
-                    # Its place in the file is its own, as vanilla loads it.
-                    {{:ok, column}, cache} -> {{:ok, %{column | chunk: pos}, tag}, cache}
-                    other -> other
-                  end
-                else
-                  error -> {error, cache}
-                end
+          {pos, result}, {acc, cache} ->
+            with {:ok, bytes} <- result,
+                 {:ok, tag} <- NBT.read(bytes),
+                 {:ok, tag} <- upgrade(:chunk, tag, dimension) do
+              {column, cache} = column(tag, cache)
+              {read(acc, pos, column, tag), cache}
+            else
+              error -> {read(acc, pos, error, nil), cache}
+            end
+        end)
 
-              {add(acc, pos, result), cache}
-          end)
+      {chunks, _around} =
+        Enum.map_reduce(found.chunks, {%{job.region => found.noise}, job}, &biomes/2)
 
-        acc
-
-      {:error, reason} ->
-        %{chunks: [], skipped: %{}, errors: [{path, reason}]}
+      Enum.reduce(chunks, %{found | chunks: []}, &add/2)
+    else
+      {:error, reason} -> %{none | errors: [{path, reason}]}
     end
   end
 
@@ -558,27 +559,93 @@ defmodule Valimc.Storage.Anvil.Import do
     error -> {{:error, {:unreadable, Exception.message(error)}}, cache}
   end
 
-  defp add(acc, _pos, {:ok, %{chunk: chunk, sections: sections}, {:compound, root}}) do
-    with {:ok, image} <- Native.column_image_of(sections),
-         {:ok, image} <- Native.light_column_image(image, Dimension.facts().sky_light) do
-      entry = %{
-        chunk: chunk,
-        image: image,
-        block_entities: block_entity_tags(root["block_entities"]),
-        inhabited: with({:long, ticks} <- root["InhabitedTime"], do: ticks, else: (_ -> 0)),
-        extras: extras(root)
-      }
+  # Its place in the file is its own, as vanilla loads it.
+  defp read(acc, pos, {:ok, column}, {:compound, root} = tag) do
+    entry = %{
+      chunk: pos,
+      sections: column.sections,
+      noise: column.noise,
+      block_entities: block_entity_tags(root["block_entities"]),
+      inhabited: with({:long, ticks} <- root["InhabitedTime"], do: ticks, else: (_ -> 0)),
+      extras: extras(root)
+    }
 
+    %{acc | chunks: [entry | acc.chunks], noise: Map.put(acc.noise, pos, Chunk.noise(tag))}
+  end
+
+  defp read(acc, _pos, {:skip, status}, _tag),
+    do: %{acc | skipped: Map.update(acc.skipped, status, 1, &(&1 + 1))}
+
+  defp read(acc, pos, {:error, reason}, _tag),
+    do: %{acc | errors: [{pos, reason} | acc.errors]}
+
+  # An upgraded chunk with its biomes per block. `noise` is what each region file has
+  # had read of it; one beside the job's is read when a chunk at its side asks.
+  defp biomes(%{noise: false} = entry, acc), do: {entry, acc}
+
+  defp biomes(%{chunk: {cx, cz}} = entry, {noise, job}) do
+    around = for x <- -1..1, z <- -1..1, do: {cx + x, cz + z}
+
+    noise =
+      Enum.reduce(around, noise, fn chunk, noise ->
+        Map.put_new_lazy(noise, file_of(chunk), fn -> beside(file_of(chunk), job) end)
+      end)
+
+    around = for chunk <- around, do: Map.get(noise[file_of(chunk)], chunk, <<>>)
+    {first, count} = Dimension.section_window()
+    window = {first - 4, count}
+
+    entry =
+      with {:ok, made} <- Native.upscale_biomes(job.seed, entry.chunk, window, around) do
+        {below, rest} = Enum.split(entry.sections, first)
+
+        sections =
+          below ++
+            Enum.zip_with(made, rest, fn {ids, data, bits}, {states, cells, n, _, _, _} ->
+              {states, cells, n, ids, data, bits}
+            end) ++ Enum.drop(rest, count)
+
+        %{entry | sections: sections}
+      else
+        {:error, reason} -> %{entry | sections: {:error, reason}}
+      end
+
+    {entry, {noise, job}}
+  end
+
+  defp file_of({cx, cz}), do: {Integer.floor_div(cx, 32), Integer.floor_div(cz, 32)}
+
+  # The noise biomes of the chunks of the region file `{x, z}` at the side of the job's.
+  defp beside({x, z}, %{region: {rx, rz}, dimension: dimension} = job) do
+    path = Path.join(Path.dirname(job.chunks), "r.#{x}.#{z}.mca")
+
+    near = fn {cx, cz} ->
+      cx in (rx * 32 - 1)..(rx * 32 + 32) and cz in (rz * 32 - 1)..(rz * 32 + 32)
+    end
+
+    case RegionFile.chunks(path, near) do
+      {:ok, chunks} ->
+        for {pos, {:ok, bytes}} <- chunks,
+            {:ok, tag} <- [NBT.read(bytes)],
+            {:ok, tag} <- [upgrade(:chunk, tag, dimension)],
+            into: %{},
+            do: {pos, Chunk.noise(tag)}
+
+      {:error, _} ->
+        %{}
+    end
+  end
+
+  defp add(%{chunk: chunk, sections: sections} = entry, acc) do
+    with [_ | _] <- sections,
+         {:ok, image} <- Native.column_image_of(sections),
+         {:ok, image} <- Native.light_column_image(image, Dimension.facts().sky_light) do
+      entry = entry |> Map.drop([:sections, :noise]) |> Map.put(:image, image)
       %{acc | chunks: [entry | acc.chunks]}
     else
       {:error, reason} -> %{acc | errors: [{chunk, reason} | acc.errors]}
     end
   end
-
-  defp add(acc, _pos, {:skip, status}),
-    do: %{acc | skipped: Map.update(acc.skipped, status, 1, &(&1 + 1))}
-
-  defp add(acc, pos, {:error, reason}), do: %{acc | errors: [{pos, reason} | acc.errors]}
 
   # World data ValiMC does not model, kept for export (VMC-021e3): everything but
   # chunk storage (region, entities and POI files), the lock and backups.
@@ -610,8 +677,9 @@ defmodule Valimc.Storage.Anvil.Import do
 
   # Chunk data ValiMC does not model, kept for export: structures, pending ticks,
   # post processing... Sections, heightmaps and light are rebuilt.
-  @modelled ~w(sections block_entities Heightmaps xPos yPos zPos Status DataVersion isLightOn
-               InhabitedTime)
+  # So are the biomes an upgraded one has to have made again.
+  @modelled ~w(sections block_entities Heightmaps xPos yPos zPos status retrogen DataVersion
+               isLightOn InhabitedTime)
   defp extras(root), do: IO.iodata_to_binary(NBT.write({:compound, Map.drop(root, @modelled)}))
 
   # One ValiMC region: its column images, block entities as owned containers or

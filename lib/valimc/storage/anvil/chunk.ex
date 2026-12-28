@@ -2,10 +2,12 @@ defmodule Valimc.Storage.Anvil.Chunk do
   @moduledoc """
   A vanilla chunk's NBT as ValiMC section storage (VMC-021b).
 
-  Only full chunks (`Status` `minecraft:full`) at the pinned data version become
-  columns. Each of the 24 sections (y −4..19) is a block palette (names and
+  Only full chunks (`status` `minecraft:full`) at the pinned data version become
+  columns, and with them those an upgrade left at `minecraft:noise_biomes` with only
+  their biomes to make again (`MoveNoiseBiomesFix`), which have one for every four
+  blocks: the importer makes the others from these and the chunks around. Each of the 24 sections (y −4..19) is a block palette (names and
   properties as state ids) with packed indices, and a biome palette (registry ids)
-  with packed indices; the packing is vanilla's `PalettedContainer` storage, with
+  with packed indices, both of 4,096 cells; the packing is vanilla's `PalettedContainer` storage, with
   `max(4, ⌈log2 n⌉)` bits for blocks and `⌈log2 n⌉` for biomes, none for one entry.
   A section missing from the NBT is air in plains, as vanilla fills it. Sections
   outside the height of the calling process's dimension (light only) are ignored. Vanilla writes a palette entry as its
@@ -15,6 +17,8 @@ defmodule Valimc.Storage.Anvil.Chunk do
   `column/2` threads a cache of palette entries to state ids, so an importer
   resolves each distinct block state once.
   """
+  import Bitwise
+
   alias Valimc.Protocol.Data
   alias Valimc.Data.Blocks
   alias Valimc.Storage.Schema
@@ -24,43 +28,106 @@ defmodule Valimc.Storage.Anvil.Chunk do
   @max_section 19
   @biomes "minecraft:worldgen/biome"
 
+  # The first block of every four, in a section of biomes per block.
+  @corners for y <- 0..3, z <- 0..3, x <- 0..3, do: y * 1024 + z * 64 + x * 4
+
   @type spec ::
           {[non_neg_integer()], binary(), non_neg_integer(), [non_neg_integer()], binary(),
            non_neg_integer()}
 
   @doc """
-  `{{:ok, %{chunk: {x, z}, sections: [spec]}}, cache}` for a full chunk,
-  `{{:skip, status}, cache}` for any other status, or `{{:error, reason}, cache}`.
+  `{{:ok, %{chunk: {x, z}, sections: [spec], noise: noise?}}, cache}` for a full
+  chunk, `{{:skip, status}, cache}` for any other status, or `{{:error, reason}, cache}`.
+
+  `noise?` marks an upgraded chunk, whose biomes per block are still to be made of
+  its `noise/1` (its sections have plains).
   """
   def column({:compound, root} = tag, cache \\ %{}) do
     with {:ok, _} <- Schema.check(:chunk, tag),
          {:int, x} <- root["xPos"],
          {:int, z} <- root["zPos"],
-         {:string, status} <- root["Status"] do
-      if status == "minecraft:full",
-        do: full({x, z}, root["sections"], cache),
-        else: {{:skip, status}, cache}
+         {:string, status} <- root["status"] do
+      case finished(status, root["retrogen"]) do
+        {"minecraft:full", noise?} -> full({x, z}, root["sections"], noise?, cache)
+        {status, _} -> {{:skip, status}, cache}
+      end
     else
       {:error, _} = error -> {error, cache}
       _ -> {{:error, :invalid_chunk}, cache}
     end
   end
 
-  defp full(chunk, sections, cache) do
-    present =
-      case sections do
-        {:list, {:compound, list}} -> list
-        {:list, {:end, []}} -> []
-        nil -> []
-        _ -> :invalid
-      end
+  # The status a chunk is at, and whether only its biomes are to be made again for it.
+  defp finished(
+         "minecraft:noise_biomes",
+         {:compound,
+          %{
+            "target_status" => {:string, target},
+            "statuses_to_rerun" => {:list, {:string, ["minecraft:biomes"]}}
+          }}
+       ),
+       do: {target, true}
 
+  defp finished(status, _), do: {status, false}
+
+  @doc """
+  A chunk's biomes for every four blocks, as an upgraded one keeps them or as the
+  biomes of a chunk that has one per block are read for its neighbours
+  (`ChunkStatusTasks.makeNoiseBiomeResolver`): 64 big-endian ids for each section of
+  the calling process's dimension. `<<>>` when it has none.
+  """
+  def noise({:compound, root}) do
+    by_y = by_y(root["sections"])
+
+    if by_y == :invalid or by_y == %{} do
+      <<>>
+    else
+      noise =
+        for y <- sections() do
+          case Map.get(by_y, y, %{}) do
+            %{"noise_biomes" => tag} -> cells(biomes(tag), Enum.to_list(0..63))
+            fields -> cells(biomes(fields["biomes"]), @corners)
+          end
+        end
+
+      if :invalid in noise, do: <<>>, else: IO.iodata_to_binary(noise)
+    end
+  end
+
+  defp cells({:ok, {[id], _, _}}, at), do: for(_ <- at, do: <<id::16>>)
+
+  defp cells({:ok, {ids, data, bits}}, at) do
+    ids = List.to_tuple(ids)
+    per_long = div(64, bits)
+
+    for i <- at do
+      <<long::64>> = binary_part(data, div(i, per_long) * 8, 8)
+      <<elem(ids, long >>> (rem(i, per_long) * bits) &&& (1 <<< bits) - 1)::16>>
+    end
+  end
+
+  defp cells(_error, _at), do: :invalid
+
+  defp by_y(sections) do
     ours = sections()
 
-    by_y =
-      if present == :invalid,
-        do: :invalid,
-        else: Map.new(for %{"Y" => {:byte, y}} = s <- present, y in ours, do: {y, s})
+    case sections do
+      {:list, {:compound, list}} ->
+        for %{"Y" => {:byte, y}} = section <- list, y in ours, into: %{}, do: {y, section}
+
+      {:list, {:end, []}} ->
+        %{}
+
+      nil ->
+        %{}
+
+      _ ->
+        :invalid
+    end
+  end
+
+  defp full(chunk, sections, noise?, cache) do
+    by_y = by_y(sections)
 
     if by_y == :invalid do
       {{:error, :invalid_sections}, cache}
@@ -71,7 +138,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
         end)
 
       case Enum.find(specs, &match?({:error, _}, &1)) do
-        nil -> {{:ok, %{chunk: chunk, sections: specs}}, cache}
+        nil -> {{:ok, %{chunk: chunk, sections: specs, noise: noise?}}, cache}
         error -> {error, cache}
       end
     end
@@ -185,7 +252,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
 
   @doc """
   A full chunk's root compound for a region file (export, VMC-021e3), from
-  `Blocks.dump_column/2` states (24 × 4,096 big-endian u16) and biomes (24 × 64),
+  `Blocks.dump_column/2` states (24 × 4,096 big-endian u16) and biomes (as many),
   block entity compounds and the chunk's preserved `extras` (structures, ticks...).
   Palettes list states in first-appearance order: a default state as its name,
   any other as `{id, properties}`, as vanilla writes them. Heightmaps and light are
@@ -193,7 +260,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
   calling process's dimension.
   """
   def to_nbt({cx, cz}, states, biomes, block_entities, extras \\ %{})
-      when byte_size(states) == 24 * 8192 and byte_size(biomes) == 24 * 128 do
+      when byte_size(states) == 24 * 8192 and byte_size(biomes) == 24 * 8192 do
     ours = sections()
 
     sections =
@@ -202,7 +269,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
          %{
            "Y" => {:byte, y},
            "block_states" => container(binary_part(states, s * 8192, 8192), &block_entry/1, 4),
-           "biomes" => container(binary_part(biomes, s * 128, 128), &biome_entry/1, 0)
+           "biomes" => container(binary_part(biomes, s * 8192, 8192), &biome_entry/1, 0)
          }}
       end
 
@@ -212,7 +279,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
        "xPos" => {:int, cx},
        "zPos" => {:int, cz},
        "yPos" => {:int, ours.first},
-       "Status" => {:string, "minecraft:full"},
+       "status" => {:string, "minecraft:full"},
        "isLightOn" => {:byte, 0},
        "sections" => Valimc.Data.NBT.list(sections),
        "block_entities" => Valimc.Data.NBT.list(block_entities)
@@ -249,7 +316,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
           for long <- Enum.chunk_every(ids, div(64, bits)), into: <<>> do
             {value, _} =
               Enum.reduce(long, {0, 0}, fn id, {acc, shift} ->
-                {Bitwise.bor(acc, Bitwise.bsl(Map.fetch!(index, id), shift)), shift + bits}
+                {acc ||| Map.fetch!(index, id) <<< shift, shift + bits}
               end)
 
             <<value::64>>

@@ -1,6 +1,6 @@
 defmodule Valimc.Storage.DataFix do
   @moduledoc """
-  Region and entity chunks and player files of older data versions, upgraded as vanilla 26.3's
+  Region and entity chunks and player files of older data versions, upgraded as vanilla's
   data fixers upgrade them (VMC-028d).
 
   ValiMC upgrades them from data version #{4671} (1.21.11) on. Vanilla's fixer
@@ -15,7 +15,7 @@ defmodule Valimc.Storage.DataFix do
   | 4888 | `RenameNameplateToNameTagFix` | the attribute `nameplate_distance` is `name_tag_distance` |
   | 4996 | `PotDecorationsComponentUnflatteningFix` | `minecraft:pot_decorations`: a list of four item ids becomes `back`, `left`, `right` and `front` compounds of `id` (bricks where missing) |
   | 4996.1 | `PotDecorationsBlockEntityUnflatteningFix` | a decorated pot's `sherds` likewise (four bricks when it has none) |
-  | 4997 | `BlendingDataFix` | an overworld chunk with a status beyond biomes is marked for blending with new terrain (`blending_data` of sections −4 to 20, or 0 to 16 below its retrogen) |
+  | 4997 | `BlendingDataFix` | `blending_data` is dropped, for the same fix at 5122 to make |
   | 5002 | `SignsOpFlagFix` | signs and hanging signs get `allow_op_features` |
   | 5006 | `BlockStateFieldNamesFix` | block states' `Name` and `Properties` become `id` and `properties` |
   | 5007 | `SwingAnimationComponentSplitFix` | `minecraft:swing_animation` becomes `attack_animation` and `interact_animation` |
@@ -25,6 +25,11 @@ defmodule Valimc.Storage.DataFix do
   | 5013 | `MergeTerrainChunkStatusFix` | the noise and surface statuses become biomes (their block states dropped), carvers becomes terrain |
   | 5014 | `RemoveBlockTransformerComponentFix` | `minecraft:block_transformer` is dropped |
   | 5016 | `UnfilledBuriedTreasureMapFix` | an empty map named as a buried treasure map takes the item's own name |
+  | 5116 | `MoveNoiseBiomesFix` | `Status` and `below_zero_retrogen` are `status` and `retrogen`; a section's `biomes`, one for every four blocks, are its `noise_biomes`, and a chunk past them goes back to `noise_biomes` with a `retrogen` that has its biomes made again |
+  | 5122 | `BlendingDataFix` | an overworld chunk with a status beyond biomes, its own or its retrogen's, is marked for blending with new terrain (`blending_data` of sections −4 to 20, or 0 to 16 where it was generated below zero again) |
+  | 5123 | `FluidRenameFix` | a pending tick of `flowing_water` or `flowing_lava` is one of `water` or `lava` |
+  | 5125 | `DefaultComponentSoundRemainderFix` | `minecraft:equippable` and `minecraft:consumable` name the sounds that were theirs without a word |
+  | 5138 | `ClearLevelChunkHeightmapsFix` | the heightmaps of a finished chunk are dropped, to be counted again |
 
   A structure file (VMC-060b1) is upgraded from data version #{4325} (1.21.5) on,
   by two more fixes that reach what one holds:
@@ -61,7 +66,7 @@ defmodule Valimc.Storage.DataFix do
 
   @oldest 4671
   @oldest_structure 4325
-  # The folders are as 26.3 has them.
+  # The folders are where they are now.
   @oldest_level 4899
 
   # {DataFixUtils.makeKey(version, subversion), fix}, in DataFixers' order.
@@ -74,7 +79,7 @@ defmodule Valimc.Storage.DataFix do
     {48_880, :name_tag_attribute},
     {49_960, :pot_decorations_component},
     {49_961, :pot_decorations_block_entity},
-    {49_970, :blending_data},
+    {49_970, :no_blending_data},
     {50_020, :sign_op_flag},
     {50_060, :block_state_field_names},
     {50_070, :swing_animation_split},
@@ -84,7 +89,12 @@ defmodule Valimc.Storage.DataFix do
     {50_120, :explorer_map_rename},
     {50_130, :merge_terrain_status},
     {50_140, :remove_block_transformer},
-    {50_160, :unfilled_buried_treasure_map}
+    {50_160, :unfilled_buried_treasure_map},
+    {51_160, :noise_biomes},
+    {51_220, :blending_data},
+    {51_230, :fluid_names},
+    {51_250, :default_sounds},
+    {51_380, :heightmaps}
   ]
 
   # Fields vanilla's schemas type as block states (`References.BLOCK_STATE`).
@@ -141,7 +151,15 @@ defmodule Valimc.Storage.DataFix do
   # Components vanilla's schemas leave untyped: no fix reaches inside them.
   @untyped ~w(minecraft:custom_data minecraft:bucket_entity_data)
 
-  @skip_blending ~w(minecraft:empty minecraft:structure_starts minecraft:structure_references minecraft:biomes)
+  @statuses ~w(empty structure_starts structure_references noise_biomes biomes terrain features
+    initialize_light light spawn full) |> Enum.map(&("minecraft:" <> &1))
+  @before_biomes Enum.take(@statuses, 4)
+  @skip_blending Enum.take(@statuses, 5)
+  @fluids %{
+    "minecraft:flowing_water" => "minecraft:water",
+    "minecraft:flowing_lava" => "minecraft:lava"
+  }
+  @counted ~w(WORLD_SURFACE OCEAN_FLOOR MOTION_BLOCKING MOTION_BLOCKING_NO_LEAVES)
   @intermediate ~w(minecraft:noise minecraft:surface)
   @sherd_sides ~w(back left right front)
 
@@ -177,7 +195,7 @@ defmodule Valimc.Storage.DataFix do
 
   @doc """
   Accept a file of `kind` whose fields ValiMC reads have not changed since
-  `oldest/1`, or for `level.dat` since the folders are where 26.3 has them:
+  `oldest/1`, or for `level.dat` since the folders are where they are now:
   `{:ok, version}`, or `Schema.check/2`'s error.
   """
   def readable(kind, root) do
@@ -194,20 +212,72 @@ defmodule Valimc.Storage.DataFix do
 
   ## Fixes on the chunk root
 
+  defp fix(:no_blending_data, :chunk, {:compound, root}, _),
+    do: {:compound, Map.delete(root, "blending_data")}
+
+  defp fix(:noise_biomes, :chunk, {:compound, root}, _) do
+    root = root |> rename("Status", "status") |> rename("below_zero_retrogen", "retrogen")
+    old = status_name(root["status"])
+
+    root =
+      if old == "minecraft:biomes",
+        do: %{root | "status" => {:string, "minecraft:noise_biomes"}},
+        else: root
+
+    status = status_name(root["status"])
+    again? = status not in @before_biomes
+
+    root =
+      with %{"sections" => {:list, {:compound, sections}}} <- root do
+        sections = for section <- sections, do: rename(section, "biomes", "noise_biomes")
+        %{root | "sections" => {:list, {:compound, sections}}}
+      end
+
+    retrogen =
+      case root["retrogen"] do
+        {:compound, retrogen} ->
+          again = again(status, status_name(retrogen["target_status"]), again?)
+
+          Map.merge(retrogen, %{
+            "statuses_to_rerun" => strings(again),
+            "has_below_zero_retrogen" => {:byte, 1}
+          })
+
+        _ when again? ->
+          %{
+            "statuses_to_rerun" => strings(["minecraft:biomes"]),
+            "target_status" => {:string, status}
+          }
+
+        _ ->
+          nil
+      end
+
+    root = if retrogen, do: Map.put(root, "retrogen", {:compound, retrogen}), else: root
+
+    {:compound,
+     if(again?, do: Map.put(root, "status", {:string, "minecraft:noise_biomes"}), else: root)}
+  end
+
   defp fix(:blending_data, :chunk, {:compound, root}, dimension) do
     root = Map.delete(root, "blending_data")
 
     blending =
       cond do
-        dimension != "minecraft:overworld" or not Map.has_key?(root, "Status") ->
+        dimension != "minecraft:overworld" or not Map.has_key?(root, "status") ->
           nil
 
-        status_name(root["Status"]) not in @skip_blending ->
+        status_name(root["status"]) not in @skip_blending ->
           {-64, 384}
 
-        match?({:compound, _}, root["below_zero_retrogen"]) ->
-          {:compound, retrogen} = root["below_zero_retrogen"]
-          if status_name(retrogen["target_status"]) in @skip_blending, do: nil, else: {0, 256}
+        match?({:compound, _}, root["retrogen"]) ->
+          {:compound, retrogen} = root["retrogen"]
+
+          cond do
+            status_name(retrogen["target_status"]) in @skip_blending -> nil
+            retrogen["has_below_zero_retrogen"] in [nil, {:byte, 0}] -> {-64, 384}
+            true -> {0, 256}
+          end
 
         true ->
           nil
@@ -229,6 +299,29 @@ defmodule Valimc.Storage.DataFix do
             }}
          )
      end}
+  end
+
+  defp fix(:fluid_names, :chunk, {:compound, root}, _) do
+    root = fluid_ticks(root, "fluid_ticks")
+
+    {:compound,
+     case root["UpgradeData"] do
+       {:compound, data} ->
+         %{root | "UpgradeData" => {:compound, fluid_ticks(data, "neighbor_fluid_ticks")}}
+
+       _ ->
+         root
+     end}
+  end
+
+  defp fix(:heightmaps, :chunk, {:compound, root}, _) do
+    case root["Heightmaps"] do
+      {:compound, maps} ->
+        {:compound, %{root | "Heightmaps" => {:compound, Map.drop(maps, @counted)}}}
+
+      _ ->
+        {:compound, root}
+    end
   end
 
   defp fix(:blending_heights, :chunk, {:compound, root}, _) do
@@ -292,7 +385,15 @@ defmodule Valimc.Storage.DataFix do
   end
 
   defp fix(fix, _kind, tag, _)
-       when fix in [:blending_data, :blending_heights, :merge_terrain_status],
+       when fix in [
+              :blending_data,
+              :blending_heights,
+              :fluid_names,
+              :heightmaps,
+              :merge_terrain_status,
+              :no_blending_data,
+              :noise_biomes
+            ],
        do: tag
 
   # A structure's blocks hold block entities under `nbt`, and one saved with
@@ -443,17 +544,12 @@ defmodule Valimc.Storage.DataFix do
     end
   end
 
-  defp components(:swing_animation_split, fields) do
-    case Map.pop(fields, "minecraft:swing_animation") do
-      {nil, fields} ->
-        fields
-
-      {animation, fields} ->
-        fields
-        |> Map.put("minecraft:attack_animation", animation)
-        |> Map.put("minecraft:interact_animation", animation)
-    end
-  end
+  defp components(:swing_animation_split, fields),
+    do:
+      component_ids(fields, "minecraft:swing_animation", [
+        "minecraft:attack_animation",
+        "minecraft:interact_animation"
+      ])
 
   defp components(
          :trident_animation,
@@ -466,12 +562,50 @@ defmodule Valimc.Storage.DataFix do
     %{fields | "minecraft:consumable" => {:compound, consumable}}
   end
 
-  defp components(:map_color_removal, fields), do: Map.delete(fields, "minecraft:map_color")
+  defp components(:map_color_removal, fields),
+    do: component_ids(fields, "minecraft:map_color", [])
 
   defp components(:remove_block_transformer, fields),
     do: Map.delete(fields, "minecraft:block_transformer")
 
+  defp components(:default_sounds, fields) do
+    fields
+    |> named_sound("minecraft:equippable", "equip_sound", "minecraft:item.armor.equip_generic")
+    |> named_sound("minecraft:equippable", "shearing_sound", "minecraft:item.shears.snip")
+    |> named_sound("minecraft:consumable", "sound", "minecraft:entity.generic.eat")
+  end
+
   defp components(_fix, fields), do: fields
+
+  # `ExtraDataFixUtils.fixComponentsIds`: component `id` is each of `now`, with its value,
+  # as one an item does without (`!id`) and as one its tooltip hides.
+  defp component_ids(fields, id, now) do
+    ids = &if(namespaced(&1) == id, do: now, else: [namespaced(&1)])
+
+    fields =
+      with %{"minecraft:tooltip_display" => {:compound, display}} <- fields,
+           %{"hidden_components" => {:list, {:string, hidden}}} <- display do
+        display = %{display | "hidden_components" => strings(Enum.flat_map(hidden, ids))}
+        %{fields | "minecraft:tooltip_display" => {:compound, display}}
+      else
+        _ -> fields
+      end
+
+    for {name, value} <- fields, name <- renamed(name, ids), into: %{}, do: {name, value}
+  end
+
+  defp renamed("!" <> name, ids), do: Enum.map(ids.(name), &("!" <> &1))
+  defp renamed(name, ids), do: ids.(name)
+
+  defp named_sound(fields, component, key, sound) do
+    case fields do
+      %{^component => {:compound, value}} ->
+        %{fields | component => {:compound, Map.put_new(value, key, {:string, sound})}}
+
+      _ ->
+        fields
+    end
+  end
 
   defp item(:iron_chain, %{"id" => {:string, id}} = fields),
     do: %{fields | "id" => {:string, chain(id)}}
@@ -534,6 +668,34 @@ defmodule Valimc.Storage.DataFix do
   defp item(_fix, fields), do: fields
 
   ## Helpers
+
+  # `MoveNoiseBiomesFix.collectStatusesToRerun`: those after `status` up to `target`, the
+  # biomes in any case.
+  defp again(status, target, again?) do
+    {_, again} =
+      Enum.reduce_while(@statuses, {false, []}, fn name, {collect, again} ->
+        again =
+          if collect or (again? and name == "minecraft:biomes"), do: [name | again], else: again
+
+        {if(name == target, do: :halt, else: :cont), {collect or name == status, again}}
+      end)
+
+    Enum.reverse(again)
+  end
+
+  defp strings(names), do: Valimc.Data.NBT.list(for name <- names, do: {:string, name})
+
+  defp fluid_ticks(fields, key) do
+    with %{^key => {:list, {:compound, ticks}}} <- fields do
+      ticks =
+        for tick <- ticks do
+          with %{"i" => {:string, name}} <- tick,
+               do: %{tick | "i" => {:string, Map.get(@fluids, namespaced(name), name)}}
+        end
+
+      %{fields | key => {:list, {:compound, ticks}}}
+    end
+  end
 
   defp bed?({:compound, %{"id" => {:string, id}}}), do: namespaced(id) == "minecraft:bed"
   defp bed?(_), do: false

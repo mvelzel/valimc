@@ -19,7 +19,7 @@ defmodule Valimc.PackRegistriesTest do
   alias Valimc.World.{Attributes, Blocks, Clock, ClockRecord, Dimension, TagSwap}
 
   defp pack!(base, files) do
-    meta = %{"pack" => %{"description" => "", "min_format" => 121, "max_format" => 121}}
+    meta = %{"pack" => %{"description" => "", "min_format" => 129, "max_format" => 129}}
 
     for {name, form} <- [{"pack.mcmeta", meta} | files] do
       path = Path.join([base, "datapacks/own", name])
@@ -35,7 +35,7 @@ defmodule Valimc.PackRegistriesTest do
     pack!(dir, [
       {"pack.mcmeta",
        %{
-         "pack" => %{"description" => "", "min_format" => 121, "max_format" => 121},
+         "pack" => %{"description" => "", "min_format" => 129, "max_format" => 129},
          "filter" => %{"block" => hide}
        }},
       {"data/t/painting_variant/huge.json",

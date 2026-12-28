@@ -26,6 +26,10 @@ defmodule Valimc.Commands.Items do
     target = Slots.at(kind, arguments["target"], source)
     {name, slots} = arguments["slots"]
     {stacks, known} = stacks(from, arguments, source)
+    # Only `override` has something to do without any.
+    if stacks == [] and mode != "override",
+      do: no_slot!("source", elem(arguments["sourceSlots"], 0))
+
     changed = put(slots, target, stacks, mode, name, source)
     answer(source, target, changed, known)
   end
@@ -78,7 +82,7 @@ defmodule Valimc.Commands.Items do
   end
 
   defp stacks(["from", kind], arguments, source) do
-    {name, slots} = arguments["sourceSlots"]
+    {_, slots} = arguments["sourceSlots"]
     access = Slots.at(kind, arguments["source"], source)
 
     stacks =
@@ -99,7 +103,6 @@ defmodule Valimc.Commands.Items do
           Enum.map(stacks, &Stacks.present/1)
       end
 
-    if stacks == [], do: no_slot!("source", name)
     {stacks, []}
   end
 

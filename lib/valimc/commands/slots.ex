@@ -19,12 +19,12 @@ defmodule Valimc.Commands.Slots do
   reader}` of a pack's slot source or one written here
   (`Valimc.Commands.LootData.SlotSources`).
   """
-  def parse(reader) do
+  def parse(reader, context) do
     {name, after_name} = Reader.take_while(reader, &(&1 != ?\s))
 
     case SlotRanges.slots(name) do
       nil ->
-        case LootData.parse(reader, :slot_source) do
+        case LootData.parse(reader, :slot_source, context) do
           {{:ref, _, id} = source, reader} -> {{id, source}, reader}
           {source, reader} -> {{nil, source}, reader}
         end

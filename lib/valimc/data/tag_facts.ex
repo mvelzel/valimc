@@ -316,38 +316,18 @@ defmodule Valimc.Data.TagFacts do
     }
   end
 
-  # `LivingEntity.canBeAffected`, of whose three tags the first that holds decides, and
-  # what a few types refuse by their class.
-  @refused %{
-    "minecraft:wither" => ["minecraft:wither"],
-    "minecraft:wither_skeleton" => ["minecraft:wither"],
-    "minecraft:nautilus" => ["minecraft:poison"],
-    "minecraft:zombie_nautilus" => ["minecraft:poison"],
-    "minecraft:spider" => ["minecraft:poison"],
-    "minecraft:cave_spider" => ["minecraft:poison"],
-    "minecraft:parched" => ["minecraft:weakness"]
-  }
-  @effects ~w(minecraft:regeneration minecraft:weakness minecraft:poison minecraft:wither
-              minecraft:oozing minecraft:infested)
+  # `LivingEntity.canBeAffected`, in the order of the effects.
+  @immune ~w(regeneration weakness poison wither infested oozing freezing)
 
   def patch("registry/hostile_facts.json", facts, tags) do
-    [infested, oozing, unpoisoned] =
-      Enum.map(
-        ~w(immune_to_infested immune_to_oozing ignores_poison_and_regen),
-        &names(tags, "entity_type", &1)
-      )
+    immune =
+      for effect <- @immune,
+          do: {"minecraft:" <> effect, names(tags, "entity_type", "immune_to_" <> effect)}
 
     immunities =
       for name <- EntityTypes.names(),
           EntityTypes.living?(name) and name != "minecraft:player",
-          by_tag =
-            (cond do
-               name in infested -> ["minecraft:infested"]
-               name in oozing -> ["minecraft:oozing"]
-               name in unpoisoned -> ["minecraft:regeneration", "minecraft:poison"]
-               true -> []
-             end),
-          refused = Enum.filter(@effects, &(&1 in by_tag or &1 in Map.get(@refused, name, []))),
+          refused = for({effect, names} <- immune, name in names, do: effect),
           refused != [],
           into: %{},
           do: {name, refused}
@@ -536,22 +516,17 @@ defmodule Valimc.Data.TagFacts do
 
   @classes TagClasses.files()
   def patch(file, facts, tags) when file in @classes do
-    # In the order of the registry: none, flowing water, water, flowing lava, lava.
+    # A fluid's kind is its id: none, water, lava.
     fluids =
-      raw("registry/block_facts.json")["columns"]["fluid"]
-      |> expand()
-      |> Tuple.to_list()
-      |> Enum.map(fn
-        %{"kind" => 0} -> 0
-        %{"kind" => kind, "source" => source} -> 2 * kind - if(source, do: 0, else: 1)
-      end)
+      for fluid <- Tuple.to_list(expand(raw("registry/block_facts.json")["columns"]["fluid"])),
+          do: fluid["kind"]
 
     TagClasses.patch(file, facts, tags, raw("physics/tag_classes.json"), List.to_tuple(fluids))
   end
 
   # What only elements decide.
   def patch(file, facts, _tags)
-      when file in ~w(physics/block_transformers.json physics/jukebox_songs.json registry/combat_facts.json
+      when file in ~w(physics/block_transformers.json physics/dispensers.json physics/jukebox_songs.json registry/combat_facts.json
                       registry/biome_attributes.json registry/enchantments.json registry/environment.json
                       registry/hanging_facts.json worldgen/biomes.json),
       do: facts

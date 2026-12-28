@@ -45,8 +45,7 @@ defmodule Valimc.Commands.Advancements do
     end
   end
 
-  defp advancement!(%{"advancement" => id}),
-    do: Facts.get(id) || Error.fail!("advancement.advancementNotFound", [id])
+  defp advancement!(%{"advancement" => id}), do: Facts.get(id)
 
   defp perform(source, players, action, ids, subject) do
     {number, argument} =

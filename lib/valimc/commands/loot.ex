@@ -29,8 +29,8 @@ defmodule Valimc.Commands.Loot do
   @air 0
 
   @doc "`ResourceOrIdArgument.lootTable`: the id of a table, or one written here."
-  def parse(reader) do
-    case LootData.parse(reader, :table, &Tables.known?/1) do
+  def parse(reader, context) do
+    case LootData.parse(reader, :table, context, &Tables.known?/1) do
       {{:ref, :table, id}, reader} -> {id, reader}
       written -> written
     end

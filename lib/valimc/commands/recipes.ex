@@ -40,9 +40,6 @@ defmodule Valimc.Commands.Recipes do
     total
   end
 
-  defp names(%{"recipe" => name}) do
-    if Recipes.learnable?(name), do: [name], else: Error.fail!("recipe.notFound", [name])
-  end
-
+  defp names(%{"recipe" => name}), do: [name]
   defp names(_all), do: Recipes.learnable()
 end

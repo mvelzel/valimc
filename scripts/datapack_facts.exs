@@ -24,7 +24,7 @@ if Generator.columns(packed, chunks) == Generator.columns(vanilla, chunks),
 images = Generator.columns(%{packed | biome_source: "fixed:minecraft:a_new"}, [{0, 0}])
 {:ok, blocks} = Valimc.World.Blocks.new({0, 0}, %{}, images)
 {:ok, _states, biomes} = Valimc.World.Blocks.dump_column(blocks, {0, 0})
-true = biomes == :binary.copy(<<0::16>>, 24 * 64)
+true = biomes == :binary.copy(<<0::16>>, 24 * 4096)
 
 IO.puts(
   "PASS: worldgen facts of #{length(Datapacks.packs(world))} data packs in #{dir}; their terrain differs from vanilla's"

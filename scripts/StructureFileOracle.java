@@ -97,9 +97,7 @@ public class StructureFileOracle {
   }
 
   static CompoundTag saved(CompoundTag tag) {
-    var template = StructureTemplate.EMPTY;
-    template.load(BuiltInRegistries.BLOCK, tag.copy());
-    return template.save(new CompoundTag());
+    return StructureTemplate.load(BuiltInRegistries.BLOCK, tag.copy()).save(new CompoundTag());
   }
 
   static JsonObject row(String name, CompoundTag file, CompoundTag saved) throws IOException {

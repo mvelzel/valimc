@@ -14,7 +14,7 @@ defmodule Valimc.Storage.DataPack do
   alias Valimc.Text.{Codec, Identifier}
 
   # `DATA_PACK_FORMAT_MAJOR` and `_MINOR` of the pinned version.
-  @format {121, 0}
+  @format Valimc.Data.Version.data_pack()
   @last_minor 2_147_483_647
 
   defstruct [:id, :name, :path, :description, features: [], overlays: [], filter: []]

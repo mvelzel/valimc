@@ -13,7 +13,7 @@ defmodule Valimc.PackTagsTest do
 
   @moduletag :tmp_dir
 
-  @meta %{"pack" => %{"description" => "", "min_format" => 121, "max_format" => 121}}
+  @meta %{"pack" => %{"description" => "", "min_format" => 129, "max_format" => 129}}
 
   defp load(dir, packs, before \\ %{}) do
     for {name, meta, files} <- packs, {file, form} <- [{"pack.mcmeta", meta} | files] do
@@ -35,7 +35,7 @@ defmodule Valimc.PackTagsTest do
       for "minecraft:" <> name <- registries, do: {"data/t/tags/#{name}/own.json", tag([])}
 
     tags = load(dir, [{"empty", @meta, files}])
-    assert length(registries) == 20
+    assert length(registries) == 21
 
     # The two of the client's screen for a new world, which no server is asked for.
     left_out = ~w(minecraft:worldgen/flat_level_generator_preset minecraft:worldgen/world_preset)

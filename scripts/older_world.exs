@@ -2,15 +2,17 @@
 # world: every block entity type, signs, pots, component items, entities).
 # Every region and entities chunk is written back as 26.2 stored it, undoing
 # what vanilla's fixes and codecs changed: block states as `{Name, Properties}`
-# (26.3 also writes a bare name), signs without `allow_op_features`, pot
+# (newer ones also write a bare name), signs without `allow_op_features`, pot
 # decorations as four item ids, the terrain status as carvers, no blending
-# data; every file at data version 4903. The chunks are listed for
+# data, a biome for every four blocks; every file at data version 4903. The chunks are listed for
 # DataFixOracle, which upgrades them as vanilla does.
 [facts_path, older, cases_path] = System.argv()
 alias Valimc.Storage.Anvil.{RegionFile, RegionWriter}
 alias Valimc.Data.NBT
 
 defmodule Older do
+  import Bitwise
+  alias Valimc.Storage.Anvil.Chunk
   @version 4903
   @state_keys ~w(blockState DisplayState inBlockState BlockState carriedBlockState block_state)
   @sides ~w(back left right front)
@@ -21,7 +23,8 @@ defmodule Older do
     root =
       root
       |> Map.put("DataVersion", {:int, @version})
-      |> Map.delete("blending_data")
+      |> Map.drop(["blending_data", "retrogen"])
+      |> rename("status", "Status")
 
     root =
       case root["Status"] do
@@ -29,7 +32,35 @@ defmodule Older do
         _ -> root
       end
 
-    walk({:compound, root}, nil)
+    {:list, {:compound, sections}} = root["sections"]
+    sections = {:list, {:compound, Enum.map(sections, &quarts/1)}}
+    walk({:compound, Map.put(root, "sections", sections)}, nil)
+  end
+
+  # A biome for every four blocks: that of the block in their middle, which nearly
+  # always has it.
+  defp quarts(section) do
+    case section do
+      %{"biomes" => {:compound, %{"palette" => {:list, {:string, names}}, "data" => {_, data}}}} ->
+        at = for y <- 0..3, z <- 0..3, x <- 0..3, do: y * 1024 + z * 64 + x * 4 + 0x222
+        ids = names |> length() |> Kernel.-(1) |> Integer.digits(2) |> length()
+        per_long = div(64, ids)
+
+        cells =
+          for i <- at do
+            <<long::64>> = binary_part(data, div(i, per_long) * 8, 8)
+            Integer.mod(long >>> (rem(i, per_long) * ids), 1 <<< ids)
+          end
+
+        {palette, data} = Chunk.pack_reference(for(i <- cells, into: <<>>, do: <<i::16>>), 0)
+        palette = {:list, {:string, Enum.map(palette, &Enum.at(names, &1))}}
+        data = if data == <<>>, do: %{}, else: %{"data" => {:long_array, data}}
+        %{section | "biomes" => {:compound, Map.put(data, "palette", palette)}}
+
+      _ ->
+        section
+    end
+    |> Map.delete("noise_biomes")
   end
 
   def entities({:compound, root}),

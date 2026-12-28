@@ -57,7 +57,7 @@ defmodule Valimc.PackTagsConnectionTest do
 
     File.write!(
       Path.join(ctx.base, "datapacks/own/pack.mcmeta"),
-      ~s({"pack":{"description":"","min_format":121,"max_format":121}})
+      ~s({"pack":{"description":"","min_format":129,"max_format":129}})
     )
 
     {client, _pid} = TestPlayer.login(ctx)

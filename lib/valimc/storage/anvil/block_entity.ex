@@ -287,8 +287,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   defp one(nil), do: {:ok, nil}
   defp one(tag), do: ItemData.stack(tag)
 
-  # A lectern (VMC-032c6c, `loadAdditional`): its book and the page, clamped
-  # to the book's pages as `Mth.clamp` does (-1 for a book without pages).
+  # A lectern (VMC-032c6c, `loadAdditional`): its book and the page, one of the
+  # book's.
   defp lectern(fields) do
     alias Valimc.Blocks.Lectern
 
