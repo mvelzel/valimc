@@ -31,7 +31,7 @@ import net.minecraft.world.phys.*;
 
 /**
  * Uses of cakes, candle cakes, flower pots, cauldrons, redstone ore and copper
- * golem statues (VMC-043m2) by a hand (VMC-005e), from pinned 26.3: each real block's `useItemOn` then, for
+ * golem statues (VMC-043m2) by a hand (VMC-005e), from the pinned version: each real block's `useItemOn` then, for
  * the main hand's `TRY_WITH_EMPTY_HAND`, `useWithoutItem`, with every item
  * and with dyed, patterned and potion stacks. `cases OUT` records whether the
  * use ended, the block then, the hand's stack, what the inventory gained,
@@ -42,7 +42,7 @@ public class HandUseOracle {
 
   static class World extends ServerLevel {
     BlockState state; boolean submerged,woken; RandomSource random; String sound;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){
       return pos.equals(POS)?state:pos.equals(POS.above())&&submerged?Blocks.WATER.defaultBlockState():Blocks.AIR.defaultBlockState();
     }
@@ -154,7 +154,7 @@ public class HandUseOracle {
     var random=new Random(5L);var rows=new JsonArray();
     for(var state:brief)for(var item:BuiltInRegistries.ITEM)if(item!=Items.AIR)rows.add(row(state,new ItemStack(item),random));
     for(var state:states)for(var held:odd)for(int i=0;i<6;i++)rows.add(row(state,held.copy(),random));
-    var out=new JsonObject();out.addProperty("version","26.3");out.add("cases",rows);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.add("cases",rows);
     Files.writeString(Path.of(args[1]),new Gson().toJson(out)+"\n");
     System.out.println("PASS: "+rows.size()+" uses of "+states.size()+" states");
   }

@@ -217,9 +217,13 @@ fn worldgen_fill_terrain<'a>(
     })())
 }
 
+/// A chunk's state ids, fluid update positions and runs of biome ids.
+type TerrainBinary<'a> = (Binary<'a>, Vec<(i32, i32, i32)>, Vec<(u16, u32)>);
+
 /// Terrain of chunks with their material rule applied and, with `carve`,
 /// carved (`Worldgen::build_terrain`), biomes from `biome_source`: per chunk
-/// its state ids (as for `worldgen_fill_terrain`) and fluid update positions.
+/// its state ids (as for `worldgen_fill_terrain`), fluid update positions and
+/// its blocks' biomes, X fastest, then Z, then Y from the bottom.
 #[rustler::nif(schedule = "DirtyCpu")]
 fn worldgen_build_terrain<'a>(
     env: rustler::Env<'a>,
@@ -227,7 +231,7 @@ fn worldgen_build_terrain<'a>(
     biome_source: String,
     carve: bool,
     chunks: Vec<(i32, i32)>,
-) -> NifResult<(Atom, Vec<FilledBinary<'a>>)> {
+) -> NifResult<(Atom, Vec<TerrainBinary<'a>>)> {
     reply((|| {
         let mut state = state.lease()?;
         let biome_source = BiomeSource::parse(&biome_source, state.registry())?;
@@ -238,7 +242,17 @@ fn worldgen_build_terrain<'a>(
             for (bytes, id) in blocks.as_mut_slice().chunks_mut(2).zip(&filled.blocks) {
                 bytes.copy_from_slice(&id.to_be_bytes());
             }
-            out.push((blocks.into(), filled.fluid_updates));
+            let mut runs: Vec<(u16, u32)> = Vec::new();
+            for section in state.block_biomes(&biome_source, x, z)? {
+                for cell in 0..4096 {
+                    let biome = section.get(cell);
+                    match runs.last_mut() {
+                        Some((last, length)) if *last == biome => *length += 1,
+                        _ => runs.push((biome, 1)),
+                    }
+                }
+            }
+            out.push((blocks.into(), filled.fluid_updates, runs));
         }
         Ok(out)
     })())
@@ -358,7 +372,7 @@ fn decorated_chunk<'a>(
     env: rustler::Env<'a>,
     chunk: &valimc_core::worldgen::region::ProtoChunk,
 ) -> DecoratedChunk<'a> {
-    use valimc_core::worldgen::blocks::FLUID_NAMES;
+    use valimc_core::worldgen::blocks::fluid_name;
     // As vanilla reads them (air-only sections as air; air is state 0).
     let observed = chunk.observed_blocks(0);
     let mut blocks = NewBinary::new(env, observed.len() * 2);
@@ -379,7 +393,7 @@ fn decorated_chunk<'a>(
         fluid_ticks: chunk
             .fluid_ticks
             .iter()
-            .map(|(pos, f)| (p(pos), FLUID_NAMES[*f as usize].to_string(), 0, 0))
+            .map(|(pos, f)| (p(pos), fluid_name(*f).to_string(), 0, 0))
             .collect(),
         block_entities: chunk.block_entities.iter().map(p).collect(),
         block_entity_data: chunk

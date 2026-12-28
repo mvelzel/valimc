@@ -36,7 +36,6 @@ public class EnvironmentOracle {
       }
     }
     out.addProperty("synced", attribute.isSyncable()); out.addProperty("positional", attribute.isPositional());
-    out.addProperty("exact_biome", attribute.isFullResolutionBiomes());
     return out;
   }
   static <T> JsonObject elements(RegistryAccess access, DynamicOps<JsonElement> ops, net.minecraft.resources.ResourceKey<Registry<T>> key, Codec<T> codec) {

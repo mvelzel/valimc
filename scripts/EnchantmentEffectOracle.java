@@ -39,7 +39,7 @@ public class EnchantmentEffectOracle {
     ProbeServer server;
     RegistryAccess access;
     int ids;
-    private Arena() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private Arena() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public net.minecraft.server.MinecraftServer getServer() { return server; }
     @Override public RegistryAccess registryAccess() { return access; }
     @Override public int getNextEntityId() { return ++ids; }

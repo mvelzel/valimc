@@ -369,7 +369,7 @@ fn random_phase(packed: &[u8]) -> Result<Option<RandomPhase>, Atom> {
 /// The level around a run (VMC-031c, `weather::Level`): `<<flags::8 (1 it
 /// rains, 2 fire opens portals, 4 it thunders, 8 vines spread), difficulty::8, dimension::8,
 /// the `max_snow_accumulation_height` game rule::8, sea level::32,
-/// zoom seed::64, default biome::16, fire radius::32, `max-chained-neighbor-updates`::32
+/// default biome::16, fire radius::32, `max-chained-neighbor-updates`::32
 /// (none below 0), n::32, players (x, y, z as float-64)..., sky darkening::8, then the
 /// attributes `sun_angle` (float-32), `eyeblossom_open` (0 no, 1 yes, 2 as it is) and
 /// `creaking_active`, `water_evaporates` and `increased_fire_burnout` (bytes), each its value,
@@ -385,7 +385,6 @@ pub(crate) fn level(packed: &[u8]) -> Result<Level, Atom> {
         difficulty: difficulty as i32,
         dimension: dimension as usize,
         sea_level: r.i32()?,
-        zoom_seed: r.i64()?,
         default_biome: u16::from_be_bytes(r.take()?),
         spreads_vines: flags & 8 != 0,
         fire_radius: r.i32()?,

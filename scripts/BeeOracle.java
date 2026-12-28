@@ -270,8 +270,8 @@ public class BeeOracle {
     // After a flower in a hand, and a young one after a grown one.
     cases.add(run(level, "bee_tempt", none, empty, CLEAR, same, floor, List.of(bee(.5, 64, .5, 1103L)), List.of(stand(6.5, 64, 5.5, "survival", "minecraft:dandelion")), UNHIT, 300));
     cases.add(run(level, "bee_young", none, empty, CLEAR, same, floor, List.of(bee(8.5, 65, 6.5, 1109L), spawn("minecraft:bee", -4.5, 64, -3.5, 1117L, Map.of("baby", true))), alone, UNHIT, 500));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 
@@ -280,7 +280,7 @@ public class BeeOracle {
     var level = MobAiOracle.setup(Glade.class);
     // A fluid keeps the shape of the first place it was asked at, so what
     // later rays meet depends on it; here each place gets its own.
-    for (var fluid : List.of(net.minecraft.world.level.material.Fluids.WATER, net.minecraft.world.level.material.Fluids.FLOWING_WATER))
+    for (var fluid : List.of(net.minecraft.world.level.material.Fluids.WATER))
       MobAiOracle.setFinal(net.minecraft.world.level.material.FlowingFluid.class, "shapes", fluid, new IdentityHashMap<Object, Object>() {
         public Object computeIfAbsent(Object k, java.util.function.Function<? super Object, ?> f) { return f.apply(k); }
       });

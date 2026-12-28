@@ -275,7 +275,7 @@ defmodule Valimc.TestClient do
     client = connect()
 
     send_packet(client, :handshake, "intention", [
-      Wire.varint(777),
+      Wire.varint(Valimc.protocol_version()),
       Wire.string("localhost"),
       <<25565::16, 2>>
     ])
@@ -284,24 +284,44 @@ defmodule Valimc.TestClient do
     client
   end
 
+  @doc "Log in to a server that encrypts, up to the key packet: the client, its answer and its keys."
+  def begin_key(name) do
+    {body, client} = await(begin_login(name), :login, "key")
+    {answer, keys} = answer_key(body, name)
+    {client, answer, keys}
+  end
+
+  @doc "What the client answers a key packet, and its own side of the keys."
+  def answer_key(<<salt::binary-8, body::binary>>, name) do
+    {"server", body} = Wire.take_string(body, 20)
+    {44, <<_x509::binary-12, server::binary-32, authenticate>>} = Wire.take_varint(body)
+    {public, private} = :crypto.generate_key(:ecdh, :x25519)
+    shared = :crypto.compute_key(:ecdh, server, private, :x25519)
+    keys = Encryption.derive(shared, salt, authenticate == 1, name, {server, public})
+    answer = IO.iodata_to_binary([44, Encryption.encoded(public), keys.signature])
+    {answer, %{keys | incoming: keys.outgoing, outgoing: keys.incoming}}
+  end
+
+  @doc "Turn encryption on once the server says so."
+  def encrypt(client, keys) do
+    {<<1>>, client} = await(client, :login, "apply_options")
+    client = send_packet(client, :login, "options_applied", <<>>)
+    Map.put(client, :cipher, Encryption.new(keys))
+  end
+
   def configure(name), do: configure_session(begin_login(name), name)
 
   def configure_session(client, name) do
-    {_compression_id, body, client} = read(client)
+    {body, client} = await(client, :login, "setup_compression")
     {threshold, <<>>} = Wire.take_varint(body)
-    client = %{client | threshold: threshold}
     {body, client} = await(client, :login, "login_finished")
     <<uuid::binary-size(16), body::binary>> = body
     {^name, body} = Wire.take_string(body)
     {count, body} = Wire.take_varint(body)
-    {properties, <<_session_id::binary-size(16)>>} = take_properties(body, count, [])
+    {properties, <<_session_id::binary-size(16), 2>>} = take_properties(body, count, [])
     client = Map.put(client, :properties, properties)
-
-    client =
-      if Map.get(client, :login_ack_sent, false),
-        do: client,
-        else: send_packet(client, :login, "login_acknowledged", <<>>)
-
+    client = send_packet(client, :login, "login_acknowledged", <<>>)
+    client = %{client | threshold: threshold}
     {packs, client} = await(client, :configuration, "select_known_packs")
     client = send_packet(client, :configuration, "select_known_packs", packs)
     {_, client} = await(client, :configuration, "finish_configuration")

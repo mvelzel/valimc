@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class CookingOpeningOracle {
   static class World extends ServerLevel {
     BlockEntity entity;BlockState above;int blockQueries;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockEntity getBlockEntity(BlockPos pos){return entity;}
     public BlockState getBlockState(BlockPos pos){blockQueries++;return above;}
   }
@@ -25,6 +25,6 @@ public class CookingOpeningOracle {
       if((provider!=null)!=(world.entity instanceof MenuProvider)||world.blockQueries!=0)throw new AssertionError("Unexpected native provider dependency");
       var row=new JsonObject();row.addProperty("state",Block.getId(state));row.addProperty("entity",kind);row.addProperty("above",Block.getId(above.defaultBlockState()));row.addProperty("provider",provider!=null);row.addProperty("block_queries",world.blockQueries);cases.add(row);
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" native processing-state menu-provider contexts; no above-block queries, missing provider refuses. Inconsistent owned types still require server fencing.");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" native processing-state menu-provider contexts; no above-block queries, missing provider refuses. Inconsistent owned types still require server fencing.");
   }
 }

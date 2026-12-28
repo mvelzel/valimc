@@ -1,16 +1,8 @@
 defmodule Valimc.Blocks.CookingItems do
   @moduledoc "Bounded immutable furnace slot proposals; callers must durably admit changes and remainder drops."
   alias Valimc.Blocks.CookingFuel
+  alias Valimc.Menus.Recipes.Assembly
   alias Valimc.Protocol.{ItemStack, ItemTypes}
-  use Valimc.Data.Facts, "physics/cooking_remainders.json"
-
-  @remainders Map.new(@facts["remainders"], fn {id, result} ->
-                {String.to_integer(id), %ItemStack{item_id: result}}
-              end)
-  unless Enum.all?(@remainders, fn {id, result} ->
-           ItemTypes.item(id) != nil and ItemTypes.item(result.item_id) != nil
-         end),
-         do: raise("Wrong native cooking remainders")
 
   @doc "Complete one already selected recipe without mutating the supplied three-slot state."
   def finish(slots, result, limit \\ 64)
@@ -47,7 +39,7 @@ defmodule Valimc.Blocks.CookingItems do
   def consume_fuel(%ItemStack{} = fuel, state) do
     with {:ok, %{burn_ticks: ticks} = resolved} when ticks > 0 <- CookingFuel.resolve(fuel, state) do
       remaining = sized(fuel, fuel.count - 1)
-      remainder = Map.get(@remainders, fuel.item_id)
+      remainder = Assembly.remainder(fuel)
 
       {next, drops} =
         cond do

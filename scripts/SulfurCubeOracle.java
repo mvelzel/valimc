@@ -236,8 +236,8 @@ public class SulfurCubeOracle {
     // It dies.
     cases.add(run(level, "sulfur_cube_dies", List.of(new Prep(0, 2, null)), List.of(new Act(15, 0, "hurt", "minecraft:generic", 40, null)), still, floor,
       List.of(cube(.5, 64, .5, 1097L)), alone, unhit, empty, 30));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

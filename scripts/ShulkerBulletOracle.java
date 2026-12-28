@@ -159,8 +159,8 @@ public class ShulkerBulletOracle {
       cases.add(run("bullet_pillar", scene(floor, box(3, 64, -1, 4, 67, 1)), from, Direction.Axis.Y, v(8.5, 64, .5), seed, -1, 300));
       cases.add(run("bullet_lost", floor, from, Direction.Axis.Y, v(7.5, 64, -6.5), seed, 12, 300));
     }
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     int ticks = 0; for (var c : cases) ticks += c.getAsJsonObject().getAsJsonArray("ticks").size();
     System.out.println("PASS: " + cases.size() + " vanilla shulker bullet flights, " + ticks + " ticks.");

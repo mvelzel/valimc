@@ -115,7 +115,7 @@ public class MountMenuOracle {
               cases.add(click(shape.type, shape.strength, shape.chest, creative, worn, layout, slot, laid, null, ContainerInput.SWAP, button));
           }
         }
-    var out = new JsonObject(); out.addProperty("version", "26.3"); out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION); out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     System.out.println("PASS: " + cases.size() + " clicks in the menus of horses and llamas.");
   }

@@ -1,6 +1,6 @@
 {
-  "version": "26.3",
-  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "version": "26.4.1",
+  "server_sha1": "20079a472e74225dc17f924ae69eb7710b372f58",
   "armour": {
     "head": [
       "minecraft:leather_helmet",
@@ -954,25 +954,25 @@
     ]
   },
   "sounds": {
-    "minecraft:entity.creeper.primed": 481,
-    "minecraft:entity.happy_ghast.equip": 824,
-    "minecraft:entity.horse.armor": 857,
-    "minecraft:entity.horse.saddle": 871,
-    "minecraft:entity.llama.swag": 951,
-    "minecraft:item.armor.equip_chain": 67,
-    "minecraft:item.armor.equip_copper": 74,
-    "minecraft:item.armor.equip_diamond": 68,
-    "minecraft:item.armor.equip_elytra": 69,
-    "minecraft:item.armor.equip_generic": 70,
-    "minecraft:item.armor.equip_gold": 71,
-    "minecraft:item.armor.equip_iron": 72,
-    "minecraft:item.armor.equip_leather": 73,
-    "minecraft:item.armor.equip_nautilus": 79,
-    "minecraft:item.armor.equip_netherite": 75,
-    "minecraft:item.armor.equip_turtle": 76,
-    "minecraft:item.armor.equip_wolf": 77,
-    "minecraft:item.firecharge.use": 630,
-    "minecraft:item.flintandsteel.use": 646
+    "minecraft:entity.creeper.primed": 341,
+    "minecraft:entity.happy_ghast.equip": 573,
+    "minecraft:entity.horse.armor": 601,
+    "minecraft:entity.horse.saddle": 615,
+    "minecraft:entity.llama.swag": 673,
+    "minecraft:item.armor.equip_chain": 47,
+    "minecraft:item.armor.equip_copper": 54,
+    "minecraft:item.armor.equip_diamond": 48,
+    "minecraft:item.armor.equip_elytra": 49,
+    "minecraft:item.armor.equip_generic": 50,
+    "minecraft:item.armor.equip_gold": 51,
+    "minecraft:item.armor.equip_iron": 52,
+    "minecraft:item.armor.equip_leather": 53,
+    "minecraft:item.armor.equip_nautilus": 59,
+    "minecraft:item.armor.equip_netherite": 55,
+    "minecraft:item.armor.equip_turtle": 56,
+    "minecraft:item.armor.equip_wolf": 57,
+    "minecraft:item.firecharge.use": 458,
+    "minecraft:item.flintandsteel.use": 474
   },
   "water_sensitive": [
     "minecraft:blaze",
@@ -983,22 +983,31 @@
   "effect_immunities": {
     "minecraft:bogged": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:camel_husk": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:cave_spider": [
       "minecraft:poison"
     ],
     "minecraft:drowned": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
+    ],
+    "minecraft:frostbite": [
+      "minecraft:regeneration",
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:husk": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:nautilus": [
       "minecraft:poison"
@@ -1006,66 +1015,85 @@
     "minecraft:parched": [
       "minecraft:regeneration",
       "minecraft:weakness",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:phantom": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
+    ],
+    "minecraft:polar_bear": [
+      "minecraft:freezing"
     ],
     "minecraft:silverfish": [
       "minecraft:infested"
     ],
     "minecraft:skeleton": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:skeleton_horse": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:slime": [
       "minecraft:oozing"
+    ],
+    "minecraft:snow_golem": [
+      "minecraft:freezing"
     ],
     "minecraft:spider": [
       "minecraft:poison"
     ],
     "minecraft:stray": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:wither": [
       "minecraft:regeneration",
       "minecraft:poison",
-      "minecraft:wither"
+      "minecraft:wither",
+      "minecraft:freezing"
     ],
     "minecraft:wither_skeleton": [
       "minecraft:regeneration",
       "minecraft:poison",
-      "minecraft:wither"
+      "minecraft:wither",
+      "minecraft:freezing"
     ],
     "minecraft:zoglin": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:zombie": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:zombie_horse": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:zombie_nautilus": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:zombie_villager": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ],
     "minecraft:zombified_piglin": [
       "minecraft:regeneration",
-      "minecraft:poison"
+      "minecraft:poison",
+      "minecraft:freezing"
     ]
   },
   "villager_types": {
@@ -1078,6 +1106,7 @@
     "minecraft:frozen_peaks": "minecraft:snow",
     "minecraft:frozen_river": "minecraft:snow",
     "minecraft:grove": "minecraft:snow",
+    "minecraft:ice_caves": "minecraft:snow",
     "minecraft:ice_spikes": "minecraft:snow",
     "minecraft:jagged_peaks": "minecraft:snow",
     "minecraft:jungle": "minecraft:jungle",

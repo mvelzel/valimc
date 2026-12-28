@@ -30,11 +30,8 @@ import rusage
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / 'bench/results/swarm'
 TARGET = ROOT / 'native/target/swarm'
-# Minecraft 26.3's.
-DATA_VERSION = 5023
+DATA_VERSION = json.loads((ROOT / 'priv/version.json').read_text())['data_version']
 PACKETS = ROOT / 'priv/protocol/packets.json'
-# Pumpkin follows the newest Minecraft and takes no other client.
-NEWER = {'pumpkin': ROOT / 'bench/swarm/protocol_26_4_1.json'}
 # Nothing leaves this computer (macOS).
 NO_NETWORK = ('(version 1)(allow default)(deny network-outbound)'
               '(allow network-outbound (remote ip "localhost:*"))(allow network-outbound (remote unix))')
@@ -388,11 +385,8 @@ def ready(server, port, folder):
 
 def census(clients, kind):
     """What the clients were shown, by the names of the entity types."""
-    if newer := NEWER.get(kind):
-        names = json.loads(newer.read_text())['entity_types']
-    else:
-        types = json.loads((ROOT / 'priv/registry/entity_facts.json').read_text())['types']
-        names = {str(entry['id']): name.removeprefix('minecraft:') for name, entry in types.items()}
+    types = json.loads((ROOT / 'priv/registry/entity_facts.json').read_text())['types']
+    names = {str(entry['id']): name.removeprefix('minecraft:') for name, entry in types.items()}
     clients['sees'] = dict(sorted(((names.get(kind, kind), count) for kind, count in clients['sees'].items()),
                                   key=lambda row: -row[1]))
 
@@ -439,7 +433,7 @@ def play(work, kind, target, options):
         for command in work.get('first_commands', []):
             console(command)
         swarm = subprocess.Popen(
-            [TARGET / 'release/swarm', folder / 'workload.json', NEWER.get(kind, PACKETS), f'127.0.0.1:{port}'],
+            [TARGET / 'release/swarm', folder / 'workload.json', PACKETS, f'127.0.0.1:{port}'],
             stdout=(folder / 'clients.json').open('w'), stderr=subprocess.PIPE, text=True)
         samples, at = {}, {}
         for line in swarm.stderr:

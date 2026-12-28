@@ -24,7 +24,8 @@ native_dragon = fn body ->
 end
 
 true =
-  raw["version"] == "26.3" and raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 for row <- raw["cases"] do
   {:ok, body} = Body.new("minecraft:ender_dragon")

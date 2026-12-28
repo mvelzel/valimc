@@ -11,7 +11,8 @@ Code.require_file("equine_records.exs", __DIR__)
 
 [path] = System.argv()
 Valimc.Entity.MobFacts.install!()
-%{"cases" => cases, "version" => "26.3"} = path |> File.read!() |> JSON.decode!()
+%{"cases" => cases, "version" => version} = path |> File.read!() |> JSON.decode!()
+^version = Valimc.Data.Version.minecraft()
 unless length(cases) > 10_000, do: raise("Incomplete menu clicks")
 
 stack = fn

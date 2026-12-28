@@ -96,7 +96,7 @@ public class DragonArenaOracle {
     var level=MobAiOracle.setup(Probe.class);
     var chunks=(Chunks)MobAiOracle.unsafe.allocateInstance(Chunks.class);
     MobAiOracle.setFinal(net.minecraft.server.level.ServerLevel.class,"chunkSource",level,chunks);
-    var out=new JsonObject(); out.addProperty("version","26.3"); out.addProperty("server_sha1",VersionMetadata.serverSha1());
+    var out=new JsonObject(); out.addProperty("version",Pin.VERSION); out.addProperty("server_sha1",VersionMetadata.serverSha1());
     out.add("packets",packets(level)); var podiums=new JsonArray();
     for(boolean active:new boolean[]{false,true}) for(boolean clutter:new boolean[]{false,true}) {
       level.blocks.clear(); level.clear(); var origin=new BlockPos(-7,68,12);

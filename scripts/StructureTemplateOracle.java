@@ -47,8 +47,8 @@ public class StructureTemplateOracle {
       if (changes) transforms.add(row);
     }
     var out = new JsonObject();
-    out.addProperty("version", "26.3");
-    out.addProperty("data_version", 5023);
+    out.addProperty("version", Pin.VERSION);
+    out.addProperty("data_version", Pin.DATA_VERSION);
     out.add("transforms", transforms);
     Files.writeString(Path.of(args[0]), new GsonBuilder().create().toJson(out) + "\n");
     var listsOut = new JsonObject();

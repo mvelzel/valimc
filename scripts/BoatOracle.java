@@ -64,7 +64,7 @@ public class BoatOracle {
   public GameRules getGameRules(){return rules;}
   public boolean isRainingAt(BlockPos p){return false;}
   Map<BlockPos,BlockState> blocks; Chunk chunk; WorldBorder border; List<Entity> entities; List<Integer> events; List<BlockPos> broken; List<String> heard; int ids;
-  World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  World(){super(null,null,null,null,null,null, List.of(),false);}
   public int getNextEntityId(){return ++ids;}
   public Entity getEntity(int id){return null;}
   public int getMinY(){return -64;}
@@ -243,7 +243,7 @@ public class BoatOracle {
   led("led over ice",border,120,false,t->new Vec3(9*Math.sin(t*.05),64,8*Math.cos(t*.05)),at(.5,64,.5,.2,0,.1));
   led("led over slabs",floor(Blocks.OAK_SLAB.defaultBlockState()),120,false,t->new Vec3(8,65,8-t*.12),at(.5,64,.5),at(2.6,64,.9));
   led("out of reach",pool(63),5,false,t->new Vec3(14,64,0),at(.5,63.45,.5));
-  var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+  var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
   var sizes=new JsonObject();for(var t:List.of(EntityTypes.OAK_BOAT,EntityTypes.BAMBOO_RAFT)){var d=t.getDimensions();var a=new JsonArray();a.add((double)d.width());a.add((double)d.height());a.add((double)d.eyeHeight());sizes.add(EntityType.getKey(t).getPath(),a);}out.add("sizes",sizes);
   out.add("scenes",scenes);
   Files.writeString(Path.of(args[0]),new Gson().toJson(out));

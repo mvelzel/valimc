@@ -1,6 +1,6 @@
 defmodule Valimc.Worldgen.GenSettings do
   @moduledoc """
-  A world's generation settings as vanilla 26.3 stores them (VMC-028a):
+  A world's generation settings as vanilla stores them (VMC-028a):
   `WorldGenSettings` in `data/minecraft/world_gen_settings.dat`, its `data`
   holding `seed`, `generate_structures`, `bonus_chest` and `dimensions`
   (dimension id to its `type` and `generator`). ValiMC keeps the codec's JSON

@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
 public class AirMotionOracle {
   private static class ProbeLevel extends ServerLevel {
     BlockState floor;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos position){return floor;}
   }
   private static class ProbePlayer extends Player {

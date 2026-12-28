@@ -65,8 +65,8 @@ public class ComposterOracle {
       }
       chances.put(name, chance);
     }
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     var items = new JsonObject(); chances.forEach(items::addProperty); out.add("chances", items);
     Files.writeString(Path.of(args[1]), new GsonBuilder().setPrettyPrinting().create().toJson(out) + "\n");
     System.out.println("PASS: " + chances.size() + " compostable items");

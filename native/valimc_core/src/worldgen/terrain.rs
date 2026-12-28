@@ -1,10 +1,9 @@
-//! Noise terrain (VMC-024a): vanilla's `NoiseBasedChunkGenerator.doFill` with
-//! its aquifer. A chunk's final density is sampled over the whole chunk at
-//! block resolution through one cached sampling context, then each column is
-//! filled top-down with what the aquifer chooses: nothing (the default block),
-//! a fluid or air. The aquifer point-samples its noises through the same
-//! context, after the surface-level volume and the density volume, so the
-//! sampling order follows vanilla's exactly.
+//! Noise terrain (VMC-024a): vanilla's `NoiseChunk` with its aquifer. A
+//! chunk's final density is sampled over the whole chunk at block resolution
+//! through one cached sampling context, then each column becomes solid, fluid
+//! or air as the aquifer chooses. The aquifer point-samples its noises through
+//! the same context, after the surface-level volume and the density volume, so
+//! the sampling order follows vanilla's.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,7 +25,6 @@ pub struct TerrainBlocks {
     pub air: u16,
     pub water: u16,
     pub lava: u16,
-    pub default_block: u16,
     pub default_fluid: u16,
 }
 
@@ -565,15 +563,6 @@ impl<'a> NoiseAquifer<'a> {
     }
 }
 
-/// A chunk's noise terrain.
-#[derive(Clone, Debug)]
-pub struct FilledChunk {
-    /// State ids, Y fastest from the volume's bottom, then X, then Z.
-    pub blocks: Vec<u16>,
-    /// Fluid positions the aquifer marks for a fluid update.
-    pub fluid_updates: Vec<(i32, i32, i32)>,
-}
-
 /// A noise chunk's aquifer: vanilla's noise-based aquifer, or the disabled
 /// one that places the global fluid wherever density is not positive.
 pub enum Aquifer<'a> {
@@ -600,7 +589,7 @@ impl<'a> Aquifer<'a> {
         }
     }
 
-    /// `computeSubstance`: `None` for the default block.
+    /// `computeSubstance`: `None` where it is solid.
     pub fn compute_substance(
         &mut self,
         ctx: &mut Context,
@@ -681,52 +670,221 @@ fn below_sky(ctx: &Context, density: &Sampler, weighed: i32, volume: &Volume) ->
     up_to(high)
 }
 
-/// Fills `volume` (one chunk, block steps) from `final_density` and the
-/// aquifer, as `doFill` does, through the noise chunk's context `ctx`.
-pub fn fill(
-    ctx: &mut Context,
-    final_density: &Sampler,
-    aquifer: &mut Aquifer,
-    volume: &Volume,
-    blocks: TerrainBlocks,
-) -> FilledChunk {
-    // Above the ground only the density's sign counts, and it is not sampled.
-    let ground = below_sky(ctx, final_density, aquifer.weighs_density_to(), volume);
-    let mut density = vec![0.0f32; ground.len()];
-    if !ground.is_empty() {
-        final_density.fill(ctx, &mut density, &ground);
+/// What a noise column holds where it is solid, which is no state id.
+pub const SOLID: u16 = u16::MAX;
+
+/// One column of the noise terrain (`NoiseColumn`): from the bottom, `SOLID`,
+/// a fluid's state or air.
+pub struct NoiseColumn {
+    pub min_y: i32,
+    pub blocks: Vec<u16>,
+    /// Which fluids are to be updated.
+    pub fluid_updates: Vec<bool>,
+    /// The place of the highest block that is not air; -1 without one.
+    pub top: i32,
+    /// How much higher the column behind it is than the one before, on X and Z.
+    pub gradient: [i32; 2],
+    air: u16,
+}
+
+impl NoiseColumn {
+    pub fn new(min_y: i32, height: i32, air: u16) -> NoiseColumn {
+        let height = height.max(0) as usize;
+        NoiseColumn {
+            min_y,
+            blocks: vec![air; height],
+            fluid_updates: vec![false; height],
+            top: -1,
+            gradient: [0; 2],
+            air,
+        }
     }
-    let mut out = vec![blocks.air; volume.len()];
-    let mut fluid_updates = Vec::new();
-    let is_fluid = |state: u16| state == blocks.water || state == blocks.lava;
-    for iz in 0..volume.size[2] {
-        let z = volume.block(2, iz);
-        for ix in 0..volume.size[0] {
-            let x = volume.block(0, ix);
-            for iy in (ground.size[1]..volume.size[1]).rev() {
-                let y = volume.block(1, iy);
-                let index = volume.index(ix, iy, iz);
-                out[index] = aquifer.global_fluid(y);
+
+    /// The height above its highest block that is not air.
+    pub fn first_free(&self) -> i32 {
+        self.min_y + self.top + 1
+    }
+
+    /// The height above its highest solid block, or its bottom.
+    pub fn first_free_of_solid(&self) -> i32 {
+        let solid = self.blocks.iter().rposition(|&block| block == SOLID);
+        self.min_y + solid.map_or(0, |top| top as i32 + 1)
+    }
+
+    /// What is at a height; air outside the column.
+    pub fn block(&self, y: i32) -> u16 {
+        let index = usize::try_from(y - self.min_y);
+        let block = index.ok().and_then(|i| self.blocks.get(i));
+        block.copied().unwrap_or(self.air)
+    }
+
+    pub fn set_solid(&mut self, y: i32) {
+        let index = y - self.min_y;
+        self.blocks[index as usize] = SOLID;
+        self.top = self.top.max(index);
+    }
+
+    pub fn max_y(&self) -> i32 {
+        self.min_y + self.blocks.len() as i32 - 1
+    }
+
+    /// The place of the lowest block of the solid run that ends below `index`;
+    /// `None` when it goes on to the bottom.
+    pub fn ceiling_below(&self, index: usize) -> Option<usize> {
+        self.blocks[..index]
+            .iter()
+            .rposition(|&block| block != SOLID)
+            .map(|open| open + 1)
+    }
+}
+
+/// The noise terrain of `volume` (`NoiseChunk`): its density, and how high
+/// each of its columns goes.
+pub struct NoiseTerrain {
+    volume: Volume,
+    /// The part of `volume` whose density counts, from the bottom up.
+    ground: Volume,
+    density: Vec<f32>,
+    /// The place of each column's highest block that is not air, Z then X.
+    tops: Vec<i32>,
+    air: u16,
+}
+
+impl NoiseTerrain {
+    /// Samples `final_density` over `volume` through the noise chunk's context,
+    /// after its `aquifer` was made with it.
+    pub fn new(
+        ctx: &mut Context,
+        final_density: &Sampler,
+        aquifer: &mut Aquifer,
+        volume: Volume,
+        air: u16,
+    ) -> NoiseTerrain {
+        // Above the ground only the density's sign counts, and it is not sampled.
+        let ground = below_sky(ctx, final_density, aquifer.weighs_density_to(), &volume);
+        let mut density = vec![0.0f32; ground.len()];
+        if !ground.is_empty() {
+            final_density.fill(ctx, &mut density, &ground);
+        }
+        let mut terrain = NoiseTerrain {
+            volume,
+            ground,
+            density,
+            tops: Vec::new(),
+            air,
+        };
+        // Above the ground every column is alike.
+        let sky = (ground.size[1]..volume.size[1])
+            .rev()
+            .find(|&iy| aquifer.global_fluid(volume.block(1, iy)) != air);
+        let columns = (0..volume.size[2]).flat_map(|z| (0..volume.size[0]).map(move |x| (x, z)));
+        terrain.tops = columns
+            .map(|(x, z)| sky.unwrap_or_else(|| terrain.top(ctx, aquifer, x, z)))
+            .collect();
+        terrain
+    }
+
+    /// The place of the highest block of the ground that is not air.
+    fn top(&self, ctx: &mut Context, aquifer: &mut Aquifer, ix: i32, iz: i32) -> i32 {
+        (0..self.ground.size[1])
+            .rev()
+            .find(|&iy| self.substance(ctx, aquifer, [ix, iy, iz]) != Some(self.air))
+            .unwrap_or(-1)
+    }
+
+    fn substance(&self, ctx: &mut Context, aquifer: &mut Aquifer, at: [i32; 3]) -> Option<u16> {
+        let density = self.density[self.ground.index(at[0], at[1], at[2])] as f64;
+        let [x, y, z] = std::array::from_fn(|a| self.volume.block(a, at[a]));
+        aquifer.compute_substance(ctx, x, y, z, density)
+    }
+
+    fn top_at(&self, x: i32, z: i32) -> i32 {
+        let (wide, long) = (self.volume.size[0], self.volume.size[2]);
+        self.tops[(x.clamp(0, wide - 1) + z.clamp(0, long - 1) * wide) as usize]
+    }
+
+    /// `prepareColumn`: column (`ix`, `iz`) of the volume, into `column`.
+    pub fn column(
+        &self,
+        ctx: &mut Context,
+        aquifer: &mut Aquifer,
+        (ix, iz): (i32, i32),
+        column: &mut NoiseColumn,
+    ) {
+        let top = self.top_at(ix, iz);
+        column.blocks.fill(self.air);
+        column.fluid_updates.fill(false);
+        column.top = top;
+        column.gradient = [
+            self.top_at(ix + 1, iz) - self.top_at(ix - 1, iz),
+            self.top_at(ix, iz + 1) - self.top_at(ix, iz - 1),
+        ];
+        for iy in 0..=top {
+            let index = iy as usize;
+            if iy >= self.ground.size[1] {
+                column.blocks[index] = aquifer.global_fluid(self.volume.block(1, iy));
+                continue;
             }
-            for iy in (0..ground.size[1]).rev() {
-                let y = volume.block(1, iy);
-                let index = volume.index(ix, iy, iz);
-                let density = density[ground.index(ix, iy, iz)] as f64;
-                let substance = aquifer.compute_substance(ctx, x, y, z, density);
-                let state = substance.unwrap_or(blocks.default_block);
-                if state != blocks.air {
-                    out[index] = state;
-                    if aquifer.should_schedule_fluid_update() && is_fluid(state) {
-                        fluid_updates.push((x, y, z));
+            match self.substance(ctx, aquifer, [ix, iy, iz]) {
+                None => column.blocks[index] = SOLID,
+                Some(state) if state != self.air => {
+                    column.blocks[index] = state;
+                    column.fluid_updates[index] = aquifer.should_schedule_fluid_update();
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
+    /// The height above the highest block that is not air.
+    pub fn first_free(&self) -> i32 {
+        self.volume.min[1] + self.tops.iter().copied().max().unwrap_or(-1) + 1
+    }
+
+    pub fn volume(&self) -> &Volume {
+        &self.volume
+    }
+
+    /// `volumeWithBlocks`: the volume up to its highest block.
+    pub fn volume_with_blocks(&self) -> Volume {
+        let mut volume = self.volume;
+        volume.size[1] = (self.first_free() - volume.min[1]).max(1);
+        volume
+    }
+
+    /// Every column as one block of states (Y fastest from the volume's bottom,
+    /// then X, then Z) with `solid` where it is solid, and the fluids to update.
+    pub fn filled(&self, ctx: &mut Context, aquifer: &mut Aquifer, solid: u16) -> FilledChunk {
+        let volume = &self.volume;
+        let mut column = NoiseColumn::new(volume.min[1], volume.size[1], self.air);
+        let mut filled = FilledChunk::default();
+        for iz in 0..volume.size[2] {
+            for ix in 0..volume.size[0] {
+                self.column(ctx, aquifer, (ix, iz), &mut column);
+                let (x, z) = (volume.block(0, ix), volume.block(2, iz));
+                for (iy, (&state, &update)) in
+                    column.blocks.iter().zip(&column.fluid_updates).enumerate()
+                {
+                    filled.blocks.push(if state == SOLID { solid } else { state });
+                    if update {
+                        filled
+                            .fluid_updates
+                            .push((x, volume.block(1, iy as i32), z));
                     }
                 }
             }
         }
+        filled
     }
-    FilledChunk {
-        blocks: out,
-        fluid_updates,
-    }
+}
+
+/// A chunk's terrain.
+#[derive(Clone, Debug, Default)]
+pub struct FilledChunk {
+    /// State ids, Y fastest from the volume's bottom, then X, then Z.
+    pub blocks: Vec<u16>,
+    /// Fluid positions marked for a fluid update.
+    pub fluid_updates: Vec<(i32, i32, i32)>,
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 defmodule Valimc.World.GameRules do
   @moduledoc """
-  Game rules (VMC-053, VMC-085, VMC-006d): every rule of 26.3's registry, its
+  Game rules (VMC-053, VMC-085, VMC-006d): every rule of vanilla's registry, its
   type, default and bounds from the generated command facts
   (`CommandTreeOracle facts`), read by gameplay and command feedback without
   depending on the command layer.

@@ -9,8 +9,8 @@ defmodule Valimc.Data.PotionTypes do
                 {effect["id"], Enum.map(effect["rungs"], &List.to_tuple/1)}
               end)}
            end)
-  unless Enum.map(Tuple.to_list(@potions), & &1["id"]) == Enum.to_list(0..45) and
-           map_size(@ids) == 46,
+  unless Enum.map(Tuple.to_list(@potions), & &1["id"]) ==
+           Enum.to_list(0..(map_size(@ids) - 1)),
          do: raise("Wrong native potion facts")
 
   def count, do: tuple_size(@potions)

@@ -1,4 +1,4 @@
-//! Gradient noises of 26.3 world generation (VMC-023b): the float Perlin noise
+//! Gradient noises of vanilla world generation (VMC-023b): the float Perlin noise
 //! (`PerlinNoise` over `GradientNoise`) and its smeared variant
 //! (`SmearedPerlinNoise`), octave stacks (`NoiseStack`), normal noises built from
 //! noise parameters (`NormalNoise`, including the legacy nether initialiser) and

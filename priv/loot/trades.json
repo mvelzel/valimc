@@ -1,6 +1,6 @@
 {
-  "version": "26.3",
-  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "version": "26.4.1",
+  "server_sha1": "20079a472e74225dc17f924ae69eb7710b372f58",
   "trades": {
     "minecraft:armorer/1/emerald_iron_boots": {
       "wants": {
@@ -1511,8 +1511,7 @@
     },
     "minecraft:farmer/4/emerald_cake": {
       "wants": {
-        "id": "minecraft:emerald",
-        "count": 3
+        "id": "minecraft:emerald"
       },
       "gives": {
         "id": "minecraft:cake"
@@ -4960,6 +4959,28 @@
       "max_uses": 8,
       "reputation_discount": 0.05
     },
+    "minecraft:wandering_trader/emerald_ice_crystal": {
+      "wants": {
+        "id": "minecraft:emerald",
+        "count": 2
+      },
+      "gives": {
+        "id": "minecraft:ice_crystal"
+      },
+      "max_uses": 5,
+      "reputation_discount": 0.05
+    },
+    "minecraft:wandering_trader/emerald_icicle": {
+      "wants": {
+        "id": "minecraft:emerald"
+      },
+      "gives": {
+        "id": "minecraft:icicle",
+        "count": 2
+      },
+      "max_uses": 5,
+      "reputation_discount": 0.05
+    },
     "minecraft:wandering_trader/emerald_jungle_log": {
       "wants": {
         "id": "minecraft:emerald"
@@ -5653,7 +5674,7 @@
       "gives": {
         "id": "minecraft:iron_sword"
       },
-      "max_uses": 12,
+      "max_uses": 3,
       "reputation_discount": 0.2,
       "given_item_modifier": [
         {
@@ -6589,6 +6610,7 @@
         "minecraft:wandering_trader/emerald_red_sand",
         "minecraft:wandering_trader/emerald_pointed_dripstone",
         "minecraft:wandering_trader/emerald_sulfur_spike",
+        "minecraft:wandering_trader/emerald_icicle",
         "minecraft:wandering_trader/emerald_rooted_dirt",
         "minecraft:wandering_trader/emerald_moss_block",
         "minecraft:wandering_trader/emerald_pale_moss_block",
@@ -6597,7 +6619,8 @@
         "minecraft:wandering_trader/emerald_firefly_bush",
         "minecraft:wandering_trader/emerald_golden_dandelion",
         "minecraft:wandering_trader/emerald_name_tag",
-        "minecraft:wandering_trader/emerald_shelf_mushroom"
+        "minecraft:wandering_trader/emerald_shelf_mushroom",
+        "minecraft:wandering_trader/emerald_ice_crystal"
       ]
     },
     "minecraft:wandering_trader/uncommon": {
@@ -6823,7 +6846,9 @@
         "minecraft:weakness",
         "minecraft:long_weakness",
         "minecraft:slow_falling",
-        "minecraft:long_slow_falling"
+        "minecraft:long_slow_falling",
+        "minecraft:freezing",
+        "minecraft:long_freezing"
       ]
     }
   },

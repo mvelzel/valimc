@@ -56,8 +56,8 @@ public class NauseaOracle {
     for(int stronger:new int[]{1,7,255}){
       var value=instance(300,0,7);value.update(instance(1,stronger,7));rows.add(tick(value,body));
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);
-    out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);
     out.addProperty("hook_contexts",hooks);out.addProperty("blend_in",effect.getBlendInDurationTicks());
     out.addProperty("blend_out",effect.getBlendOutDurationTicks());out.addProperty("blend_advance",effect.getBlendOutAdvanceTicks());out.add("ticks",rows);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));

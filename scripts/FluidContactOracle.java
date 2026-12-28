@@ -19,7 +19,7 @@ import net.minecraft.world.level.material.*;
 import net.minecraft.world.level.storage.*;
 import net.minecraft.world.phys.*;
 
-/** Runs native 26.3 body contact; chunk availability supplied, current accumulation disabled. */
+/** Runs native body contact; chunk availability supplied, current accumulation disabled. */
 public class FluidContactOracle {
   private static class ProbeSection extends LevelChunkSection {
     private ProbeSection(){super((PalettedContainerFactory)null);}
@@ -33,7 +33,7 @@ public class FluidContactOracle {
   }
   private static class ProbeLevel extends ServerLevel {
     Map<BlockPos,BlockState> blocks; ProbeChunk chunk;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public int getNextEntityId(){return 1;}
     public BlockState getBlockState(BlockPos p){return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
     public FluidState getFluidState(BlockPos p){return getBlockState(p).getFluidState();}
@@ -55,8 +55,8 @@ public class FluidContactOracle {
     var world=(ProbeLevel)u.allocateInstance(ProbeLevel.class);world.chunk=(ProbeChunk)u.allocateInstance(ProbeChunk.class);
     world.chunk.sections=new LevelChunkSection[]{(ProbeSection)u.allocateInstance(ProbeSection.class)};
     var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-    for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
-    for(var fluid:List.of(Fluids.LAVA,Fluids.FLOWING_LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
+    for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
+    for(var fluid:List.of(Fluids.LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
     var states=new ArrayList<BlockState>();states.add(Blocks.AIR.defaultBlockState());
     for(int level=0;level<=15;level++){states.add(Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,level));states.add(Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL,level));}
     states.add(Blocks.OAK_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,true));
@@ -67,7 +67,7 @@ public class FluidContactOracle {
           world.blocks=Map.of(new BlockPos(0,0,0),state,new BlockPos(0,1,0),above,new BlockPos(1,0,0),Blocks.LAVA.defaultBlockState());
           var e=new ProbeEntity(world);field(Entity.class,"position").set(e,new Vec3(x,y,.5));
           var box=new AABB(x-(double).6f/2,y,.5-(double).6f/2,x+(double).6f/2,y+(double)1.8f,.5+(double).6f/2);
-          field(Entity.class,"bb").set(e,box);var interaction=new EntityFluidInteraction(Set.of());
+          field(Entity.class,"bb").set(e,box);var interaction=new EntityFluidInteraction();
           interaction.update(e,true);
           var c=new JsonObject();c.add("box",vector(box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ));var blocks=new JsonArray();
           for(var entry:world.blocks.entrySet()){var b=new JsonObject();b.add("position",position(entry.getKey()));b.addProperty("state",Block.getId(entry.getValue()));blocks.add(b);}

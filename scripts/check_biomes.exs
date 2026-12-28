@@ -3,7 +3,7 @@
 # scattered reference chunks, in the oracle's order, carrying lookup history
 # from chunk to chunk as one vanilla thread does. Its climate targets and
 # biomes must equal vanilla's single-thread reference exactly. Against the
-# biomes the world stored, which vanilla's worker threads filled with other
+# biomes the world's blocks have, which vanilla's worker threads filled with other
 # lookup histories, every difference must be a tie: both biomes at the minimal
 # climate distance.
 [path] = System.argv()
@@ -20,7 +20,8 @@ preset = "minecraft:overworld"
 names = List.to_tuple(names)
 
 from_hex = fn hex ->
-  for <<byte::binary-2 <- hex>>, do: elem(palette, String.to_integer(byte, 16))
+  for <<byte::binary-2 <- hex>>,
+    do: if(byte != "..", do: elem(palette, String.to_integer(byte, 16)))
 end
 
 # Storage index (y, z, x within a section) to lookup index (x, y, z).
@@ -45,7 +46,8 @@ end
     world = if chunk["world"], do: from_hex.(chunk["world"]), else: ours
 
     chunk_ties =
-      for {{mine, stored}, k} <- Enum.with_index(Enum.zip(ours, world)), mine != stored do
+      for {{mine, stored}, k} <- Enum.with_index(Enum.zip(ours, world)),
+          stored not in [mine, nil] do
         offset = lookup_index.(k) * 48
 
         <<t::signed-64, h::signed-64, c::signed-64, e::signed-64, d::signed-64, w::signed-64>> =
@@ -63,7 +65,7 @@ end
       end
 
     if chunk["world"],
-      do: {equal + length(ours) - length(chunk_ties), ties + length(chunk_ties)},
+      do: {equal + Enum.count(world, & &1) - length(chunk_ties), ties + length(chunk_ties)},
       else: {equal, ties}
   end)
 

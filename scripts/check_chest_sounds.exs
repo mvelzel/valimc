@@ -1,10 +1,17 @@
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
 alias Valimc.Protocol.ChestSounds
-facts = JSON.decode!(File.read!("priv/protocol/chest_sounds.json"))
-true = raw["version"] == "26.3" and raw["server_sha1"] == facts["server_sha1"]
-true = raw["blocks_source"] == facts["blocks_source"]
-true = Map.new(raw["registry"], &{&1["name"], &1["id"]}) == facts["sounds"]
+
+true =
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["server_sha1"] == Valimc.Data.Version.server_sha1()
+
+true = raw["blocks_source"] == 4
+
+for row <- raw["registry"] do
+  true = Valimc.Data.BuiltinRegistries.id("minecraft:sound_event", row["name"]) == row["id"]
+end
+
 true = Enum.all?(raw["registry"], &(&1["range"] == 16.0))
 true = length(raw["traces"]) == 256 and length(raw["packets"]) == 270
 

@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 public class ItemVoidOracle {
   static class World extends ServerLevel {
     int minimum;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public int getMinY(){return minimum;}
   }
   static class Probe extends ItemEntity {

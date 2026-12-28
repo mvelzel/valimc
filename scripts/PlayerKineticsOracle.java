@@ -24,7 +24,7 @@ import net.minecraft.tags.BlockTags;
 public class PlayerKineticsOracle {
   private static class ProbeLevel extends ServerLevel {
     BlockState floor; Map<BlockPos,BlockState> blocks;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){return blocks==null?floor:blocks.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     public FluidState getFluidState(BlockPos pos){return Fluids.EMPTY.defaultFluidState();}
     public BlockGetter getChunkForCollisions(int x,int z){return this;}

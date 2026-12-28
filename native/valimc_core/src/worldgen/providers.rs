@@ -1,5 +1,5 @@
 //! Vanilla's value providers (`util.valueproviders`, `levelgen.heightproviders`)
-//! and weighted lists, as 26.3's codecs write them, sampling in vanilla's order
+//! and weighted lists, as vanilla's codecs write them, sampling in vanilla's order
 //! of random draws and float arithmetic.
 
 use super::json::Json;

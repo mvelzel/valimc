@@ -27,7 +27,7 @@ public class AnvilOracle {
   /** A level a player can be made in. */
   static class Probe extends net.minecraft.server.level.ServerLevel {
     int ids;
-    private Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private Probe() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public int getNextEntityId() { return ++ids; }
     @Override public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS; }
     static net.minecraft.world.attribute.EnvironmentAttributeSystem env = net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().build();

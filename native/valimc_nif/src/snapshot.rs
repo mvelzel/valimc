@@ -129,10 +129,10 @@ fn snapshot_column(snapshot: &Snapshot, x: i32, z: i32) -> Result<(i32, i32), At
     Ok(snapshot.0.column(x, z, flags, light))
 }
 
-/// The stored biome of quart `(qx, qy, qz)`, nil for a column without biomes.
+/// The stored biome of a block, nil for a column without biomes.
 #[rustler::nif]
-fn snapshot_biome(snapshot: &Snapshot, qx: i32, qy: i32, qz: i32) -> Option<u16> {
-    snapshot.0.biome((qx, qy, qz))
+fn snapshot_biome(snapshot: &Snapshot, x: i32, y: i32, z: i32) -> Option<u16> {
+    snapshot.0.biome((x, y, z))
 }
 
 /// Blocks of the chunk whose state is in `states`, as packed `{x, y, z,

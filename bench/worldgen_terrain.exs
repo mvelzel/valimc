@@ -87,7 +87,7 @@ pumpkin =
       {:ok, ours} =
         Valimc.Native.worldgen_build_terrain(fresh.(), biome_source, true, chunks)
 
-      ours = Enum.map_join(ours, fn {blocks, _} -> blocks end)
+      ours = Enum.map_join(ours, fn {blocks, _, _} -> blocks end)
 
       theirs =
         for <<id::little-16 <- File.read!(blocks)>>, into: <<>>, do: <<id::16>>

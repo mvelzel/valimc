@@ -89,7 +89,7 @@ public class PatrolOracle {
     for (var t : level.dimensionType.value().timelines()) builder.addTimelineLayer(t, clocks);
     level.env = builder.build();
     level.poi = poiManager(level);
-    var meeting = NaturalSpawnOracle.registries.lookupOrThrow(Registries.POINT_OF_INTEREST_TYPE).getOrThrow(PoiTypes.MEETING);
+    var meeting = PoiTypes.MEETING;
     for (int[] b : bells) {
       var pos = new BlockPos(b[0], b[1], b[2]);
       level.poi.add(pos, meeting);

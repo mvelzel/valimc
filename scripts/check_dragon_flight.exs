@@ -6,7 +6,8 @@ raw = file |> File.read!() |> JSON.decode!()
 Valimc.Entity.MobFacts.install!()
 
 true =
-  raw["version"] == "26.3" and raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 graph =
   for row <- Valimc.Data.Facts.read!("registry/dragon_facts.json")["graph"],

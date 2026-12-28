@@ -2,7 +2,8 @@
 # every noise settings entry over three seeds, chunks near the origin and far
 # away, filled from the final density and the aquifer (`fill`), then with the
 # material rule applied (`surface`, VMC-024b), then carved (`carve`, VMC-024c),
-# with the same fluid positions marked for post-processing. Arguments are
+# with the same fluid positions marked for post-processing and, in the last two,
+# the same biome in every block. Arguments are
 # MODE PATH pairs, checked in order in one run (VMC-076d).
 alias Valimc.Data.Blocks
 
@@ -21,6 +22,8 @@ check = fn mode, path ->
     |> Enum.flat_map(&[hd(&1), length(&1)])
   end
 
+  biomes = List.to_tuple(Valimc.Worldgen.biome_names())
+
   name = fn id -> Blocks.name(Blocks.block_id(id)) end
 
   results =
@@ -34,7 +37,8 @@ check = fn mode, path ->
       {:ok, filled} =
         case mode do
           "fill" ->
-            Valimc.Native.worldgen_fill_terrain(state, chunks)
+            with {:ok, filled} <- Valimc.Native.worldgen_fill_terrain(state, chunks),
+                 do: {:ok, for({blocks, updates} <- filled, do: {blocks, updates, []})}
 
           "surface" ->
             Valimc.Native.worldgen_build_terrain(state, source.(settings), false, chunks)
@@ -46,7 +50,7 @@ check = fn mode, path ->
       Enum.zip(rows, filled)
     end)
 
-  for {row, {blocks, updates}} <- results do
+  for {row, {blocks, updates, runs}} <- results do
     where = "#{row["settings"]} seed #{row["seed"]} chunk #{row["x"]},#{row["z"]}"
     ids = for <<id::16 <- blocks>>, do: id
 
@@ -72,6 +76,10 @@ check = fn mode, path ->
         raise(
           "#{where}: fluid updates differ: #{length(ours)} vs vanilla's #{length(row["fluid_updates"])}"
         )
+
+    unless Enum.flat_map(runs, fn {biome, n} -> [elem(biomes, biome), n] end) ==
+             Map.get(row, "biomes", []),
+           do: raise("#{where}: the blocks' biomes differ")
   end
 
   blocks =

@@ -45,8 +45,8 @@ public class VillageOracle {
   static String name(Holder<?> holder) { return holder.unwrapKey().orElseThrow().identifier().toString(); }
 
   static JsonObject facts(HolderLookup.Provider lookup) throws Exception {
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     var pois = new JsonObject();
     var poiHolders = BuiltInRegistries.POINT_OF_INTEREST_TYPE.listElements()
         .sorted(Comparator.comparing(h -> name(h))).toList();
@@ -902,8 +902,8 @@ public class VillageOracle {
         List.of(new Spawn("minecraft:villager", start, 0, 263L, false, 0, "minecraft:librarian"),
             new Spawn("minecraft:villager", new Vec3(-1.5, 64, 1.5), 0, 269L, false, -24000, null)), 6000L, 1100));
     farming(level, cases);
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     out.add("prices", prices(level, stock));
     return out;
   }
@@ -1031,7 +1031,7 @@ public class VillageOracle {
           row.add((boolean)proper.invoke(Blocks.BELL, state, face, y));
           hits.add(row);
         }
-    var out = new JsonObject(); out.addProperty("version", "26.3"); out.add("hits", hits);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION); out.add("hits", hits);
     return out;
   }
 

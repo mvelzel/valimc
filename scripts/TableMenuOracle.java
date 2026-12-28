@@ -99,7 +99,7 @@ public class TableMenuOracle {
     ClientboundOpenScreenPacket.STREAM_CODEC.encode(buffer,new ClientboundOpenScreenPacket(17,MenuType.CRAFTING,Component.translatable("container.crafting")));
     byte[] bytes=new byte[buffer.readableBytes()];buffer.getBytes(0,bytes);
     var packet=ClientboundOpenScreenPacket.STREAM_CODEC.decode(buffer);if(buffer.isReadable())throw new AssertionError("Trailing open bytes");
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("container_id",packet.getContainerId());facts.addProperty("menu_type",BuiltInRegistries.MENU.getId(MenuType.CRAFTING));facts.addProperty("packet_hex",HexFormat.of().formatHex(bytes));facts.add("slots",rows);facts.add("cleanup",cases);
+    var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.addProperty("container_id",packet.getContainerId());facts.addProperty("menu_type",BuiltInRegistries.MENU.getId(MenuType.CRAFTING));facts.addProperty("packet_hex",HexFormat.of().formatHex(bytes));facts.add("slots",rows);facts.add("cleanup",cases);
     Files.writeString(Path.of(args[0]),new Gson().toJson(facts));
     System.out.println("PASS:46 actual table slots/open codec and "+cases.size()+" actual CraftingMenu cleanup contexts; both permissions/disconnect states, nine inputs/cursor, exact order/patch/overflow.");
   }

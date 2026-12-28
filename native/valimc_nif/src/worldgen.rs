@@ -13,7 +13,7 @@ use valimc_core::worldgen::region::{ProtoChunk, lend};
 use valimc_core::worldgen::sampler::Context;
 use valimc_core::worldgen::starts::StartTable;
 use valimc_core::worldgen::structure::locate::{Skip, closest_biome};
-use valimc_core::worldgen::surface;
+use valimc_core::worldgen::zoom;
 
 mod atoms {
     rustler::atoms! { chunks, invalid, failed, too_large }
@@ -595,7 +595,7 @@ fn full_chunk(
     protocol_biomes: &[u16],
     lit: Option<bool>,
 ) -> Result<FullChunk, String> {
-    use valimc_core::worldgen::blocks::{BLOCK_ENTITY, FLUID_NAMES};
+    use valimc_core::worldgen::blocks::{BLOCK_ENTITY, fluid_name};
     let state = state.lease()?;
     let table = state.block_table()?;
     {
@@ -643,7 +643,7 @@ fn full_chunk(
             fluid_ticks: chunk
                 .fluid_ticks
                 .iter()
-                .map(|(p, f)| (t(p), FLUID_NAMES[*f as usize].to_string()))
+                .map(|(p, f)| (t(p), fluid_name(*f).to_string()))
                 .collect(),
             marks: chunk.marks.iter().map(t).collect(),
             entities: chunk.entities.iter().map(FullEntity::from).collect(),
@@ -772,12 +772,12 @@ fn worldgen_map_outline<'a>(
             .filter_map(|name| state.registry().biomes.id(name).ok())
             .collect();
         let half = map::SIZE / 2;
-        let zoom = surface::biome_zoom_seed(world.seed);
+        let seed = zoom::biome_zoom_seed(world.seed);
         let points = std::cell::RefCell::new(Context::cached());
         let mut colours = [0; map::PIXELS];
         map::outline(&mut colours, |px, pz| {
             let at = |centre: i32, p: i32| (centre / scale - half + p) * scale;
-            let (qx, qy, qz) = surface::zoom(zoom, at(centre.0, px), y, at(centre.1, pz));
+            let (qx, qy, qz) = zoom::zoom(seed, at(centre.0, px), y, at(centre.1, pz));
             let biome = world.biomes.point(&mut points.borrow_mut(), qx, qy, qz);
             water.contains(&biome)
         });

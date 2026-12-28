@@ -2,7 +2,7 @@
 # the same draws taken and the same state written, among copper neighbours.
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
-true = raw["version"] == "26.3" and length(raw["cases"]) == 4000
+true = raw["version"] == Valimc.Data.Version.minecraft() and length(raw["cases"]) == 4000
 
 for row <- raw["cases"] do
   state = row["state"]

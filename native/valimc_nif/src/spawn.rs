@@ -61,7 +61,6 @@ impl Given {
 #[derive(NifMap)]
 pub(crate) struct Environment {
     pub(crate) dimension: String,
-    pub(crate) zoom_seed: i64,
     pub(crate) seed: i64,
     pub(crate) sea_level: i32,
     pub(crate) max_y: i32,
@@ -240,7 +239,7 @@ fn spawn_position_ok(
             .get()
             .ok_or("block facts not installed")?;
         let facts = SPAWN.get().ok_or("spawn facts not installed")?;
-        let live = Live::new(&stores, &absent, flags, environment.zoom_seed, facts.plains);
+        let live = Live::new(&stores, &absent, flags, facts.plains);
         let (x, y, z) = pos;
         let loaded = ((x - reach) >> 4..=(x + reach) >> 4)
             .all(|cx| ((z - reach) >> 4..=(z + reach) >> 4).all(|cz| live.holds((cx, cz))));
@@ -286,7 +285,7 @@ fn spawn_patrol(
             .get()
             .ok_or("block facts not installed")?;
         let facts = SPAWN.get().ok_or("spawn facts not installed")?;
-        let live = Live::new(&stores, &absent, flags, environment.zoom_seed, facts.plains);
+        let live = Live::new(&stores, &absent, flags, facts.plains);
         let (x, y, z) = pos;
         let loaded = ((x - 10) >> 4..=(x + 10) >> 4)
             .all(|cx| ((z - 10) >> 4..=(z + 10) >> 4).all(|cz| live.holds((cx, cz))));
@@ -326,7 +325,7 @@ fn spawn_generated(
             .get()
             .ok_or("block facts not installed")?;
         let facts = SPAWN.get().ok_or("spawn facts not installed")?;
-        let live = Live::new(&stores, &absent, flags, environment.zoom_seed, facts.plains);
+        let live = Live::new(&stores, &absent, flags, facts.plains);
         let mut env = environment;
         env.darken = 0;
         let world = world(&live, &env, Vec::new(), Vec::new(), None)?;
@@ -375,7 +374,6 @@ pub(crate) mod parity {
             let scene = Scene::new(Vec::new(), Vec::new(), 15, facts.plains, flags);
             let env = Environment {
                 dimension: "minecraft:overworld".into(),
-                zoom_seed: 0,
                 seed: 0,
                 sea_level: 63,
                 max_y: 319,
@@ -570,7 +568,6 @@ pub(crate) mod parity {
             .collect::<Result<_, String>>()?;
         let env = Environment {
             dimension: case.field("dimension")?.as_str()?.to_string(),
-            zoom_seed: 0,
             seed: case.field("seed")?.as_f64()? as i64,
             sea_level: case.field("sea_level")?.as_i32()?,
             max_y: 319,

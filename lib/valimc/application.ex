@@ -42,7 +42,7 @@ defmodule Valimc.Application do
     # Generation threads first: a new world's spawn search generates.
     Valimc.Worldgen.Pool.init!()
     Valimc.Worldgen.Generator.init!()
-    Valimc.Net.LoginKeys.init!()
+    Valimc.Net.LoginFlow.init!()
     Valimc.Commands.init!()
     Valimc.Data.Metrics.init!()
     Valimc.Data.Latency.init!()
@@ -121,9 +121,8 @@ defmodule Valimc.Application do
     players = [
       Valimc.Player.PlayerList,
       Valimc.Player.Backlog,
-      {Valimc.Net.LoginJobs, :key},
       {Valimc.Net.Auth.DiscoverySupervisor, []},
-      {Valimc.Net.LoginJobs, :session},
+      Valimc.Net.LoginJobs,
       Valimc.Net.Auth.Profiles,
       {Task.Supervisor,
        name: Valimc.ProfileWorkers, max_children: Valimc.config(:profile_workers)},

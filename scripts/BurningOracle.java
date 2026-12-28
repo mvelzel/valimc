@@ -22,7 +22,7 @@ import net.minecraft.world.level.storage.*;
 /** Native ignition and complete Entity.baseTick burn callbacks with fluid/world effects controlled. */
 public class BurningOracle {
   static class World extends ServerLevel {
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public int getNextEntityId(){return 1;}
     public int getMinY(){return -64;}
   }

@@ -5,7 +5,7 @@ import java.util.zip.*;
 import javax.crypto.Cipher;
 import javax.crypto.CipherInputStream;
 import javax.crypto.CipherOutputStream;
-import net.minecraft.util.Crypt;
+import net.minecraft.util.crypto.*;
 import com.mojang.serialization.Lifecycle;
 import io.netty.buffer.*;
 import net.minecraft.SharedConstants;
@@ -51,7 +51,7 @@ import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.builder.*;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-/** A real TCP client using Mojang's 26.3 encoders and decoders as an independent oracle. */
+/** A real TCP client using Mojang's encoders and decoders as an independent oracle. */
 public class VanillaOracle implements AutoCloseable {
   static boolean updatesBlock(Object packet, BlockPos position, net.minecraft.world.level.block.state.BlockState expected) {
     if(packet instanceof ClientboundBlockUpdatePacket block)return block.getPos().equals(position)&&block.getBlockState()==expected;
@@ -83,29 +83,42 @@ public class VanillaOracle implements AutoCloseable {
     socket.setSoTimeout(10000);
     input = socket.getInputStream();
     output = socket.getOutputStream();
-    send(HandshakeProtocols.SERVERBOUND, new ClientIntentionPacket(777, "localhost", port, ClientIntent.LOGIN));
+    send(HandshakeProtocols.SERVERBOUND, new ClientIntentionPacket(Pin.PROTOCOL, "localhost", port, ClientIntent.LOGIN));
     send(LoginProtocols.SERVERBOUND, new ServerboundHelloPacket(name, UUID.randomUUID()));
     Object login;
+    SessionKeys keys = null;
+    byte[] signature = null;
+    int requested = -1;
     do {
       login = read(LoginProtocols.CLIENTBOUND);
-      if (login instanceof ClientboundHelloPacket hello) {
-        if (hello.shouldAuthenticate() || !hello.getServerId().isEmpty() || hello.getChallenge().length!=4)
-          throw new AssertionError("Unexpected offline encryption challenge");
-        var secret=Crypt.generateSecretKey();
-        send(LoginProtocols.SERVERBOUND,new ServerboundKeyPacket(secret,hello.getPublicKey(),hello.getChallenge()));
-        input=new CipherInputStream(input,Crypt.getCipher(Cipher.DECRYPT_MODE,secret));
-        output=new CipherOutputStream(output,Crypt.getCipher(Cipher.ENCRYPT_MODE,secret));
-        encrypted=true;
+      if (login instanceof ClientboundKeyPacket key) {
+        // The client's half of the key exchange, on an offline server that encrypts.
+        if (key.shouldAuthenticate()) throw new AssertionError("Unexpected authentication request");
+        var exchange = SessionKeyExchange.createClientSide(name, Pin.PROTOCOL, key.salt(), key.shouldAuthenticate());
+        keys = exchange.createSessionKeys(new PublicPeerInfo(key.serverKey(), key.serverId()));
+        signature = keys.computeIntegrityDigest();
+        send(LoginProtocols.SERVERBOUND, new ServerboundKeyPacket(exchange.publicKey(), signature));
       }
-      if (login instanceof ClientboundLoginCompressionPacket compression) threshold = compression.getCompressionThreshold();
+      if (login instanceof ClientboundApplyOptionsPacket apply) {
+        send(LoginProtocols.SERVERBOUND, ServerboundOptionsAppliedPacket.INSTANCE);
+        if (ConnectionOptionsPacket.isEncryption(apply.options())) {
+          var side = SessionKeyExchange.DEFAULT_CLIENT_SIDE;
+          var ivs = new StreamCryptoUtils.IVGenerator(signature).generatePair();
+          input = new CipherInputStream(input, StreamCryptoUtils.getCipher(Cipher.DECRYPT_MODE, keys.inboundStreamKey(side), ivs.serverToClient()));
+          output = new CipherOutputStream(output, StreamCryptoUtils.getCipher(Cipher.ENCRYPT_MODE, keys.outboundStreamKey(side), ivs.clientToServer()));
+          encrypted = true;
+        }
+      }
+      if (login instanceof ClientboundSetupCompressionPacket compression) requested = compression.compressionThreshold();
     } while (!(login instanceof ClientboundLoginFinishedPacket));
     send(LoginProtocols.SERVERBOUND, ServerboundLoginAcknowledgedPacket.INSTANCE);
+    if (ConnectionOptionsPacket.isCompression(((ClientboundLoginFinishedPacket) login).options())) threshold = requested;
     Map<ResourceKey<? extends Registry<?>>, List<RegistrySynchronization.PackedRegistryEntry>> entries = new HashMap<>();
     Map<ResourceKey<? extends Registry<?>>, TagNetworkSerialization.NetworkPayload> tags = new HashMap<>();
     while (true) {
       Object packet = read(ConfigurationProtocols.CLIENTBOUND);
       if (packet instanceof ClientboundSelectKnownPacks packs) {
-        if (!packs.knownPacks().equals(List.of(new KnownPack("minecraft", "core", "26.3")))) throw new AssertionError("Wrong known pack");
+        if (!packs.knownPacks().equals(List.of(new KnownPack("minecraft", "core", Pin.VERSION)))) throw new AssertionError("Wrong known pack");
         // Like the vanilla client, send its settings; the view distance decides the chunks (VMC-070).
         send(ConfigurationProtocols.SERVERBOUND, new ServerboundClientInformationPacket(new net.minecraft.server.level.ClientInformation(
             "en_us", VIEW_DISTANCE, net.minecraft.world.entity.player.ChatVisiblity.FULL, true, 0x7F,
@@ -286,11 +299,11 @@ public class VanillaOracle implements AutoCloseable {
   }
 
   private static void validateCommands(ClientboundCommandsPacket packet) throws Exception {
-    var root = packet.getRoot(CommandBuildContext.simple(registries, FeatureFlags.DEFAULT_FLAGS),
+    var root = packet.getRoot(
       new ClientboundCommandsPacket.NodeBuilder<Object>() {
         public ArgumentBuilder<Object, ?> createLiteral(String name) { return LiteralArgumentBuilder.literal(name); }
         @SuppressWarnings("unchecked")
-        public ArgumentBuilder<Object, ?> createArgument(String name, ArgumentType<?> type, Identifier suggestion) {
+        public ArgumentBuilder<Object, ?> createArgument(String name, ArgumentType<?> type, net.minecraft.commands.suggestions.CustomSuggestion suggestion) {
           return com.mojang.brigadier.builder.RequiredArgumentBuilder.argument(name, (ArgumentType<Object>) type);
         }
         public ArgumentBuilder<Object, ?> configure(ArgumentBuilder<Object, ?> builder, boolean executable, boolean restricted) {
@@ -458,7 +471,7 @@ public class VanillaOracle implements AutoCloseable {
         throw new AssertionError("Missing initial weather intensity synchronization");
       long initialClockTime=first.lastTime.gameTime();
       first.await(p -> p instanceof ClientboundSetTimePacket t && t.gameTime()>initialClockTime);
-      System.out.println("PASS: Mojang decoded initial/periodic 26.3 registered clocks, all holders and 20-tick cadence.");
+      System.out.println("PASS: Mojang decoded initial/periodic registered clocks, all holders and 20-tick cadence.");
 
       var stone = new ItemStack(Blocks.STONE, 17);
       stone.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
@@ -494,7 +507,7 @@ public class VanillaOracle implements AutoCloseable {
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getSlot() == 13 && s.getItem().isEmpty());
       first.send(gameOut, new ServerboundSetCreativeModeSlotPacket(36, stone));
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getSlot() == 36 && ItemStack.matches(s.getItem(), stone));
-      System.out.println("PASS: Mojang 26.3 negotiated enchantment holder IDs, active Unbreaking III and stored Sharpness V accepted through ordinary creative packets.");
+      System.out.println("PASS: Mojang negotiated enchantment holder IDs, active Unbreaking III and stored Sharpness V accepted through ordinary creative packets.");
       var hiddenStone = stone.copy();
       hiddenStone.set(DataComponents.TOOLTIP_DISPLAY, net.minecraft.world.item.component.TooltipDisplay.DEFAULT
         .withHidden(DataComponents.CUSTOM_DATA, true).withHidden(DataComponents.ENCHANTMENTS, true));
@@ -502,7 +515,7 @@ public class VanillaOracle implements AutoCloseable {
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getSlot() == 13 && ItemStack.matches(s.getItem(), hiddenStone));
       first.send(gameOut, new ServerboundSetCreativeModeSlotPacket(13, ItemStack.EMPTY));
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getSlot() == 13 && s.getItem().isEmpty());
-      System.out.println("PASS: Mojang 26.3 tooltip component controls retained through ordinary creative packets without deleting underlying data.");
+      System.out.println("PASS: Mojang tooltip component controls retained through ordinary creative packets without deleting underlying data.");
       first.awaitHome(); second.awaitHome();
       first.send(gameOut, new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND,
         new BlockHitResult(new Vec3(2.5, 64, 0.5), Direction.UP, new BlockPos(2, 63, 0), false), 1));
@@ -633,7 +646,7 @@ public class VanillaOracle implements AutoCloseable {
       second.awaitItemCount(stone,7);
       first.send(gameOut, new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.DROP_ITEM, BlockPos.ZERO, Direction.DOWN, 0));
       first.await(p -> p instanceof ClientboundContainerSetContentPacket c && c.items().get(44).isEmpty());
-      System.out.println("PASS: Mojang 26.3 Q/Ctrl+Q action codecs, authoritative depleted inventory, exact patched item metadata and empty-hand correction.");
+      System.out.println("PASS: Mojang Q/Ctrl+Q action codecs, authoritative depleted inventory, exact patched item metadata and empty-hand correction.");
       first.send(gameOut, new ServerboundSetCreativeModeSlotPacket(9, stone.copyWithCount(7)));
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getSlot() == 9 && s.getItem().getCount() == 7);
       first.send(gameOut, new ServerboundContainerClickPacket(0, 32767, (short)9, (byte)0, ContainerInput.THROW,
@@ -657,7 +670,7 @@ public class VanillaOracle implements AutoCloseable {
       first.send(gameOut, new ServerboundContainerClickPacket(0, 0, (short)-999, (byte)0, ContainerInput.PICKUP,
         new Int2ObjectOpenHashMap<>(), HashedStack.EMPTY));
       first.await(p -> p instanceof ClientboundContainerSetContentPacket c && c.carriedItem().isEmpty());
-      System.out.println("PASS: Mojang 26.3 ordinary menu THROW and outside cursor drop codecs, forged predictions, depleted inventory/cursor and exact world stack patches.");
+      System.out.println("PASS: Mojang ordinary menu THROW and outside cursor drop codecs, forged predictions, depleted inventory/cursor and exact world stack patches.");
       var creativeSource = new ItemStack(Items.EGG,4);
       creativeSource.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE,true);
       first.send(gameOut,new ServerboundSetCreativeModeSlotPacket(36,creativeSource));
@@ -671,7 +684,7 @@ public class VanillaOracle implements AutoCloseable {
       first.await(p -> p instanceof ClientboundContainerSetContentPacket c && ItemStack.matches(c.items().get(36),creativeDrop));
       first.send(gameOut,new ServerboundSetCreativeModeSlotPacket(0,creativeSource));
       first.await(p -> p instanceof ClientboundContainerSetContentPacket c && ItemStack.matches(c.items().get(36),creativeDrop));
-      System.out.println("PASS: Mojang 26.3 creative negative-slot creation codecs, independent paired slot write, exact glint item metadata and empty/invalid-slot correction.");
+      System.out.println("PASS: Mojang creative negative-slot creation codecs, independent paired slot write, exact glint item metadata and empty/invalid-slot correction.");
       for (int slot=9; slot<=44; slot++) {
         first.send(gameOut,new ServerboundSetCreativeModeSlotPacket(slot,stone.copyWithCount(64)));
         final int expectedSlot=slot;
@@ -698,7 +711,7 @@ public class VanillaOracle implements AutoCloseable {
       // require another unsolicited duplicate before testing a repeated close.
       first.send(gameOut,new ServerboundContainerClosePacket(0));
       first.await(returnedMenu);
-      System.out.println("PASS: Mojang 26.3 connected close partial merge, cleared cursor/grid, exact patched/damaged five-item overflow batch and repeated close contents.");
+      System.out.println("PASS: Mojang connected close partial merge, cleared cursor/grid, exact patched/damaged five-item overflow batch and repeated close contents.");
       first.send(gameOut,new ServerboundSetCreativeModeSlotPacket(36,stone.copyWithCount(1)));
       first.await(p -> p instanceof ClientboundContainerSetSlotPacket s && s.getSlot()==36 && s.getItem().getCount()==1);
       first.send(gameOut,new ServerboundSetCarriedItemPacket(0));
@@ -739,7 +752,7 @@ public class VanillaOracle implements AutoCloseable {
         && d.signature().isEmpty() && d.unsignedContent().isEmpty()
         && d.chatType().decorate(net.minecraft.network.chat.Component.literal(d.body().content())).getString().equals("[OracleOne] signed hello"));
       System.out.println("PASS: Mojang decodes /say and /msg as disguised chat with vanilla's decorations; signed commands are the player's messages.");
-      System.out.println("PASS: Mojang 26.3 codecs validated compressed login, network registry/tag dependency loading, command graph/local completion, " + first.chunks + " chunks, inventory/selection/hand swaps, authoritative pickup/split/merge/shift/swap/quick-craft/collect/clone/fill with forged predictions, menu-close return, creative scalar stacks/corrections, two-player visibility, movement, block placement/breaking and commands.");
+      System.out.println("PASS: Mojang codecs validated compressed login, network registry/tag dependency loading, command graph/local completion, " + first.chunks + " chunks, inventory/selection/hand swaps, authoritative pickup/split/merge/shift/swap/quick-craft/collect/clone/fill with forged predictions, menu-close return, creative scalar stacks/corrections, two-player visibility, movement, block placement/breaking and commands.");
       System.out.println(first.seen);
     }
   }

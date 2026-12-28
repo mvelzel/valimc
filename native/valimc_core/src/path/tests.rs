@@ -96,7 +96,7 @@ fn default_malus() -> [f32; COUNT] {
         (DOOR_IRON_CLOSED, -1.0),
         (BREACH, 4.0),
         (LEAVES, -1.0),
-        (STICKY_HONEY, 8.0),
+        (STICKY, 8.0),
         (BIG_MOBS_CLOSE_TO_DANGER, 4.0),
     ] {
         m[t as usize] = v;

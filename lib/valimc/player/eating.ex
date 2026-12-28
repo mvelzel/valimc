@@ -41,8 +41,8 @@ defmodule Valimc.Player.Eating do
     bite(state, consumable)
 
     if props.food do
-      everyone(state, consumable["sound"], :neutral, 1.0, triangle(1.0, 0.4))
-      everyone(state, "minecraft:entity.player.burp", :player, 0.5, between(0.9, 1.0))
+      others(state, consumable["sound"], 1.0, triangle(1.0, 0.4))
+      others(state, "minecraft:entity.player.burp", 0.5, between(0.9, 1.0))
     end
 
     state
@@ -54,19 +54,18 @@ defmodule Valimc.Player.Eating do
         do: {0.5, between(0.9, 1.0)},
         else: {Enum.random([0.5, 1.0]), triangle(1.0, 0.2)}
 
-    packet = packet(state.player, consumable["sound"], :player, volume, pitch)
-    Movement.broadcast_player_packet(state, packet)
+    others(state, consumable["sound"], volume, pitch)
   end
 
-  defp everyone(state, sound, source, volume, pitch) do
-    packet = packet(state.player, sound, source, volume, pitch)
-    Movement.broadcast_player_packet(state, packet)
-    send_packets(state, [packet])
-  end
+  # The client plays what its own player eats. A consumable may have no sound.
+  defp others(_state, nil, _volume, _pitch), do: :ok
 
-  defp packet(%{x: x, y: y, z: z}, sound, source, volume, pitch) do
+  defp others(state, sound, volume, pitch),
+    do: Movement.broadcast_player_packet(state, packet(state.player, sound, volume, pitch))
+
+  defp packet(%{x: x, y: y, z: z}, sound, volume, pitch) do
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
-    Sounds.packet(sound, source, {x, y, z}, seed, pitch, volume)
+    Sounds.packet(sound, :player, {x, y, z}, seed, pitch, volume)
   end
 
   defp triangle(mode, spread), do: mode + spread * (:rand.uniform() - :rand.uniform())
@@ -162,7 +161,7 @@ defmodule Valimc.Player.Eating do
     old = {from.x, from.y, from.z}
     GameEvents.emit(:teleport, old, fn -> Noise.source(from) end)
     portal = EntityPackets.entity_event(from.entity_id, 46)
-    sound = packet(state.player, "minecraft:item.chorus_fruit.teleport", :player, 1.0, 1.0)
+    sound = packet(state.player, "minecraft:item.chorus_fruit.teleport", 1.0, 1.0)
     origin = cell(old)
 
     trail =

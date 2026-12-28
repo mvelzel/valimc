@@ -10,7 +10,7 @@ use crate::column::{self, Column, HEIGHT, MIN_Y, SECTIONS};
 use crate::flags::{BlockFlags, MOTION_BLOCKING};
 use crate::light::LightFacts;
 use crate::piston::Moving;
-use crate::section::{Biomes, Storage, index};
+use crate::section::{Storage, index};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ pub struct ChunkSnapshot {
     /// Per section, the revision of the publication that last changed it.
     pub revisions: [u64; SECTIONS],
     /// Per-section biomes; `None` uses the region's default biome.
-    pub biomes: Option<Arc<Vec<Biomes>>>,
+    pub biomes: Option<Arc<Vec<Storage>>>,
     /// The chunk's moving blocks (VMC-048b), shared with the store.
     pub pistons: Option<crate::piston::ChunkPistons>,
     /// What maps saw of its columns (VMC-097e).
@@ -87,10 +87,10 @@ impl ChunkSnapshot {
         (MIN_Y + motion as i32, MIN_Y + sky as i32)
     }
 
-    /// The stored biome of a quart (y clamped to the column), `None` for a
+    /// The stored biome of a block (y clamped to the column), `None` for a
     /// column without biomes.
-    pub fn biome(&self, quart: (i32, i32, i32)) -> Option<u16> {
-        self.biomes.as_ref().map(|b| column::quart_biome(b, quart))
+    pub fn biome(&self, block: (i32, i32, i32)) -> Option<u16> {
+        self.biomes.as_ref().map(|b| column::block_biome(b, block))
     }
 
     /// The blocks whose state is in `states`.
@@ -137,7 +137,7 @@ pub fn resident_bytes<'a>(
 ) -> usize {
     let mut seen: HashSet<*const ()> = HashSet::new();
     let mut total = 0;
-    let mut add = |sections: &'a [Arc<Storage>], biomes: &'a Option<Arc<Vec<Biomes>>>| {
+    let mut add = |sections: &'a [Arc<Storage>], biomes: &'a Option<Arc<Vec<Storage>>>| {
         for s in sections {
             if seen.insert(Arc::as_ptr(s) as *const ()) {
                 total += s.heap_bytes();
@@ -146,7 +146,7 @@ pub fn resident_bytes<'a>(
         if let Some(b) = biomes
             && seen.insert(Arc::as_ptr(b) as *const ())
         {
-            total += b.iter().map(Biomes::heap_bytes).sum::<usize>();
+            total += b.iter().map(Storage::heap_bytes).sum::<usize>();
         }
     };
     let mut records = 0;

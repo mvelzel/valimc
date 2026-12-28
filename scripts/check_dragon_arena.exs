@@ -17,7 +17,8 @@ record = Valimc.Entity.Store.body_record(dragon, <<4509::128>>, {0.5, 90.0, 0.5}
 progress = Valimc.Data.Float32.round(value / maximum)
 
 true =
-  raw["version"] == "26.3" and raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 defmodule DragonArenaCheck do
   def same(a, b, _label) when a == b, do: :ok

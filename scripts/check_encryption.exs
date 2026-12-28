@@ -1,103 +1,73 @@
+# Logins ValiMC serves, for Mojang's client side to answer (EncryptionOracle), and its answers.
 alias Valimc.Protocol.Encryption
 [mode, path] = System.argv()
+hex = &Base.encode16(&1, case: :lower)
+raw = &Base.decode16!(&1, case: :lower)
+
+sizes =
+  [0, 1, 2, 3, 5, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127] ++
+    [128, 129, 255, 256, 257, 511, 512, 513, 1023, 1024, 1025, 2047, 2048, 2049, 4096, 8192]
+
+# The client's key pairs and names are the same in every run; the server's are new.
+cases =
+  for {size, i} <- Enum.with_index(sizes) do
+    {public, private} =
+      :crypto.generate_key(:ecdh, :x25519, :crypto.hash(:sha256, "client #{i}"))
+
+    name = String.slice("Player_#{i}_abcdefghijkl", 0, 3 + rem(i, 14))
+    plain = for j <- 1..size//1, into: <<>>, do: <<rem(j * 37 + i, 256)>>
+    {public, private, name, plain, rem(i, 2) == 0}
+  end
 
 if mode == "generate" do
-  pair = Encryption.generate_key_pair()
+  served =
+    for {public, private, name, plain, authenticate} <- cases do
+      offer = Encryption.offer(authenticate)
+      {_, packet} = Encryption.key_packet(offer)
+      shared = :crypto.compute_key(:ecdh, public, offer.private, :x25519)
+      keys = Encryption.derive(shared, offer.salt, authenticate, name, {offer.public, public})
+      {:ok, to_client} = Encryption.encrypt(Encryption.new(keys), plain)
+      # What the client is to write: the same stream, run the other way.
+      {:ok, to_server} =
+        Encryption.encrypt(Encryption.new(%{keys | outgoing: keys.incoming}), plain)
 
-  cases =
-    for {size, i} <-
-          Enum.with_index([
-            0,
-            1,
-            2,
-            15,
-            16,
-            17,
-            255,
-            256,
-            257,
-            4096,
-            8192,
-            3,
-            5,
-            7,
-            31,
-            32,
-            33,
-            63,
-            64,
-            65,
-            127,
-            128,
-            129,
-            511,
-            512,
-            513,
-            1023,
-            1024,
-            1025,
-            2047,
-            2048,
-            2049
-          ]) do
-      <<secret::binary-size(16), _::binary>> = :crypto.hash(:sha256, <<i::32>>)
-
-      secret =
-        case i do
-          x when x in [0, 2] -> <<0::128>>
-          x when x in [1, 31] -> :binary.copy(<<255>>, 16)
-          _ -> secret
-        end
-
-      nonce = Encryption.challenge()
-
-      plain =
-        if size == 0,
-          do: <<>>,
-          else: for(j <- 0..(size - 1), into: <<>>, do: <<rem(j * 37 + i, 256)>>)
-
-      {:ok, cipher} = Encryption.new(secret)
-      {:ok, encrypted} = Encryption.encrypt(cipher, plain)
-      {_, hello} = Encryption.hello(pair, nonce, rem(i, 2) == 0)
-
-      %{
-        public: Base.encode16(pair.encoded, case: :lower),
-        secret: Base.encode16(secret, case: :lower),
-        nonce: Base.encode16(nonce, case: :lower),
-        plaintext: Base.encode16(plain, case: :lower),
-        ciphertext: Base.encode16(encrypted, case: :lower),
-        hash: Encryption.server_hash(secret, pair.encoded),
-        hello: Base.encode16(IO.iodata_to_binary(hello), case: :lower),
-        authenticate: rem(i, 2) == 0
-      }
+      {offer,
+       %{
+         key: hex.(IO.iodata_to_binary(packet)),
+         authenticate: authenticate,
+         name: name,
+         client_private: hex.(private),
+         client_public: hex.(Encryption.encoded(public)),
+         digest: keys.digest,
+         signature: hex.(keys.signature),
+         plaintext: hex.(plain),
+         to_client: hex.(to_client),
+         to_server: hex.(to_server)
+       }}
     end
 
-  File.write!(path, JSON.encode!(cases))
-  File.write!(path <> ".private", :erlang.term_to_binary(pair))
-  IO.puts("Generated 32 synthetic encryption cases; private key stays in the temporary fixture.")
+  File.write!(path, JSON.encode!(Enum.map(served, &elem(&1, 1))))
+  File.write!(path <> ".offers", :erlang.term_to_binary(Enum.map(served, &elem(&1, 0))))
+  IO.puts("Served #{length(served)} logins")
 else
-  pair = File.read!(path <> ".private") |> :erlang.binary_to_term()
-  cases = path |> File.read!() |> JSON.decode!()
-  native = (path <> ".native") |> File.read!() |> JSON.decode!()
-  true = length(cases) == length(native) and length(cases) == 32
+  offers = File.read!(path <> ".offers") |> :erlang.binary_to_term()
+  served = path |> File.read!() |> JSON.decode!()
+  answers = (path <> ".native") |> File.read!() |> JSON.decode!()
+  true = length(answers) == length(cases)
 
-  for {c, n} <- Enum.zip(cases, native) do
-    secret = Base.decode16!(c["secret"], case: :lower)
-    nonce = Base.decode16!(c["nonce"], case: :lower)
-    body = Base.decode16!(n["response"], case: :lower)
-    {:ok, ^secret} = Encryption.accept_response(pair, nonce, body)
-    if n["hash"] != c["hash"], do: raise("Native signed hash differs")
-    {:ok, cipher} = Encryption.new(secret)
-    ciphertext = Base.decode16!(n["ciphertext"], case: :lower)
+  for {offer, mine, theirs} <- Enum.zip([offers, served, answers]) do
+    {:ok, keys} = Encryption.accept(offer, mine["name"], raw.(theirs["response"]))
+    context = Encryption.new(keys)
 
     plain =
-      for <<byte <- ciphertext>>, into: <<>> do
-        {:ok, decoded} = Encryption.decrypt(cipher, <<byte>>)
+      for <<byte <- raw.(mine["to_server"])>>, into: <<>> do
+        {:ok, decoded} = Encryption.decrypt(context, <<byte>>)
         decoded
       end
 
-    if plain != Base.decode16!(c["plaintext"], case: :lower), do: raise("Native stream differs")
+    if plain != raw.(mine["plaintext"]) or keys.digest != mine["digest"],
+      do: raise("#{mine["name"]}: the answer leads to other keys")
   end
 
-  IO.puts("PASS: 32 native RSA/DER/hello/hash/AES cases and byte-fragmented decryption.")
+  IO.puts("PASS: #{length(answers)} answers of Mojang's client accepted, and its stream read")
 end

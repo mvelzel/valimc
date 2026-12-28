@@ -44,7 +44,7 @@ public class ExperienceOrbOracle {
       new SynchedEntityData.DataValue<>(gravityAccessor.id(), gravityAccessor.serializer(), true),
       new SynchedEntityData.DataValue<>(valueAccessor.id(), valueAccessor.serializer(), value))));
     result.put("motion", new ClientboundSetEntityMotionPacket(id, velocity));
-    result.put("position", new ClientboundEntityPositionSyncPacket(id, PositionPath.of(pos), 0, 0, false));
+    result.put("position", new ClientboundEntityPositionSyncPacket(id, PositionPath.of(pos), 0, 0, 0, false));
     result.put("remove", new ClientboundRemoveEntitiesPacket(id));
     return result;
   }
@@ -109,8 +109,8 @@ public class ExperienceOrbOracle {
           var wires = new TreeMap<String,String>(); packets(row).forEach((kind, packet) -> wires.put(kind, encode(packet)));
           row.add("wires", new Gson().toJsonTree(wires)); entities.add(row);
         }
-      Files.writeString(Path.of(args[1]), new Gson().toJson(Map.of("version", "26.3", "server_sha1",
-        "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c", "splits", splits, "entities", entities)));
+      Files.writeString(Path.of(args[1]), new Gson().toJson(Map.of("version", Pin.VERSION, "server_sha1",
+        Pin.SERVER_SHA1, "splits", splits, "entities", entities)));
       System.out.println("PASS: native " + splits.size() + " XP histograms and 195 orb packets/icons generated.");
     } else {
       var raw = JsonParser.parseString(Files.readString(Path.of(args[1]))).getAsJsonObject();

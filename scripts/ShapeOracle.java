@@ -514,9 +514,9 @@ public class ShapeOracle {
     var excludedJson = new JsonArray();
     new TreeMap<>(excluded).forEach((k, v) -> { var a = new JsonArray(); a.add(k); a.add(v); excludedJson.add(a); });
     var out = new JsonObject();
-    out.addProperty("version", "26.3");
-    out.addProperty("data_version", 5023);
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    out.addProperty("version", Pin.VERSION);
+    out.addProperty("data_version", Pin.DATA_VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     out.addProperty("state_count", COUNT);
     out.add("partitions", partitions.json());
     out.add("outcomes", outcomes);

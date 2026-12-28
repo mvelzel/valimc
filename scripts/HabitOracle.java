@@ -176,8 +176,8 @@ public class HabitOracle {
         List.of(new MobAiOracle.Stand(new Vec3(2.5, 64, 3.5), "survival", null)),
         List.of(new MobAiOracle.Hit(5, 0, 0, 1.0F), new MobAiOracle.Hit(7, 0, 1, 1.0F), new MobAiOracle.Hit(9, 0, 2, 1.0F),
             new MobAiOracle.Hit(11, 0, 3, 1.0F), new MobAiOracle.Hit(30, 0, 0, 1.0F)), 160));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

@@ -15,12 +15,14 @@ import java.util.*;
 import java.util.stream.*;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.*;
-import net.minecraft.commands.synchronization.*;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.suggestions.CustomSuggestion;
+import net.minecraft.commands.suggestions.SerializableCustomSuggestion;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.registries.VanillaRegistries;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
@@ -31,7 +33,9 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.minecraft.world.flag.FeatureFlags;
 
 /**
@@ -51,6 +55,9 @@ import net.minecraft.world.flag.FeatureFlags;
  */
 public class CommandTreeOracle {
   static CommandDispatcher<CommandSourceStack> dispatcher;
+  /** The same tree as vanilla parses it, and its dispatcher. */
+  static ParseBox parser;
+  static CommandDispatcher<ParseContext> parsed;
   static HolderLookup.Provider lookup;
 
   public static void main(String[] args) throws Exception {
@@ -64,6 +71,7 @@ public class CommandTreeOracle {
     }
   }
 
+  @SuppressWarnings("unchecked")
   static void initialize() throws Exception {
     SharedConstants.tryDetectVersion();
     Bootstrap.bootStrap();
@@ -84,8 +92,15 @@ public class CommandTreeOracle {
           base.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
       for (var tags : pending) tags.apply();
     }
-    var context = CommandBuildContext.simple(lookup, FeatureFlags.DEFAULT_FLAGS);
-    dispatcher = new Commands(Commands.CommandSelection.DEDICATED, context).getDispatcher();
+    var context = CommandBuildContext.simple(FeatureFlags.DEFAULT_FLAGS);
+    var commands = new Commands(d -> {
+      Commands.registerVanillaCommands(d, Commands.CommandSelection.DEDICATED, context);
+      dispatcher = d;
+    });
+    parser = commands.parseBox();
+    var parsing = CommandBox.class.getDeclaredField("dispatcher");
+    parsing.setAccessible(true);
+    parsed = (CommandDispatcher<ParseContext>) parsing.get(parser);
   }
 
   static void write(String path, JsonElement json) throws Exception {
@@ -110,8 +125,7 @@ public class CommandTreeOracle {
     return root;
   }
 
-  static void collectPaths(CommandNode<CommandSourceStack> node, List<String> path,
-      Map<CommandNode<CommandSourceStack>, List<String>> paths) {
+  static <S> void collectPaths(CommandNode<S> node, List<String> path, Map<CommandNode<S>, List<String>> paths) {
     paths.put(node, path);
     for (var child : node.getChildren()) {
       var next = new ArrayList<>(path);
@@ -197,21 +211,26 @@ public class CommandTreeOracle {
     return out;
   }
 
+  static boolean usable(CommandNode<CommandSourceStack> node, PermissionSet permissions) {
+    return !(node.getRequirement() instanceof PermissionProviderCheck<?> check)
+        || check.<PermissionSetSupplier>cast().test(() -> permissions);
+  }
+
   static JsonObject node(CommandNode<CommandSourceStack> node, Map<CommandNode<CommandSourceStack>, List<String>> paths) {
     var out = new JsonObject();
     out.addProperty("name", node.getName());
     int level = -1;
     for (int i = 0; i < LEVELS.length; i++)
-      if (node.canUse(Commands.createCompilationContext(LEVELS[i]))) { level = i; break; }
+      if (usable(node, LEVELS[i])) { level = i; break; }
     if (level < 0) throw new AssertionError("Node usable at no permission level: " + paths.get(node));
     out.addProperty("level", level);
-    out.addProperty("restricted", !node.canUse(Commands.createCompilationContext(PermissionSet.NO_PERMISSIONS)));
+    out.addProperty("restricted", !usable(node, PermissionSet.NO_PERMISSIONS));
     out.addProperty("executable", node.getCommand() != null);
     if (node instanceof ArgumentCommandNode<CommandSourceStack, ?> argument) {
       out.addProperty("type", "argument");
       argument(out, argument.getType());
       var custom = argument.getCustomSuggestions();
-      if (custom != null) out.addProperty("suggestions", SuggestionProviders.getName(custom).toString());
+      if (custom != null) suggestions(out, CustomSuggestion.unwrapOrThrow(custom).serializable());
     } else {
       out.addProperty("type", "literal");
     }
@@ -228,18 +247,33 @@ public class CommandTreeOracle {
 
   @SuppressWarnings({"unchecked", "rawtypes"})
   static void argument(JsonObject out, ArgumentType<?> type) {
-    ArgumentTypeInfo.Template template = ArgumentTypeInfos.unpack((ArgumentType) type);
-    ArgumentTypeInfo info = template.type();
+    var argument = SerializableArgument.unwrapOrThrow(type);
+    SerializableArgument.Type info = argument.type();
     out.addProperty("parser", BuiltInRegistries.COMMAND_ARGUMENT_TYPE.getKey(info).toString());
     out.addProperty("parser_id", BuiltInRegistries.COMMAND_ARGUMENT_TYPE.getId(info));
-    var properties = new JsonObject();
-    info.serializeToJson(template, properties);
+    var properties = ((com.mojang.serialization.Codec<Object>) info.codec().codec()).encodeStart(com.mojang.serialization.JsonOps.INSTANCE, argument).getOrThrow().getAsJsonObject();
     if (!properties.isEmpty()) out.add("properties", properties);
-    var buffer = new FriendlyByteBuf(Unpooled.buffer());
-    info.serializeToNetwork(template, buffer);
+    out.addProperty("bytes", bytes(info.streamCodec(), argument));
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  static void suggestions(JsonObject out, SerializableCustomSuggestion suggestion) {
+    SerializableCustomSuggestion.Type type = suggestion.type();
+    out.addProperty("suggestions", BuiltInRegistries.COMMAND_SUGGESTION_TYPE.getKey(type).toString());
+    out.addProperty("suggestions_id", BuiltInRegistries.COMMAND_SUGGESTION_TYPE.getId(type));
+    out.addProperty("suggestions_bytes", bytes(type.streamCodec(), suggestion));
+  }
+
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  static String bytes(net.minecraft.network.codec.StreamCodec codec, Object value) {
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), access());
+    codec.encode(buffer, value);
     var bytes = new byte[buffer.readableBytes()];
     buffer.readBytes(bytes);
-    out.addProperty("bytes", HexFormat.of().formatHex(bytes));
+    return HexFormat.of().formatHex(bytes);
+  }
+
+  static RegistryAccess access() { return RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY); 
   }
 
   // ---- parse cases ----
@@ -361,10 +395,10 @@ public class CommandTreeOracle {
     var covered = new HashMap<Integer, Set<String>>();
     for (int level : new int[]{0, 4}) {
       var payload = HexFormat.of().parseHex(Files.readString(graphs.resolve("graph-" + level + ".hex")).strip());
-      var buffer = new FriendlyByteBuf(Unpooled.wrappedBuffer(payload));
+      var buffer = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(payload), access());
       var packet = ClientboundCommandsPacket.STREAM_CODEC.decode(buffer);
       if (buffer.isReadable()) throw new AssertionError("Trailing graph bytes at level " + level);
-      var root = packet.getRoot(CommandBuildContext.simple(lookup, FeatureFlags.DEFAULT_FLAGS), new Builder());
+      var root = packet.getRoot(new Builder());
       nodes += compareChildren(root, expectedTree, level, "");
       var paths = new HashSet<String>();
       collect(root, "", paths);
@@ -377,8 +411,8 @@ public class CommandTreeOracle {
     if (suggestionBuffer.isReadable() || suggestions.id() != 7 || !texts.equals(List.of("minecraft:night", "minecraft:noon"))
         || suggestions.toSuggestions().getRange().getStart() != 10 || suggestions.toSuggestions().getRange().getEnd() != 11)
       throw new AssertionError("Suggestion packet differs: " + texts);
-    var vanillaPaths = new IdentityHashMap<CommandNode<CommandSourceStack>, List<String>>();
-    collectPaths(dispatcher.getRoot(), List.of(), vanillaPaths);
+    var vanillaPaths = new IdentityHashMap<CommandNode<ParseContext>, List<String>>();
+    collectPaths(parsed.getRoot(), List.of(), vanillaPaths);
     int outside = 0, unsupported = 0;
     int compared = 0;
     for (var element : results) {
@@ -392,10 +426,10 @@ public class CommandTreeOracle {
       }
       var expected = vanillaOutcome(input, level);
       boolean inside = true;
-      for (var context = dispatcher.parse(Commands.trimOptionalPrefix(input), Commands.createCompilationContext(LEVELS[level])).getContext();
+      for (var context = results(parse(Commands.trimOptionalPrefix(input), level)).getContext();
            context != null; context = context.getChild())
-        for (var parsed : context.getNodes())
-          if (!covered.get(level).contains("/" + String.join("/", vanillaPaths.get(parsed.getNode())))) inside = false;
+        for (var node : context.getNodes())
+          if (!covered.get(level).contains("/" + String.join("/", vanillaPaths.get(node.getNode())))) inside = false;
       if (!inside) {
         if (!result.has("messages")) throw new AssertionError("ValiMC executes /" + input + " outside its graph");
         outside++;
@@ -466,8 +500,7 @@ public class CommandTreeOracle {
         for (var command : List.of(child.getChild("health"), child.getChild("processes"),
               child.getChild("tickmonitor"), profiler.getChild("start"))) {
           if (!(command.getChild("options") instanceof ArgumentCommandNode<Object, ?> options)
-              || !(options.getType() instanceof com.mojang.brigadier.arguments.StringArgumentType strings)
-              || strings.getType() != com.mojang.brigadier.arguments.StringArgumentType.StringType.GREEDY_PHRASE)
+              || !(SerializableArgument.unwrapOrThrow(options.getType()) instanceof net.minecraft.commands.arguments.StringArgument.Greedy))
             throw new AssertionError("Profiler option codec differs at " + command.getName());
         }
         count++;
@@ -486,10 +519,10 @@ public class CommandTreeOracle {
       if (child instanceof ArgumentCommandNode<Object, ?> argument) {
         argument(shape, argument.getType());
         if (argument.getCustomSuggestions() != null)
-          shape.addProperty("suggestions", ((Suggesting) argument.getCustomSuggestions()).id.toString());
+          suggestions(shape, ((Suggesting) argument.getCustomSuggestions()).suggestion);
       }
       shape.addProperty("restricted", Builder.restricted.contains(child));
-      for (var key : List.of("type", "parser", "parser_id", "properties", "bytes", "suggestions", "restricted"))
+      for (var key : List.of("type", "parser", "parser_id", "properties", "bytes", "suggestions", "suggestions_id", "suggestions_bytes", "restricted"))
         if (!Objects.equals(shape.get(key), vanilla.get(key)))
           throw new AssertionError("Node " + here + " differs in " + key + ": vanilla " + vanilla.get(key) + ", valimc " + shape.get(key));
       if (child.getCommand() != null && !vanilla.get("executable").getAsBoolean())
@@ -510,7 +543,7 @@ public class CommandTreeOracle {
     return count;
   }
 
-  record Suggesting(Identifier id) implements com.mojang.brigadier.suggestion.SuggestionProvider<Object> {
+  record Suggesting(SerializableCustomSuggestion suggestion) implements com.mojang.brigadier.suggestion.SuggestionProvider<Object> {
     public java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> getSuggestions(
         CommandContext<Object> c, com.mojang.brigadier.suggestion.SuggestionsBuilder b) {
       return b.buildFuture();
@@ -523,9 +556,9 @@ public class CommandTreeOracle {
 
     public ArgumentBuilder<Object, ?> createLiteral(String name) { return new Tracked<>(LiteralArgumentBuilder.literal(name)); }
 
-    public ArgumentBuilder<Object, ?> createArgument(String name, ArgumentType<?> type, Identifier suggestion) {
+    public ArgumentBuilder<Object, ?> createArgument(String name, ArgumentType<?> type, CustomSuggestion suggestion) {
       var builder = RequiredArgumentBuilder.<Object, Object>argument(name, (ArgumentType<Object>) type);
-      if (suggestion != null) builder.suggests(new Suggesting(suggestion));
+      if (suggestion != null) builder.suggests(new Suggesting(suggestion.serializable()));
       return new Tracked<>(builder);
     }
 
@@ -564,6 +597,19 @@ public class CommandTreeOracle {
 
   // ---- vanilla parse outcome ----
 
+  /** As a server parses a player's command: with its registries, selectors by permission. */
+  static ParseBox.Result parse(String command, int level) {
+    return parser.parse(command, new ParseContext.Simple(LEVELS[level], lookup, FeatureFlags.DEFAULT_FLAGS,
+        net.minecraft.commands.arguments.ValidationWrapper.Provider.IMMEDIATE));
+  }
+
+  @SuppressWarnings("unchecked")
+  static ParseResults<ParseContext> results(ParseBox.Result result) throws Exception {
+    var field = ParseBox.Result.class.getDeclaredField("parseResults");
+    field.setAccessible(true);
+    return (ParseResults<ParseContext>) field.get(result);
+  }
+
   static JsonObject vanillaOutcome(String input, int level) throws Exception {
     var messages = new ArrayList<Component>();
     CommandSource capture = new CommandSource() {
@@ -572,16 +618,18 @@ public class CommandTreeOracle {
       public boolean acceptsFailure() { return true; }
       public boolean shouldInformAdmins() { return false; }
     };
-    var source = Commands.createCompilationContext(LEVELS[level]).withSource(capture);
+    var source = new CommandSourceStack(capture, net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec2.ZERO, null,
+        LEVELS[level], net.minecraft.network.chat.CommonComponents.EMPTY, null);
     String command = Commands.trimOptionalPrefix(input);
-    ParseResults<CommandSourceStack> parse = dispatcher.parse(command, source);
-    Method finish = Commands.class.getDeclaredMethod("finishParsing", ParseResults.class, String.class, CommandSourceStack.class);
+    var result = parse(command, level);
+    var parse = results(result);
+    Method finish = Commands.class.getDeclaredMethod("finishParsing", ParseBox.Result.class, CommandSourceStack.class);
     finish.setAccessible(true);
-    var chain = finish.invoke(null, parse, command, source);
+    var chain = finish.invoke(null, result, source);
     var out = new JsonObject();
     if (chain != null) {
       var path = new JsonArray();
-      CommandContext<CommandSourceStack> last = null;
+      CommandContext<ParseContext> last = null;
       for (var context = parse.getContext().build(command); context != null; context = context.getChild()) {
         var names = context.getNodes().stream().map(n -> n.getNode().getName()).collect(Collectors.joining(" "));
         path.add(names);
@@ -605,12 +653,12 @@ public class CommandTreeOracle {
     return out;
   }
 
-  static List<String> argumentNames(CommandContextBuilder<CommandSourceStack> context) {
+  static List<String> argumentNames(CommandContextBuilder<ParseContext> context) {
     while (context.getChild() != null) context = context.getChild();
     return context.getArguments().keySet().stream().sorted().toList();
   }
 
-  static String argumentText(CommandContextBuilder<CommandSourceStack> context, String name, String input) {
+  static String argumentText(CommandContextBuilder<ParseContext> context, String name, String input) {
     while (context.getChild() != null) context = context.getChild();
     return context.getArguments().get(name).getRange().get(input);
   }

@@ -109,11 +109,11 @@ public class AdvancementsPlayOracle {
     @Override public StructureStart getStructureWithPieceAt(BlockPos pos, HolderSet<Structure> wanted) { return found(structure != null && wanted.contains(structure)); }
   }
   static StructureStart started;
-  static StructureStart found(boolean there) { return there ? started : StructureStart.INVALID_START; }
+  static StructureStart found(boolean there) { return there ? started : null; }
 
   static class World extends ServerLevel {
     ServerScoreboard board;
-    World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    World() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public MinecraftServer getServer() { return server; }
     @Override public ServerScoreboard getScoreboard() { return board; }
     @Override public GameRules getGameRules() { return rules; }

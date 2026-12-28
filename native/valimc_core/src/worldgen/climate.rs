@@ -25,8 +25,9 @@ pub struct Parameter {
 }
 
 impl Parameter {
+    /// The minimum is in the range, the maximum just outside it.
     fn distance(&self, target: i64) -> i64 {
-        let above = target.wrapping_sub(self.max);
+        let above = target.wrapping_sub(self.max).wrapping_add(1);
         let below = self.min.wrapping_sub(target);
         if above > 0 { above } else { below.max(0) }
     }
@@ -96,7 +97,7 @@ impl Bounds {
         let mut totals = [0i64; LANES];
         for ((min, max), &t) in self.min.iter().zip(&self.max).zip(target) {
             for lane in 0..LANES {
-                let d = (t - max[lane]).max(min[lane] - t).max(0) as i64;
+                let d = (t - max[lane] + 1).max(min[lane] - t).max(0) as i64;
                 totals[lane] = totals[lane].wrapping_add(d * d);
             }
         }
@@ -412,18 +413,19 @@ mod tests {
     #[test]
     fn finds_the_closest_and_keeps_ties_with_the_last_result() {
         let points: Vec<(Space, u16)> = (0..100)
-            .map(|i| (point((i * 100, i * 100 + 100), 0), i as u16))
+            .map(|i| (point((i * 100, i * 100 + 150), 0), i as u16))
             .collect();
         let list = ParameterList::new((0..100).map(|i| format!("b{i}")).collect(), points).unwrap();
         let mut last: Option<usize> = None;
-        assert_eq!(list.find(&[250, 0, 0, 0, 0, 0], &mut last), 2);
+        assert_eq!(list.find(&[270, 0, 0, 0, 0, 0], &mut last), 2);
         assert_eq!(list.find(&[-5000, 0, 0, 0, 0, 0], &mut last), 0);
-        // 200 lies in both [100, 200] and [200, 300]; the last result wins.
+        // 249 lies in both [100, 250) and [200, 350); the last result wins.
         let mut from_one = Some(list.leaves[1]);
-        assert_eq!(list.find(&[200, 0, 0, 0, 0, 0], &mut from_one), 1);
+        assert_eq!(list.find(&[249, 0, 0, 0, 0, 0], &mut from_one), 1);
         let mut from_two = Some(list.leaves[2]);
-        assert_eq!(list.find(&[200, 0, 0, 0, 0, 0], &mut from_two), 2);
-        assert_eq!(list.closest_biomes(&[200, 0, 0, 0, 0, 0]), vec![1, 2]);
+        assert_eq!(list.find(&[249, 0, 0, 0, 0, 0], &mut from_two), 2);
+        assert_eq!(list.closest_biomes(&[249, 0, 0, 0, 0, 0]), vec![1, 2]);
+        assert_eq!(list.closest_biomes(&[250, 0, 0, 0, 0, 0]), vec![2]);
     }
 
     #[test]

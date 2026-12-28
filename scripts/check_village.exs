@@ -576,7 +576,6 @@ checked =
               border: nil,
               knots: [],
               wet: false,
-              zoom_seed: 0,
               tops: tops,
               no_chunks: true,
               dimension: :"minecraft:overworld",

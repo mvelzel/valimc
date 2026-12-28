@@ -33,7 +33,7 @@ public class BeaconOracle {
 
   static class Level extends ServerLevel {
     Map<BlockPos,BlockState> blocks; long time; List<P> players; List<String> sounds; AABB seen;
-    private Level() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    private Level() { super(null,null,null,null,null,null, List.of(),false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public int getHeight(Heightmap.Types type, int x, int z) {
       int top = MIN;

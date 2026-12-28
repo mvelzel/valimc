@@ -11,7 +11,7 @@ import net.minecraft.util.RandomSource;
 /** Original native item-launch observations; world ID allocation is controlled. */
 public class ItemDropOracle {
  static class World extends ServerLevel {
-  private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  private World(){super(null,null,null,null,null,null, List.of(),false);}
   public int getNextEntityId(){return 1;}
  }
  static class Probe extends Player {

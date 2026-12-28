@@ -21,7 +21,7 @@ stack = fn
     %ItemStack{item_id: id, count: count, components: components}
 end
 
-unless facts["version"] == "26.3" and facts["menu_type"] == 12 and
+unless facts["version"] == Valimc.Data.Version.minecraft() and facts["menu_type"] == 12 and
          facts["container_id"] == 17 and length(facts["slots"]) == 46 and
          length(facts["cleanup"]) == 24,
        do: raise("Incomplete table menu observations")

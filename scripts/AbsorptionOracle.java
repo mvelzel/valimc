@@ -20,7 +20,7 @@ public class AbsorptionOracle {
     private Body(){super(null,null);}
     public GameType gameMode(){return GameType.SURVIVAL;}
     public ServerLevel level(){return world;}
-    public boolean canBeAffected(MobEffectInstance effect){return true;}
+    
     public void sendEffectToPassengers(MobEffectInstance effect){}
     public void onSyncedDataUpdated(EntityDataAccessor<?> accessor){}
     void refreshMaximum(){onAttributeUpdated(Attributes.MAX_ABSORPTION);}

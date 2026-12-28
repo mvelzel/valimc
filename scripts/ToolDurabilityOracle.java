@@ -32,7 +32,7 @@ public class ToolDurabilityOracle {
   }
   private static class ProbeLevel extends ServerLevel {
     ProbeServer server; RandomSource random;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public MinecraftServer getServer(){return server;}
     public RandomSource getRandom(){return random;}
   }

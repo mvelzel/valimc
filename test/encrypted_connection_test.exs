@@ -2,9 +2,8 @@ defmodule Valimc.EncryptedConnectionTest do
   use ExUnit.Case, async: false
   @moduletag :tcp
   alias Valimc.TestClient, as: Client
-  alias Valimc.Protocol.{Data, Encryption, Wire}
-  alias Valimc.Net.{LoginJobs, LoginKeys}
   alias Valimc.Player.PlayerList
+  alias Valimc.Protocol.{Data, Wire}
 
   setup do
     previous = Valimc.config(:encrypt_login)
@@ -13,245 +12,77 @@ defmodule Valimc.EncryptedConnectionTest do
     :ok
   end
 
-  defp eventually(fun, _budget \\ nil) do
-    Valimc.TestWait.until(fun)
-    :ok
+  defp gone(pid, name) do
+    Valimc.TestWait.until(fn -> not Process.alive?(pid) end)
+    assert_no_lease(pid, name)
   end
-
-  defp begin(name) do
-    client = Client.begin_login(name)
-    {payload, client} = Client.await(client, :login, "hello")
-    {"", payload} = Wire.take_string(payload, 20)
-    {size, payload} = Wire.take_varint(payload)
-    <<encoded::binary-size(^size), payload::binary>> = payload
-    {4, <<nonce::binary-size(4), 0>>} = Wire.take_varint(payload)
-    pair = LoginKeys.pair()
-    assert encoded == pair.encoded
-    secret = :crypto.strong_rand_bytes(16)
-    {client, pair, nonce, secret}
-  end
-
-  defp response(pair, nonce, secret) do
-    for value <- [secret, nonce], into: <<>> do
-      encrypted =
-        :crypto.public_encrypt(:rsa, value, pair.public, rsa_padding: :rsa_pkcs1_padding)
-
-      IO.iodata_to_binary([Wire.varint(byte_size(encrypted)), encrypted])
-    end
-  end
-
-  defp owner(name), do: Client.connection(name)
 
   defp assert_no_lease(pid, name) do
     assert PlayerList.get(pid) == :error
-    assert Registry.lookup(Valimc.PlayerRegistry, Valimc.Data.UUID.offline(name)) == []
+
+    Valimc.TestWait.until(fn ->
+      Registry.lookup(Valimc.PlayerRegistry, Valimc.Data.UUID.offline(name)) == []
+    end)
   end
 
-  test "fragmented plaintext key response, encrypted configuration/chunks/commands and independent peer" do
+  defp login(name) do
+    {client, answer, keys} = Client.begin_key(name)
+    client = client |> Client.send_packet(:login, "key", answer) |> Client.encrypt(keys)
+    Client.login_session(client, name)
+  end
+
+  test "an answer in pieces, then encrypted configuration, chunks and commands beside a peer" do
     name = "EncryptedOne"
-    {client, pair, nonce, secret} = begin(name)
-    pid = owner(name)
+    {client, answer, keys} = Client.begin_key(name)
+    pid = Client.connection(name)
     assert_no_lease(pid, name)
-    body = response(pair, nonce, secret)
-
-    keyframe =
-      Wire.frame(Data.id(:login, :serverbound, "key"), body, nil) |> IO.iodata_to_binary()
-
-    for <<byte <- keyframe>>, do: :ok = :gen_tcp.send(client.socket, <<byte>>)
-    {:ok, cipher} = Encryption.new(secret)
-    {uuid, client} = Client.login_session(Map.put(client, :cipher, cipher), name)
+    frame = IO.iodata_to_binary(Wire.frame(Data.id(:login, :serverbound, "key"), answer, nil))
+    for <<byte <- frame>>, do: :ok = :gen_tcp.send(client.socket, <<byte>>)
+    {uuid, client} = Client.login_session(Client.encrypt(client, keys), name)
     client = Client.load_world(client)
     assert uuid == Valimc.Data.UUID.offline(name)
     assert Valimc.TestConn.state(pid).cipher.owner == pid
+    {_uuid, peer} = login("EncryptedTwo")
     client = Client.send_packet(client, :play, "chat_command", Wire.string("stats"))
     {body, client} = Client.await_stats(client)
     assert byte_size(body) > 0
-    {peer, pair, nonce, secret} = begin("EncryptedTwo")
-    peer = Client.send_packet(peer, :login, "key", response(pair, nonce, secret))
-    {:ok, cipher} = Encryption.new(secret)
-    {_uuid, peer} = Client.login_session(Map.put(peer, :cipher, cipher), "EncryptedTwo")
     Client.close(peer)
     Client.close(client)
   end
 
-  test "wrong challenge and unsolicited key reject before acquiring a lease" do
+  test "a wrong, unasked or repeated answer ends the login without a lease" do
     name = "BadEncryption"
-    {client, pair, nonce, secret} = begin(name)
-    pid = owner(name)
-    <<first, rest::binary>> = nonce
-    bad = response(pair, <<Bitwise.bxor(first, 1), rest::binary>>, secret)
-    client = Client.send_packet(client, :login, "key", bad)
-    {_body, _} = Client.await(client, :login, "login_disconnect")
-    eventually(fn -> not Process.alive?(pid) end)
-    assert_no_lease(pid, name)
-    Client.close(client)
-    client = Client.connect()
+    {client, answer, _keys} = Client.begin_key(name)
+    pid = Client.connection(name)
+    <<start::binary-size(byte_size(^answer) - 1), last>> = answer
 
     client =
-      Client.send_packet(client, :handshake, "intention", [
-        Wire.varint(777),
-        Wire.string("localhost"),
-        <<25565::16>>,
-        <<2>>
-      ])
+      Client.send_packet(client, :login, "key", <<start::binary, Bitwise.bxor(last, 1)>>)
 
-    client = Client.send_packet(client, :login, "key", bad)
+    {_body, _} = Client.await(client, :login, "login_disconnect")
+    gone(pid, name)
+    Client.close(client)
+
+    client = Client.connect()
+
+    Client.send_packet(client, :handshake, "intention", [
+      Wire.varint(Valimc.protocol_version()),
+      Wire.string("localhost"),
+      <<25565::16, 2>>
+    ])
+
+    client = Client.send_packet(client, :login, "key", answer)
     {_body, _} = Client.await(client, :login, "login_disconnect")
     Client.close(client)
 
-    {client, pair, nonce, secret} = begin("CryptoReplay")
-    pid = owner("CryptoReplay")
-    body = response(pair, nonce, secret)
-    client = Client.send_packet(client, :login, "key", body)
-    {:ok, cipher} = Encryption.new(secret)
-    client = Map.put(client, :cipher, cipher)
-    {compression, client} = Client.await(client, :login, "login_compression")
-    {threshold, <<>>} = Wire.take_varint(compression)
-    client = %{client | threshold: threshold}
-    {_body, client} = Client.await(client, :login, "login_finished")
-    client = Client.send_packet(client, :login, "key", body)
+    name = "CryptoReplay"
+    {client, answer, _keys} = Client.begin_key(name)
+    pid = Client.connection(name)
+    client = Client.send_packet(client, :login, "key", answer)
+    {<<1>>, client} = Client.await(client, :login, "apply_options")
+    client = Client.send_packet(client, :login, "key", answer)
     {_body, _} = Client.await(client, :login, "login_disconnect")
-    eventually(fn -> not Process.alive?(pid) end)
-
-    eventually(fn ->
-      Registry.lookup(Valimc.PlayerRegistry, Valimc.Data.UUID.offline("CryptoReplay")) == []
-    end)
-
+    gone(pid, name)
     Client.close(client)
-  end
-
-  test "bounded pool saturation rejects an extra login, then releases capacity" do
-    pair = LoginKeys.pair()
-    nonce = Encryption.challenge()
-    body = response(pair, nonce, <<0::128>>)
-    limit = :sys.get_state(LoginJobs.pool(:key)).limit
-
-    jobs =
-      for _ <- 1..limit do
-        assert {:ok, job} = LoginJobs.key_exchange(self(), make_ref(), pair, nonce, body)
-        job
-      end
-
-    try do
-      name = "CryptoBusy"
-      {client, pair, nonce, secret} = begin(name)
-      pid = owner(name)
-      client = Client.send_packet(client, :login, "key", response(pair, nonce, secret))
-      {_body, _} = Client.await(client, :login, "login_disconnect")
-      eventually(fn -> not Process.alive?(pid) end)
-      assert_no_lease(pid, name)
-      Client.close(client)
-    after
-      for job <- jobs do
-        Process.demonitor(job.monitor, [:flush])
-        LoginJobs.cancel(job)
-      end
-    end
-
-    eventually(fn -> map_size(:sys.get_state(LoginJobs.pool(:key)).jobs) == 0 end)
-  end
-
-  test "pending deadline, late valid results and stale messages cannot grant a lease" do
-    for {name, late} <- [{"CryptoDeadline", false}, {"CryptoLate", true}] do
-      {client, pair, nonce, secret} = begin(name)
-      pid = owner(name)
-      body = response(pair, nonce, secret)
-
-      Valimc.TestConn.replace(pid, fn state ->
-        token = make_ref()
-        {:ok, job} = LoginJobs.key_exchange(self(), token, pair, nonce, body)
-        deadline = System.monotonic_time(:millisecond) + if(late, do: -1, else: 100)
-        timer = Process.send_after(self(), {:key_deadline, token}, if(late, do: 5000, else: 100))
-        if late, do: LoginJobs.activate(job)
-
-        %{
-          state
-          | step: :key_job,
-            key_pair: nil,
-            key_challenge: nil,
-            key_job: Map.merge(job, %{deadline: deadline, timer: timer})
-        }
-      end)
-
-      send(pid, {:key_deadline, make_ref()})
-      send(pid, {:key_verified, self(), make_ref(), {:ok, secret}})
-      {_body, _} = Client.await(client, :login, "login_disconnect")
-      eventually(fn -> not Process.alive?(pid) end)
-      assert_no_lease(pid, name)
-      Client.close(client)
-    end
-
-    eventually(fn -> map_size(:sys.get_state(LoginJobs.pool(:key)).jobs) == 0 end)
-  end
-
-  test "stalled admission is bounded and existing encrypted gameplay remains responsive" do
-    name = "CryptoLive"
-    {live, pair, nonce, secret} = begin(name)
-    live = Client.send_packet(live, :login, "key", response(pair, nonce, secret))
-    {:ok, cipher} = Encryption.new(secret)
-    {_uuid, live} = Client.login_session(Map.put(live, :cipher, cipher), name)
-    live = Client.load_world(live)
-    {client, pair, nonce, secret} = begin("AdmissionWait")
-    pid = owner("AdmissionWait")
-    # A short admission wait keeps the stalled login's rejection quick.
-    previous = Valimc.config(:admission_call_ms)
-    Application.put_env(:valimc, :admission_call_ms, 50)
-    on_exit(fn -> Application.put_env(:valimc, :admission_call_ms, previous) end)
-    :sys.suspend(LoginJobs.pool(:key))
-
-    try do
-      client = Client.send_packet(client, :login, "key", response(pair, nonce, secret))
-      live = Client.send_packet(live, :play, "chat_command", Wire.string("stats"))
-      {body, _} = Client.await_stats(live)
-      assert byte_size(body) > 0
-      {_body, _} = Client.await(client, :login, "login_disconnect")
-      eventually(fn -> not Process.alive?(pid) end)
-      assert_no_lease(pid, "AdmissionWait")
-    after
-      :sys.resume(LoginJobs.pool(:key))
-      Client.close(client)
-      Client.close(live)
-    end
-
-    eventually(fn -> map_size(:sys.get_state(LoginJobs.pool(:key)).jobs) == 0 end)
-  end
-end
-
-defmodule Valimc.KeyExchangeTest do
-  # Socket-free, but the key-exchange pool is global.
-  use ExUnit.Case, async: false
-  alias Valimc.Protocol.{Encryption, Wire}
-  alias Valimc.Net.{LoginJobs, LoginKeys}
-
-  defp response(pair, nonce, secret) do
-    for value <- [secret, nonce], into: <<>> do
-      encrypted =
-        :crypto.public_encrypt(:rsa, value, pair.public, rsa_padding: :rsa_pkcs1_padding)
-
-      IO.iodata_to_binary([Wire.varint(byte_size(encrypted)), encrypted])
-    end
-  end
-
-  test "abrupt admission-owner death reclaims dormant workers without relying on terminate" do
-    parent = self()
-    pair = LoginKeys.pair()
-    nonce = Encryption.challenge()
-    body = response(pair, nonce, <<0::128>>)
-
-    caller =
-      spawn(fn ->
-        {:ok, job} = LoginJobs.key_exchange(self(), make_ref(), pair, nonce, body)
-        send(parent, {:dormant_worker, job.pid})
-
-        receive do
-          :finish -> :ok
-        end
-      end)
-
-    assert_receive {:dormant_worker, worker}
-    ref = Process.monitor(worker)
-    Process.exit(caller, :kill)
-    assert_receive {:DOWN, ^ref, :process, ^worker, :killed}
-    Valimc.TestWait.until(fn -> map_size(:sys.get_state(LoginJobs.pool(:key)).jobs) == 0 end)
   end
 end

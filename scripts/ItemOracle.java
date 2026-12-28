@@ -104,7 +104,7 @@ public class ItemOracle {
         }
       }
       if (fixtures.size() != cases.size()) throw new AssertionError("Missing fixture");
-      System.out.println("PASS: Mojang 26.3 decoded " + cases.size() + " Elixir stack cases in both ordinary and delimited formats.");
+      System.out.println("PASS: Mojang decoded " + cases.size() + " Elixir stack cases in both ordinary and delimited formats.");
       var textBuf = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(
         Files.readAllBytes(Path.of(args[1] + ".text.bin"))), registries);
       try {

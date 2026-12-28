@@ -413,7 +413,7 @@ pub fn under([x, y, z]: [f64; 3]) -> [i32; 3] {
 /// `playBlockFallSound` on block `state`, not air.
 fn thud(rules: &Rules, ty: Type, mob: &NativeMob, state: Option<u16>) -> Option<Event> {
     let sound = rules.facts.ai.step(rules.facts.blocks.block_id(state?)?)?;
-    if sound.liquid {
+    if sound.liquid || sound.fall < 0 {
         return None;
     }
     Some(Event::Cue(Cue::Sound(Noise {

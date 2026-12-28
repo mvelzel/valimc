@@ -1,5 +1,5 @@
 defmodule Valimc.World.Chunk do
-  @moduledoc "Deterministic flat terrain and 26.3 paletted sections; sparse persisted edits."
+  @moduledoc "Deterministic flat terrain and paletted sections; sparse persisted edits."
   alias Valimc.Data.Grid
   import Bitwise
   alias Valimc.Protocol.{Data, Packets, Wire}

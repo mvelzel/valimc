@@ -32,7 +32,7 @@ pub mod types {
     pub const OPEN: u8 = 1;
     pub const WALKABLE: u8 = 2;
     pub const WALKABLE_DOOR: u8 = 3;
-    pub const TRAPDOOR: u8 = 4;
+    pub const DROP_DOWN: u8 = 4;
     pub const POWDER_SNOW: u8 = 5;
     pub const ON_TOP_OF_POWDER_SNOW: u8 = 6;
     pub const FENCE: u8 = 7;
@@ -50,10 +50,10 @@ pub mod types {
     pub const DOOR_IRON_CLOSED: u8 = 19;
     pub const BREACH: u8 = 20;
     pub const LEAVES: u8 = 21;
-    pub const STICKY_HONEY: u8 = 22;
-    pub const COCOA: u8 = 23;
+    pub const STICKY: u8 = 22;
+    pub const AVOID_IN_AIR: u8 = 23;
     pub const DAMAGE_CAUTIOUS: u8 = 24;
-    pub const ON_TOP_OF_TRAPDOOR: u8 = 25;
+    pub const ON_TOP_OF_DROP_DOWN: u8 = 25;
     pub const BIG_MOBS_CLOSE_TO_DANGER: u8 = 26;
     pub const COUNT: usize = 27;
 }
@@ -332,10 +332,10 @@ impl<'a> Level<'a> {
                 OPEN | types::WATER | LAVA | WALKABLE => OPEN,
                 FIRE => FIRE,
                 DAMAGING => DAMAGING,
-                STICKY_HONEY => STICKY_HONEY,
+                STICKY => STICKY,
                 POWDER_SNOW => ON_TOP_OF_POWDER_SNOW,
                 DAMAGE_CAUTIOUS => DAMAGE_CAUTIOUS,
-                TRAPDOOR => ON_TOP_OF_TRAPDOOR,
+                DROP_DOWN => ON_TOP_OF_DROP_DOWN,
                 _ => self.neighbours(x, y, z, WALKABLE),
             }
         } else {

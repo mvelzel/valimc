@@ -37,7 +37,7 @@ public class WeatherOracle {
     public DedicatedPlayerList getPlayerList(){return players;}
   }
   private static class ProbeLevel extends ServerLevel {
-    ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public WeatherData getWeatherData(){return weather;}
     public GameRules getGameRules(){return rules;}
     public boolean canHaveWeather(){return enabled;}

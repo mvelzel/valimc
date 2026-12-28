@@ -27,7 +27,7 @@ public class ChestOpeningOracle {
   }
   static class World extends ServerLevel {
     BlockState state,cover,filler;BlockPos root;ChestBlockEntity chest;EnderChestBlockEntity ender;boolean present;ProbeCat cat;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){return pos.equals(root)?state:pos.equals(root.above())?cover:filler;}
     public BlockEntity getBlockEntity(BlockPos pos){return present&&pos.equals(root)?(ender!=null?ender:chest):null;}
     @SuppressWarnings("unchecked") public <T extends Entity> List<T> getEntitiesOfClass(Class<T> type,AABB box){return cat==null||type!=Cat.class?List.of():List.of((T)cat);}
@@ -97,7 +97,7 @@ public class ChestOpeningOracle {
     world.cover=Blocks.AIR.defaultBlockState();world.cat=(ProbeCat)u.allocateInstance(ProbeCat.class);world.cat.sitting=true;opener.opened=0;
     use.invoke(Blocks.ENDER_CHEST,enderState,world,BlockPos.ZERO,opener,hit);
     boolean enderCat=opener.opened==1;
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.addProperty("cover_contexts",checked);out.add("covers",covers);out.add("contexts",contexts);out.add("ender_covers",enderCovers);out.addProperty("ender_sitting_cat_opens",enderCat);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.addProperty("cover_contexts",checked);out.add("covers",covers);out.add("contexts",contexts);out.add("ender_covers",enderCovers);out.addProperty("ender_sitting_cat_opens",enderCat);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+covers.size()+" native above-block states/"+checked+" position-neighbor contexts and "+contexts.size()+" single-chest entity/cat contexts, "+enderCovers.size()+" ender chest covers; dispatch/locks/loot/menu mutation excluded.");
   }

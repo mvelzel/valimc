@@ -153,16 +153,18 @@ public final class ServerSettingsOracle {
       byte[] icon = i % 3 == 0 ? new byte[RANDOM.nextInt(200)] : null;
       if (icon != null) RANDOM.nextBytes(icon);
       boolean signed = RANDOM.nextBoolean();
+      String contact = i % 4 == 0 ? "https://example.org/" + i : null;
       var status = new ServerStatus(
           Component.nullToEmpty(motd), Optional.of(new ServerStatus.Players(max, online, sample)),
           Optional.of(ServerStatus.Version.current()),
-          Optional.ofNullable(icon).map(ServerStatus.Favicon::new), signed);
+          Optional.ofNullable(icon).map(ServerStatus.Favicon::new), signed, Optional.ofNullable(contact));
       row.addProperty("motd", motd);
       row.addProperty("max", max);
       row.addProperty("online", online);
       row.add("players", players);
       if (icon != null) row.addProperty("icon", HEX.formatHex(icon));
       row.addProperty("signed", signed);
+      if (contact != null) row.addProperty("contact", contact);
       row.add("status", ServerStatus.CODEC.encodeStart(JsonOps.INSTANCE, status).getOrThrow());
       rows.add(row);
     }
@@ -216,7 +218,8 @@ public final class ServerSettingsOracle {
         @Override public String getServerVersion() { return SharedConstants.getCurrentVersion().name(); }
         @Override public int getPlayerCount() { return online; }
         @Override public int getMaxPlayers() { return max; }
-      }));
+        @Override public boolean acceptsConnection(net.minecraft.network.Connection connection, net.minecraft.network.ServerConnectionDetails details) { return true; }
+      }, null));
       channel.writeInbound(in);
       ByteBuf reply = channel.readOutbound();
       if (reply != null) row.addProperty("reply", HEX.formatHex(ByteBufUtil.getBytes(reply)));

@@ -365,8 +365,8 @@ public class MobAiOracle {
     // A swing (`ClientboundAnimatePacket`) is recorded as the entity's event.
     public void sendToTrackingPlayers(Entity e, net.minecraft.network.protocol.Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener> packet) {
       if (packet instanceof net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket t) {
-        for (var m : level.entities) if (m.getId() == t.getPlayerId()) {
-          var o = new JsonObject(); o.addProperty("take", t.getAmount()); level.sounds.computeIfAbsent(m, k -> new ArrayList<>()).add(o);
+        for (var m : level.entities) if (m.getId() == t.playerId()) {
+          var o = new JsonObject(); o.addProperty("take", t.amount()); level.sounds.computeIfAbsent(m, k -> new ArrayList<>()).add(o);
         }
       }
       // A lead's entity link (VMC-043c3): `[source, dest]`.
@@ -392,7 +392,7 @@ public class MobAiOracle {
     NoStructures() { super(null, null, null); }
     public net.minecraft.world.level.levelgen.structure.StructureStart getStructureWithPieceAt(BlockPos p,
         net.minecraft.core.HolderSet<net.minecraft.world.level.levelgen.structure.Structure> s) {
-      return net.minecraft.world.level.levelgen.structure.StructureStart.INVALID_START;
+      return null;
     }
   }
 
@@ -408,7 +408,7 @@ public class MobAiOracle {
     Map<Entity, List<JsonObject>> sounds;
     // The mob ticking: what it adds to the level and its level events are its own.
     Entity current;
-    Probe() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    Probe() { super(null,null,null,null,null,null, List.of(),false); }
     // A family oracle's probe prepares the mobs of a scene (equipment, flags),
     // records more of each per tick and describes the scene (VMC-043b).
     void prepare(net.minecraft.world.entity.Mob m, int index) {}
@@ -986,26 +986,30 @@ public class MobAiOracle {
     return out;
   }
 
+  /** A sound's registry id; null where a block's sound set has none. */
+  static Integer soundId(Optional<net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent>> sound) {
+    return sound.map(s -> BuiltInRegistries.SOUND_EVENT.getId(s.value())).orElse(null);
+  }
+
   /**
-   * How a step on each block and a fall onto it sound (`SoundType`): `[volume,
+   * How a step on each block and a fall onto it sound (its block sound set): `[volume,
    * pitch, wood, step, fall, liquid, crystal]`, and by block id which; its
    * states all sound the same.
    */
   static JsonObject steps() throws Exception {
-    var wood = net.minecraft.world.entity.animal.equine.AbstractHorse.class.getDeclaredMethod("isWoodSoundType", net.minecraft.world.level.block.SoundType.class);
-    wood.setAccessible(true);
-    var horse = (net.minecraft.world.entity.animal.equine.AbstractHorse)unsafe.allocateInstance(net.minecraft.world.entity.animal.equine.Horse.class);
+    var sets = StructureOracle.serverRegistries().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK_SOUND_SET);
     var types = new ArrayList<JsonArray>(); var blocks = new JsonArray();
     for (var block : BuiltInRegistries.BLOCK) {
       var own = new HashSet<JsonArray>();
       for (var state : block.getStateDefinition().getPossibleStates()) {
-        var sound = state.getSoundType();
+        var holder = state.getSounds().map(sets::getOrThrow);
+        var sound = holder.map(h -> h.value()).orElse(net.minecraft.world.level.block.sounds.BlockSoundSet.EMPTY);
         var row = new JsonArray();
-        row.add(Float.floatToRawIntBits(sound.getVolume())); row.add(Float.floatToRawIntBits(sound.getPitch()));
-        row.add((Boolean)wood.invoke(horse, sound));
-        row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getStepSound())); row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getFallSound()));
+        row.add(Float.floatToRawIntBits(sound.volume())); row.add(Float.floatToRawIntBits(sound.pitch()));
+        row.add(holder.isPresent() && holder.get().is(net.minecraft.tags.BlockSoundSetTags.SOUNDS_WOODEN));
+        row.add(soundId(sound.stepSound())); row.add(soundId(sound.fallSound()));
         row.add(state.liquid()); row.add(state.is(net.minecraft.tags.BlockTags.CRYSTAL_SOUND_BLOCKS));
-        row.add(BuiltInRegistries.SOUND_EVENT.getId(sound.getPlaceSound()));
+        row.add(soundId(sound.placeSound()));
         own.add(row);
       }
       if (own.size() != 1) throw new IllegalStateException(block + " sounds by its state");
@@ -1047,8 +1051,8 @@ public class MobAiOracle {
   }
 
   static JsonObject facts(Probe level) throws Exception {
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     var asin = new JsonArray(); var cos = new JsonArray();
     for (var d : (double[])field(net.minecraft.util.Mth.class, "ASIN_TAB").get(null)) asin.add(bits(d));
     for (var d : (double[])field(net.minecraft.util.Mth.class, "COS_TAB").get(null)) cos.add(bits(d));
@@ -1169,7 +1173,7 @@ public class MobAiOracle {
     var facts = new JsonObject(); var none = new JsonObject();
     var power = net.minecraft.world.entity.SulfurCubeArchetype.DEFAULT_KNOCKBACK_MODIFIERS; var usual = net.minecraft.world.entity.SulfurCubeArchetype.DEFAULT_SOUND_SETTINGS;
     none.addProperty("horizontal_power", power.horizontalPower()); none.addProperty("vertical_power", power.verticalPower());
-    none.addProperty("hit_sound", usual.hitSound().value().location().toString()); none.addProperty("push_sound", usual.pushSound().value().location().toString());
+    none.addProperty("hit_sound", usual.hitSound().orElseThrow().value().location().toString()); none.addProperty("push_sound", usual.pushSound().orElseThrow().value().location().toString());
     none.addProperty("push_threshold", usual.pushSoundImpulseThreshold()); none.addProperty("push_cooldown", usual.pushSoundCooldown());
     facts.add("fallback", none);
     var out = new JsonArray();
@@ -1188,7 +1192,7 @@ public class MobAiOracle {
       o.addProperty("horizontal_power", a.knockbackModifiers().horizontalPower());
       o.addProperty("vertical_power", a.knockbackModifiers().verticalPower());
       var s = a.soundSettings();
-      o.addProperty("hit_sound", s.hitSound().value().location().toString()); o.addProperty("push_sound", s.pushSound().value().location().toString());
+      o.addProperty("hit_sound", s.hitSound().orElseThrow().value().location().toString()); o.addProperty("push_sound", s.pushSound().orElseThrow().value().location().toString());
       o.addProperty("push_threshold", s.pushSoundImpulseThreshold()); o.addProperty("push_cooldown", s.pushSoundCooldown());
       a.explosion().ifPresentOrElse(e -> {
         var row = new JsonObject(); row.addProperty("power", e.power()); row.addProperty("fire", e.causesFire()); row.addProperty("fuse", e.fuse());
@@ -2115,8 +2119,8 @@ public class MobAiOracle {
       List.of(new Hit(10, 0, 0, 3.0F), new Hit(40, 0, 0, 3.0F), new Hit(70, 0, 0, 3.0F), new Hit(100, 0, 0, 3.0F)), 400));
     cases.add(run(level, "axolotl_land", scene(floor(63, 12, stone), box(-12, 59, -12, -6, 59, 12, stone), box(-12, 60, -12, -6, 63, 12, water)),
       List.of(new Spawn("minecraft:axolotl", new Vec3(4.5, 64, .5), 0, 135L)), List.of(new Stand(new Vec3(11.5, 64, 11.5), "creative", null)), List.of(), 300));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 
@@ -2269,8 +2273,8 @@ public class MobAiOracle {
     // A small mob's search cut short by its follow range (VMC-043e).
     cases.add(search(level, "endermite_partial", box(-20, 63, -20, 20, 63, 20, stone), "minecraft:endermite",
         new Vec3(1.1821640938787066, 64, -10.099789919208286), true, new BlockPos(3, 64, -19), 0, "walk", null, 1L));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

@@ -78,7 +78,8 @@ fn floor_f(v: f32) -> i32 {
 
 #[derive(Debug)]
 pub enum TrunkKind {
-    Straight,
+    /// Its width.
+    Straight(IntProvider),
     Forking,
     Giant,
     MegaJungle,
@@ -301,7 +302,10 @@ impl Tree {
             rand_a: t.field("height_rand_a")?.as_i32()?,
             rand_b: t.field("height_rand_b")?.as_i32()?,
             kind: match t.field("type")?.as_str()? {
-                "minecraft:straight_trunk_placer" => TrunkKind::Straight,
+                "minecraft:straight_trunk_placer" => TrunkKind::Straight(
+                    t.get("trunk_width")
+                        .map_or(Ok(IntProvider::Constant(1)), IntProvider::parse)?,
+                ),
                 "minecraft:forking_trunk_placer" => TrunkKind::Forking,
                 "minecraft:giant_trunk_placer" => TrunkKind::Giant,
                 "minecraft:mega_jungle_trunk_placer" => TrunkKind::MegaJungle,
@@ -595,12 +599,18 @@ impl<'a> Placing<'a, '_> {
             double_trunk,
         };
         match &tree.trunk.kind {
-            TrunkKind::Straight => {
-                self.below_trunk(offset(origin, [0, -1, 0]));
-                for y in 0..height {
-                    self.place_log(offset(origin, [0, y, 0]), None);
+            TrunkKind::Straight(width) => {
+                let width = width.sample(self.random);
+                let corner = offset(origin, [-(width - 1) / 2, 0, -(width - 1) / 2]);
+                // `BlockPos.betweenClosed`: X first, then Z.
+                let logs = |y| (0..width * width).map(move |i| [i % width, y, i / width]);
+                for log in logs(-1) {
+                    self.below_trunk(offset(corner, log));
                 }
-                vec![at(offset(origin, [0, height, 0]), 0, false)]
+                for log in (0..height).flat_map(logs) {
+                    self.place_log(offset(corner, log), None);
+                }
+                vec![at(offset(corner, [0, height, 0]), 0, width == 2)]
             }
             TrunkKind::Forking => {
                 self.below_trunk(offset(origin, [0, -1, 0]));
@@ -2199,7 +2209,9 @@ impl Tree {
                 }
             }
         }
-        let shape = p.update_leaves(min, max)?;
+        let mut shape = Shape::new(min, max);
+        p.update_leaves(&mut shape)?;
+        p.foliage.iter().for_each(|pos| shape.fill(pos));
         p.update_edges(&shape)?;
         Ok(true)
     }
@@ -2298,56 +2310,33 @@ impl Placing<'_, '_> {
         max_height
     }
 
-    /// `TreeFeature.updateLeaves`: leaf distances from the logs, as a voxel
-    /// shape of the tree.
-    fn update_leaves(&mut self, min: [i32; 3], max: [i32; 3]) -> Result<Shape, String> {
-        let mut shape = Shape::new(min, max);
-        for pos in self.decorations.iter().chain(self.roots.iter()) {
-            if shape.inside(pos) {
-                shape.fill(pos);
-            }
+    /// `TreeFeature.updateLeaves`: leaf distances outward from the logs, each
+    /// leaf no nearer already taking the first that reaches it.
+    fn update_leaves(&mut self, shape: &mut Shape) -> Result<(), String> {
+        for set in [&self.trunks, &self.decorations, &self.roots] {
+            set.iter().for_each(|pos| shape.fill(pos));
         }
-        let mut to_check: Vec<JavaHashSet> = (0..7).map(|_| JavaHashSet::new()).collect();
-        for pos in self.trunks.iter() {
-            to_check[0].insert(pos);
-        }
-        let mut smallest = 0usize;
-        loop {
-            while smallest >= 7 || !to_check[smallest].is_empty() {
-                if smallest >= 7 {
-                    return Ok(shape);
-                }
-                // `iterator.next()` and `iterator.remove()`.
-                let pos = to_check[smallest].poll_first().expect("not empty");
-                if !shape.inside(pos) {
-                    continue;
-                }
-                if smallest != 0 {
-                    let state = self.get(pos);
-                    let with = self
-                        .table()
-                        .with(state, "distance", &smallest.to_string())
-                        .ok_or("leaf distance")?;
-                    self.region.set(pos, with, 19);
-                }
-                shape.fill(pos);
+        let mut reached: Vec<[i32; 3]> = self.trunks.iter().collect();
+        for (distance, name) in (1..).zip(["1", "2", "3", "4", "5", "6"]) {
+            for from in std::mem::take(&mut reached) {
                 for step in STEP {
-                    let n = offset(pos, step);
-                    if !shape.inside(n) || shape.full_at(n) {
+                    let pos = offset(from, step);
+                    if !shape.inside(pos) || shape.full_at(pos) {
                         continue;
                     }
-                    let current = self.get(n);
-                    if let Some(distance) = self.table().leaves.distance(current) {
-                        let next = distance.min(smallest as i32 + 1);
-                        if next < 7 {
-                            to_check[next as usize].insert(n);
-                            smallest = smallest.min(next as usize);
-                        }
+                    let state = self.get(pos);
+                    let table = self.table();
+                    if table.leaves.distance(state).is_none_or(|d| d < distance) {
+                        continue;
                     }
+                    let with = table.with(state, "distance", name).ok_or("leaf distance")?;
+                    self.region.set(pos, with, 19);
+                    shape.fill(pos);
+                    reached.push(pos);
                 }
             }
-            smallest += 1;
         }
+        Ok(())
     }
 
     /// `StructureTemplate.updateShapeAtEdge(level, 3, shape, …)`.

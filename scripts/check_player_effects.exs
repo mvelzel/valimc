@@ -2,8 +2,9 @@ alias Valimc.Living.Effects
 [path] = System.argv()
 facts = :json.decode(File.read!(path))
 
-unless facts["version"] == "26.3" and facts["data_version"] == 5023 and
-         facts["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c" and
+unless facts["version"] == Valimc.Data.Version.minecraft() and
+         facts["data_version"] == Valimc.Data.Version.data_version() and
+         facts["server_sha1"] == Valimc.Data.Version.server_sha1() and
          length(facts["traces"]) == 129,
        do: raise("Wrong native effect map reference")
 

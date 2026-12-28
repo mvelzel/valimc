@@ -45,9 +45,7 @@ impl Volume {
 
     /// The last block coordinate on `axis`.
     pub fn max_block(&self, axis: usize) -> i32 {
-        self.min[axis]
-            .wrapping_add(self.size[axis].wrapping_mul(self.step[axis]))
-            .wrapping_sub(1)
+        self.block(axis, self.size[axis] - 1)
     }
 
     /// The index of a block position that lies on the volume's grid.

@@ -26,7 +26,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 
 /**
- * Decorated pots and jukeboxes (VMC-032c6a), from pinned 26.3. Modes:
+ * Decorated pots and jukeboxes (VMC-032c6a), from the pinned version. Modes:
  *
  * - `facts OUT`: the jukebox songs in network registry order (identifier
  *   order, as `priv/protocol/registries.json` sends them) with
@@ -47,7 +47,7 @@ public class PotJukeboxOracle {
   static class World extends ServerLevel {
     BlockState state; BlockEntity entity; RegistryAccess access; RandomSource random;
     List<JsonArray> events;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){return pos.equals(POS)?state:Blocks.AIR.defaultBlockState();}
     public BlockEntity getBlockEntity(BlockPos pos){return pos.equals(POS)?entity:null;}
     public boolean isClientSide(){return false;}
@@ -104,8 +104,8 @@ public class PotJukeboxOracle {
     var lookup=MiningToolOracle.initialize();
     access=NetworkRegistries.load(lookup);
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);unsafe=(sun.misc.Unsafe)f.get(null);
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);
-    out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);
     if(args[0].equals("facts"))facts(out);else cases(out);
     Files.writeString(Path.of(args[1]),new GsonBuilder().setPrettyPrinting().create().toJson(out)+"\n");
   }
@@ -247,7 +247,7 @@ public class PotJukeboxOracle {
       var notes=new JsonArray();int ticks=0;Integer stopped=null;
       while(stopped==null&&ticks<20000){
         int before=world.events.size();
-        JukeboxBlockEntity.tick(world,POS,world.state,box);
+        JukeboxBlockEntity.tickWithRecord(world,POS,world.state,box);
         for(int e=before;e<world.events.size();e++){
           var event=world.events.get(e);
           if(event.get(0).getAsString().equals("particles"))notes.add(ticks);

@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Crafters as 26.3 gives them (VMC-032c6e). `craft OUT` runs scripts through
+ * Crafters as vanilla gives them (VMC-032c6e). `craft OUT` runs scripts through
  * a real `CrafterBlockEntity` and `CrafterBlock.dispenseFrom`: grid stacks,
  * slot toggles (`setSlotState`), hopper inserts (`HopperBlockEntity.addItem`,
  * the smart distribution), crafts into a hopper in front or out of the front,
@@ -230,7 +230,7 @@ public class CrafterOracle {
             for (int button : new int[]{0, 8, 40}) observe(cases, creative, layout, profile, 0, slot, ContainerInput.SWAP.ordinal(), button);
           }
     var out = new JsonObject();
-    out.addProperty("version", "26.3"); out.addProperty("protocol", 777);
+    out.addProperty("version", Pin.VERSION); out.addProperty("protocol", Pin.PROTOCOL);
     out.addProperty("menu_type", BuiltInRegistries.MENU.getId(MenuType.CRAFTER_3x3));
     out.add("cases", cases);
     return out;

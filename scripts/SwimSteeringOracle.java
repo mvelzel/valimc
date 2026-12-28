@@ -17,7 +17,7 @@ public class SwimSteeringOracle {
   private static final RuntimeException STOP=new RuntimeException("Native travel entry reached");
   private static class ProbeLevel extends ServerLevel {
     boolean above;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public FluidState getFluidState(BlockPos p){return above?Fluids.WATER.defaultFluidState():Fluids.EMPTY.defaultFluidState();}
   }
   private static class ProbePlayer extends Player {

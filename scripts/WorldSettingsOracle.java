@@ -188,7 +188,7 @@ public class WorldSettingsOracle {
           if (got != want) throw new AssertionError(name + ": at " + x + ", " + y + ", " + z + " vanilla has " + got + ", ValiMC " + want);
         }
       if (section != null) {
-        var biome = section.getNoiseBiome(0, (y & 15) >> 2, 0).unwrapKey().orElseThrow().identifier().toString();
+        var biome = section.getBiome(0, y & 15, 0).unwrapKey().orElseThrow().identifier().toString();
         if (!biome.equals(expected.get("biome").getAsString()))
           throw new AssertionError(name + ": vanilla's biome " + biome + ", ValiMC's " + expected.get("biome"));
       }

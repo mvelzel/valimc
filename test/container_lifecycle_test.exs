@@ -4,7 +4,7 @@ defmodule Valimc.World.ContainerLifecycleTest do
   alias Valimc.World.{ContainerLifecycle, Containers}
   @key {0, 0}
   @position {2, 64, 2}
-  @chests JSON.decode!(File.read!("priv/protocol/chest_states.json"))["single_states"]
+  @chests Enum.sort(Valimc.Blocks.Chest.single_states())
   @chest hd(@chests)
 
   test "occupied removals return every original slot without moving any quantity into a player" do

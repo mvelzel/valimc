@@ -43,9 +43,8 @@ defmodule Valimc.Player.Buckets do
   defp content(id) do
     cond do
       id == ItemTypes.id("bucket") -> :empty
-      id == ItemTypes.id("water_bucket") -> 2
-      id == ItemTypes.id("lava_bucket") -> 4
-      true -> %{water: 2, none: :none}[Bucketable.pours(id)]
+      content = Fluids.bucket(id) -> with {:mob, fluid} <- content, do: fluid || :none
+      true -> nil
     end
   end
 

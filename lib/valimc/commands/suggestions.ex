@@ -133,7 +133,11 @@ defmodule Valimc.Commands.Suggestions do
 
   # `ask_server` nodes: the command's own provider (`suggest/3` of its handler
   # module, registered with `suggest: true` in `Valimc.Commands.registry/0`).
-  defp child(%{suggestions: "minecraft:ask_server", path: [name | _] = path}, remaining, context) do
+  defp child(
+         %{suggestions: {"minecraft:ask_server", _, _}, path: [name | _] = path},
+         remaining,
+         context
+       ) do
     arguments = Map.new(context.arguments, fn {key, {value, _range}} -> {key, value} end)
     contents = String.downcase(remaining)
 

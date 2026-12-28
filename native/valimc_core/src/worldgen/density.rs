@@ -12,6 +12,8 @@ use std::hash::{Hash, Hasher};
 use super::interval::{INFINITE, Interval, NAI};
 use super::java::{clamp, fmax, fmin};
 use super::json::Json;
+use super::surface::Anchor;
+use super::upscale::AxisCells;
 
 /// A float compared like Java's `Float.compare` (bit patterns, NaNs equal).
 #[derive(Clone, Copy, Debug)]
@@ -155,6 +157,32 @@ pub enum Binary {
     Max,
 }
 
+/// Where a gradient begins or ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Coordinate {
+    Absolute(i32),
+    /// A height, on Y only.
+    Anchor(Anchor),
+}
+
+impl Coordinate {
+    fn parse(json: &Json) -> Result<Coordinate, String> {
+        Ok(match json {
+            Json::Object(_) => Coordinate::Anchor(Anchor::parse_json(json)?),
+            number => Coordinate::Absolute(number.as_i32()?),
+        })
+    }
+
+    /// The block it is at, among the `bounds` of the level's generator: its
+    /// bottom, its height and its sea level.
+    pub fn resolve(self, bounds: (i32, i32, i32)) -> i32 {
+        match self {
+            Coordinate::Absolute(at) => at,
+            Coordinate::Anchor(anchor) => anchor.resolve(bounds.0, bounds.1, bounds.2),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Df {
     Constant(F32),
@@ -175,8 +203,8 @@ pub enum Df {
     Gradient {
         axis: Axis,
         tiling: Tiling,
-        from: i32,
-        to: i32,
+        from: Coordinate,
+        to: Coordinate,
         from_value: F32,
         to_value: F32,
     },
@@ -208,10 +236,15 @@ pub enum Df {
     },
     Cache(Box<Df>),
     BlendDensity(Box<Df>),
-    Interpolated {
+    /// How it is spread along X, Y and Z.
+    Upscale {
         input: Box<Df>,
-        xz: i32,
-        y: i32,
+        axes: [AxisCells; 3],
+    },
+    /// Its input and how far it is sampled from the block on X, Y and Z.
+    DomainWarp {
+        input: Box<Df>,
+        offsets: Box<[Df; 3]>,
     },
     Slice {
         axis: Axis,
@@ -341,15 +374,18 @@ impl Df {
                         other => return Err(format!("unknown tiling {other}")),
                     },
                 };
-                let (from, to) = (
-                    int(fields, "from_coordinate")?,
-                    int(fields, "to_coordinate")?,
-                );
+                let coordinate = |key| Coordinate::parse(fields.field(key)?);
+                let (from, to) = (coordinate("from_coordinate")?, coordinate("to_coordinate")?);
                 if from == to {
                     return Err("gradient from_coordinate equals to_coordinate".into());
                 }
+                let axis = Axis::parse(fields.field("axis")?)?;
+                let anchored = |c| matches!(c, Coordinate::Anchor(_));
+                if axis != Axis::Y && (anchored(from) || anchored(to)) {
+                    return Err("a vertical anchor on another axis than y".into());
+                }
                 Ok(Df::Gradient {
-                    axis: Axis::parse(fields.field("axis")?)?,
+                    axis,
                     tiling,
                     from,
                     to,
@@ -436,15 +472,22 @@ impl Df {
             }
             "cache" => Ok(Df::Cache(child(fields, "input")?)),
             "blend_density" => Ok(Df::BlendDensity(child(fields, "input")?)),
-            "interpolated" => {
-                let (xz, y) = (int(fields, "cell_size_xz")?, int(fields, "cell_size_y")?);
-                if xz <= 0 || y <= 0 {
-                    return Err("interpolated cell sizes must be positive".into());
-                }
-                Ok(Df::Interpolated {
+            "upscale" => {
+                let axis = |key| AxisCells::parse(fields.field(key)?);
+                Ok(Df::Upscale {
                     input: child(fields, "input")?,
-                    xz,
-                    y,
+                    axes: [axis("x")?, axis("y")?, axis("z")?],
+                })
+            }
+            "domain_warp" => {
+                let offset = |key| fields.get(key).map_or(Ok(zero()), Df::parse);
+                let offsets = [offset("offset_x")?, offset("offset_y")?, offset("offset_z")?];
+                if offsets.iter().all(Df::is_zero) {
+                    return Err("a domain_warp without an offset".into());
+                }
+                Ok(Df::DomainWarp {
+                    input: child(fields, "input")?,
+                    offsets: Box::new(offsets),
                 })
             }
             "slice" => Ok(Df::Slice {
@@ -552,11 +595,16 @@ impl Df {
             }
             Df::Cache(input) => Df::Cache(b(input)?),
             Df::BlendDensity(input) => Df::BlendDensity(b(input)?),
-            Df::Interpolated { input, xz, y } => Df::Interpolated {
+            Df::Upscale { input, axes } => Df::Upscale {
                 input: b(input)?,
-                xz: *xz,
-                y: *y,
+                axes: *axes,
             },
+            Df::DomainWarp { input, offsets } => {
+                let input = b(input)?;
+                let [x, y, z] = &**offsets;
+                let offsets = Box::new([*b(x)?, *b(y)?, *b(z)?]);
+                Df::DomainWarp { input, offsets }
+            }
             Df::Slice {
                 axis,
                 coordinate,
@@ -618,7 +666,11 @@ impl Df {
             | Df::Clamp { input, .. }
             | Df::Cache(input)
             | Df::BlendDensity(input)
-            | Df::Interpolated { input, .. } => input.axes(env)?,
+            | Df::Upscale { input, .. } => input.axes(env)?,
+            Df::DomainWarp { input, offsets } => {
+                let [x, y, z] = &**offsets;
+                input.axes(env)? | x.axes(env)? | y.axes(env)? | z.axes(env)?
+            }
             Df::Binary(_, l, r) => l.axes(env)? | r.axes(env)?,
             Df::Spline(spline) => {
                 let mut axes = 0;
@@ -703,8 +755,12 @@ impl Df {
             }
             Df::Cache(input)
             | Df::BlendDensity(input)
-            | Df::Interpolated { input, .. }
+            | Df::DomainWarp { input, .. }
             | Df::Slice { input, .. } => input.range(env)?,
+            Df::Upscale { input, axes } => {
+                let [x, y, z] = *axes;
+                y.range(x.range(z.range(input.range(env)?)))
+            }
             Df::FindTopSurface { upper, lower, .. } => {
                 let lower = *lower as f32;
                 Interval::of(lower, fmax(lower, upper.range(env)?.max))

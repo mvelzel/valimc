@@ -9,6 +9,7 @@ use super::super::providers::{GenContext as HeightContext, HeightProvider};
 use super::super::random::Random;
 use super::super::surface;
 use super::super::template::{Mirror, ROTATIONS, Rotation, transform};
+use super::super::terrain::SOLID;
 use super::GenContext;
 use super::piece::{
     BoundingBox, Direction, Piece, PieceKind, TemplateKind, TemplatePiece, rotated,
@@ -566,17 +567,16 @@ fn suitable_y(
         gc.base_column(bbox.min_x, bbox.max_z)?,
         gc.base_column(bbox.max_x, bbox.max_z)?,
     ];
-    let flags = &gc.env.heights.flags;
-    let ocean_floor = placement == Vertical::OnOceanFloor;
-    let opaque = |state: u16| {
-        let f = flags[state as usize];
-        if ocean_floor { f & 3 == 0 } else { f & 1 == 0 }
+    let air = gc.env.heights.blocks.air;
+    let ground = |block: u16| match placement {
+        Vertical::OnOceanFloor => block == SOLID,
+        _ => block != air,
     };
     let mut projected = new_y;
     while projected > min_y {
         let mut on_ground = 0;
         for column in &columns {
-            if opaque(column.block(projected)) {
+            if ground(column.block(projected)) {
                 on_ground += 1;
                 if on_ground == 3 {
                     return Ok(projected);
@@ -625,12 +625,10 @@ pub fn nether_fossil(
     let mut y = height.sample(&mut gc.random, context);
     let column = gc.base_column(x, z)?;
     let heights = &gc.env.heights;
-    let ground = heights.blocks.default_block;
-    let flags = &heights.flags;
+    let air = heights.blocks.air;
     while y > sea_level {
-        let current = column.block(y);
         y -= 1;
-        if flags[current as usize] & 1 != 0 && column.block(y) == ground {
+        if column.block(y + 1) == air && column.block(y) == SOLID {
             break;
         }
     }

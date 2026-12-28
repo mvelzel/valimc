@@ -25,7 +25,7 @@ import net.minecraft.world.level.material.*;
 public class FireContactOracle {
   static class World extends ServerLevel {
     DamageSources sources;RandomSource random;Map<BlockPos,BlockState> cells;GameRules rules;
-    protected World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    protected World(){super(null,null,null,null,null,null, List.of(),false);}
     public DamageSources damageSources(){return sources;}
     public RandomSource getRandom(){return random;}
     public GameRules getGameRules(){return rules;}

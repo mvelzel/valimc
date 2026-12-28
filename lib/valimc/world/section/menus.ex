@@ -51,10 +51,7 @@ defmodule Valimc.World.Section.Menus do
   defp unpack(state, position, waiting, wait) do
     block = Blocks.get(state.blocks, position)
 
-    biome = fn ->
-      {zoom_seed, _} = Valimc.Worldgen.Generator.client_info()
-      Blocks.biome(state.blocks, zoom_seed, position)
-    end
+    biome = fn -> Blocks.biome(state.blocks, position) end
 
     wait = wait == :wait and map_size(state.loot_waiting) < @most_waiting
     nowhere = if wait, do: [], else: [{"*", nil}]

@@ -235,7 +235,8 @@ defmodule CheckWaypoints do
 end
 
 [path] = System.argv()
-%{"version" => "26.3", "cases" => cases} = path |> File.read!() |> Jason.decode!()
+%{"version" => version, "cases" => cases} = path |> File.read!() |> Jason.decode!()
+^version = Valimc.Data.Version.minecraft()
 Valimc.Entity.MobFacts.install!()
 Waypoints.init!()
 for table <- [PlayerList, Scoreboard], do: :ets.new(table, [:named_table, :public])

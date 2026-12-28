@@ -1,5 +1,5 @@
 //! Riding over the living fixture with a ravager, a pillager and a slime
-//! (the entity facts' attachments of 26.3).
+//! (the entity facts' attachments of vanilla).
 
 use super::super::combat::{NoFamilies, NoMind};
 use super::super::living::LivingFacts;

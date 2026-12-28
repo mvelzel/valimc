@@ -34,7 +34,6 @@ defmodule Valimc.World.Section.Rules do
     RegionGeneration,
     RegionStorage,
     ScheduledTicks,
-    Spec,
     StoredContainers,
     Trials,
     Vaults
@@ -912,8 +911,6 @@ defmodule Valimc.World.Section.Rules do
 
   defp read_level(state) do
     {difficulty, _} = Clock.difficulty()
-    {zoom_seed, _} = Spec.client_info(Spec.current(), state.dimension)
-
     raining = Attributes.weather?(state.dimension) and Clock.overworld_weather().wet
 
     %{
@@ -922,7 +919,6 @@ defmodule Valimc.World.Section.Rules do
       snow_height: Valimc.World.GameRules.get(:max_snow_accumulation_height),
       difficulty: difficulty.level,
       dimension: state.dimension,
-      zoom_seed: zoom_seed,
       fire_radius: Valimc.World.GameRules.get(:fire_spread_radius_around_player),
       spread_vines: Valimc.World.GameRules.get(:spread_vines),
       players: positions(state.player_targets),

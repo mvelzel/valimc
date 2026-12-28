@@ -181,7 +181,6 @@ pub(crate) fn imported_column(
     sections: &[SectionSpec],
 ) -> Result<valimc_core::column::Column, Atom> {
     use valimc_core::column::{Column, SECTIONS};
-    use valimc_core::section::Biomes;
     if sections.len() != SECTIONS {
         return Err(atoms::invalid_y());
     }
@@ -192,7 +191,7 @@ pub(crate) fn imported_column(
             Storage::from_palette(palette, data.as_slice(), *bits).ok_or(atoms::invalid_layers())?,
         );
         biomes.push(
-            Biomes::from_palette(biome_palette, biome_data.as_slice(), *biome_bits)
+            Storage::from_palette(biome_palette, biome_data.as_slice(), *biome_bits)
                 .ok_or(atoms::invalid_layers())?,
         );
     }
@@ -244,7 +243,7 @@ fn column_layers_image<'a>(
     }
     let mut column = valimc_core::column::Column::from_layers(&states);
     column.biomes = Some(std::sync::Arc::new(vec![
-        valimc_core::section::Biomes::Single(biome);
+        Storage::Single(biome);
         valimc_core::column::SECTIONS
     ]));
     Ok(bytes(env, column.to_image()))

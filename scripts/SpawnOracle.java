@@ -53,7 +53,7 @@ public class SpawnOracle {
     var noises = lookup.lookupOrThrow(Registries.NOISE);
     var rows = new JsonArray();
     for (long seed : ORIGIN_SEEDS) {
-      var state = RandomState.create(noises, seed, settings);
+      var state = RandomState.createForTesting(noises, seed, settings);
       var origin = NoiseSpawnFinder.findSpawnPosition(settings.spawnTarget(),
           state.samplersWithContext(SamplerContext.builder().enableCaches().build()));
       var row = new JsonObject();

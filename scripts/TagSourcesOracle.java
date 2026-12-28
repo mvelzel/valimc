@@ -22,7 +22,7 @@ public class TagSourcesOracle {
 
   public static void main(String[] a)throws Exception{
     var lookup=MiningToolOracle.initialize();var out=new JsonObject();
-    out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
     var enchantments=new TreeMap<String,JsonObject>();
     lookup.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(h->{
       var e=new JsonObject();var d=h.value().definition();

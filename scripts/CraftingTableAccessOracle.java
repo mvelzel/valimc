@@ -25,7 +25,7 @@ public class CraftingTableAccessOracle {
  static class L extends ServerLevel {
   BlockState state;
   public net.minecraft.server.MinecraftServer getServer(){return server;}
-  private L(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  private L(){super(null,null,null,null,null,null, List.of(),false);}
   public BlockState getBlockState(BlockPos pos){return state;}
   public net.minecraft.util.RandomSource getRandom(){return net.minecraft.util.RandomSource.create(1L);}
   public net.minecraft.world.flag.FeatureFlagSet enabledFeatures(){return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS;}
@@ -74,7 +74,7 @@ public class CraftingTableAccessOracle {
     var row=new JsonArray();row.add(mode.getName());row.add(table);row.add(new Gson().toJsonTree(List.of(pos.getX(),pos.getY(),pos.getZ())));row.add(new Gson().toJsonTree(List.of(eye.x,eye.y,eye.z)));row.add(menu.stillValid(p));validity.add(row);
    }
   }
-  var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("uses",uses);out.add("validity",validity);out.addProperty("table_item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(Items.CRAFTING_TABLE));out.addProperty("table_state",Block.getId(Blocks.CRAFTING_TABLE.defaultBlockState()));
+  var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("uses",uses);out.add("validity",validity);out.addProperty("table_item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(Items.CRAFTING_TABLE));out.addProperty("table_state",Block.getId(Blocks.CRAFTING_TABLE.defaultBlockState()));
   Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS:"+uses.size()+" actual game-mode table-use decisions and "+validity.size()+" actual table validity boundaries.");
  }
 }

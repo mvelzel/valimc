@@ -1,9 +1,13 @@
 # Original scalar observations from ChestAccessOracle, not upstream sources.
 [filename] = System.argv()
 raw = JSON.decode!(File.read!(filename))
-facts = JSON.decode!(File.read!("priv/protocol/chest_states.json"))
-true = facts == raw["facts"]
-block = hd(facts["single_states"])
+states = Valimc.Blocks.Chest.states()
+
+true =
+  Map.new(raw["facts"]["states"], &Map.pop!(&1, "state")) == states and
+    raw["facts"]["single_states"] == Enum.sort(Valimc.Blocks.Chest.single_states())
+
+block = Valimc.Data.Blocks.default_state("chest")
 
 for row <- raw["validity"] do
   actual =
@@ -18,12 +22,8 @@ for row <- raw["validity"] do
   unless actual == row["valid"], do: raise("chest validity mismatch: #{inspect(row)}")
 end
 
-for row <- facts["states"] do
-  true = Valimc.Blocks.Chest.single?(row["state"]) == (row["part"] == "single")
-end
-
 IO.puts(
-  "PASS: #{length(facts["states"])} native chest state identities and 112 actual block-entity validity boundaries; opening/physical lifecycle excluded."
+  "PASS: #{map_size(states)} native chest state identities and 112 actual block-entity validity boundaries; opening/physical lifecycle excluded."
 )
 
 for row <- raw["combined"] do

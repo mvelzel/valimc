@@ -1,7 +1,7 @@
 defmodule Valimc.Protocol.ClientInformation do
   @moduledoc """
   The client's settings (`client_information`, configuration and play), as
-  vanilla 26.3's `ClientInformation`: language (at most 16 characters), requested
+  vanilla's `ClientInformation`: language (at most 16 characters), requested
   view distance (a signed byte), chat visibility, chat colours, skin parts, main
   hand, text filtering, server listing and particles. The server uses the view
   distance, the chat visibility (`:full`, `:system` or `:hidden`), the skin parts, the

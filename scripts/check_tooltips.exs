@@ -22,7 +22,12 @@ values =
         nil
 
       fixture["accepted"] ->
-        expected = %TooltipDisplay{hide: fixture["hide"], hidden: MapSet.new(fixture["hidden"])}
+        expected = %TooltipDisplay{
+          split: fixture["split"],
+          hide: fixture["hide"],
+          hidden: MapSet.new(fixture["hidden"])
+        }
+
         if result != {:ok, expected}, do: raise("Tooltip decode differs: #{fixture["name"]}")
         shows = Enum.map(ComponentTypes.names(), &TooltipDisplay.shows?(expected, &1))
         if shows != fixture["shows"], do: raise("Tooltip shows differs: #{fixture["name"]}")

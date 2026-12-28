@@ -8,7 +8,7 @@
 use std::sync::LazyLock;
 
 use super::java::floor_div;
-use super::structure::jigsaw::{Element, Projection};
+use super::structure::jigsaw::Projection;
 use super::structure::piece::{BoundingBox, PieceKind};
 use super::structure::{Start, StructureRegistry, TerrainAdjustment};
 use super::volume::{Volume, X, Y, Z};
@@ -127,7 +127,7 @@ impl Beardifier {
                     continue;
                 }
                 if let PieceKind::Jigsaw(j) = &piece.kind {
-                    if projection(&j.element) == Projection::Rigid {
+                    if j.element.projection == Projection::Rigid {
                         out.pieces.push(Rigid {
                             bbox: b,
                             adjustment,
@@ -300,15 +300,6 @@ impl Junction {
     fn contribution(&self, x: i32, y: i32, z: i32) -> f32 {
         let (dx, dy, dz) = (x - self.x, y - self.ground_y, z - self.z);
         beard(dx, dy, dz, dy) * 0.4
-    }
-}
-
-fn projection(element: &Element) -> Projection {
-    match element {
-        Element::Single { projection, .. }
-        | Element::List { projection, .. }
-        | Element::Feature { projection, .. } => *projection,
-        Element::Empty => Projection::TerrainMatching,
     }
 }
 

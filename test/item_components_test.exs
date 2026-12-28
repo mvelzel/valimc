@@ -23,7 +23,8 @@ defmodule Valimc.Protocol.ItemComponentsTest do
 
   defp hidden(flag, ids),
     do:
-      [<<flag>>, Wire.varint(length(ids)), Enum.map(ids, &Wire.varint/1)] |> IO.iodata_to_binary()
+      [<<1, flag>>, Wire.varint(length(ids)), Enum.map(ids, &Wire.varint/1)]
+      |> IO.iodata_to_binary()
 
   defp levels(entries),
     do:

@@ -54,7 +54,7 @@ public class WorldBorderOracle {
   static long gameTime;
 
   static class ProbeLevel extends ServerLevel {
-    ProbeLevel() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    ProbeLevel() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public WorldBorder getWorldBorder() { return current; }
     @Override public long getGameTime() { return gameTime; }
   }

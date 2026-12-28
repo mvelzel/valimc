@@ -1,7 +1,6 @@
 //! The Nether's features (VMC-026a): deltas, stepped basalt column clusters,
 //! single block pillars and projected patchy squares (basalt pillars), replace
-//! blobs, random neighbour spreads (glowstone, nether wart), huge fungi and
-//! scattered ores (ancient debris).
+//! blobs, random neighbour spreads (glowstone, nether wart) and huge fungi.
 
 use std::sync::Arc;
 
@@ -9,7 +8,7 @@ use super::blocks::{BlockSet, BlockTable, REPLACEABLE};
 use super::feature::Decoration;
 use super::json::Json;
 use super::placement::PlacedFeature;
-use super::predicate::{BlockPredicate, RuleTest, direction, offset};
+use super::predicate::{BlockPredicate, direction, offset};
 use super::providers::{IntProvider, next_int};
 use super::random::Random;
 use super::region::Region;
@@ -810,71 +809,6 @@ impl HugeFungus {
             }
             pos[1] -= 1;
         }
-    }
-}
-
-/// `ScatteredOreFeature`: up to `size` single blocks around the origin,
-/// spreading out with each try.
-#[derive(Debug)]
-pub struct ScatteredOre {
-    targets: Vec<(RuleTest, u16)>,
-    size: i32,
-    discard_on_air: f32,
-}
-
-impl ScatteredOre {
-    pub fn new(targets: Vec<(RuleTest, u16)>, size: i32, discard_on_air: f32) -> ScatteredOre {
-        ScatteredOre {
-            targets,
-            size,
-            discard_on_air,
-        }
-    }
-
-    /// `getRandomPlacementInOneAxisRelativeToOrigin`: `Math.round` of a float.
-    fn axis(random: &mut Random, max: i32) -> i32 {
-        let value = (random.next_float() - random.next_float()) * max as f32;
-        (value as f64 + 0.5).floor() as i32
-    }
-
-    pub fn place(
-        &self,
-        d: &Decoration,
-        region: &mut Region,
-        random: &mut Random,
-        origin: [i32; 3],
-    ) -> Result<bool, String> {
-        let table = d.table.as_ref();
-        let tries = random.next_int_bounded(self.size + 1);
-        for i in 0..tries {
-            let max = i.min(7);
-            let dx = Self::axis(random, max);
-            let dy = Self::axis(random, max);
-            let dz = Self::axis(random, max);
-            let pos = offset(origin, [dx, dy, dz]);
-            let state = region.get(pos);
-            for (target, ore) in &self.targets {
-                if !target.test(table, state, pos, random) {
-                    continue;
-                }
-                let skip_air_check = if self.discard_on_air <= 0.0 {
-                    true
-                } else if self.discard_on_air >= 1.0 {
-                    false
-                } else {
-                    random.next_float() >= self.discard_on_air
-                };
-                let exposed = !skip_air_check
-                    && DIRECTIONS
-                        .iter()
-                        .any(|step| region.is_air_at(offset(pos, *step)));
-                if !exposed {
-                    region.set(pos, *ore, 2);
-                    break;
-                }
-            }
-        }
-        Ok(true)
     }
 }
 

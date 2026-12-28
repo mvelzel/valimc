@@ -52,7 +52,7 @@ public class CraftingBulkOracle extends TableMenuClickOracle {
         int top=Math.min(amount,63);
         bulk(manager,cases,size,creative,Map.of(1,stack("oak_planks",top),2,stack("oak_planks",top),bottom,stack("oak_planks",top+1),bottom+1,stack("oak_planks",top+1)),ItemStack.EMPTY);
       }
-      var facts=new JsonObject();facts.addProperty("version","26.3");facts.add("cases",cases);
+      var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.add("cases",cases);
       Files.writeString(Path.of(args[0]),new Gson().toJson(facts));
       System.out.println("PASS:"+cases.size()+" actual menu Ctrl-Q traces, ordinary recipes/both grids/permissions, cursor refusals, recipe identity and five-record continuation boundaries.");
     }

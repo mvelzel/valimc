@@ -577,7 +577,7 @@ defmodule Valimc.World.BlockRules do
   The level around a run as the rules read it (`rules.rs`'s `level`), from any
   of: `raining` (`Level.isRaining`), `thundering` (`Level.isThundering`),
   `snow_height` (the `max_snow_accumulation_height` game rule), `difficulty` (its id), `dimension`,
-  `zoom_seed` (`BiomeManager`'s), `fire_radius` (the
+  `fire_radius` (the
   `fire_spread_radius_around_player` game rule: fire spreads that near a
   player, anywhere at -1), `spread_vines` (that game rule), `attributes`
   (`Valimc.World.Attributes.for_blocks/2`'s) and the `players`' positions, or
@@ -596,8 +596,7 @@ defmodule Valimc.World.BlockRules do
 
     <<flags, Map.get(level, :difficulty, 2), Dimension.code(dimension),
       min(Map.get(level, :snow_height, 1), 8), Dimension.sea_level(dimension)::32,
-      Map.get(level, :zoom_seed, 0)::64-signed, Climate.plains()::16,
-      Map.get(level, :fire_radius, 128)::32-signed,
+      Climate.plains()::16, Map.get(level, :fire_radius, 128)::32-signed,
       Valimc.config(:max_chained_updates)::32-signed, div(byte_size(players), 24)::32,
       players::binary, attributes(Map.get(level, :attributes, %{}))::binary>>
   end

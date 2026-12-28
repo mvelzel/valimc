@@ -73,7 +73,7 @@ public class CookingClickOracle {
         for(int button:new int[]{0,8,40})observe(cases,kind,creative,layout,profile,0,slot,ContainerInput.SWAP.ordinal(),button,null);
       }
       var routes=new JsonArray();for(int kind=0;kind<3;kind++)for(var item:BuiltInRegistries.ITEM)observe(routes,kind,false,0,0,0,3,ContainerInput.QUICK_MOVE.ordinal(),0,new ItemStack(item));
-      var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);out.add("routes",routes);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual cooking clicks and "+routes.size()+" stock shift routes; block-entity/XP/persistence hooks excluded.");
+      var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);out.add("routes",routes);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual cooking clicks and "+routes.size()+" stock shift routes; block-entity/XP/persistence hooks excluded.");
     }
   }
 }

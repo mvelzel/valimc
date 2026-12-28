@@ -293,8 +293,8 @@ public class IllagerOracle {
     spellcasters(level, floor, cases);
     raids(level, floor, cases);
     teams(level, floor, cases);
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 
@@ -629,8 +629,8 @@ public class IllagerOracle {
       ticks.add(row);
     }
     out.add("ticks", ticks);
-    var root = new JsonObject(); root.addProperty("version", "26.3");
-    root.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); root.add("cases", new JsonArray());
+    var root = new JsonObject(); root.addProperty("version", Pin.VERSION);
+    root.addProperty("server_sha1", Pin.SERVER_SHA1); root.add("cases", new JsonArray());
     root.getAsJsonArray("cases").add(out);
     return root;
   }

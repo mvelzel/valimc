@@ -349,12 +349,11 @@ impl<'a> Client<'a> {
     fn handle(&mut self, name: &str, body: &[u8]) {
         let mut fields = Fields(body);
         match (self.phase, name) {
-            ("login", "login_compression") => self.compressed = fields.varint() >= 0,
-            // Since 26.4 it only names the threshold, and begins after the acknowledgement.
+            // It only names the threshold, which counts after the acknowledgement.
             ("login", "setup_compression") => self.announced = fields.varint() >= 0,
             ("login", "login_finished") => {
                 self.send("login_acknowledged", &[]);
-                self.compressed |= self.announced;
+                self.compressed = self.announced;
                 self.enter("configuration");
                 let mut settings = Vec::new();
                 put_text(&mut settings, "en_us");

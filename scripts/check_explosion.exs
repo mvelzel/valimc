@@ -9,7 +9,8 @@ Valimc.Data.BlockFacts.install!()
 raw = file |> File.read!() |> JSON.decode!()
 
 true =
-  raw["version"] == "26.3" and raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 scenes =
   Map.new(raw["scenes"], fn {name, %{"min" => [x0, y0, z0], "size" => size, "states" => hex}} ->
@@ -73,14 +74,11 @@ IO.puts(
 packets = "priv/protocol/explosion_packet.json" |> File.read!() |> JSON.decode!()
 
 for c <- packets["cases"] do
-  knockback = if k = c["knockback"], do: List.to_tuple(k)
-
   {id, payload} =
     Valimc.Protocol.ExplodePacket.packet(
       List.to_tuple(c["center"]),
       c["radius"],
       c["count"],
-      knockback,
       c["radius"] < 2.0
     )
 

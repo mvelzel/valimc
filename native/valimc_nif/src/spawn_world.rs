@@ -268,7 +268,6 @@ pub(crate) struct Stores<'g, 'r> {
     absent: Vec<u64>,
     blocks: Blocks<'g, 'r>,
     flags: &'g BlockFlags,
-    zoom_seed: i64,
     plains: u16,
     last: Cell<Option<((i32, i32), usize)>>,
     column: Cell<Option<Chunk<'g>>>,
@@ -302,8 +301,7 @@ impl<'g, 'r> Stores<'g, 'r> {
         sections: &[((i32, i32), &'r Section)],
         locks: &'g [Lock<'r>],
         flags: &'g BlockFlags,
-        zoom_seed: i64,
-        plains: u16,
+            plains: u16,
     ) -> Self {
         let regions = sections.iter().map(|(_, s)| &*s.region).collect();
         let chunks = sections.iter().map(|(k, s)| (*k, s.absent));
@@ -311,7 +309,6 @@ impl<'g, 'r> Stores<'g, 'r> {
             chunks,
             Blocks::Lazy(regions, locks),
             flags,
-            zoom_seed,
             plains,
         )
     }
@@ -322,8 +319,7 @@ impl<'g, 'r> Stores<'g, 'r> {
         chunks: impl Iterator<Item = ((i32, i32), u64)> + Clone,
         blocks: Blocks<'g, 'r>,
         flags: &'g BlockFlags,
-        zoom_seed: i64,
-        plains: u16,
+            plains: u16,
     ) -> Self {
         Stores {
             index: chunks
@@ -334,7 +330,6 @@ impl<'g, 'r> Stores<'g, 'r> {
             absent: chunks.map(|(_, absent)| absent).collect(),
             blocks,
             flags,
-            zoom_seed,
             plains,
             last: Cell::new(None),
             column: Cell::new(None),
@@ -444,10 +439,9 @@ impl Level for Stores<'_, '_> {
         {
             return biome;
         }
-        let quart = valimc_core::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
         let biome = self
-            .store((quart.0 >> 2, quart.2 >> 2))
-            .and_then(|s| s.noise_biome(quart, self.plains))
+            .store((p[0] >> 4, p[2] >> 4))
+            .and_then(|s| s.biome((p[0], p[1], p[2]), self.plains))
             .unwrap_or(self.plains);
         self.biome.set(Some((p, biome)));
         biome
@@ -724,7 +718,6 @@ fn resident<T>(
         &sections,
         &locks,
         flags,
-        environment.zoom_seed,
         facts.plains,
     );
     let players: Vec<Player> = players
@@ -890,7 +883,6 @@ impl Tries<'_> {
             self.parts.iter().map(|p| (p.key, p.absent)),
             Blocks::Lent(self.stores.clone()),
             self.flags,
-            env.zoom_seed,
             self.world.plains(),
         );
         let bodies = |b: &Aabb| meets(self.parts, &level, b);

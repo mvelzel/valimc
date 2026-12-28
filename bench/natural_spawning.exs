@@ -81,7 +81,6 @@ sections =
 
 env = %{
   dimension: "minecraft:overworld",
-  zoom_seed: 0,
   seed: 42,
   sea_level: 63,
   max_y: 319,

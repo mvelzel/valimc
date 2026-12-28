@@ -3,6 +3,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -11,6 +12,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -29,8 +31,10 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
  * at seed 20261020 into DIR (a 16×16-chunk force-loaded area) and records, for
  * every full chunk in region-file order:
  *
- * - `world`: the 1,536 biomes vanilla stored (sections from the bottom, each in
- *   index order y, z, x), as palette indices;
+ * - `world`: the chunk's 1,536 noise biomes as palette indices (sections from
+ *   the bottom, each in index order y, z, x), read back from the biomes vanilla
+ *   stored for its blocks: every block has that of the quart the zoom gives it
+ *   (`..` for a quart that gives no block of the chunk its biome);
  * - `reference`: the biomes vanilla's own code gives on one thread, chunk after
  *   chunk in the same order: the climate sampler over the chunk's quart volume
  *   in a cached context, then `findValue` per quart in section fill order;
@@ -63,7 +67,7 @@ public class BiomeOracle {
     var paletteIndex = new HashMap<String, Integer>();
     var lookup = VanillaRegistries.createWorldLookup();
     var settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-    var state = RandomState.create(lookup.lookupOrThrow(Registries.NOISE), 20261020L, settings);
+    var state = RandomState.createForTesting(lookup.lookupOrThrow(Registries.NOISE), 20261020L, settings);
     var parameters = MultiNoiseBiomeSourceParameterList.knownPresets().get(MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD);
 
     var chunks = new JsonArray();
@@ -87,19 +91,8 @@ public class BiomeOracle {
           var data = SerializableChunkData.parse(ChunkOracle.HEIGHT, factory, tag);
           var byY = new HashMap<Integer, LevelChunkSection>();
           for (var section : data.sectionData()) if (section.chunkSection() != null) byY.put(section.y(), section.chunkSection());
-          var world = new StringBuilder();
-          for (int sy = -4; sy < 20; sy++) {
-            var section = byY.get(sy);
-            if (section == null) throw new IllegalStateException("full chunk " + pos + " lacks section " + sy);
-            var biomes = section.getBiomes();
-            for (int y = 0; y < 4; y++)
-              for (int z = 0; z < 4; z++)
-                for (int x = 0; x < 4; x++)
-                  world.append(hex(index(palette, paletteIndex, biomes.get(x, y, z).unwrapKey().orElseThrow().identifier().toString())));
-          }
-
           var row = reference(state, parameters, pos, palette, paletteIndex);
-          row.addProperty("world", world.toString());
+          row.addProperty("world", stored(pos, byY, palette, paletteIndex));
           chunks.add(row);
         }
       }
@@ -117,6 +110,36 @@ public class BiomeOracle {
     Files.writeString(Path.of(args[2]), new Gson().toJson(facts));
     System.out.println("PASS: " + full + " full overworld chunks at seed 20261020 with stored and single-thread reference biomes, "
         + "300 scattered reference chunks (" + palette.size() + " biomes)");
+  }
+
+  /** The noise biomes the stored ones of a chunk's blocks come from. */
+  static String stored(ChunkPos pos, Map<Integer, LevelChunkSection> byY, List<String> palette, Map<String, Integer> paletteIndex) {
+    var quarts = new String[1536];
+    // The zoom, asking for the quart it picks instead of a biome.
+    int[] picked = new int[3];
+    var zoom = new BiomeManager((x, y, z) -> {
+      picked[0] = x;
+      picked[1] = y;
+      picked[2] = z;
+      return null;
+    }, BiomeManager.obfuscateSeed(20261020L));
+    var cursor = new BlockPos.MutableBlockPos();
+    for (int sy = -4; sy < 20; sy++) {
+      var section = byY.get(sy);
+      if (section == null) throw new IllegalStateException("full chunk " + pos + " lacks section " + sy);
+      for (int i = 0; i < 4096; i++) {
+        int x = i & 15, y = i >> 8, z = i >> 4 & 15;
+        zoom.getBiome(cursor.set(pos.getMinBlockX() + x, sy * 16 + y, pos.getMinBlockZ() + z));
+        if (picked[0] >> 2 != pos.x() || picked[2] >> 2 != pos.z()) continue;
+        int quart = (Math.clamp(picked[1], -16, 79) + 16) * 16 + (picked[2] & 3) * 4 + (picked[0] & 3);
+        var biome = hex(index(palette, paletteIndex, section.getBiomes().get(x, y, z).unwrapKey().orElseThrow().identifier().toString()));
+        if (quarts[quart] == null) quarts[quart] = biome;
+        else if (!quarts[quart].equals(biome)) throw new IllegalStateException("chunk " + pos + ": two biomes from quart " + quart);
+      }
+    }
+    var world = new StringBuilder();
+    for (var quart : quarts) world.append(quart == null ? ".." : quart);
+    return world.toString();
   }
 
   /** Vanilla's biomes for a chunk on this thread, continuing its lookup history. */
@@ -171,7 +194,7 @@ public class BiomeOracle {
     MiningToolOracle.initialize();
     var lookup = VanillaRegistries.createWorldLookup();
     var settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-    var state = RandomState.create(lookup.lookupOrThrow(Registries.NOISE), 20261020L, settings);
+    var state = RandomState.createForTesting(lookup.lookupOrThrow(Registries.NOISE), 20261020L, settings);
     var parameters = MultiNoiseBiomeSourceParameterList.knownPresets().get(MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD);
     var gen = new Random(7L);
     var chunks = new ArrayList<ChunkPos>();

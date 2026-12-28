@@ -27,7 +27,7 @@ public class StepMovementOracle {
   }
   private static class ProbeLevel extends ServerLevel {
     List<VoxelShape> initial,steps;List<AABB> queries;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public List<VoxelShape> getEntityCollisions(Entity entity,AABB box){return List.of();}
     public WorldBorder getWorldBorder(){return border;}
     public Iterable<VoxelShape> getBlockCollisions(Entity entity,AABB box) {

@@ -46,7 +46,7 @@ same_list = fn first, second ->
     Enum.zip(first, second) |> Enum.all?(fn {a, b} -> same.(a, b) end)
 end
 
-unless facts["version"] == "26.3" and length(facts["cases"]) == 2_240,
+unless facts["version"] == Valimc.Data.Version.minecraft() and length(facts["cases"]) == 2_240,
   do: raise("Incomplete remainder observations")
 
 actions = [:pickup, :quick_move, :swap, :clone, :throw, :quick_craft, :pickup_all]

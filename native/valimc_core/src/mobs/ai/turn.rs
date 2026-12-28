@@ -635,6 +635,9 @@ impl<'t, 'w> Turn<'t, 'w> {
     }
 
     pub fn sound_id(&mut self, id: i32, volume: f64, pitch: f64) {
+        if id < 0 {
+            return;
+        }
         let seed = self.next_seed();
         let source = self.source();
         self.effect(Effect::Sound {
@@ -648,6 +651,9 @@ impl<'t, 'w> Turn<'t, 'w> {
 
     /// `sound` for the players near only (`mobs::cue`).
     pub fn cue_sound(&mut self, id: i32, volume: f32, pitch: f32) {
+        if id < 0 {
+            return;
+        }
         let (source, at) = (self.source(), self.pos());
         self.effect(Effect::Cue(Cue::Sound(Noise {
             sound: id,

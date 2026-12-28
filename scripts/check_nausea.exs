@@ -2,8 +2,9 @@ alias Valimc.Living.Effects
 [path] = System.argv()
 facts = :json.decode(File.read!(path))
 
-unless facts["version"] == "26.3" and facts["protocol"] == 777 and
-         facts["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c" and
+unless facts["version"] == Valimc.Data.Version.minecraft() and
+         facts["protocol"] == Valimc.Data.Version.protocol() and
+         facts["server_sha1"] == Valimc.Data.Version.server_sha1() and
          facts["hook_contexts"] == 256 and
          {facts["blend_in"], facts["blend_out"], facts["blend_advance"]} == {150, 20, 60},
        do: raise("Unexpected native Nausea hooks/blending reference")

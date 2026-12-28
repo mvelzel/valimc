@@ -109,7 +109,7 @@ public class EndCrystalOracle {
       row.addProperty("wire",HexFormat.of().formatHex(ExplosionOracle.encode(packet))); packets.add(row);
     }
     out.add("packets",packets);
-    out.addProperty("version","26.3"); out.addProperty("server_sha1",VersionMetadata.serverSha1());
+    out.addProperty("version",Pin.VERSION); out.addProperty("server_sha1",VersionMetadata.serverSha1());
     Files.writeString(Path.of(args[0]),new GsonBuilder().serializeNulls().create().toJson(out));
   }
 }

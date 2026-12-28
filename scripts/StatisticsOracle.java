@@ -63,7 +63,7 @@ public class StatisticsOracle {
   static class World extends ServerLevel {
     BlockState state;
     BlockEntity entity;
-    World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    World() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public MinecraftServer getServer() { return server; }
     @Override public ServerScoreboard getScoreboard() { return scoreboard; }
     @Override public BlockState getBlockState(BlockPos pos) { return pos.equals(BlockPos.ZERO) ? state : Blocks.AIR.defaultBlockState(); }

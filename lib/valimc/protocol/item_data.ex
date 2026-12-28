@@ -350,7 +350,11 @@ defmodule Valimc.Protocol.ItemData do
         names -> MapSet.new(elements(names), fn {:string, name} -> qualified(name) end)
       end
 
-    %Valimc.Protocol.TooltipDisplay{hide: flag(fields["hide_tooltip"], false), hidden: hidden}
+    %Valimc.Protocol.TooltipDisplay{
+      split: flag(fields["split_lines"], true),
+      hide: flag(fields["hide_tooltip"], false),
+      hidden: hidden
+    }
   end
 
   defp legacy_from_tag("minecraft:potion_contents", {:string, potion}),
@@ -595,7 +599,8 @@ defmodule Valimc.Protocol.ItemData do
   end
 
   defp legacy_component("minecraft:tooltip_display", value) do
-    fields = if value.hide, do: %{"hide_tooltip" => boolean(true)}, else: %{}
+    fields = if value.split, do: %{}, else: %{"split_lines" => boolean(false)}
+    fields = if value.hide, do: Map.put(fields, "hide_tooltip", boolean(true)), else: fields
 
     fields =
       if MapSet.size(value.hidden) == 0,

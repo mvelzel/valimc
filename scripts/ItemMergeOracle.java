@@ -16,7 +16,7 @@ import net.minecraft.world.item.*;
 /** Actual native pair callbacks; world discovery and scheduling are deliberately excluded. */
 public class ItemMergeOracle {
  static class World extends ServerLevel {
-  private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  private World(){super(null,null,null,null,null,null, List.of(),false);}
   public int getNextEntityId(){return 1;}
  }
  static class Probe extends ItemEntity {

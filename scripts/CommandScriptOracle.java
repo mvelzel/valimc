@@ -212,7 +212,7 @@ public class CommandScriptOracle {
     Bootstrap.validate();
     var settings = new DedicatedServerSettings(properties);
     settings.forceSave();
-    var services = Services.create(MinecraftServicesDiscoveryService.create(Proxy.NO_PROXY), dir.toFile());
+    var services = Services.create(MinecraftServicesDiscoveryService.create(Proxy.NO_PROXY, SharedConstants.getCurrentVersion().id()), dir.toFile());
     var notifications = new NotificationManager();
     var access = LevelStorageSource.createDefault(dir).validateAndCreateAccess("world");
     var packs = ServerPacksSource.createPackRepository(access);

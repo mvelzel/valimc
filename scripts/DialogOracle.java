@@ -8,7 +8,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.dialog.Dialog;
 
 /**
- * Dialogs written as data (VMC-054b), from pinned 26.3. `cases OUT`: random dialogs, some
+ * Dialogs written as data (VMC-054b), from the pinned version. `cases OUT`: random dialogs, some
  * malformed, as network NBT in hex; whether `Dialog.DIRECT_CODEC` reads them, and what it
  * writes of them. Their texts are `BookOracle`'s.
  */
@@ -30,7 +30,7 @@ public class DialogOracle {
       if(read.isPresent())row.addProperty("saved",BookOracle.hex(Dialog.DIRECT_CODEC.encodeStart(ops,read.get()).getOrThrow()));
       rows.add(row);
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.add("dialogs",rows);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.add("dialogs",rows);
     Files.writeString(Path.of(args[1]),new Gson().toJson(out)+"\n");
   }
 

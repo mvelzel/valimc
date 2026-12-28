@@ -57,10 +57,10 @@ defmodule Valimc.World.Section.Cubes do
 
   @doc """
   `tryIgniteExplosiveEntities`: the first cube in the `cell` that can explode
-  is lit by `tool`, or is not while TNT does not explode; nil when none can.
+  is lit by `tool`; nil when none can or TNT does not explode.
   """
   def light(state, cell, tool) do
-    case given(state, cell, tool, &(&1 == :refused or match?(%{hand: {:wear, 1}}, &1))) do
+    case given(state, cell, tool, &match?(%{hand: {:wear, 1}}, &1)) do
       {state, _} -> state
       nil -> nil
     end

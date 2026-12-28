@@ -759,12 +759,14 @@ impl Family for SulfurCube {
             resistance,
         );
         living_body::push(body, push);
-        events.push(Event::Sound {
-            sound: SoundRef::Id(traits.hit_sound),
-            source: super::source(rules.facts, self.type_id),
-            volume: 1.0,
-            pitch: 1.0,
-        });
+        if traits.hit_sound >= 0 {
+            events.push(Event::Sound {
+                sound: SoundRef::Id(traits.hit_sound),
+                source: super::source(rules.facts, self.type_id),
+                volume: 1.0,
+                pitch: 1.0,
+            });
+        }
         true
     }
 }

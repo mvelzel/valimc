@@ -88,7 +88,7 @@ public class MiningToolOracle {
       var row=new JsonObject();row.addProperty("profile",index);row.addProperty("item",BuiltInRegistries.ITEM.getId(stack.getItem()));row.addProperty("speed_bits",hex(speeds));row.addProperty("correct",hex(correct));
       var creative=new JsonArray();for(boolean infinite:new boolean[]{false,true}){player.abilities.instabuild=infinite;creative.add(stack.canDestroyBlock(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),null,BlockPos.ZERO,player));}row.add("can_destroy",creative);cases.add(row);
     }
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("data_version",5023);facts.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.addProperty("data_version",Pin.DATA_VERSION);facts.addProperty("server_sha1",Pin.SERVER_SHA1);
     facts.addProperty("state_count",stateCount);facts.addProperty("block_count",BuiltInRegistries.BLOCK.size());facts.addProperty("item_count",items.size()/2);facts.addProperty("items",hex(items));facts.add("profiles",profiles);facts.add("blocked_items",blocked);
     var observed=new JsonObject();observed.add("profiles",cases);observed.add("permissions",permissions);
     Files.writeString(Path.of(args[0]),new Gson().toJson(facts)+"\n");Files.writeString(Path.of(args[1]),new Gson().toJson(observed));

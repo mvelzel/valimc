@@ -88,7 +88,7 @@ public class RemainderCraftingOracle extends TableMenuClickOracle {
           }
         }
       }
-      var facts=new JsonObject();facts.addProperty("version","26.3");facts.add("cases",cases);
+      var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.add("cases",cases);
       Files.writeString(Path.of(args[0]),new Gson().toJson(facts));System.out.println("PASS:"+cases.size()+" native remainder menu traces with effective max-stack/glint/damage /"+profiles+" recipes.");
     }
  }

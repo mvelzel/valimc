@@ -1,7 +1,7 @@
 //! The features step's world (VMC-025): proto chunks at status `terrain`
 //! (vanilla's `ProtoChunk`) and the region a chunk is decorated through
 //! (`WorldGenRegion`): a 3 × 3 write zone around the centre, block reads up to
-//! the area's bounds, chunk biomes of the 3 × 3 through the fuzzy zoom,
+//! the area's bounds, the biomes of the 3 × 3's blocks,
 //! heightmaps, post-processing marks, scheduled ticks and pending block
 //! entities.
 
@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use super::blocks::{BLOCK_ENTITY, BlockTable, Heightmap, POST_PROCESS, POST_PROCESS_ABOVE};
 use super::random::Random;
-use super::surface::ChunkZoom;
+use crate::section::{Storage, index as section_index};
 
 /// The overworld's bounds, which live generation's proto chunk logs hold
 /// (VMC-025d); decoration takes each dimension's (VMC-026a).
@@ -31,8 +31,8 @@ pub struct ProtoChunk {
     pub height: i32,
     /// States, Y fastest from `min_y`, then X, then Z.
     pub blocks: Vec<u16>,
-    /// Biome registry ids: per section from the bottom, 64 in (y, z, x) order.
-    pub biomes: Arc<Vec<u16>>,
+    /// Its blocks' biomes as registry ids, per section from the bottom.
+    pub biomes: Arc<Vec<Storage>>,
     /// Per heightmap type, per column (z * 16 + x): the first free Y.
     pub(crate) heightmaps: [Box<[i32; 256]>; 6],
     /// Per section, its non-air blocks (`LevelChunkSection.hasOnlyAir`).
@@ -143,7 +143,12 @@ impl ProtoChunk {
     pub fn heap_bytes(&self) -> usize {
         use std::mem::size_of;
         self.blocks.capacity() * size_of::<u16>()
-            + self.biomes.capacity() * size_of::<u16>() / Arc::strong_count(&self.biomes).max(1)
+            + self
+                .biomes
+                .iter()
+                .map(|section| size_of::<Storage>() + section.heap_bytes())
+                .sum::<usize>()
+                / Arc::strong_count(&self.biomes).max(1)
             + self.heightmaps.len() * size_of::<[i32; 256]>()
             + (self.marks.len() + self.block_entities.len()) * 40
             + (self.block_ticks.len() + self.fluid_ticks.len()) * 48
@@ -165,7 +170,7 @@ impl ProtoChunk {
         z: i32,
         (min_y, height): (i32, i32),
         blocks: Vec<u16>,
-        biomes: Arc<Vec<u16>>,
+        biomes: Arc<Vec<Storage>>,
         table: &BlockTable,
     ) -> ProtoChunk {
         assert!(height % 16 == 0 && height as usize <= MAX_SECTIONS * 16);
@@ -465,7 +470,6 @@ pub struct Region<'a> {
     pub sea_level: i32,
     min_y: i32,
     height: i32,
-    zoom: ChunkZoom,
     pub air: u16,
     pub void_air: u16,
     /// `WorldGenRegion.getRandom`: positional from the seed by the name
@@ -496,7 +500,6 @@ impl<'a> Region<'a> {
         table: &'a BlockTable,
         centre: (i32, i32),
         seed: i64,
-        zoom_seed: i64,
         sea_level: i32,
     ) -> Result<Region<'a>, String> {
         let (min_y, height) = (area.min_y, area.height);
@@ -508,7 +511,6 @@ impl<'a> Region<'a> {
             sea_level,
             min_y,
             height,
-            zoom: ChunkZoom::new(zoom_seed, centre.0, centre.1, min_y, height),
             air: table.default_state("air")?,
             void_air: table.default_state("void_air")?,
             random: Random::xoroshiro(seed)
@@ -685,10 +687,9 @@ impl<'a> Region<'a> {
         }
     }
 
-    /// `getBiome(pos)`: the fuzzy zoom over the chunk biomes of the 3 × 3.
-    pub fn biome(&mut self, pos: [i32; 3]) -> u16 {
-        let (qx, qy, qz) = self.zoom.zoom(pos[0], pos[1], pos[2]);
-        let (cx, cz) = (qx >> 2, qz >> 2);
+    /// `getBiome(pos)`: what the chunk holds for the block, of the 3 × 3.
+    pub fn biome(&mut self, [x, y, z]: [i32; 3]) -> u16 {
+        let (cx, cz) = (x >> 4, z >> 4);
         // `/place` reads the level's biomes as far as it writes.
         if self.distance(cx, cz) > self.write_radius.max(1) {
             self.fail(format!("biome of chunk {cx}, {cz} outside the 3 × 3"));
@@ -698,9 +699,8 @@ impl<'a> Region<'a> {
             self.fail(format!("biome of chunk {cx}, {cz} outside the area"));
             return 0;
         };
-        let min_quart = self.min_y >> 2;
-        let qy = qy.clamp(min_quart, min_quart + self.height / 4 - 1) - min_quart;
-        chunk.biomes[((qy >> 2) * 64 + ((qy & 3) * 4 + (qz & 3)) * 4 + (qx & 3)) as usize]
+        let y = (y - self.min_y).clamp(0, self.height - 1) as usize;
+        chunk.biomes[y >> 4].get(section_index((x & 15) as usize, y & 15, (z & 15) as usize))
     }
 
     /// `scheduleTick` for a block: stored at delay 0, once per position and
@@ -727,7 +727,9 @@ impl<'a> Region<'a> {
         }
     }
 
+    /// A tick goes by its fluid's id in the registry, flowing or not.
     pub fn schedule_fluid_tick(&mut self, pos: [i32; 3], fluid: u8) {
+        let fluid = crate::rules::fluid::registry_id(fluid);
         if let Some(chunk) = self.area.chunk_mut(pos[0] >> 4, pos[2] >> 4) {
             chunk.touched |= chunk.fluid_ticks.insert((pos, fluid));
         }

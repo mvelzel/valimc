@@ -18,21 +18,21 @@ import net.minecraft.world.level.storage.*;
 import net.minecraft.world.phys.*;
 
 /**
- * Native 26.3 explosion reach (VMC-050a) over supplied scenes: the cells
+ * Native explosion reach (VMC-050a) over supplied scenes: the cells
  * `ServerExplosion.calculateExplodedPositions` breaks for a centre, radius and
  * `LegacyRandomSource` seed, and `getSeenPercent` with the default calculator's
  * damage for boxes around walls. Each scene is every cell of a box (x fastest,
  * then y, then z) as two hex bytes per state; cells outside read as air. With
- * `packet`, the bytes vanilla's `ClientboundExplodePacket` carries between the
- * knockback and the play-sound flag for a small and a large explosion (the
- * default particles, block particles and `GENERIC_EXPLODE`), and full packets.
+ * `packet`, the bytes vanilla's `ClientboundExplodePacket` carries after the
+ * count for a small and a large explosion (the default particles,
+ * `GENERIC_EXPLODE` and the block particles), and full packets.
  * Usage: ExplosionOracle OUT.json | ExplosionOracle packet FACTS.json
  */
 public class ExplosionOracle {
   static final int REACH=11;
   private static class ProbeLevel extends ServerLevel {
     Map<BlockPos,BlockState> blocks=new HashMap<>();
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public int getNextEntityId(){return 1;}
     public int getMinY(){return -64;}
     public int getHeight(){return 384;}
@@ -83,38 +83,36 @@ public class ExplosionOracle {
   // VMC-037q: Wind Burst's (`ExplodeEffect` of the mace's enchantment): the same
   // gusts with the wind charge's burst.
   static Object windPacket(boolean small,net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound){
-    return new net.minecraft.network.protocol.game.ClientboundExplodePacket(Vec3.ZERO,4.0f,0,Optional.empty(),
-        small?net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_SMALL:net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE,
-        sound,net.minecraft.util.random.WeightedList.of(),true);
+    return new net.minecraft.network.protocol.game.ClientboundExplodePacket(Vec3.ZERO,4.0f,0,
+        Optional.of(small?net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_SMALL:net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE),
+        Optional.of(sound),net.minecraft.util.random.WeightedList.of());
   }
-  static Object explodePacket(Vec3 center,float radius,int count,Optional<Vec3> knockback,boolean small)throws Exception{
+  static Object explodePacket(Vec3 center,float radius,int count,boolean small)throws Exception{
     var particles=field(Level.class,"DEFAULT_EXPLOSION_BLOCK_PARTICLES").get(null);
     @SuppressWarnings("unchecked") var list=(net.minecraft.util.random.WeightedList<net.minecraft.core.particles.ExplosionParticleInfo>)particles;
-    return new net.minecraft.network.protocol.game.ClientboundExplodePacket(center,radius,count,knockback,
-        small?net.minecraft.core.particles.ParticleTypes.EXPLOSION:net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
-        net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE,list,true);
+    return new net.minecraft.network.protocol.game.ClientboundExplodePacket(center,radius,count,
+        Optional.of(small?net.minecraft.core.particles.ParticleTypes.EXPLOSION:net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER),
+        Optional.of(net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE),list);
   }
   static void packets(String path)throws Exception{
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
     var hex=HexFormat.of();
     for(boolean small:new boolean[]{true,false}){
-      var bytes=encode(explodePacket(Vec3.ZERO,4.0f,0,Optional.empty(),small));
-      // Packet id, centre, radius, count, absent knockback; the play-sound flag ends it.
-      int prefix=1+24+4+4+1;
-      if(bytes[prefix-1]!=0||bytes[bytes.length-1]!=1)throw new AssertionError("Unexpected explode packet layout");
-      out.addProperty(small?"small":"large",hex.formatHex(Arrays.copyOfRange(bytes,prefix,bytes.length-1)));
+      var bytes=encode(explodePacket(Vec3.ZERO,4.0f,0,small));
+      // Packet id, centre, radius, count, then whether there is a particle.
+      int prefix=1+24+4+4;
+      if(bytes[prefix]!=1)throw new AssertionError("Unexpected explode packet layout");
+      out.addProperty(small?"small":"large",hex.formatHex(Arrays.copyOfRange(bytes,prefix,bytes.length)));
       var wind=encode(windPacket(small));
-      out.addProperty(small?"wind_small":"wind_large",hex.formatHex(Arrays.copyOfRange(wind,prefix,wind.length-1)));
+      out.addProperty(small?"wind_small":"wind_large",hex.formatHex(Arrays.copyOfRange(wind,prefix,wind.length)));
       var burst=encode(windPacket(small,net.minecraft.sounds.SoundEvents.WIND_CHARGE_BURST));
-      out.addProperty(small?"wind_charge_small":"wind_charge_large",hex.formatHex(Arrays.copyOfRange(burst,prefix,burst.length-1)));
+      out.addProperty(small?"wind_charge_small":"wind_charge_large",hex.formatHex(Arrays.copyOfRange(burst,prefix,burst.length)));
     }
-    out.addProperty("id",encode(explodePacket(Vec3.ZERO,4.0f,0,Optional.empty(),true))[0]);
+    out.addProperty("id",encode(explodePacket(Vec3.ZERO,4.0f,0,true))[0]);
     var cases=new JsonArray();
-    for(var c:new double[][]{{.5,64.06125,.5,4,23,0,0,0,0},{-1e7+.25,-63.5,29999999.5,1.5,0,1,.25,-.75,3.5},{12.3,100,-4.2,6,312,1,0,0,0}}){
-      var knockback=c[5]==1?Optional.of(new Vec3(c[6],c[7],c[8])):Optional.<Vec3>empty();
+    for(var c:new double[][]{{.5,64.06125,.5,4,23},{-1e7+.25,-63.5,29999999.5,1.5,0},{12.3,100,-4.2,6,312}}){
       var row=new JsonObject();row.add("center",vector(c[0],c[1],c[2]));row.addProperty("radius",(float)c[3]);row.addProperty("count",(int)c[4]);
-      if(knockback.isPresent())row.add("knockback",vector(c[6],c[7],c[8]));
-      row.addProperty("wire",hex.formatHex(encode(explodePacket(new Vec3(c[0],c[1],c[2]),(float)c[3],(int)c[4],knockback,c[3]<2))));cases.add(row);
+      row.addProperty("wire",hex.formatHex(encode(explodePacket(new Vec3(c[0],c[1],c[2]),(float)c[3],(int)c[4],c[3]<2))));cases.add(row);
     }
     out.add("cases",cases);
     Files.writeString(Path.of(path),new GsonBuilder().setPrettyPrinting().create().toJson(out)+"\n");
@@ -190,7 +188,7 @@ public class ExplosionOracle {
             }
       }
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
     out.add("scenes",scenes);out.add("craters",craters);out.add("exposures",exposures);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+craters.size()+" native explosion craters over "+scenes.size()+" scenes and "+exposures.size()+

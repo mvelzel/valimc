@@ -1,5 +1,5 @@
 defmodule Mix.Tasks.Valimc.Export do
-  @shortdoc "Export a ValiMC world to vanilla 26.3 Anvil files"
+  @shortdoc "Export a ValiMC world to vanilla Anvil files"
   @moduledoc """
       mix valimc.export VALIMC_WORLD VANILLA_WORLD
 

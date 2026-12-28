@@ -21,10 +21,10 @@ public class TooltipOracle {
   private static RegistryFriendlyByteBuf buffer(byte[] bytes) {
     return new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes),registries);
   }
-  private static byte[] raw(int hide,int count,int... ids) {
+  private static byte[] raw(boolean split,int hide,int count,int... ids) {
     var buf=new RegistryFriendlyByteBuf(Unpooled.buffer(),registries);
     try {
-      buf.writeByte(hide);buf.writeVarInt(count);for(int id:ids)buf.writeVarInt(id);
+      buf.writeBoolean(split);buf.writeByte(hide);buf.writeVarInt(count);for(int id:ids)buf.writeVarInt(id);
       byte[] bytes=new byte[buf.readableBytes()];buf.readBytes(bytes);return bytes;
     }finally{buf.release();}
   }
@@ -36,7 +36,7 @@ public class TooltipOracle {
       var value=TooltipDisplay.STREAM_CODEC.decode(buf);
       if(buf.isReadable())throw new IllegalArgumentException("Trailing fixture bytes");
       var hidden=value.hiddenComponents().stream().map(t->BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(t).toString()).sorted().toList();
-      row.put("accepted",true);row.put("hide",value.hideTooltip());row.put("hidden",hidden);
+      row.put("accepted",true);row.put("split",value.splitLines());row.put("hide",value.hideTooltip());row.put("hidden",hidden);
       var shows=new ArrayList<Boolean>();
       for(var type:BuiltInRegistries.DATA_COMPONENT_TYPE)shows.add(value.shows(type));
       row.put("shows",shows);decoded.add(value);
@@ -45,23 +45,25 @@ public class TooltipOracle {
     fixtures.add(row);
   }
   private static void generate() {
-    for(int flag:List.of(0,1,2,127,128,255))probe("empty/"+flag,raw(flag,0),true);
+    for(int flag:List.of(0,1,2,127,128,255))probe("empty/"+flag,raw(true,flag,0),true);
     for(int id=0;id<names.size();id++)for(int flag:List.of(0,1))
-      probe(names.get(id)+"/"+flag,raw(flag,1,id),true);
-    probe("ordered",raw(0,3,0,10,40),true);
-    probe("reversed",raw(0,3,40,10,0),true);
-    probe("duplicates",raw(0,5,40,10,0,40,10),true);
-    probe("hidden-still-matters",raw(1,3,0,10,40),true);
+      probe(names.get(id)+"/"+flag,raw(true,flag,1,id),true);
+    probe("ordered",raw(true,0,3,0,10,40),true);
+    probe("reversed",raw(true,0,3,40,10,0),true);
+    probe("duplicates",raw(true,0,5,40,10,0,40,10),true);
+    probe("hidden-still-matters",raw(true,1,3,0,10,40),true);
     int[] all=new int[names.size()];for(int i=0;i<all.length;i++)all[i]=i;
-    probe("all-components",raw(0,all.length,all),true);
-    for(int count:List.of(1024,1025)){int[] ids=new int[count];Arrays.fill(ids,40);probe("raw-count/"+count,raw(0,count,ids),count<=1024);}
-    probe("unknown",raw(0,1,names.size()),true);
-    probe("unknown-after-known",raw(0,2,40,names.size()),true);
-    probe("negative-id",raw(0,1,-1),true);
-    probe("negative-count",raw(0,-1),true);
-    probe("truncated",raw(0,1),true);
+    probe("all-components",raw(true,0,all.length,all),true);
+    for(int count:List.of(1024,1025)){int[] ids=new int[count];Arrays.fill(ids,40);probe("raw-count/"+count,raw(true,0,count,ids),count<=1024);}
+    probe("unknown",raw(true,0,1,names.size()),true);
+    probe("unknown-after-known",raw(true,0,2,40,names.size()),true);
+    probe("negative-id",raw(true,0,1,-1),true);
+    probe("negative-count",raw(true,0,-1),true);
+    probe("truncated",raw(true,0,1),true);
+    probe("joined",raw(false,0,0),true);
+    probe("joined-hidden",raw(false,1,2,3,7),true);
     probe("empty-bytes",new byte[0],true);
-    probe("trailing",raw(0,0,0),true);
+    probe("trailing",raw(true,0,0,0),true);
   }
   private static void verify(String path) throws Exception {
     var rows=JsonParser.parseString(Files.readString(Path.of(path))).getAsJsonArray();

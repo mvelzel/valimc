@@ -136,7 +136,7 @@ public class MobListOracle {
       }
     }
     var all = new JsonObject(); types.forEach(all::add);
-    var out = new JsonObject(); out.addProperty("version", "26.3"); out.add("types", all);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION); out.add("types", all);
     Files.writeString(java.nio.file.Path.of(args[0]), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(out) + "\n");
     System.out.println("PASS: goals, targets and brains of " + mobs + " mobs among " + (types.size() - 2) + " living types, and a baby's and a farmer's.");
   }

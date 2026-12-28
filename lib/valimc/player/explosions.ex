@@ -5,12 +5,12 @@ defmodule Valimc.Player.Explosions do
   `ServerLevel.explode`'s packets. A player within 64 blocks is sent the
   explode packet; one within reach (not a spectator) is hurt by the
   explosion's damage type (`:explosion`, a bed's `:bad_respawn_point`),
-  scaled by the difficulty, and pushed. The push
-  is the packet's knockback unless the player flies in creative, and the
-  server's own velocity takes it as vanilla's `push` does, less Blast
-  Protection's explosion knockback resistance and by the explosion's
-  knockback multiplier (Wind Burst's, VMC-037q). A mace's smash beside the
-  player pushes it too (`smash/2`).
+  scaled by the difficulty, and pushed unless it rides something or flies in
+  creative. The push goes to the client to add to its own motion, ahead of the
+  explode packet, and to the server's own velocity, less Blast Protection's
+  explosion knockback resistance and by the explosion's knockback multiplier
+  (Wind Burst's, VMC-037q). A mace's smash beside the player pushes it too
+  (`smash/2`).
 
   A landing anvil (VMC-050a2) hurts a living player in its box who is in
   neither creative nor spectator mode (`FallingBlockEntity.causeFallDamage`).
@@ -18,7 +18,7 @@ defmodule Valimc.Player.Explosions do
   alias Valimc.Living.{DamageSource, Explosions, Health}
   alias Valimc.Physics.Kernel
   alias Valimc.Player.{Impulse, Kinetics, Vitals}
-  alias Valimc.Protocol.ExplodePacket
+  alias Valimc.Protocol.{EntityPackets, ExplodePacket}
   alias Valimc.World.Explosion
   alias Valimc.World.Scoreboard.Allies
   import Valimc.Protocol.Codec, only: [send_packets: 2]
@@ -30,14 +30,13 @@ defmodule Valimc.Player.Explosions do
     if squared(feet, center) >= 4096.0 do
       state
     else
-      {state, knockback} = affect(state, explosion)
+      state = affect(state, explosion)
 
       packet =
         ExplodePacket.packet(
           center,
           explosion.radius,
           count,
-          knockback,
           Explosion.small?(explosion),
           explosion.shown || explosion.wind
         )
@@ -56,7 +55,7 @@ defmodule Valimc.Player.Explosions do
 
     if player.game_mode.current == :spectator or distance == nil or
          not intersects?(geometry.box, Explosions.reach(radius, center)) do
-      {state, nil}
+      state
     else
       {:ok, [seen]} = Kernel.exposure(Valimc.World.View.new(), center, [geometry.box])
       damage = Explosions.damage(radius, center, feet, seen)
@@ -68,9 +67,11 @@ defmodule Valimc.Player.Explosions do
         |> Valimc.Player.OwnAttributes.worn()
         |> Valimc.Living.Armor.enchanted_value("minecraft:explosion_knockback_resistance")
 
-      flying = player.game_mode.current == :creative and player.abilities.flying
+      pushed =
+        not match?(%{vehicle: %{}}, player) and
+          not (player.game_mode.current == :creative and player.abilities.flying)
 
-      # A wind burst's calculator pushes no flying creative player.
+      # A wind burst's calculator pushes no flying player.
       impulse =
         if (explosion.wind != false or explosion.shown != nil) and player.abilities.flying,
           do: {0.0, 0.0, 0.0},
@@ -79,9 +80,14 @@ defmodule Valimc.Player.Explosions do
             |> Explosions.knockback(geometry.eye, distance, seen, resistance)
             |> Explosion.scale(explosion.knockback)
 
-      state = state |> push(impulse) |> struck(explosion, feet)
-      {state, if(flying, do: nil, else: impulse)}
+      state = if pushed, do: thrown(state, impulse), else: state
+      struck(state, explosion, feet)
     end
+  end
+
+  defp thrown(state, impulse) do
+    send_packets(state, [EntityPackets.add_motion(state.player.entity_id, impulse)])
+    push(state, impulse)
   end
 
   # `ServerPlayer.onExplosionHit`: the fall that follows is this explosion's

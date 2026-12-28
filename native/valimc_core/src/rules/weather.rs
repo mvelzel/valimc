@@ -5,14 +5,13 @@
 //! Rain at a cell needs sky light 15 there (the committed light: vanilla's
 //! light engine runs after the tick too), nothing that blocks motion above it
 //! (the MOTION_BLOCKING height, the run's writes included) and a biome where
-//! it rains at that height. Biomes come through vanilla's fuzzed zoom.
+//! it rains at that height. A biome is a block's own.
 
 use super::updater::{Engine, World};
 use crate::attribute::{Attribute, BlockAttributes};
 use crate::mobs::facts::registry::Climate;
 use crate::mobs::level::{Precipitation, precipitation, temperature};
 use crate::worldgen::json::Json;
-use crate::worldgen::surface::zoom;
 
 /// A run's level, given by its owner.
 #[derive(Clone, Debug, Default)]
@@ -30,8 +29,7 @@ pub struct Level {
     /// The dimension type's index in the fire facts' `infiniburn`.
     pub dimension: usize,
     pub sea_level: i32,
-    /// `BiomeManager`'s zoom seed, and the biome of a column that holds none.
-    pub zoom_seed: i64,
+    /// The biome of a column that holds none.
     pub default_biome: u16,
     /// The `spread_vines` game rule.
     pub spreads_vines: bool,
@@ -82,9 +80,8 @@ impl Climates {
 impl<W: World> Engine<'_, W> {
     /// `Level.getBiome`.
     pub(super) fn biome(&self, pos: [i32; 3]) -> u16 {
-        let quart = zoom(self.level.zoom_seed, pos[0], pos[1], pos[2]);
         self.world
-            .noise_biome(quart, self.level.default_biome)
+            .biome(pos, self.level.default_biome)
             .unwrap_or(self.level.default_biome)
     }
 
@@ -125,15 +122,14 @@ impl<W: World> Engine<'_, W> {
         self.precipitation_at(pos) == Precipitation::Rain
     }
 
-    /// The value of an environment attribute at `pos`: its quart's biome's, unzoomed.
+    /// The value of an environment attribute at `pos`: its biome's.
     pub(super) fn here<T: Copy>(
         &self,
         which: impl Fn(&BlockAttributes) -> &Attribute<T>,
         pos: [i32; 3],
     ) -> T {
-        let quart = (pos[0] >> 2, pos[1] >> 2, pos[2] >> 2);
         *which(&self.level.attributes)
-            .at(|| self.world.noise_biome(quart, self.level.default_biome))
+            .at(|| self.world.biome(pos, self.level.default_biome))
     }
 }
 

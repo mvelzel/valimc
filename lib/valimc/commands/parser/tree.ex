@@ -147,7 +147,7 @@ defmodule Valimc.Commands.Parser.Tree do
       parser_id: json["parser_id"],
       properties: json["properties"] || %{},
       bytes: if(json["bytes"], do: Base.decode16!(json["bytes"], case: :lower)),
-      suggestions: json["suggestions"],
+      suggestions: suggestions(json),
       redirect: json["redirect"],
       fork: json["fork"] == true,
       command: command,
@@ -155,6 +155,14 @@ defmodule Valimc.Commands.Parser.Tree do
       children: children
     }
   end
+
+  # A custom suggestion's type and its own fields, as the packet has them.
+  defp suggestions(%{"suggestions" => name} = json) when is_binary(name),
+    do:
+      {name, json["suggestions_id"],
+       Base.decode16!(json["suggestions_bytes"] || "", case: :lower)}
+
+  defp suggestions(_json), do: nil
 
   defp paths(nodes), do: Enum.flat_map(nodes, &[&1.path | paths(&1.children)])
 
@@ -230,11 +238,14 @@ defmodule Valimc.Commands.Parser.Tree do
             Wire.string(node.name),
             Wire.varint(node.parser_id),
             node.bytes,
-            if(node.suggestions, do: Wire.string(node.suggestions), else: [])
+            suggestion(node.suggestions)
           ]
       end
     ]
   end
+
+  defp suggestion(nil), do: []
+  defp suggestion({_name, type, bytes}), do: [Wire.varint(type), bytes]
 
   defp flag(flags, true, bit), do: Bitwise.bor(flags, bit)
   defp flag(flags, _, _), do: flags

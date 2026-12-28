@@ -263,7 +263,7 @@ struct Stride {
 fn jump_size(s: &mut Search, [x, y, z]: [i32; 3]) -> (i32, u8) {
     let above = s.cached(x, y + 1, z);
     let current = s.cached(x, y, z);
-    let jump = if s.malus(above) >= 0.0 && current != STICKY_HONEY {
+    let jump = if s.malus(above) >= 0.0 && current != STICKY {
         s.mob.step.max(1.0).floor() as i32
     } else {
         0
@@ -331,7 +331,7 @@ pub(super) fn amphibious_neighbors(s: &mut Search, current: usize, shallow: bool
     }
     if neighbor_valid(s, down, current)
         && down.is_some_and(|n| s.nodes[n].kind == WATER)
-        && kind != TRAPDOOR
+        && kind != DROP_DOWN
     {
         out.extend(down);
     }
@@ -365,7 +365,7 @@ fn default_malus(kind: u8) -> f32 {
     match kind {
         BLOCKED | POWDER_SNOW | FENCE | LAVA | UNPASSABLE_RAIL | DAMAGING | DOOR_WOOD_CLOSED
         | DOOR_IRON_CLOSED | LEAVES => -1.0,
-        WATER | WATER_BORDER | FIRE_IN_NEIGHBOR | DAMAGING_IN_NEIGHBOR | STICKY_HONEY => 8.0,
+        WATER | WATER_BORDER | FIRE_IN_NEIGHBOR | DAMAGING_IN_NEIGHBOR | STICKY => 8.0,
         FIRE => 16.0,
         BREACH | BIG_MOBS_CLOSE_TO_DANGER => 4.0,
         _ => 0.0,
@@ -495,7 +495,7 @@ fn accepted(s: &mut Search, pos: [i32; 3], stride: Stride) -> Option<usize> {
         && stride.jump > 0
         && (kind != FENCE || s.mob.can_walk_over_fences)
         && kind != UNPASSABLE_RAIL
-        && kind != TRAPDOOR
+        && kind != DROP_DOWN
         && kind != POWDER_SNOW
     {
         jump_on(s, pos, stride)

@@ -25,7 +25,7 @@ public class CookingRecipesOracle {
   static FurnaceBlockEntity furnace;
   static class World extends ServerLevel {
     RecipeManager manager;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public RecipeManager recipeAccess(){return manager;}
     public FeatureFlagSet enabledFeatures(){return FeatureFlags.DEFAULT_FLAGS;}
   }
@@ -70,7 +70,7 @@ public class CookingRecipesOracle {
         row.add("selected",observe(manager,world,kinds.get(kind),input));cases.add(row);
       }
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual cooking RecipeManager selections/assemblies across stock/named/full inputs and all three cooking kinds; no live processing/XP claim.");
   }
 }

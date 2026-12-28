@@ -9,7 +9,8 @@ use std::sync::Arc;
 use super::beard::Beardifier;
 use super::density::{Axis, Metric, Unary, leaky_relu, squeeze};
 use super::java::{clamp, floor_div, floor_f32, floor_mod, fmax, fmin};
-use super::noise::{Simplex, Stack, end_island_height, lerp, lerp3};
+use super::noise::{Simplex, Stack, end_island_height, lerp};
+use super::upscale::Upscale;
 use super::volume::{Volume, X, Y, Z};
 
 /// Context fields a sampler reads (blending and structure terrain); without
@@ -127,13 +128,13 @@ pub enum Sampler {
         input: Arc<Sampler>,
     },
     BlendDensity(B),
-    Interpolated {
-        input: B,
-        xz: i32,
-        y: i32,
-        xz_inv: f32,
-        y_inv: f32,
-    },
+    Upscale(B, Box<Upscale>),
+    /// Sampled this far from the block.
+    Moved(B, [i32; 3]),
+    /// Its input, which ignores Y, and how far away on X and Z it is sampled.
+    WarpedXz(Box<[Sampler; 3]>),
+    /// Its input and how far away on X, Y and Z it is sampled.
+    Warped(Box<[Sampler; 4]>),
     SliceX(B, i32),
     SliceY(B, i32),
     SliceZ(B, i32),
@@ -541,39 +542,28 @@ impl Sampler {
             }
             Sampler::Cache { id, input } => ctx.value_cached(*id, input, x, y, z),
             Sampler::BlendDensity(input) => input.value(ctx, x, y, z),
-            Sampler::Interpolated {
-                input,
-                xz,
-                y: cell_y,
-                ..
-            } => {
-                let (xi, yi, zi) = (floor_mod(x, *xz), floor_mod(y, *cell_y), floor_mod(z, *xz));
-                if xi == 0 && yi == 0 && zi == 0 {
-                    return input.value(ctx, x, y, z);
-                }
-                let volume = Volume {
-                    size: [2, 2, 2],
-                    min: [x - xi, y - yi, z - zi],
-                    step: [*xz, *cell_y, *xz],
-                };
-                let mut buffer = vec![0.0f32; 8];
-                input.fill(ctx, &mut buffer, &volume);
-                let at = |a, b, c| buffer[volume.index(a, b, c)];
-                lerp3(
-                    xi as f32 / *xz as f32,
-                    yi as f32 / *cell_y as f32,
-                    zi as f32 / *xz as f32,
-                    [
-                        at(0, 0, 0),
-                        at(1, 0, 0),
-                        at(0, 1, 0),
-                        at(1, 1, 0),
-                        at(0, 0, 1),
-                        at(1, 0, 1),
-                        at(0, 1, 1),
-                        at(1, 1, 1),
-                    ],
+            Sampler::Upscale(input, upscale) => {
+                // The corners and a corner itself, never both.
+                let ctx = std::cell::RefCell::new(ctx);
+                upscale.value(
+                    [x, y, z],
+                    &mut |out, v| input.fill(&mut ctx.borrow_mut(), out, v),
+                    &mut |[x, y, z]| input.value(&mut ctx.borrow_mut(), x, y, z),
                 )
+            }
+            Sampler::Moved(input, by) => input.value(ctx, x + by[X], y + by[Y], z + by[Z]),
+            Sampler::WarpedXz(parts) => {
+                let [input, by_x, by_z] = &**parts;
+                let to_x = x.wrapping_add(by_x.value(ctx, x, y, z) as i32);
+                let to_z = z.wrapping_add(by_z.value(ctx, x, y, z) as i32);
+                input.value(ctx, to_x, 0, to_z)
+            }
+            Sampler::Warped(parts) => {
+                let [input, by_x, by_y, by_z] = &**parts;
+                let to_x = x.wrapping_add(by_x.value(ctx, x, y, z) as i32);
+                let to_y = y.wrapping_add(by_y.value(ctx, x, y, z) as i32);
+                let to_z = z.wrapping_add(by_z.value(ctx, x, y, z) as i32);
+                input.value(ctx, to_x, to_y, to_z)
             }
             Sampler::SliceX(input, sx) => input.value(ctx, *sx, y, z),
             Sampler::SliceY(input, sy) => input.value(ctx, x, *sy, z),
@@ -875,32 +865,29 @@ impl Sampler {
                 in_range,
                 out_of_range,
             } => {
-                in_range.fill(ctx, out, v);
                 let mut inputs = temp();
                 input.fill(ctx, &mut inputs, v);
-                let mut outside = temp();
-                out_of_range.fill(ctx, &mut outside, v);
-                for ((o, &x), &outside) in out.iter_mut().zip(&inputs).zip(&outside) {
-                    let within = (x >= *min) & (x < *max);
-                    *o = if within { *o } else { outside };
-                }
+                let within = |x: f32| (x >= *min) & (x < *max);
+                fill_either(ctx, out, v, &inputs, within, [in_range, out_of_range]);
             }
             Sampler::IntervalSelect {
                 input,
                 thresholds,
                 samplers,
             } => {
-                input.fill(ctx, out, v);
-                let buffers: Vec<Vec<f32>> = samplers
-                    .iter()
-                    .map(|s| {
+                let mut inputs = temp();
+                input.fill(ctx, &mut inputs, v);
+                // Only what some block selects is sampled, the first of them
+                // first: later samples depend on what was sampled.
+                let mut buffers: Vec<Option<Vec<f32>>> = vec![None; samplers.len()];
+                for ((i, o), &x) in out.iter_mut().enumerate().zip(&inputs) {
+                    let selected = select(thresholds, x, samplers.len());
+                    let buffer = buffers[selected].get_or_insert_with(|| {
                         let mut b = temp();
-                        s.fill(ctx, &mut b, v);
+                        samplers[selected].fill(ctx, &mut b, v);
                         b
-                    })
-                    .collect();
-                for (i, o) in out.iter_mut().enumerate() {
-                    *o = buffers[select(thresholds, *o, samplers.len())][i];
+                    });
+                    *o = buffer[i];
                 }
             }
             Sampler::IntervalSelectSingle {
@@ -909,18 +896,30 @@ impl Sampler {
                 below,
                 above,
             } => {
-                input.fill(ctx, out, v);
-                let mut b = temp();
-                below.fill(ctx, &mut b, v);
-                let mut a = temp();
-                above.fill(ctx, &mut a, v);
-                for i in 0..out.len() {
-                    out[i] = if out[i] < *threshold { b[i] } else { a[i] };
-                }
+                let mut inputs = temp();
+                input.fill(ctx, &mut inputs, v);
+                fill_either(ctx, out, v, &inputs, |x| x < *threshold, [below, above]);
             }
             Sampler::Cache { id, input } => ctx.fill_cached(*id, input, out, v),
             Sampler::BlendDensity(input) => input.fill(ctx, out, v),
-            Sampler::Interpolated { .. } => self.fill_interpolated(ctx, out, v),
+            Sampler::Upscale(input, upscale) => {
+                upscale.fill(out, v, &mut |out, v| input.fill(ctx, out, v));
+            }
+            Sampler::Moved(input, by) => {
+                let min = std::array::from_fn(|a| v.min[a].wrapping_add(by[a]));
+                input.fill(ctx, out, &Volume { min, ..*v });
+            }
+            Sampler::WarpedXz(parts) => {
+                let [input, x, z] = &**parts;
+                let mut places = warped(ctx, [x, &Sampler::Constant(0.0), z], v);
+                places.iter_mut().for_each(|place| place[Y] = 0);
+                fill_places(input, ctx, out, &places);
+            }
+            Sampler::Warped(parts) => {
+                let [input, x, y, z] = &**parts;
+                let places = warped(ctx, [x, y, z], v);
+                fill_places(input, ctx, out, &places);
+            }
             Sampler::SliceX(input, sx) => {
                 if v.size[X] == 1 && v.min[X] == *sx {
                     return input.fill(ctx, out, v);
@@ -1036,136 +1035,79 @@ impl Sampler {
         }
     }
 
-    fn fill_interpolated(&self, ctx: &mut Context, out: &mut [f32], v: &Volume) {
-        let Sampler::Interpolated {
-            input,
-            xz,
-            y: cell_y,
-            ..
-        } = self
-        else {
-            unreachable!()
-        };
-        let (xz, cell_y) = (*xz, *cell_y);
-        if (v.step[X] == xz || v.size[X] == 1)
-            && (v.step[Y] == cell_y || v.size[Y] == 1)
-            && (v.step[Z] == xz || v.size[Z] == 1)
-            && floor_mod(v.min[X], xz) == 0
-            && floor_mod(v.min[Y], cell_y) == 0
-            && floor_mod(v.min[Z], xz) == 0
-        {
-            input.fill(ctx, out, v);
-        } else if v.step == [1, 1, 1] {
-            self.fill_block_step(ctx, out, v);
-        } else {
-            let block = Volume {
-                size: [
-                    v.size[X] * v.step[X],
-                    v.size[Y] * v.step[Y],
-                    v.size[Z] * v.step[Z],
-                ],
-                min: v.min,
-                step: [1, 1, 1],
-            };
-            let mut buffer = vec![0.0f32; block.len()];
-            self.fill_block_step(ctx, &mut buffer, &block);
-            for iz in 0..v.size[Z] {
-                for ix in 0..v.size[X] {
-                    for iy in 0..v.size[Y] {
-                        out[v.index(ix, iy, iz)] =
-                            buffer[block.index(ix * v.step[X], iy * v.step[Y], iz * v.step[Z])];
-                    }
-                }
-            }
-        }
-    }
+}
 
-    fn fill_block_step(&self, ctx: &mut Context, out: &mut [f32], v: &Volume) {
-        let Sampler::Interpolated {
-            input,
-            xz,
-            y: cell_y,
-            xz_inv,
-            y_inv,
-        } = self
-        else {
-            unreachable!()
-        };
-        let cells = [*xz, *cell_y, *xz];
-        let (cv, count) = corners(v, cells);
-        let mut cb = vec![0.0f32; cv.len()];
-        input.fill(ctx, &mut cb, &cv);
-        let at = |x, y, z| cb[cv.index(x, y, z)];
-        for cz in 0..count[Z] {
-            let nz = (cz + 1).min(cv.size[Z] - 1);
-            for cx in 0..count[X] {
-                let nx = (cx + 1).min(cv.size[X] - 1);
-                let (mut v000, mut v100, mut v001, mut v101) =
-                    (at(cx, 0, cz), at(nx, 0, cz), at(cx, 0, nz), at(nx, 0, nz));
-                for cy in 0..count[Y] {
-                    let ny = (cy + 1).min(cv.size[Y] - 1);
-                    let (v010, v110, v011, v111) = (
-                        at(cx, ny, cz),
-                        at(nx, ny, cz),
-                        at(cx, ny, nz),
-                        at(nx, ny, nz),
-                    );
-                    // Fill one cell of output positions (vanilla's `fillCell`).
-                    let co = [
-                        cv.block(X, cx) - v.min[X],
-                        cv.block(Y, cy) - v.min[Y],
-                        cv.block(Z, cz) - v.min[Z],
-                    ];
-                    let lo: [i32; 3] = std::array::from_fn(|a| 0.max(-co[a]));
-                    let hi: [i32; 3] = std::array::from_fn(|a| cells[a].min(v.size[a] - co[a]) - 1);
-                    for z in lo[Z]..=hi[Z] {
-                        let az = z as f32 * xz_inv;
-                        let v00 = lerp(az, v000, v001);
-                        let v01 = lerp(az, v010, v011);
-                        let v10 = lerp(az, v100, v101);
-                        let v11 = lerp(az, v110, v111);
-                        for x in lo[X]..=hi[X] {
-                            let ax = x as f32 * xz_inv;
-                            let v0 = lerp(ax, v00, v10);
-                            let v1 = lerp(ax, v01, v11);
-                            let step = (v1 - v0) * y_inv;
-                            let mut value = v0 + step * lo[Y] as f32;
-                            let start = v.index(co[X] + x, co[Y] + lo[Y], co[Z] + z);
-                            let count = (hi[Y] - lo[Y] + 1).max(0) as usize;
-                            for o in &mut out[start..start + count] {
-                                *o = value;
-                                value += step;
-                            }
-                        }
-                    }
-                    v000 = v010;
-                    v100 = v110;
-                    v001 = v011;
-                    v101 = v111;
-                }
-            }
-        }
+/// Fills `out` from the first of `of` where `choice` is true of the input and
+/// from the second elsewhere, sampling what no block needs not at all, and
+/// what the first block needs first: later samples depend on both.
+fn fill_either(
+    ctx: &mut Context,
+    out: &mut [f32],
+    v: &Volume,
+    inputs: &[f32],
+    choice: impl Fn(f32) -> bool,
+    of: [&Sampler; 2],
+) {
+    let first = choice(inputs[0]);
+    let [mine, other] = if first { of } else { [of[1], of[0]] };
+    mine.fill(ctx, out, v);
+    // Counted without a branch, so that several are looked at at once.
+    let differ: usize = inputs.iter().map(|&x| usize::from(choice(x) != first)).sum();
+    if differ == 0 {
+        return;
+    }
+    let mut others = vec![0.0f32; v.len()];
+    other.fill(ctx, &mut others, v);
+    for ((o, &x), &other) in out.iter_mut().zip(inputs).zip(&others) {
+        *o = if choice(x) == first { *o } else { other };
     }
 }
 
-/// The corners of the `cells` that `v` (one block apart) lies in, and how many
-/// cells that is on each axis.
-pub(super) fn corners(v: &Volume, cells: [i32; 3]) -> (Volume, [i32; 3]) {
-    let min_cell: [i32; 3] = std::array::from_fn(|a| floor_div(v.min[a], cells[a]));
-    let max_cell: [i32; 3] = std::array::from_fn(|a| floor_div(v.max_block(a), cells[a]));
-    let count: [i32; 3] = std::array::from_fn(|a| max_cell[a] - min_cell[a] + 1);
-    let corners = Volume {
-        size: std::array::from_fn(|a| {
-            if floor_mod(v.max_block(a), cells[a]) == 0 {
-                count[a]
-            } else {
-                count[a] + 1
+/// Where each block of `v` is sampled when `by` moves it.
+fn warped(ctx: &mut Context, by: [&Sampler; 3], v: &Volume) -> Vec<[i32; 3]> {
+    let mut places = vec![[0; 3]; v.len()];
+    let mut offsets = vec![0.0f32; v.len()];
+    for (axis, by) in by.into_iter().enumerate() {
+        by.fill(ctx, &mut offsets, v);
+        let mut i = 0;
+        for z in 0..v.size[Z] {
+            for x in 0..v.size[X] {
+                for y in 0..v.size[Y] {
+                    let block = v.block(axis, [x, y, z][axis]);
+                    places[i][axis] = block.wrapping_add(offsets[i] as i32);
+                    i += 1;
+                }
             }
-        }),
-        min: std::array::from_fn(|a| min_cell[a] * cells[a]),
-        step: cells,
+        }
+    }
+    places
+}
+
+/// Fills `out` with `input` at `places`: from the box around them, or one by
+/// one when they lie far apart.
+fn fill_places(input: &Sampler, ctx: &mut Context, out: &mut [f32], places: &[[i32; 3]]) {
+    const SPARSE: i128 = 16;
+    let least = |a: usize| places.iter().map(|p| p[a]).min().unwrap_or(0);
+    let most = |a: usize| places.iter().map(|p| p[a]).max().unwrap_or(0);
+    let min = [least(X), least(Y), least(Z)];
+    let size: [i128; 3] = std::array::from_fn(|a| most(a) as i128 - min[a] as i128 + 1);
+    let count: i128 = size.iter().product();
+    if count > i32::MAX as i128 || count > places.len() as i128 * SPARSE {
+        for (o, &[x, y, z]) in out.iter_mut().zip(places) {
+            *o = input.value(ctx, x, y, z);
+        }
+        return;
+    }
+    let around = Volume {
+        size: size.map(|s| s as i32),
+        min,
+        step: [1; 3],
     };
-    (corners, count)
+    let mut buffer = vec![0.0f32; around.len()];
+    input.fill(ctx, &mut buffer, &around);
+    for (o, p) in out.iter_mut().zip(places) {
+        *o = buffer[around.index(p[X] - min[X], p[Y] - min[Y], p[Z] - min[Z])];
+    }
 }
 
 /// Lerp's volume path: exact endpoints at alpha 0 and 1.
@@ -1211,6 +1153,7 @@ fn find_surface(
 
 #[cfg(test)]
 mod tests {
+    use super::super::upscale::linear;
     use super::*;
 
     #[test]
@@ -1254,13 +1197,10 @@ mod tests {
         // 1 where the height is 0 to 40 and what is between the corners is not
         // from -10 to 10, else -1.
         let near = Sampler::RangeChoiceConst {
-            input: Box::new(Sampler::Interpolated {
-                input: Box::new(height(-120.0, 1.0)),
-                xz: 4,
-                y: 8,
-                xz_inv: 0.25,
-                y_inv: 0.125,
-            }),
+            input: Box::new(Sampler::Upscale(
+                Box::new(height(-120.0, 1.0)),
+                Box::new(linear(4, 8)),
+            )),
             min: -10.0,
             max: 10.0,
             in_range: -1.0,

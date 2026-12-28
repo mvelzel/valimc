@@ -247,7 +247,7 @@ public class MapOracle {
   static JsonObject outline(int n) throws Exception {
     long seed = 7919L * (n / 5) + 11; var random = new Random(77 + n); var o = new JsonObject();
     var settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD).value();
-    var state = RandomState.create(lookup.lookupOrThrow(Registries.NOISE), seed, settings);
+    var state = RandomState.createForTesting(lookup.lookupOrThrow(Registries.NOISE), seed, settings);
     var source = MultiNoiseBiomeSource.createFromList(TerrainOracle.freshList(MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD, lookup.lookupOrThrow(Registries.BIOME)));
     var resolver = source.createResolver(state.createClimateSampler(SamplerContext.builder().build()));
     var in = level(Level.OVERWORLD, BuiltinDimensionTypes.OVERWORLD);

@@ -49,7 +49,7 @@ public class PortalOracle {
     Poi poi;
 
     protected World() {
-      super(null, null, null, null, null, null, false, 0L, List.of(), false);
+      super(null, null, null, null, null, null, List.of(), false);
     }
 
     public BlockState getBlockState(BlockPos pos) {
@@ -85,7 +85,7 @@ public class PortalOracle {
     Map<Long, List<PoiRecord>> byChunk;
 
     protected Poi() {
-      super(null, null, null, false, null, null, null);
+      super(null, null, null, false, null, null);
     }
 
     public void ensureLoadedAndValid(net.minecraft.world.level.LevelReader reader, BlockPos center, int radius) {}
@@ -463,7 +463,7 @@ public class PortalOracle {
   }
 
   static JsonArray closest() throws Exception {
-    var type = BuiltInRegistries.POINT_OF_INTEREST_TYPE.getOrThrow(PoiTypes.NETHER_PORTAL);
+    var type = PoiTypes.NETHER_PORTAL;
     var cases = new JsonArray();
     for (int n = 0; n < 300; n++) {
       boolean toNether = n % 2 == 0;
@@ -742,8 +742,8 @@ public class PortalOracle {
       Blocks.OAK_FENCE.defaultBlockState(), Blocks.OAK_STAIRS.defaultBlockState()
     };
     var out = new JsonObject();
-    out.addProperty("version", "26.3");
-    out.addProperty("data_version", 5023);
+    out.addProperty("version", Pin.VERSION);
+    out.addProperty("data_version", Pin.DATA_VERSION);
     out.add("shapes", shapes());
     out.add("fires", fires());
     out.add("rectangles", rectangles());

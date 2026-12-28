@@ -44,7 +44,7 @@ same_list = fn first, second ->
     Enum.zip(first, second) |> Enum.all?(fn {a, b} -> same.(a, b) end)
 end
 
-unless facts["version"] == "26.3" and length(facts["cases"]) == 3_392,
+unless facts["version"] == Valimc.Data.Version.minecraft() and length(facts["cases"]) == 3_392,
   do: raise("Incomplete bulk observations")
 
 Enum.each(facts["cases"], fn row ->

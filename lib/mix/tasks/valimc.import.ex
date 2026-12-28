@@ -1,5 +1,5 @@
 defmodule Mix.Tasks.Valimc.Import do
-  @shortdoc "Import a vanilla 26.3 world into a new ValiMC world"
+  @shortdoc "Import a vanilla world into a new ValiMC world"
   @moduledoc """
       mix valimc.import VANILLA_WORLD VALIMC_WORLD
 

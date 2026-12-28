@@ -19,7 +19,7 @@ defmodule Valimc.Data.TagFacts do
   @doc "The files `read!/2` works out again for other tags."
   def files,
     do:
-      ~w(loot/registries.json loot/trades.json physics/dispensers.json physics/growth.json physics/mining_tools.json physics/sleep.json
+      ~w(loot/registries.json loot/trades.json physics/growth.json physics/mining_tools.json physics/sleep.json
            registry/block_facts.json registry/hostile_facts.json registry/spawn_facts.json
            registry/village_facts.json) ++ Enum.uniq(ElementFacts.files() ++ TagClasses.files())
 
@@ -165,8 +165,21 @@ defmodule Valimc.Data.TagFacts do
     }
   end
 
-  # `WalkNodeEvaluator.getPathTypeFromState`: the first of its tests that holds. What no tag
-  # decides the vanilla type tells, as nothing vanilla has in these tags is a door, a rail or leaves.
+  # What a tag alone makes of a state (`PathType.isForState`), in the types' order.
+  @path_tags [
+    {"open", "open"},
+    {"drop_down", "drop_down"},
+    {"powder_snow", "powder_snow"},
+    {"rail", "rails"},
+    {"damaging", "damaging"},
+    {"leaves", "leaves"},
+    {"sticky", "sticky"},
+    {"avoid_in_air", "avoid_in_air"},
+    {"damage_cautious", "damage_cautious"}
+  ]
+
+  # `WalkNodeEvaluator.getPathTypeFromState`: the first of its tests that holds. Which doors open
+  # by hand the vanilla type tells, as no door has a tag of these.
   def patch("registry/ai_facts.json", facts, tags) do
     types = facts["path_types"] |> Enum.with_index() |> Map.new(fn {t, i} -> {t["name"], i} end)
     kind = types |> Map.new(fn {name, i} -> {i, name} end)
@@ -174,27 +187,23 @@ defmodule Valimc.Data.TagFacts do
     fluids = expand(raw("registry/block_facts.json")["columns"]["fluid"])
     burning = burning(tags)
 
-    [trapdoors, speleothems, fences, walls, jumped] =
-      Enum.map(~w(trapdoors speleothems fences walls frog_prefer_jump_to), &states(tags, &1))
+    [fences, walls, jumped] =
+      Enum.map(~w(fences walls frog_prefer_jump_to), &states(tags, &1))
 
-    pads = blocks(~w(lily_pad big_dripleaf))
-    rose = blocks(["wither_rose"])
-    air = blocks(~w(air cave_air void_air))
+    tagged = for {type, tag} <- @path_tags, do: {type, states(tags, "pathfinding/" <> tag)}
     gates = by_state("_fence_gate", &(&1["open"] == "false"))
 
     path_types =
       for {old, state} <- Enum.with_index(bytes(facts["path_type_states"])), into: <<>> do
         old = kind[old]
+        own = Enum.find_value(tagged, fn {type, states} -> state in states && type end)
 
         new =
           cond do
-            state in air -> "open"
-            state in trapdoors or state in pads -> "trapdoor"
-            old in ~w(powder_snow damaging sticky_honey cocoa) -> old
-            state in rose or state in speleothems -> "damage_cautious"
+            own -> own
             elem(fluids, state)["kind"] == 2 -> "lava"
             state in burning -> "fire"
-            old in ~w(door_open door_wood_closed door_iron_closed rail leaves) -> old
+            old in ~w(door_open door_wood_closed door_iron_closed) -> old
             state in fences or state in walls or state in gates -> "fence"
             (elem(old_flags, state) &&& 1) == 0 -> "blocked"
             elem(fluids, state)["kind"] == 1 -> "water"
@@ -504,25 +513,6 @@ defmodule Valimc.Data.TagFacts do
     %{facts | "profiles" => profiles, "items" => hex(for i <- indexes, into: <<>>, do: <<i::16>>)}
   end
 
-  @swallowed %{
-    "kind" => "registered",
-    "class" => "net.minecraft.core.dispenser.SulfurCubeBlockDispenseItemBehavior"
-  }
-
-  # `DispenserBlock.getDefaultDispenseMethod`: the tag has its say after what an item
-  # registers and what is worn.
-  def patch("physics/dispensers.json", facts, tags) do
-    others = Map.reject(facts["items"], fn {_, entry} -> entry == @swallowed end)
-
-    swallowed =
-      for "minecraft:" <> name <- names(tags, "item", "sulfur_cube_swallowable"),
-          default?(others[name]),
-          into: %{},
-          do: {name, @swallowed}
-
-    %{facts | "items" => Map.merge(others, swallowed)}
-  end
-
   def patch("physics/growth.json", facts, tags) do
     placed = sources()["placed_features"]
     grown = MapSet.new(names(tags, "worldgen/feature", "can_spawn_from_bone_meal"))
@@ -565,10 +555,6 @@ defmodule Valimc.Data.TagFacts do
                       registry/biome_attributes.json registry/enchantments.json registry/environment.json
                       registry/hanging_facts.json worldgen/biomes.json),
       do: facts
-
-  # What an item without a behaviour of its own does; a spawn egg's comes after the tag's.
-  defp default?(nil), do: true
-  defp default?(entry), do: String.ends_with?(entry["class"] || "", ".SpawnEggItemBehavior")
 
   # ## States
 

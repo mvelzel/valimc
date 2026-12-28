@@ -5,8 +5,8 @@ alias Valimc.Protocol.ItemStack
 facts = JSON.decode!(File.read!(path))
 
 true =
-  facts["version"] == "26.3" and
-    facts["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  facts["version"] == Valimc.Data.Version.minecraft() and
+    facts["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 true = length(facts["cases"]) == 2_304
 

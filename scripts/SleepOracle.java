@@ -75,7 +75,7 @@ public class SleepOracle {
   static class Probe extends ServerLevel {
     Map<BlockPos, BlockState> blocks; EnvironmentAttributeSystem env; WorldBorder border;
     Holder<DimensionType> type; ResourceKey<Level> key;
-    private Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private Probe() { super(null, null, null, null, null, null, List.of(), false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public BlockGetter getChunkForCollisions(int x, int z) { return this; }

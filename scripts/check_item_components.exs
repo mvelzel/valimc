@@ -65,7 +65,7 @@ File.write!(output, :json.encode(rows))
 
 types = checked |> Enum.map(& &1["component"]) |> Enum.uniq() |> length()
 others = skipped |> Enum.map(& &1["component"]) |> Enum.uniq() |> Enum.sort()
-# Every 26.3 component type has a codec (VMC-004b7).
+# Every component type has a codec (VMC-004b7).
 if others != [], do: raise("Component types without a codec: #{Enum.join(others, ", ")}")
 
 IO.puts(

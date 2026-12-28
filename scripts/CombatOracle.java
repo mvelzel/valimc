@@ -223,7 +223,7 @@ public class CombatOracle {
   static class Probe extends net.minecraft.server.level.ServerLevel {
     ProbeServer server;
     @Override public net.minecraft.server.MinecraftServer getServer() { return server; }
-    private Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private Probe() { super(null, null, null, null, null, null, List.of(), false); }
     int ids;
     @Override public int getNextEntityId() { return ++ids; }
     // A wither's boss bar is named as it is made, its team asked (VMC-045b2a).
@@ -259,7 +259,7 @@ public class CombatOracle {
     List<String> particles = new ArrayList<>();
     List<LivingEntity> around = new ArrayList<>();
     int ids;
-    private Arena() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private Arena() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public net.minecraft.server.MinecraftServer getServer() { return server; }
     @Override public RegistryAccess registryAccess() { return access; }
     net.minecraft.world.damagesource.DamageSources sources;

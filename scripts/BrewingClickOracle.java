@@ -82,7 +82,7 @@ public class BrewingClickOracle {
         for(int button:new int[]{0,8,40})observe(cases,creative,layout,profile,0,slot,ContainerInput.SWAP.ordinal(),button,null);
       }
       var routes=new JsonArray();for(var item:BuiltInRegistries.ITEM)observe(routes,false,0,0,0,5,ContainerInput.QUICK_MOVE.ordinal(),0,new ItemStack(item));
-      var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);
+      var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);
       out.addProperty("menu_type",BuiltInRegistries.MENU.getId(MenuType.BREWING_STAND));
       out.add("cases",cases);out.add("routes",routes);Files.writeString(Path.of(args[0]),new Gson().toJson(out));
       System.out.println("PASS: "+cases.size()+" actual brewing-stand clicks and "+routes.size()+" stock shift routes.");

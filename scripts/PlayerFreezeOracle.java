@@ -13,7 +13,7 @@ import net.minecraft.world.level.storage.*;
 /** Original fixture invokes native freeze effects and real synchronized accessors. */
 public class PlayerFreezeOracle {
   private static class ProbeLevel extends ServerLevel {
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public int getNextEntityId(){return 1;}
   }
   private static class ProbeEntity extends Entity {

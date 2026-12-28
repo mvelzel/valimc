@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Campfires as 26.3 runs them (VMC-032c6d): a real
+ * Campfires as vanilla runs them (VMC-032c6d): a real
  * `CampfireBlockEntity` through scripts of `placeFood`, `cookTick` (lit) and
  * `cooldownTick` (unlit) and records, after each step, its slots, cooking
  * progress and totals, what it dropped, whether a placement took and the
@@ -57,7 +57,7 @@ public class CampfireOracle {
 
   static class World extends net.minecraft.server.level.ServerLevel {
     Server server; BlockState state; List<ItemStack> drops; RegistryAccess access;
-    World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    World() { super(null, null, null, null, null, null, List.of(), false); }
     public net.minecraft.server.MinecraftServer getServer() { return server; }
     public net.minecraft.util.RandomSource getRandom() { return server.random; }
     public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS; }

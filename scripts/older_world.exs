@@ -1,7 +1,7 @@
-# VMC-028d: a 26.2 world made from a vanilla 26.3 one (AnvilContentOracle's
+# VMC-028d: a 26.2 world made from a vanilla one (AnvilContentOracle's
 # world: every block entity type, signs, pots, component items, entities).
 # Every region and entities chunk is written back as 26.2 stored it, undoing
-# what 26.3's fixes and codecs changed: block states as `{Name, Properties}`
+# what vanilla's fixes and codecs changed: block states as `{Name, Properties}`
 # (26.3 also writes a bare name), signs without `allow_op_features`, pot
 # decorations as four item ids, the terrain status as carvers, no blending
 # data; every file at data version 4903. The chunks are listed for
@@ -101,7 +101,7 @@ defmodule Older do
 
   defp block_entity(fields), do: fields
 
-  # 26.3's sides (missing ones bricks) as 26.2's list of four item ids.
+  # vanilla's sides (missing ones bricks) as 26.2's list of four item ids.
   defp sherds({:compound, sides}) do
     ids =
       for side <- @sides do

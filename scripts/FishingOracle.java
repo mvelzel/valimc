@@ -333,8 +333,8 @@ public class FishingOracle {
         blocks.add(new ProjectileOracle.Block(random.nextInt(13) - 2, 62 + random.nextInt(7), random.nextInt(11) - 5, palette.get(random.nextInt(palette.size()))));
       cases.add(run(new Scene("random", blocks, 0, List.of()), bank, random.nextFloat() * 360 - 180, random.nextFloat() * 150 - 75, random.nextInt(4) * 100, ++id, 120, false, random.nextInt(4), NOTHING));
     }
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     int ticks = 0; for (var c : cases) ticks += c.getAsJsonObject().getAsJsonArray("ticks").size();
     System.out.println("PASS: " + cases.size() + " vanilla casts, " + ticks + " ticks.");

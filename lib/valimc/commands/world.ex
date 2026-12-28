@@ -1,6 +1,6 @@
 defmodule Valimc.Commands.World do
   @moduledoc """
-  World commands (VMC-053c) after vanilla's command classes: `time` on 26.3's
+  World commands (VMC-053c) after vanilla's command classes: `time` on vanilla's
   world clocks, `weather`, `difficulty`, `gamerule` and the client's game rule
   screen (VMC-006d),
   `setblock`, `fill`, `setworldspawn` and `seed`. Clock, weather and
@@ -44,7 +44,7 @@ defmodule Valimc.Commands.World do
 
   defp wrap_long(value), do: rem(value, @int_max)
 
-  @doc "`/time [of <clock>] set|add|pause|resume|rate|query …` on 26.3's world clocks."
+  @doc "`/time [of <clock>] set|add|pause|resume|rate|query …` on vanilla's world clocks."
   def time(%{literals: literals} = arguments, source) do
     case {List.delete(literals, "of"), arguments} do
       {["set"], %{"timemarker" => _}} -> time_set_marker(arguments, source)

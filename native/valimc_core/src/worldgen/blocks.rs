@@ -62,19 +62,28 @@ pub const WALL: u32 = 1 << 14;
 pub const FENCE: u32 = 1 << 15;
 pub const DOOR: u32 = 1 << 16;
 
-/// Fluid registry ids.
+/// Fluids, sources apart from what flows.
 pub const FLUID_EMPTY: u8 = 0;
 pub const FLUID_FLOWING_WATER: u8 = 1;
 pub const FLUID_WATER: u8 = 2;
 pub const FLUID_FLOWING_LAVA: u8 = 3;
 pub const FLUID_LAVA: u8 = 4;
-pub const FLUID_NAMES: [&str; 5] = [
-    "minecraft:empty",
-    "minecraft:flowing_water",
-    "minecraft:water",
-    "minecraft:flowing_lava",
-    "minecraft:lava",
+/// The fluid registry: each fluid's name, its flow and its source.
+const FLUIDS: [(&str, [u8; 2]); 3] = [
+    ("minecraft:empty", [FLUID_EMPTY; 2]),
+    ("minecraft:water", [FLUID_FLOWING_WATER, FLUID_WATER]),
+    ("minecraft:lava", [FLUID_FLOWING_LAVA, FLUID_LAVA]),
 ];
+
+/// The name of the fluid `id` of the registry.
+pub fn fluid_name(id: u8) -> &'static str {
+    FLUIDS[id as usize].0
+}
+
+/// Whether a fluid is a source (`FluidState.isSource`).
+pub fn is_source(fluid: u8) -> bool {
+    fluid == FLUID_WATER || fluid == FLUID_LAVA
+}
 
 /// Heightmap types, in vanilla's order (bits of a state's heightmap mask).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,12 +282,12 @@ impl BlockTable {
             table.tag_lists.insert(tag.clone(), blocks);
         }
         for (tag, fluids) in facts.field("fluid_tags")?.entries()? {
-            let fluids = fluids
-                .as_array()?
-                .iter()
-                .map(|f| f.as_i32().map(|f| f as u8))
-                .collect::<Result<Vec<_>, _>>()?;
-            table.fluid_tags.insert(tag.clone(), fluids);
+            let mut held = Vec::new();
+            for fluid in fluids.as_array()? {
+                let fluid = FLUIDS.get(fluid.as_i32()? as usize).ok_or("a fluid's id")?;
+                held.extend(fluid.1);
+            }
+            table.fluid_tags.insert(tag.clone(), held);
         }
         table.block_entity_types = vec![None; table.names.len()];
         if let Some(types @ Json::Object(_)) = facts.get("block_entity_types") {
@@ -426,7 +435,7 @@ impl BlockTable {
         }
     }
 
-    /// A fluid holder set, as fluid ids.
+    /// A fluid holder set: the sources and flows of its fluids.
     pub fn fluid_set(&self, json: &Json) -> Result<Vec<u8>, String> {
         let one = |name: &str| -> Result<Vec<u8>, String> {
             if let Some(tag) = name.strip_prefix('#') {
@@ -436,11 +445,7 @@ impl BlockTable {
                     .cloned()
                     .ok_or_else(|| format!("unknown fluid tag {tag}"));
             }
-            FLUID_NAMES
-                .iter()
-                .position(|n| *n == name)
-                .map(|i| vec![i as u8])
-                .ok_or_else(|| format!("unknown fluid {name}"))
+            Ok(fluid(name)?.to_vec())
         };
         match json {
             Json::String(s) => one(s),
@@ -503,7 +508,7 @@ impl BlockTable {
             .any(|p| p.name == property)
     }
 
-    /// A block state as 26.3's codecs write it: `minecraft:x`,
+    /// A block state as vanilla's codecs write it: `minecraft:x`,
     /// `{"id": …, "properties": {…}}` or `{"Name": …, "Properties": {…}}`.
     pub fn state(&self, json: &Json) -> Result<u16, String> {
         let (name, properties) = match json {
@@ -528,37 +533,43 @@ impl BlockTable {
     }
 
     /// `FluidState.createLegacyBlock` of a fluid state written as
-    /// `{"id": fluid, "properties": {…}}`, and the fluid id.
+    /// `{"id": fluid, "properties": {…}}`, and the fluid.
     pub fn fluid_state(&self, json: &Json) -> Result<(u16, u8), String> {
         let name = json.field("id")?.as_str()?;
-        let fluid = FLUID_NAMES
-            .iter()
-            .position(|n| *n == name)
-            .ok_or_else(|| format!("unknown fluid {name}"))? as u8;
-        let property = |key: &str| json.get("properties").and_then(|p| p.get(key));
-        let falling = match property("falling") {
-            Some(v) => v.as_str()? == "true",
-            None => false,
+        let [flow, source] = fluid(name)?;
+        if source == FLUID_EMPTY {
+            return Ok((self.default_state("air")?, FLUID_EMPTY));
+        }
+        let property = |key: &str| {
+            let value = json.get("properties").and_then(|p| p.get(key));
+            value.map(Json::as_str).transpose()
         };
-        let block = match fluid {
-            FLUID_WATER | FLUID_FLOWING_WATER => "water",
-            FLUID_LAVA | FLUID_FLOWING_LAVA => "lava",
-            _ => return Ok((self.default_state("air")?, fluid)),
-        };
+        // A state's fluid is a source unless it says otherwise.
+        let is_source = property("source")?.is_none_or(|v| v == "true");
         // `FlowingFluid.getLegacyLevel`: sources 0, else 8 - amount, plus 8
         // when falling.
-        let level = if fluid == FLUID_WATER || fluid == FLUID_LAVA {
+        let level = if is_source {
             0
         } else {
-            let amount = match property("level") {
-                Some(v) => v.as_str()?.parse::<i32>().map_err(|e| e.to_string())?,
+            let amount = match property("level")? {
+                Some(v) => v.parse::<i32>().map_err(|e| e.to_string())?,
                 None => 8,
             };
+            let falling = property("falling")? == Some("true");
             8 - amount.min(8) + if falling { 8 } else { 0 }
         };
         let state = self
-            .with(self.default_state(block)?, "level", &level.to_string())
+            .with(self.default_state(name)?, "level", &level.to_string())
             .ok_or("fluid level")?;
-        Ok((state, fluid))
+        Ok((state, if is_source { source } else { flow }))
     }
+}
+
+/// A registry fluid's flow and source.
+fn fluid(name: &str) -> Result<[u8; 2], String> {
+    FLUIDS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, fluids)| *fluids)
+        .ok_or_else(|| format!("unknown fluid {name}"))
 }

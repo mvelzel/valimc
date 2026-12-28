@@ -176,7 +176,7 @@ public class LooseBodiesOracle {
      new Vec3(chance.nextDouble()-.5,chance.nextDouble()*.4-.2,chance.nextDouble()-.5),chance.nextInt(12)==0));
    run("random "+s,m,40,chance.nextInt(5)==0,starts);
   }
-  var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+  var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
   out.add("scenes",scenes);Files.writeString(Path.of(args[0]),new Gson().toJson(out));
   System.out.println("PASS: "+count+" actual ticks of items, orbs, primed TNT and falling blocks in "+scenes.size()+" scenes.");
  }

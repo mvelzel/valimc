@@ -86,7 +86,7 @@ import net.minecraft.world.ticks.TickPriority;
  *
  * `operator`: the items only players who may use operator blocks place; `buckets`: the items
  * that leave an empty bucket; `on_water`: the items a click on a block does not place
- * (`PlaceOnWaterBlockItem`), which use places as a click on the cell above the water source the
+ * (`PlaceOnFluidBlockItem`), which use places as a click on the cell above the water source the
  * player looks at.
  *
  * Usage: PlacementOracle FACTS.json CASES.json. FACTS: `priv/physics/placement.json`. CASES: the
@@ -133,7 +133,7 @@ public class PlacementOracle {
 
   static class ProbeLevel extends ServerLevel {
     Probe probe;
-    private ProbeLevel() { super(null, null, null, null, null, null, false, 0, null, false); }
+    private ProbeLevel() { super(null, null, null, null, null, null, null, false); }
     @Override public BlockState getBlockState(BlockPos pos) { return probe.at(pos); }
     @Override public FluidState getFluidState(BlockPos pos) { return probe.at(pos).getFluidState(); }
     @Override public boolean setBlock(BlockPos pos, BlockState state, int flags) { probe.write(pos, state); return true; }
@@ -1389,9 +1389,9 @@ public class PlacementOracle {
     for (var rotation : ROTATIONS) rotationsJson.add(SupportOracle.json(rotation));
 
     var facts = new JsonObject();
-    facts.addProperty("version", "26.3");
-    facts.addProperty("data_version", 5023);
-    facts.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    facts.addProperty("version", Pin.VERSION);
+    facts.addProperty("data_version", Pin.DATA_VERSION);
+    facts.addProperty("server_sha1", Pin.SERVER_SHA1);
     facts.addProperty("state_count", COUNT);
     facts.add("orders", ordersJson);
     facts.add("rotations", rotationsJson);
@@ -1421,7 +1421,7 @@ public class PlacementOracle {
     for (var job : jobs) {
       if (job.item instanceof GameMasterBlockItem) operator.add(BuiltInRegistries.ITEM.getId(job.item));
       if (job.item instanceof SolidBucketItem) buckets.add(BuiltInRegistries.ITEM.getId(job.item));
-      if (job.item instanceof PlaceOnWaterBlockItem) onWater.add(BuiltInRegistries.ITEM.getId(job.item));
+      if (job.item instanceof PlaceOnFluidBlockItem) onWater.add(BuiltInRegistries.ITEM.getId(job.item));
     }
     facts.add("operator", operator);
     facts.add("buckets", buckets);

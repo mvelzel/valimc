@@ -50,7 +50,7 @@ public class PlayerLifeOracle {
     for(var mode:GameType.values())for(int previous=-1;previous<4;previous++)for(int i=0;i<positions.size();i++){
       var prior=previous<0?Optional.<GameType>empty():Optional.of(GameType.byId(previous));
       var death=Optional.ofNullable(positions.get(i)).map(p->GlobalPos.of(Level.OVERWORLD,p));
-      var spawn=new CommonPlayerSpawnInfo(overworld,Level.OVERWORLD,0L,mode,prior,false,true,death,0,63);
+      var spawn=new CommonPlayerSpawnInfo(overworld,Level.OVERWORLD,mode,prior,true,death,0,63);
       result.put("respawn_"+mode.getId()+"_"+previous+"_"+i,new ClientboundRespawnPacket(spawn,(byte)0));
     }
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var unsafe=(sun.misc.Unsafe)f.get(null);

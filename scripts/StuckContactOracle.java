@@ -21,7 +21,7 @@ import net.minecraft.world.phys.*;
 public class StuckContactOracle {
   static class ProbeLevel extends ServerLevel {
     Map<BlockPos,BlockState> blocks;Map<BlockPos,BlockState> observed;BlockPos visiting;RandomSource random;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){visiting=pos.immutable();var s=blocks.getOrDefault(visiting,Blocks.AIR.defaultBlockState());observed.put(visiting,s);return s;}
     public RandomSource getRandom(){return random;}
   }

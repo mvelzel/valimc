@@ -30,7 +30,7 @@ import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTicks;
 
 /**
- * Fire (VMC-031c), from pinned 26.3. Two modes:
+ * Fire (VMC-031c), from the pinned version. Two modes:
  *
  * - `facts OUT`: `odds`: per block that burns its ignite and burn odds (`FireBlock.setFlammable`).
  * - `scenes OUT [SCENES [SEED]]`: whole fires over a probe level whose block and fluid ticks are
@@ -60,7 +60,6 @@ public class FireOracle {
     @Override public Difficulty getDifficulty(){return difficulty;}
     @Override public ResourceKey<Level> dimension(){return dimension;}
     @Override public DimensionType dimensionType(){return type;}
-    @Override public BiomeManager getBiomeManager(){return biomes;}
     @Override public Holder<Biome> getBiome(BlockPos pos){return biomes.getBiome(pos);}
     @Override public int getSeaLevel(){return 63;}
     @Override public int getNextEntityId(){return ++entityIds;}
@@ -219,7 +218,7 @@ public class FireOracle {
       var biomes=new BiomeManager((qx,qy,qz)->pair.get(qx<128>>2?0:1),zoomSeed);probe.biomes=biomes;
       var burnout=EnvironmentAttributes.INCREASED_FIRE_BURNOUT;
       probe.attributes=EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).addPositionalLayer(burnout,
-        (base,pos,weights)->biomes.getNoiseBiomeAtPosition(pos.x,pos.y,pos.z).value().getAttributes().applyModifier(burnout,base)).build();
+        (base,pos,weights)->biomes.getBiome(net.minecraft.core.BlockPos.containing(pos.x,pos.y,pos.z)).value().getAttributes().applyModifier(burnout,base)).build();
       probe.time=0;probe.subTick=0;probe.entityIds=0;probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);
       boolean explodes=random.nextInt(6)!=0;probe.rules.set(GameRules.TNT_EXPLODES,explodes,null);
       probe.difficulty=Difficulty.values()[random.nextInt(4)];

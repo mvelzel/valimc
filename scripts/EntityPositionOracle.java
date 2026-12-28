@@ -11,7 +11,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.PositionPath;
 import net.minecraft.world.phys.Vec3;
 
-/** Original actual 26.3 linear entity-position packet encoding and decoding. */
+/** Original actual linear entity-position packet encoding and decoding. */
 public class EntityPositionOracle {
   static RegistryAccess.Frozen registries;
   static final HexFormat HEX = HexFormat.of();
@@ -19,7 +19,7 @@ public class EntityPositionOracle {
   static ClientboundEntityPositionSyncPacket packet(JsonObject row) {
     var position = new Vec3(row.get("x").getAsDouble(), row.get("y").getAsDouble(), row.get("z").getAsDouble());
     return new ClientboundEntityPositionSyncPacket(row.get("id").getAsInt(), PositionPath.of(position),
-      row.get("yaw").getAsFloat(), row.get("pitch").getAsFloat(), row.get("ground").getAsBoolean());
+      row.get("yaw").getAsFloat(), row.get("pitch").getAsFloat(), row.get("head_yaw").getAsFloat(), row.get("ground").getAsBoolean());
   }
 
   @SuppressWarnings({"rawtypes", "unchecked"})

@@ -8,14 +8,11 @@ defmodule Valimc.World.Section.ItemSpawners do
   alias Valimc.Blocks.Dispensing
   alias Valimc.Entity.{Body, OminousItemSpawner, Projectile, Store}
   alias Valimc.World.{GameEvents, Sounds, TickedBlocks}
-  alias Valimc.World.Section.{Machines, Rules}
+  alias Valimc.World.Section.{Dispensers, Rules}
 
   @down {0, -1, 0}
-  # A dispenser's own event, which only some items replace.
-  @plain_shot 1002
-  # A dispenser drops a trident, a spawner shoots it as it would an arrow.
+  # No dispenser shoots a trident, a spawner does.
   @trident Valimc.Protocol.ItemTypes.id("trident")
-  @arrow %Valimc.Protocol.ItemStack{item_id: Valimc.Protocol.ItemTypes.id("arrow"), count: 1}
 
   @doc "The section after a tick of the spawner `entry`, its entity `id`."
   def tick(state, id, %{entity: e, body: %Body{} = body, revision: revision} = entry) do
@@ -48,44 +45,41 @@ defmodule Valimc.World.Section.ItemSpawners do
 
   defp let_go(state, %{entity: e}, position, stack) do
     owner = %{uuid: e.uuid, id: e.entity_id, player: false, type: OminousItemSpawner.type()}
-    {out, events} = released(stack, position, owner)
+    {out, events, sound} = released(stack, position, owner)
+
+    with {id, volume, pitch} <- sound,
+         do: Sounds.play_at(position, id, :neutral, sample(volume), sample(pitch))
+
     GameEvents.emit(:entity_place, position)
     state |> let_out(out) |> Rules.release_effect({:level_events, events})
   end
 
   @doc """
-  What leaves a spawner of `stack` at `position`, a record, and the level events
-  that go with it. Any projectile is shot by its dispenser's power, also those a
-  dispenser itself lets go another way (`spawnProjectile`).
+  What leaves a spawner of `stack` at `position`, a record, and the level events and the
+  sound that go with it. Any projectile is shot as its list of dispenser behaviours says,
+  or as an arrow where that shoots nothing (`spawnProjectile`).
   """
   def released(stack, {x, y, z} = position, owner) do
-    at = cell(position)
-    landed = {at, 3021, 1}
+    landed = {cell(position), 3021, 1}
 
-    case behaviour(stack) do
-      {:projectile, config} ->
-        body =
-          stack
-          |> shot(config)
-          |> Projectile.shoot(@down, config.power, config.uncertainty)
+    case shot(stack) do
+      nil ->
+        push = fn -> :rand.uniform() * 0.2 - 0.1 end
+        {TickedBlocks.thrown(stack, {x, y, z}, {push.(), 0.2, push.()}), [landed], nil}
 
+      body ->
+        config = Dispensing.shot(stack)
+        body = Projectile.shoot(body, @down, config.power, config.uncertainty)
         body = %{body | data: %{body.data | owner: owner}}
         record = Store.body_record(body, :crypto.strong_rand_bytes(16), position)
-
-        {record,
-         if(config.event == @plain_shot, do: [], else: [{at, config.event, 0}]) ++ [landed]}
-
-      _ ->
-        push = fn -> :rand.uniform() * 0.2 - 0.1 end
-        {TickedBlocks.thrown(stack, {x, y, z}, {push.(), 0.2, push.()}), [landed]}
+        {record, [landed], config.sound}
     end
   end
 
-  defp behaviour(%{item_id: @trident}), do: Dispensing.behaviour(@arrow)
-  defp behaviour(stack), do: Dispensing.behaviour(stack)
+  defp shot(%{item_id: @trident} = stack), do: Projectile.trident(nil, stack)
+  defp shot(stack), do: Dispensers.projectile(stack)
 
-  defp shot(%{item_id: @trident} = stack, _config), do: Projectile.trident(nil, stack)
-  defp shot(stack, config), do: Machines.projectile(stack, config)
+  defp sample(provider), do: Valimc.Data.FloatProvider.sample(provider)
 
   defp let_out(state, %{stack: _} = record), do: adopt_drops(state, [record])
   defp let_out(state, record), do: create_group_body(state, record)

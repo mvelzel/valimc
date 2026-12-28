@@ -124,7 +124,7 @@ public class ItemMetadata {
     for (var action : ServerboundPlayerActionPacket.Action.values())
       actions.put(action.name().toLowerCase(Locale.ROOT), action.ordinal());
     Map<String, Object> facts = new TreeMap<>();
-    facts.put("version", "26.3"); facts.put("protocol", 777);
+    facts.put("version", Pin.VERSION); facts.put("protocol", Pin.PROTOCOL);
     facts.put("items", items);
     facts.put("player_actions", actions);
     Map<String, Integer> inputs = new TreeMap<>();
@@ -134,15 +134,15 @@ public class ItemMetadata {
     // Component type ids are their own facts (`Valimc.Protocol.ComponentTypes`), which the item
     // defaults' codecs need before the items exist.
     var componentFacts = new TreeMap<String,Object>();
-    componentFacts.put("version", "26.3"); componentFacts.put("protocol", 777); componentFacts.put("components", components);
+    componentFacts.put("version", Pin.VERSION); componentFacts.put("protocol", Pin.PROTOCOL); componentFacts.put("components", components);
     var enums = new TreeMap<String,Object>();
     for (var entry : ENUMS.entrySet()) enums.put(entry.getKey(), enumValues(entry.getValue()));
     componentFacts.put("enums", enums);
     Files.writeString(Path.of(args[2]), new GsonBuilder().setPrettyPrinting().create().toJson(componentFacts) + "\n");
     var extracted = new LinkedHashMap<String,Object>();
-    extracted.put("version","26.3");extracted.put("data_version",5023);extracted.put("items",defaults);
+    extracted.put("version",Pin.VERSION);extracted.put("data_version",Pin.DATA_VERSION);extracted.put("items",defaults);
     extracted.put("values",table);
-    extracted.put("protocol",777);extracted.put("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    extracted.put("protocol",Pin.PROTOCOL);extracted.put("server_sha1",Pin.SERVER_SHA1);
     Files.writeString(Path.of(args[1]),new GsonBuilder().setPrettyPrinting().create().toJson(extracted)+"\n");
     var builtin = new TreeMap<String,Object>();
     for (var name : BUILTIN) {
@@ -153,7 +153,7 @@ public class ItemMetadata {
       builtin.put("minecraft:" + name, entries);
     }
     var builtinFacts = new LinkedHashMap<String,Object>();
-    builtinFacts.put("version","26.3");builtinFacts.put("protocol",777);builtinFacts.put("registries",builtin);
+    builtinFacts.put("version",Pin.VERSION);builtinFacts.put("protocol",Pin.PROTOCOL);builtinFacts.put("registries",builtin);
     Files.writeString(Path.of(args[3]),new GsonBuilder().setPrettyPrinting().create().toJson(builtinFacts)+"\n");
   }
 }

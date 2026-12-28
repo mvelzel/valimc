@@ -71,7 +71,7 @@ pub struct Step {
     pub pitch: f32,
     /// `isWoodSoundType`.
     pub wood: bool,
-    /// The step's and the fall's sound events.
+    /// The step's and the fall's sound events, -1 for none.
     pub step: i32,
     pub fall: i32,
     pub liquid: bool,
@@ -131,6 +131,14 @@ pub struct CubeArchetypes {
     /// An item of no archetype, and none at all.
     pub fallback: CubeTraits,
     pub items: CellMap<i32, CubeTraits>,
+}
+
+/// A sound event's id, -1 for none.
+fn sound(json: &Json) -> Result<i32, String> {
+    match json {
+        Json::Null => Ok(-1),
+        id => int(id),
+    }
 }
 
 impl CubeArchetypes {
@@ -359,8 +367,8 @@ impl AiFacts {
                     volume: float_bits(volume)?,
                     pitch: float_bits(pitch)?,
                     wood: wood.as_bool()?,
-                    step: int(step)?,
-                    fall: int(fall)?,
+                    step: sound(step)?,
+                    fall: sound(fall)?,
                     liquid: liquid.as_bool()?,
                     crystal: crystal.as_bool()?,
                 }),

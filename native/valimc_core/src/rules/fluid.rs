@@ -132,6 +132,16 @@ fn source_of(kind: u8) -> u8 {
     }
 }
 
+/// The number of a kind's fluid in the registry, which scheduled ticks go by.
+pub fn registry_id(kind: u8) -> u8 {
+    kind.div_ceil(2)
+}
+
+/// The kind of a source of the fluid `id` of the registry.
+pub fn source_kind(id: u8) -> u8 {
+    id * 2
+}
+
 fn flowing_of(kind: u8) -> u8 {
     source_of(kind) - 1
 }
@@ -186,6 +196,7 @@ pub struct FluidFacts {
     basalt: u16,
     soul_soil: u16,
     blue_ice: u16,
+    brittle_ice: u16,
     powder_snow: u16,
     lava_block: u16,
     washed: BlockSet,
@@ -252,6 +263,7 @@ impl FluidFacts {
             basalt: table.default_state("basalt")?,
             soul_soil: table.block("soul_soil")?,
             blue_ice: table.block("blue_ice")?,
+            brittle_ice: table.default_state("brittle_ice")?,
             powder_snow: table.block("powder_snow")?,
             lava_block: table.block("lava")?,
             washed: table.tag("minecraft:washed_away_by_fluids")?.clone(),
@@ -598,22 +610,22 @@ impl<W: World> Engine<'_, W> {
         delay
     }
 
-    /// A due fluid tick of `kind` at `pos` (`ServerLevel.tickFluid`): the
+    /// A due tick of `fluid`, by its registry id, at `pos` (`ServerLevel.tickFluid`): the
     /// fluid there ticks if it is still that fluid. A tick whose reads would
     /// leave the owner's cells waits for its fluid's delay instead.
-    pub fn fluid_tick(&mut self, pos: [i32; 3], kind: u8) {
+    pub fn fluid_tick(&mut self, pos: [i32; 3], id: u8) {
         if !self.world.owns(pos) {
             return;
         }
         let state = self.world.get(pos);
         let fluid = Fluid::of(&self.rules.table, state);
-        if fluid.kind != kind {
+        if registry_id(fluid.kind) != id {
             return;
         }
         if !self.owns_within(pos, SLOPE_REACH) {
             self.report.stopped += 1;
-            let delay = self.tick_delay(kind);
-            self.world.schedule_fluid_tick(pos, kind, delay);
+            let delay = self.tick_delay(fluid.kind);
+            self.world.schedule_fluid_tick(pos, fluid.kind, delay);
             return;
         }
         self.tick_fluid(pos, state, fluid);
@@ -825,24 +837,13 @@ impl<W: World> Engine<'_, W> {
             return;
         }
         if !self.rules.table.is_air(state) {
-            self.before_destroying(kind, pos, state);
+            if source_of(kind) == FLUID_LAVA {
+                self.event(pos, FIZZ, 0);
+            }
+            self.destroy(pos, true, UPDATE_LIMIT);
         }
         let legacy = self.fluids().legacy(target);
         self.set_block(pos, legacy, ALL, UPDATE_LIMIT);
-    }
-
-    /// `beforeDestroyingBlock`: water drops what it washes away, lava fizzes.
-    fn before_destroying(&mut self, kind: u8, pos: [i32; 3], state: u16) {
-        if source_of(kind) == FLUID_LAVA {
-            self.event(pos, FIZZ, 0);
-        } else if !self.rules.table.flag(state, LIQUID_BLOCK) {
-            self.report.destroyed.push(super::updater::Destroyed {
-                pos,
-                state,
-                drops: true,
-                effects: false,
-            });
-        }
     }
 
     pub(super) fn event(&mut self, pos: [i32; 3], kind: i32, data: i32) {
@@ -866,13 +867,22 @@ impl<W: World> Engine<'_, W> {
 
     /// `LiquidBlock.shouldSpreadLiquid`: lava beside water (or above it)
     /// becomes obsidian (a source) or cobblestone; lava on soul soil beside
-    /// blue ice becomes basalt.
+    /// blue ice becomes basalt; water beside blue ice becomes brittle ice.
     fn should_spread(&mut self, pos: [i32; 3], state: u16) -> bool {
         let fluid = Fluid::of(&self.rules.table, state);
-        if !fluid.is_lava() {
-            return true;
-        }
         let table = self.rules.table.clone();
+        if !fluid.is_lava() {
+            let ice = self.fluids().blue_ice;
+            if !HORIZONTAL
+                .iter()
+                .any(|&d| table.block_of(self.world.get(at(pos, d))) == ice)
+            {
+                return true;
+            }
+            let brittle = self.fluids().brittle_ice;
+            self.set_block(pos, brittle, ALL, UPDATE_LIMIT);
+            return false;
+        }
         let soul = table.block_of(self.world.get(at(pos, DOWN))) == self.fluids().soul_soil;
         for d in FLOW_DIRECTIONS {
             let n = at(pos, d ^ 1);

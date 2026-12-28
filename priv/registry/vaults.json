@@ -1,5 +1,5 @@
 {
-  "version": "26.3",
+  "version": "26.4.1",
   "loot_table": "minecraft:chests/trial_chambers/reward",
   "activation_range": 4.0,
   "deactivation_range": 4.5,

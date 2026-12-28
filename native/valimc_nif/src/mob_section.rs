@@ -909,7 +909,6 @@ pub(crate) fn section_env<'a>(
         around: &[],
         view,
         facts: rules.facts,
-        zoom_seed: level.zoom_seed,
         wet: level.wet,
         sea_level: level.sea_level,
         plains: rules

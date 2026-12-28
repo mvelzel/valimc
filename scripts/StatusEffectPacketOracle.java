@@ -33,7 +33,7 @@ public class StatusEffectPacketOracle {
       System.out.println("PASS: native decoding of "+rows.size()+" independently encoded complete status packets.");return;
     }
     var names=new JsonArray();for(var effect:BuiltInRegistries.MOB_EFFECT){int id=BuiltInRegistries.MOB_EFFECT.getId(effect);if(names.size()!=id)throw new AssertionError("Non-contiguous native effects");names.add(BuiltInRegistries.MOB_EFFECT.getKey(effect).toString());}
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("data_version",5023);facts.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");facts.add("effects",names);
+    var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.addProperty("data_version",Pin.DATA_VERSION);facts.addProperty("server_sha1",Pin.SERVER_SHA1);facts.add("effects",names);
     var rows=new JsonArray();for(int effect=0;effect<names.size();effect++)for(int entity:new int[]{1,127,128,Integer.MAX_VALUE}){
       var remove=new JsonObject();remove.addProperty("kind","remove");remove.addProperty("effect",effect);remove.addProperty("entity",entity);remove.addProperty("wire",wire(packet(remove)));rows.add(remove);
       for(int level:new int[]{0,1,127,255})for(int ticks:new int[]{-1,0,1,127,128,Integer.MAX_VALUE})for(int flags=0;flags<16;flags++){

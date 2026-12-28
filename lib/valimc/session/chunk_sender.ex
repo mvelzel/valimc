@@ -1,6 +1,6 @@
 defmodule Valimc.Session.ChunkSender do
   @moduledoc """
-  Chunk send pacing (VMC-070), as vanilla 26.3's `PlayerChunkSender`.
+  Chunk send pacing (VMC-070), as vanilla's `PlayerChunkSender`.
 
   Every 50 ms tick adds the client's desired chunks per tick to a quota capped at
   one tick's worth; a batch takes the whole quota. Until the client acknowledges

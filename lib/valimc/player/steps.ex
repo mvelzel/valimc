@@ -78,7 +78,7 @@ defmodule Valimc.Player.Steps do
 
   defp scaled(block, loud, high) do
     case AiFacts.step_sound(block) do
-      nil -> []
+      none when none == nil or none.sound == nil -> []
       step -> [{step.sound, product(step.volume, loud), product(step.pitch, high)}]
     end
   end

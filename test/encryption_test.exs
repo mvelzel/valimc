@@ -1,91 +1,79 @@
 defmodule Valimc.EncryptionTest do
   use ExUnit.Case, async: true
-  alias Valimc.Protocol.{Encryption, Wire}
+  alias Valimc.Protocol.Encryption
+  alias Valimc.TestClient, as: Client
 
-  setup_all do
-    %{pair: Encryption.generate_key_pair()}
+  defp exchange(authenticate \\ false) do
+    offer = Encryption.offer(authenticate)
+    {_id, packet} = Encryption.key_packet(offer)
+    {answer, keys} = Client.answer_key(IO.iodata_to_binary(packet), "Player")
+    {offer, answer, keys}
   end
 
-  defp response(pair, secret, challenge) do
-    values =
-      Enum.map(
-        [secret, challenge],
-        &:crypto.public_encrypt(:rsa, &1, pair.public, rsa_padding: :rsa_pkcs1_padding)
-      )
-
-    IO.iodata_to_binary(Enum.map(values, &[Wire.varint(byte_size(&1)), &1]))
+  defp split(context, direction, bytes) do
+    for <<byte <- bytes>>, into: <<>> do
+      {:ok, part} = apply(Encryption, direction, [context, <<byte>>])
+      part
+    end
   end
 
-  test "generated native key, challenge and response; private inspection is redacted", %{
-    pair: pair
-  } do
-    nonce = Encryption.challenge()
-    assert byte_size(nonce) == 4
-    assert byte_size(pair.encoded) == 162
-    assert Enum.map(pair.public, &byte_size/1) == [3, 128]
-    secret = :crypto.strong_rand_bytes(16)
-    assert {:ok, ^secret} = Encryption.accept_response(pair, nonce, response(pair, secret, nonce))
-    refute inspect(pair) =~ "private:"
-    refute inspect(pair) =~ "encoded:"
+  test "both sides reach the same keys, and what they are stays out of logs" do
+    for authenticate <- [true, false] do
+      {offer, answer, theirs} = exchange(authenticate)
+      assert {:ok, ours} = Encryption.accept(offer, "Player", answer)
+      assert ours.digest == theirs.digest and byte_size(ours.digest) == 40
+      assert ours.incoming == theirs.outgoing and ours.outgoing == theirs.incoming
+      assert ours.incoming != ours.outgoing
+      refute inspect(ours) =~ "digest"
+      refute inspect(offer) =~ "private"
+    end
+
+    # A second login shares nothing with the first.
+    {offer, _, _} = exchange()
+    {other, _, _} = exchange()
+    assert offer.public != other.public and offer.salt != other.salt
   end
 
-  test "response rejects malformed framing, padding, nonce and decrypted secret length", %{
-    pair: pair
-  } do
-    nonce = <<1, 2, 3, 4>>
-    valid = response(pair, <<0::128>>, nonce)
+  test "an answer that is cut, changed or for another name or offer is refused" do
+    {offer, answer, _} = exchange()
+    size = byte_size(answer)
+    <<head::binary-size(^size - 1), last>> = answer
+    <<44, der::binary-12, _public::binary-32, signature::binary-32>> = answer
 
     for body <- [
           <<>>,
-          binary_part(valid, 0, byte_size(valid) - 1),
-          valid <> <<0>>,
-          <<128, 1, 0::1024, 128, 1, 0::1024>>,
-          :binary.copy(<<0>>, 267),
-          response(pair, <<0::120>>, nonce),
-          response(pair, <<0::128>>, <<4, 3, 2, 1>>)
+          head,
+          answer <> <<0>>,
+          <<head::binary, Bitwise.bxor(last, 1)>>,
+          # A public key that gives no shared secret, and one of another kind.
+          <<44, der::binary, 0::256, signature::binary>>,
+          <<44, 0::96, 9::256, signature::binary>>
         ] do
-      assert {:error, :invalid_encryption_response} =
-               Encryption.accept_response(pair, nonce, body)
+      assert {:error, :invalid_encryption_response} = Encryption.accept(offer, "Player", body)
     end
 
-    assert {:error, :invalid_encryption_response} = Encryption.accept_response(pair, <<1>>, valid)
-    assert {:error, :invalid_encryption_response} = Encryption.accept_response(pair, nonce, nil)
-    # Native VarInt accepts noncanonical five-byte lengths; bound the total work.
-    <<128, 1, a::binary-size(128), 128, 1, b::binary-size(128)>> = valid
-    expanded = <<128, 129, 128, 128, 0, a::binary, 128, 129, 128, 128, 0, b::binary>>
-    assert {:ok, <<0::128>>} = Encryption.accept_response(pair, nonce, expanded)
+    assert {:error, _} = Encryption.accept(offer, "Other", answer)
+    assert {:error, _} = Encryption.accept(%{offer | authenticate: true}, "Player", answer)
+    assert {:error, _} = Encryption.accept(Encryption.offer(false), "Player", answer)
+    assert {:ok, _} = Encryption.accept(offer, "Player", answer)
   end
 
-  test "continuous encryption is independent of fragmentation and stream direction" do
-    secret = <<37::128>>
-    {:ok, whole} = Encryption.new(secret)
-    {:ok, split} = Encryption.new(secret)
-    plaintext = :binary.copy(<<0, 1, 2, 255>>, 128)
-    assert {:ok, expected} = Encryption.encrypt(whole, plaintext)
-
-    actual =
-      for <<a, b, c, d <- plaintext>>, into: <<>> do
-        {:ok, bytes} = Encryption.encrypt(split, <<a, b, c, d>>)
-        bytes
-      end
-
-    assert actual == expected
-    assert {:ok, receiver} = Encryption.new(secret)
-
-    decoded =
-      for <<byte <- actual>>, into: <<>> do
-        {:ok, plain} = Encryption.decrypt(receiver, <<byte>>)
-        plain
-      end
-
-    assert decoded == plaintext
-    assert {:ok, ^plaintext} = Encryption.decrypt(whole, expected)
-    assert {:ok, <<>>} = Encryption.encrypt(split, <<>>)
+  test "a stream does not depend on how its bytes are split, and each way has its own" do
+    {offer, answer, theirs} = exchange()
+    {:ok, ours} = Encryption.accept(offer, "Player", answer)
+    {server, client} = {Encryption.new(ours), Encryption.new(theirs)}
+    plain = :binary.copy(<<0, 1, 2, 255>>, 128)
+    assert {:ok, whole} = Encryption.encrypt(server, plain)
+    assert split(client, :decrypt, whole) == plain
+    assert {:ok, back} = Encryption.encrypt(client, plain)
+    assert back != whole
+    assert split(server, :decrypt, back) == plain
+    assert split(Encryption.new(ours), :encrypt, plain) == whole
   end
 
   test "cross-owner and oversize rejection do not advance a cipher" do
-    secret = <<0::128>>
-    {:ok, context} = Encryption.new(secret)
+    {_, _, keys} = exchange()
+    context = Encryption.new(keys)
     task = Task.async(fn -> Encryption.encrypt(context, <<1>>) end)
     assert Task.await(task, 60_000) == {:error, :cipher_owner_mismatch}
 
@@ -93,8 +81,7 @@ defmodule Valimc.EncryptionTest do
              Encryption.encrypt(context, :binary.copy(<<0>>, Encryption.max_chunk() + 1))
 
     assert {:error, :invalid_cipher_chunk} = Encryption.decrypt(context, [<<1>>])
-    {:ok, reference} = Encryption.new(secret)
+    reference = Encryption.new(keys)
     assert Encryption.encrypt(context, <<1, 2, 3>>) == Encryption.encrypt(reference, <<1, 2, 3>>)
-    assert {:error, :invalid_secret} = Encryption.new(<<0::120>>)
   end
 end

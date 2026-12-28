@@ -13,7 +13,7 @@ import net.minecraft.world.item.*;
 public class ContainerDropOracle {
   static class World extends ServerLevel {
     RandomSource drawSource;JsonArray records;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public RandomSource getRandom(){return drawSource;}
     public int getNextEntityId(){return 1;}
     public boolean addFreshEntity(Entity entity){
@@ -51,7 +51,7 @@ public class ContainerDropOracle {
         var row=new JsonObject();row.add("origin",new Gson().toJsonTree(position));row.addProperty("count",count);row.addProperty("seed",seed);
         row.add("random",operations);row.add("items",world.records);cases.add(row);
       }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+cases.size()+" native stored-stack scattering/split/velocity/delay cases with actual RNG traces; journal, item components and removal callbacks excluded.");
   }

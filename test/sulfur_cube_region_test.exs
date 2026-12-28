@@ -252,7 +252,7 @@ defmodule Valimc.SulfurCubeRegionTest do
     assert {:ok, %{hand: {:capture, bucket}}} = use_on(ctx, ctx.b, "bucket")
     step(ctx, 1)
     assert find(ctx) == nil
-    assert Bucketable.pours(bucket.item_id) == :none
+    assert Valimc.Blocks.Fluids.bucket(bucket.item_id) == {:mob, nil}
 
     at = dispenser(ctx, bucket)
     power(ctx, at)

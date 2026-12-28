@@ -8,7 +8,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
   with packed indices; the packing is vanilla's `PalettedContainer` storage, with
   `max(4, ⌈log2 n⌉)` bits for blocks and `⌈log2 n⌉` for biomes, none for one entry.
   A section missing from the NBT is air in plains, as vanilla fills it. Sections
-  outside the height of the calling process's dimension (light only) are ignored. 26.3 writes a palette entry as its
+  outside the height of the calling process's dimension (light only) are ignored. Vanilla writes a palette entry as its
   block's name (its default state) or `{id, properties}`; a palette mixing both
   is a compound list with names wrapped as `{"": name}`.
 
@@ -188,7 +188,7 @@ defmodule Valimc.Storage.Anvil.Chunk do
   `Blocks.dump_column/2` states (24 × 4,096 big-endian u16) and biomes (24 × 64),
   block entity compounds and the chunk's preserved `extras` (structures, ticks...).
   Palettes list states in first-appearance order: a default state as its name,
-  any other as `{id, properties}`, as 26.3 writes them. Heightmaps and light are
+  any other as `{id, properties}`, as vanilla writes them. Heightmaps and light are
   left for vanilla to compute (`isLightOn` false). It has the sections of the
   calling process's dimension.
   """

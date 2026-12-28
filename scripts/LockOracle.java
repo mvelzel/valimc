@@ -76,7 +76,7 @@ public class LockOracle {
     }
     var keys=new JsonArray();keys.add(JsonNull.INSTANCE);for(var text:STACKS)keys.add(text);
     var out=new JsonObject();
-    out.addProperty("version","26.3");out.addProperty("protocol",777);out.add("stacks",keys);out.add("locks",rows);
+    out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);out.add("stacks",keys);out.add("locks",rows);
     Files.writeString(Path.of(args[0]),new GsonBuilder().serializeNulls().create().toJson(out));
     System.out.println("PASS: "+rows.size()+" locks against "+stacks.size()+" stacks through LockCode");
   }

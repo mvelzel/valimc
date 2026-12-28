@@ -34,7 +34,7 @@ public class DamageImmunityOracle {
   }
   static class World extends ServerLevel {
     Server server;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public MinecraftServer getServer(){return server;}
     public RandomSource getRandom(){return RandomSource.create(1);}
   }
@@ -81,7 +81,7 @@ public class DamageImmunityOracle {
       observe(rows,body,sources,slot,Items.STONE,enchantment.unwrapKey().orElseThrow().identifier().toString(),level,stored,patch(enchantment,level,enchantments,access));
     var frost=enchantments.getOrThrow(Enchantments.FROST_WALKER);var one=patch(frost,1,enchantments,access);
     for(var item:BuiltInRegistries.ITEM)if(!new ItemStack(item).isEmpty())observe(rows,body,sources,EquipmentSlot.FEET,item,"minecraft:frost_walker",1,false,one);
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("sources",new Gson().toJsonTree(sources.keySet()));out.addProperty("enchantment_count",enchantments.size());out.add("cases",rows);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("sources",new Gson().toJsonTree(sources.keySet()));out.addProperty("enchantment_count",enchantments.size());out.add("cases",rows);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+rows.size()+" native equipment/enchantment immunity contexts across "+sources.size()+" sources and "+enchantments.size()+" stock enchantments; direct/stored, level0, all six player slots and every nonempty stock item in feet. Damage/status/mode immunity and wear excluded.");
   }

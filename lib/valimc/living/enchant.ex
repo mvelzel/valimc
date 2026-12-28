@@ -34,7 +34,7 @@ defmodule Valimc.Living.Enchant do
   """
   use Valimc.Data.Tags
   import Bitwise, only: [<<<: 2]
-  alias Valimc.Data.{Blocks, EnchantmentParts}
+  alias Valimc.Data.{Blocks, EnchantmentParts, FloatProvider}
   alias Valimc.Native
   alias Valimc.Protocol.{ExplodePacket, ItemStack, Particles}
 
@@ -350,10 +350,10 @@ defmodule Valimc.Living.Enchant do
       start + offset
     end
 
-    velocity = fn {scale, base}, movement -> movement * scale + sample(base) end
+    velocity = fn {scale, base}, movement -> movement * scale + FloatProvider.sample(base) end
     {across, up} = {spec.horizontal, spec.vertical}
     {drift, rise} = {spec.horizontal_velocity, spec.vertical_velocity}
-    speed = sample(spec.speed)
+    speed = FloatProvider.sample(spec.speed)
 
     Particles.packet(
       elem(particle_options(), spec.particle),
@@ -365,18 +365,6 @@ defmodule Valimc.Living.Enchant do
       0
     )
   end
-
-  # `FloatProvider.sample`
-  defp sample({:clamped_normal, [mean, deviation, min, max]}),
-    do: (mean + :rand.normal() * deviation) |> max(min) |> min(max)
-
-  defp sample({:trapezoid, [min, max, plateau]}) do
-    side = (max - min - plateau) / 2.0
-    min + :rand.uniform() * (max - min - side) + :rand.uniform() * side
-  end
-
-  defp sample({min, max}), do: min + :rand.uniform() * (max - min)
-  defp sample(value), do: value
 
   @doc "The blocks that a `:place` of `spec` does something with, from an entity at `position`."
   def cells(%{disk: {radius, height}, offset: offset}, position) do

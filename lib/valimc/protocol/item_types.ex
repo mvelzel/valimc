@@ -1,5 +1,5 @@
 defmodule Valimc.Protocol.ItemTypes do
-  @moduledoc "Indexed item and component facts from the pinned Mojang 26.3 runtime."
+  @moduledoc "Indexed item and component facts from the pinned Mojang runtime."
   use Valimc.Data.Facts, "protocol/items.json"
   use Valimc.Data.Tags
 

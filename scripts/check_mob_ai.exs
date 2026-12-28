@@ -1596,7 +1596,6 @@ scene_level = fn c ->
     border: nil,
     knots: [],
     wet: false,
-    zoom_seed: 0,
     dimension: scene_dimension.(c),
     tops: tops,
     no_chunks: true

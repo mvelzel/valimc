@@ -1,13 +1,11 @@
 defmodule Valimc.Blocks.CookingFuel do
-  @moduledoc "Pinned stock CookingFuel resolution in native furnace contexts; no fuel consumption or cooking authority."
-  alias Valimc.Blocks.ItemNumber
+  @moduledoc "How long and how fast an item burns in each kind of furnace."
+  alias Valimc.Blocks.{CookingBlocks, ItemNumber}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
   use Valimc.Data.Facts, "physics/cooking_fuel.json"
 
-  @contexts @facts["contexts"]
-            |> Enum.with_index()
-            |> Enum.flat_map(fn {states, kind} -> Enum.map(states, &{&1, kind}) end)
-            |> Map.new()
+  @kinds %{furnace: 0, smoker: 1, blast_furnace: 2}
+  @contexts Map.new(CookingBlocks.states(), fn {state, kind} -> {state, @kinds[kind]} end)
   @profiles @facts["profiles"]
             |> Enum.map(fn profile ->
               profile
@@ -16,25 +14,6 @@ defmodule Valimc.Blocks.CookingFuel do
             end)
             |> List.to_tuple()
   @items List.to_tuple(@facts["items"])
-  unless @facts["item_count"] == 1658 and tuple_size(@items) == 1658 and
-           @facts["fuel_items"] == 347 and map_size(@contexts) == 24 and
-           Enum.all?(@contexts, fn {state, kind} ->
-             is_integer(state) and state in 0..35_722 and kind in 0..2
-           end) and
-           Enum.all?(Tuple.to_list(@profiles), fn profile ->
-             tuple_size(profile) == 3 and
-               Enum.all?(Tuple.to_list(profile), fn entry ->
-                 is_integer(entry.burn_ticks) and entry.burn_ticks in 0..20_000 and
-                   entry.speed_multiplier in [1.0, 2.0]
-               end)
-           end) and
-           Enum.all?(
-             Tuple.to_list(@items),
-             &(is_integer(&1) and &1 >= 0 and &1 < tuple_size(@profiles))
-           ) and
-           Enum.count(Tuple.to_list(@items), &(elem(elem(@profiles, &1), 0).burn_ticks > 0)) ==
-             347,
-         do: raise("Wrong native cooking-fuel facts")
 
   @component "minecraft:cooking_fuel"
   @fuels for {profile, item} <- Enum.with_index(Tuple.to_list(@items)), profile > 0, do: item
@@ -52,7 +31,7 @@ defmodule Valimc.Blocks.CookingFuel do
   defp fuel(nil, _), do: {:ok, %{burn_ticks: 0, speed_multiplier: 1.0}}
 
   defp fuel(%ItemStack{item_id: item, components: components, removed: removed} = stack, kind)
-       when is_integer(item) and item > 0 and item < 1658 do
+       when is_integer(item) and item > 0 and item < tuple_size(@items) do
     _identity = ItemStack.identity_key(stack)
     true = ItemTypes.item(item) != nil
 

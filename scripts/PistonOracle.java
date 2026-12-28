@@ -39,7 +39,7 @@ import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickPriority;
 
 /**
- * Pistons and moving blocks (VMC-048b), from pinned 26.3: `scenes OUT [SCENES [SEED]]` runs
+ * Pistons and moving blocks (VMC-048b), from the pinned version: `scenes OUT [SCENES [SEED]]` runs
  * contraptions over a probe level whose block ticks are vanilla's own `LevelTicks`, whose block
  * events queue and run as `ServerLevel.runBlockEvents` runs them and whose block entities (moving
  * pistons, chests, furnaces) live and tick as `LevelChunk` and `Level.tickBlockEntities` keep them,
@@ -86,7 +86,7 @@ public class PistonOracle {
     /** `ServerLevel.blockEvents`: each event once, in order. */
     LinkedHashSet<List<Integer>> queue=new LinkedHashSet<>();
     JsonArray writes=new JsonArray(),sounds=new JsonArray(),raised=new JsonArray(),executed=new JsonArray(),events=new JsonArray();
-    Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    Probe(){super(null,null,null,null,null,null, List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
     @Override public FluidState getFluidState(BlockPos pos){return cell(pos).getFluidState();}

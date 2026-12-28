@@ -289,7 +289,6 @@ fn tick(
         &resident,
         &locks,
         flags,
-        request.environment.zoom_seed,
         facts.plains,
     );
     // Read from their brains now, not from their last turns, so a section

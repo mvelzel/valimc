@@ -18,8 +18,7 @@ defmodule Valimc.Blocks.BlockEntityTypes do
                |> Enum.flat_map(fn [_, first, last, _] -> Enum.to_list(first..last) end)
                |> MapSet.new()
   unless @facts["state_count"] == Valimc.Data.Blocks.state_count() and
-           @facts["block_entity_states"] == 4_743 and
-           map_size(@by_state) == 4_743,
+           @facts["block_entity_states"] == map_size(@by_state),
          do: raise("Wrong native block-entity facts")
 
   def native?(state), do: Map.has_key?(@by_state, state)

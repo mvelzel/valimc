@@ -104,7 +104,6 @@ compare = fn scene ->
            snow_height: Map.get(scene, "snow_height", 1),
            difficulty: scene["difficulty"],
            dimension: dimension,
-           zoom_seed: scene["zoom_seed"],
            fire_radius: scene["radius"],
            spread_vines: Map.get(scene, "spread_vines", true),
            players: [List.to_tuple(scene["player"])],

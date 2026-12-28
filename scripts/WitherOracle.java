@@ -149,8 +149,8 @@ public class WitherOracle {
     cases.add(run(level, "wither_water", PLAIN, lake, List.of(wither(.5, 56, .5, 1327L)), alone, UNHIT, 400));
     cases.add(run(level, "wither_water_player", PLAIN, lake, List.of(wither(.5, 56, .5, 1361L)), List.of(stand(8.5, 55, 5.5, "survival")),
       List.of(new MobAiOracle.Hit(20, 0, 0, 4.0F)), 200));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 
@@ -158,7 +158,7 @@ public class WitherOracle {
     if (!args[0].equals("cases")) throw new IllegalArgumentException("usage: WitherOracle cases OUT.json");
     var level = MobAiOracle.setup(Arena.class);
     // Each place's fluid keeps its own shape (as BeeOracle has it).
-    for (var fluid : List.of(net.minecraft.world.level.material.Fluids.WATER, net.minecraft.world.level.material.Fluids.FLOWING_WATER))
+    for (var fluid : List.of(net.minecraft.world.level.material.Fluids.WATER))
       MobAiOracle.setFinal(net.minecraft.world.level.material.FlowingFluid.class, "shapes", fluid, new IdentityHashMap<Object, Object>() {
         public Object computeIfAbsent(Object k, java.util.function.Function<? super Object, ?> f) { return f.apply(k); }
       });

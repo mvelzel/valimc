@@ -19,7 +19,7 @@ import net.minecraft.world.level.storage.*;
 public class SwimmingOracle {
   private static class ProbeLevel extends ServerLevel {
     FluidState feet;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public int getNextEntityId(){return 1;}
     public FluidState getFluidState(BlockPos p){return feet;}
   }
@@ -46,7 +46,7 @@ public class SwimmingOracle {
   }
   public static void main(String[] args)throws Exception{
     SharedConstants.tryDetectVersion();Bootstrap.bootStrap();var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-    for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
+    for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var u=(sun.misc.Unsafe)f.get(null);
     var world=(ProbeLevel)u.allocateInstance(ProbeLevel.class);var cases=new JsonArray();
     var wet=Entity.class.getDeclaredField("wasTouchingWater");wet.setAccessible(true);var eyes=Entity.class.getDeclaredField("wasEyeInWater");eyes.setAccessible(true);

@@ -96,7 +96,7 @@ public class DragonPhaseOracle {
       }
       row.add("ticks",ticks); cases.add(row);
     }
-    var out=new JsonObject(); out.addProperty("version","26.3"); out.addProperty("server_sha1",VersionMetadata.serverSha1()); out.add("cases",cases);
+    var out=new JsonObject(); out.addProperty("version",Pin.VERSION); out.addProperty("server_sha1",VersionMetadata.serverSha1()); out.add("cases",cases);
     Files.writeString(java.nio.file.Path.of(args[0]),new GsonBuilder().serializeNulls().create().toJson(out));
   }
 }

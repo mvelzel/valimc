@@ -6,7 +6,7 @@ alias Valimc.Storage.Anvil.BlockEntity
 
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
-true = raw["version"] == "26.3"
+true = raw["version"] == Valimc.Data.Version.minecraft()
 position = {-6, 70, 11}
 
 tag = fn hex ->

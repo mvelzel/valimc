@@ -1,35 +1,18 @@
 defmodule Valimc.Protocol.ChestSounds do
-  @moduledoc "Pinned ordinary chest, barrel, shulker box and ender chest sound bodies and native float32 pitch; delivery belongs to viewer ownership."
-  alias Valimc.Data.Float32
+  @moduledoc "The sounds of opened and closed chests, barrels, shulker boxes and ender chests, with their float32 pitch."
+  alias Valimc.Data.{BuiltinRegistries, Float32}
   alias Valimc.Protocol.{Packets, Wire}
-  use Valimc.Data.Facts, "protocol/chest_sounds.json"
-  @source @facts["blocks_source"]
-  @open @facts["sounds"]["minecraft:block.chest.open"]
-  @close @facts["sounds"]["minecraft:block.chest.close"]
-  @barrel_open @facts["sounds"]["minecraft:block.barrel.open"]
-  @barrel_close @facts["sounds"]["minecraft:block.barrel.close"]
-  @shulker_open @facts["sounds"]["minecraft:block.shulker_box.open"]
-  @shulker_close @facts["sounds"]["minecraft:block.shulker_box.close"]
-  @ender_open @facts["sounds"]["minecraft:block.ender_chest.open"]
-  @ender_close @facts["sounds"]["minecraft:block.ender_chest.close"]
+  # `SoundSource.BLOCKS`.
+  @source 4
+  sound = fn name -> BuiltinRegistries.id("minecraft:sound_event", "minecraft:block." <> name) end
+  opened = fn name -> {sound.(name <> ".open"), sound.(name <> ".close")} end
+  @chest opened.("chest")
+  @barrel opened.("barrel")
+  @shulker opened.("shulker_box")
+  @ender opened.("ender_chest")
   # `CopperChestBlock.getHingeSound`: exposed copper sounds as unaffected.
-  @copper Map.new(
-            [
-              {{0, true}, "copper_chest.open"},
-              {{0, false}, "copper_chest.close"},
-              {{1, true}, "copper_chest.open"},
-              {{1, false}, "copper_chest.close"},
-              {{2, true}, "copper_chest_weathered.open"},
-              {{2, false}, "copper_chest_weathered.close"},
-              {{3, true}, "copper_chest_oxidized.open"},
-              {{3, false}, "copper_chest_oxidized.close"}
-            ],
-            fn {key, name} -> {key, Map.fetch!(@facts["sounds"], "minecraft:block." <> name)} end
-          )
-  unless @source == 4 and @open == 349 and @close == 347 and @barrel_open == 141 and
-           @barrel_close == 140 and @shulker_open == 1469 and @shulker_close == 1468 and
-           @ender_open == 588 and @ender_close == 587,
-         do: raise("Wrong ordinary chest sound facts")
+  @copper {opened.("copper_chest"), opened.("copper_chest"), opened.("copper_chest_weathered"),
+           opened.("copper_chest_oxidized")}
 
   def pitch(draw) when is_number(draw) and draw >= 0 and draw < 1,
     do:
@@ -69,13 +52,12 @@ defmodule Valimc.Protocol.ChestSounds do
 
   def packet(_, _, _, _, _), do: {:error, :invalid_chest_sound}
 
-  defp sound(:chest, true), do: @open
-  defp sound(:chest, false), do: @close
-  defp sound(:shulker_box, true), do: @shulker_open
-  defp sound(:shulker_box, false), do: @shulker_close
-  defp sound(:ender_chest, true), do: @ender_open
-  defp sound(:ender_chest, false), do: @ender_close
-  defp sound({:copper_chest, stage}, open?), do: Map.fetch!(@copper, {stage, open?})
+  defp sound(kind, open?), do: elem(sounds(kind), if(open?, do: 0, else: 1))
+
+  defp sounds(:chest), do: @chest
+  defp sounds(:shulker_box), do: @shulker
+  defp sounds(:ender_chest), do: @ender
+  defp sounds({:copper_chest, stage}), do: elem(@copper, stage)
 
   @doc """
   A barrel's open or close sound at `at`, the centre of its front face
@@ -89,7 +71,7 @@ defmodule Valimc.Protocol.ChestSounds do
     with {:ok, pitch} <- pitch(draw) do
       {:ok,
        Packets.packet("sound", [
-         Wire.varint(if(open?, do: @barrel_open, else: @barrel_close) + 1),
+         Wire.varint(elem(@barrel, if(open?, do: 0, else: 1)) + 1),
          Wire.varint(@source),
          <<trunc(8 * x)::signed-32, trunc(8 * y)::signed-32, trunc(8 * z)::signed-32,
            0.5::float-32, pitch::float-32, seed::signed-64>>

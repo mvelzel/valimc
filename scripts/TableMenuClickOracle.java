@@ -71,7 +71,7 @@ public class TableMenuClickOracle extends PlayerCraftingOracle {
       var expected=row.get(3).getAsJsonArray();for(int i=0;i<46;i++)if(!encoded(packet.items().get(i)).equals(expected.get(i)))throw new AssertionError("Native table slot decode differs "+i);
       if(!encoded(packet.carriedItem()).equals(row.get(4)))throw new AssertionError("Native table cursor decode differs");
     }
-    System.out.println("PASS:2398 table content packets decoded by actual26.3 codec; native open payload identical, container IDs1..127, visible inputs/result/storage/cursor exact.");
+    System.out.println("PASS:2398 table content packets decoded by the actual codec; native open payload identical, container IDs1..127, visible inputs/result/storage/cursor exact.");
   }
   public static void main(String[] args)throws Exception {
     var initial=MiningToolOracle.initialize();

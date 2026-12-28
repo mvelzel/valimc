@@ -1,12 +1,10 @@
-//! Leaf distances of a finished chunk (VMC-096). `TreeFeature.updateLeaves` puts a
-//! leaf that two others reach into two of its sets and writes the farther
-//! distance last, so most trees are generated with some leaves one too far
-//! from their log. In vanilla each such leaf corrects itself in the first
-//! ticks of its chunk, and wakes its neighbours: in a forest hundreds of block
-//! changes a chunk, for a number no client shows. A chunk's own leaves are
-//! corrected here instead, where it is finished; what crosses a chunk's border
-//! still corrects itself as it ticks. The generated chunk itself stays as
-//! vanilla's.
+//! Leaf distances of a finished chunk (VMC-096). A tree's leaves count from its
+//! own logs (`TreeFeature.updateLeaves`), so where trees meet some say they are
+//! farther from a log than they are. In vanilla each such leaf corrects itself
+//! in the first ticks of its chunk, and wakes its neighbours: block changes for
+//! a number no client shows. A chunk's own leaves are corrected here instead,
+//! where it is finished; what crosses a chunk's border still corrects itself as
+//! it ticks. The generated chunk itself stays as vanilla's.
 
 use super::blocks::BlockTable;
 use super::region::ProtoChunk;

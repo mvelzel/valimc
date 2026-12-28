@@ -674,7 +674,6 @@ checked =
                 border: nil,
                 knots: Enum.to_list(knots),
                 wet: false,
-                zoom_seed: 0,
                 open: Enum.map(c["open"], &List.to_tuple/1),
                 attributes: %{cat_gift: c["gift"] * 1.0},
                 tops: tops

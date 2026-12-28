@@ -698,7 +698,7 @@ public class EntityOracle {
           throw new AssertionError("Packet bytes differ: "+name);
         decodePacket(actual,expectedPackets.get(name));
       }
-      System.out.println("PASS: Mojang 26.3 verified "+vectors.size()+" packed velocities and "+messages.size()+" complete item entity packets, including metadata, float32 angles, motion, pickup and removal.");
+      System.out.println("PASS: Mojang verified "+vectors.size()+" packed velocities and "+messages.size()+" complete item entity packets, including metadata, float32 angles, motion, pickup and removal.");
     }
   }
 }

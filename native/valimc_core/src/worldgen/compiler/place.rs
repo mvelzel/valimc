@@ -19,7 +19,6 @@ use crate::worldgen::structure::jigsaw::JigsawConfig;
 use crate::worldgen::structure::piece::BoundingBox;
 use crate::worldgen::structure::place::{Ctx, Placer, place_in_chunk};
 use crate::worldgen::structure::{Start, jigsaw_place};
-use crate::worldgen::surface;
 use crate::worldgen::template::{
     Mirror, OwnTemplates, PlaceAt, PlaceSettings, Processor, Rotation,
 };
@@ -293,7 +292,7 @@ impl Worldgen {
                 });
             }
         }
-        let biomes = self.cached_chunk_biomes(biome_source, x, z)?;
+        let biomes = Arc::new(self.block_biomes(biome_source, x, z)?);
         Ok(ProtoChunk::new(
             x,
             z,
@@ -335,7 +334,6 @@ impl Worldgen {
         let mut area = Area::of(chunks)?;
         let (x0, z0, size) = (area.x, area.z, area.size);
         let centre = (x0 + size / 2, z0 + size / 2);
-        let zoom_seed = surface::biome_zoom_seed(self.seed);
         let mut random = Random::legacy(seed);
         let env = match placement {
             Placement::Structure(_) | Placement::Jigsaw { .. } => {
@@ -353,7 +351,6 @@ impl Worldgen {
                 &decoration.table,
                 centre,
                 self.seed,
-                zoom_seed,
                 self.settings.sea_level,
             )?;
             region.write_radius = size;

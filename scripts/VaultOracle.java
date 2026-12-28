@@ -276,7 +276,7 @@ public class VaultOracle {
       rows.add(row);
     }
     var root = new JsonObject();
-    root.addProperty("version", "26.3");
+    root.addProperty("version", Pin.VERSION);
     root.add("cases", rows);
     Files.writeString(out, new Gson().toJson(root));
     System.out.println("PASS: " + rows.size() + " vaults");
@@ -285,7 +285,7 @@ public class VaultOracle {
   static void facts(Path out) throws Exception {
     var c = VaultConfig.DEFAULT;
     var o = new JsonObject();
-    o.addProperty("version", "26.3");
+    o.addProperty("version", Pin.VERSION);
     o.addProperty("loot_table", c.lootTable().identifier().toString());
     o.addProperty("activation_range", c.activationRange());
     o.addProperty("deactivation_range", c.deactivationRange());

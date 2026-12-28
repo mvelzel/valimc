@@ -4,8 +4,8 @@ alias Valimc.Protocol.Data
 [path] = System.argv()
 facts = path |> File.read!() |> JSON.decode!()
 
-unless facts["version"] == "26.3" and
-         facts["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c" and
+unless facts["version"] == Valimc.Data.Version.minecraft() and
+         facts["server_sha1"] == Valimc.Data.Version.server_sha1() and
          facts["table_item"] == Data.item("crafting_table") and
          facts["table_state"] == Data.item_block(Data.item("crafting_table")) and
          length(facts["uses"]) == 128 and length(facts["validity"]) == 112,

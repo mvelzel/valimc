@@ -21,7 +21,7 @@ import net.minecraft.world.level.gamerules.GameRules;
 public class HungerFoodOracle {
   static class World extends ServerLevel {
     Difficulty difficulty; GameRules rules;
-    private World(){super(null,null,null,null,null,null,false,0,null,false);}
+    private World(){super(null,null,null,null,null,null, null,false);}
     public Difficulty getDifficulty(){return difficulty;}
     public GameRules getGameRules(){return rules;}
   }

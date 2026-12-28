@@ -8,7 +8,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.DispenserBlock;
 
 /**
- * What 26.3 has, for the checklist (VMC-030). `registries` names what each
+ * What vanilla has, for the checklist (VMC-030). `registries` names what each
  * built-in registry holds that gameplay reads. `behaviours` lists what classes
  * of blocks, items, block entities and entities do that their common base does
  * not: every inherited method a class writes anew, as `Class.method`, with the
@@ -107,9 +107,14 @@ public class ChecklistOracle {
     root.put("behaviours", kinds);
 
     var dispensers = new TreeMap<String, String>();
-    for (var entry : DispenserBlock.DISPENSER_REGISTRY.entrySet()) {
-      var c = entry.getValue().getClass();
-      dispensers.put(path(BuiltInRegistries.ITEM.getKey((net.minecraft.world.item.Item)entry.getKey())), simple(c.isAnonymousClass() ? c.getSuperclass() : c));
+    // The item's own list of behaviours (its `dispense_behavior`), by their types.
+    var behaviours = StructureOracle.serverRegistries().lookupOrThrow(net.minecraft.core.registries.Registries.DISPENSE_BEHAVIOR);
+    for (var item : BuiltInRegistries.ITEM) {
+      var own = item.components().get(net.minecraft.core.component.DataComponents.DISPENSE_BEHAVIOR);
+      if (own == null) continue;
+      var list = own.unwrapKey().map(k -> behaviours.getOrThrow(k).value()).orElseGet(own::value);
+      dispensers.put(path(BuiltInRegistries.ITEM.getKey(item)), list.stream()
+          .map(b -> path(BuiltInRegistries.DISPENSE_BEHAVIOR_TYPE.getKey(b.codec()))).collect(java.util.stream.Collectors.joining(" ")));
     }
     root.put("dispensers", dispensers);
     Files.writeString(Path.of(args[0]), JSON.toJson(root));

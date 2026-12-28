@@ -84,7 +84,7 @@ public class ScoreboardOracle {
   }
 
   static class World extends ServerLevel {
-    World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    World() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public MinecraftServer getServer() { return server; }
     @Override public ServerScoreboard getScoreboard() { return scoreboard; }
     @Override public net.minecraft.server.waypoints.ServerWaypointManager getWaypointManager() { return new net.minecraft.server.waypoints.ServerWaypointManager(); }
@@ -353,14 +353,13 @@ public class ScoreboardOracle {
     level = (World) raw(World.class);
     online = (Online) raw(Online.class);
     var lookup = VanillaRegistries.createWorldLookup();
-    var context = CommandBuildContext.simple(lookup, FeatureFlags.REGISTRY.allFlags());
     var dispatcher = new CommandDispatcher<CommandSourceStack>();
-    ScoreboardCommand.register(dispatcher, context);
-    TeamCommand.register(dispatcher, context);
+    ScoreboardCommand.register(dispatcher);
+    TeamCommand.register(dispatcher);
     TeamMsgCommand.register(dispatcher);
     TriggerCommand.register(dispatcher);
-    TellRawCommand.register(dispatcher, context);
-    ExecuteCommand.register(dispatcher, context);
+    TellRawCommand.register(dispatcher);
+    ExecuteCommand.register(dispatcher);
     dispatcher.setConsumer(ExecutionCommandSource.resultConsumer());
     var all = new JsonArray();
     int inputs = 0;

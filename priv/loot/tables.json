@@ -3583,6 +3583,22 @@
       }
     ]
   },
+  "minecraft:blocks/brittle_ice": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/brittle_ice",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:brittle_ice",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": "minecraft:tool/can_silk_touch",
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:blocks/brown_banner": {
     "type": "minecraft:block",
     "random_sequence": "minecraft:blocks/brown_banner",
@@ -4164,6 +4180,91 @@
         "entries": [
           {
             "name": "minecraft:calcite",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/calcite_pillar": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/calcite_pillar",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:calcite_pillar",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/calcite_slab": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/calcite_slab",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:calcite_slab",
+            "modifier": [
+              {
+                "condition": {
+                  "blocks": "minecraft:calcite_slab",
+                  "state": {
+                    "type": "double"
+                  },
+                  "type": "minecraft:match_block"
+                },
+                "count": 2,
+                "type": "minecraft:set_count"
+              },
+              {
+                "type": "minecraft:explosion_decay"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/calcite_stairs": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/calcite_stairs",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:calcite_stairs",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/calcite_wall": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/calcite_wall",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:calcite_wall",
             "type": "minecraft:item"
           }
         ],
@@ -4944,6 +5045,24 @@
       }
     ]
   },
+  "minecraft:blocks/chiseled_packed_ice": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/chiseled_packed_ice",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:chiseled_packed_ice",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:blocks/chiseled_polished_blackstone": {
     "type": "minecraft:block",
     "random_sequence": "minecraft:blocks/chiseled_polished_blackstone",
@@ -5024,6 +5143,24 @@
         "entries": [
           {
             "name": "minecraft:chiseled_sandstone",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/chiseled_soulshale": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/chiseled_soulshale",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:chiseled_soulshale",
             "type": "minecraft:item"
           }
         ],
@@ -11186,6 +11323,42 @@
       }
     ]
   },
+  "minecraft:blocks/ice_crystal": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/ice_crystal",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:ice_crystal",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/icicle": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/icicle",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:icicle",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:blocks/infested_chiseled_stone_bricks": {
     "type": "minecraft:block",
     "random_sequence": "minecraft:blocks/infested_chiseled_stone_bricks",
@@ -16537,6 +16710,91 @@
       }
     ]
   },
+  "minecraft:blocks/packed_ice_brick_slab": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/packed_ice_brick_slab",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:packed_ice_brick_slab",
+            "modifier": [
+              {
+                "condition": {
+                  "blocks": "minecraft:packed_ice_brick_slab",
+                  "state": {
+                    "type": "double"
+                  },
+                  "type": "minecraft:match_block"
+                },
+                "count": 2,
+                "type": "minecraft:set_count"
+              },
+              {
+                "type": "minecraft:explosion_decay"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/packed_ice_brick_stairs": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/packed_ice_brick_stairs",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:packed_ice_brick_stairs",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/packed_ice_brick_wall": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/packed_ice_brick_wall",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:packed_ice_brick_wall",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/packed_ice_bricks": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/packed_ice_bricks",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:packed_ice_bricks",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:blocks/packed_mud": {
     "type": "minecraft:block",
     "random_sequence": "minecraft:blocks/packed_mud",
@@ -18113,6 +18371,176 @@
         "entries": [
           {
             "name": "minecraft:polished_blackstone_wall",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite_brick_slab": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite_brick_slab",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite_brick_slab",
+            "modifier": [
+              {
+                "condition": {
+                  "blocks": "minecraft:polished_calcite_brick_slab",
+                  "state": {
+                    "type": "double"
+                  },
+                  "type": "minecraft:match_block"
+                },
+                "count": 2,
+                "type": "minecraft:set_count"
+              },
+              {
+                "type": "minecraft:explosion_decay"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite_brick_stairs": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite_brick_stairs",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite_brick_stairs",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite_brick_wall": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite_brick_wall",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite_brick_wall",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite_bricks": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite_bricks",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite_bricks",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite_slab": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite_slab",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite_slab",
+            "modifier": [
+              {
+                "condition": {
+                  "blocks": "minecraft:polished_calcite_slab",
+                  "state": {
+                    "type": "double"
+                  },
+                  "type": "minecraft:match_block"
+                },
+                "count": 2,
+                "type": "minecraft:set_count"
+              },
+              {
+                "type": "minecraft:explosion_decay"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite_stairs": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite_stairs",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite_stairs",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/polished_calcite_wall": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/polished_calcite_wall",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:polished_calcite_wall",
             "type": "minecraft:item"
           }
         ],
@@ -23553,6 +23981,91 @@
             "type": "minecraft:alternatives"
           }
         ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/snow_brick_slab": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/snow_brick_slab",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:snow_brick_slab",
+            "modifier": [
+              {
+                "condition": {
+                  "blocks": "minecraft:snow_brick_slab",
+                  "state": {
+                    "type": "double"
+                  },
+                  "type": "minecraft:match_block"
+                },
+                "count": 2,
+                "type": "minecraft:set_count"
+              },
+              {
+                "type": "minecraft:explosion_decay"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/snow_brick_stairs": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/snow_brick_stairs",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:snow_brick_stairs",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/snow_brick_wall": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/snow_brick_wall",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:snow_brick_wall",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
+        "rolls": 1
+      }
+    ]
+  },
+  "minecraft:blocks/snow_bricks": {
+    "type": "minecraft:block",
+    "random_sequence": "minecraft:blocks/snow_bricks",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:snow_bricks",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "type": "minecraft:survives_explosion"
+        },
         "rolls": 1
       }
     ]
@@ -30521,6 +31034,11 @@
             "type": "minecraft:item"
           },
           {
+            "name": "minecraft:chiseled_soulshale",
+            "weight": 3,
+            "type": "minecraft:item"
+          },
+          {
             "name": "minecraft:echo_shard",
             "weight": 4,
             "modifier": {
@@ -33052,6 +33570,19 @@
             "type": "minecraft:item"
           }
         ],
+        "rolls": 1
+      },
+      {
+        "entries": [
+          {
+            "name": "minecraft:music_disc_flurry",
+            "type": "minecraft:item"
+          }
+        ],
+        "condition": {
+          "chance": 0.30000001192092896,
+          "type": "minecraft:random_chance"
+        },
         "rolls": 1
       }
     ]
@@ -40311,6 +40842,68 @@
     "type": "minecraft:entity",
     "random_sequence": "minecraft:entities/frog"
   },
+  "minecraft:entities/frostbite": {
+    "type": "minecraft:entity",
+    "random_sequence": "minecraft:entities/frostbite",
+    "pools": [
+      {
+        "entries": [
+          {
+            "name": "minecraft:rotten_flesh",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 2,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "enchantment": "minecraft:looting",
+                "count": {
+                  "min": 0.0,
+                  "max": 1.0,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:enchanted_count_increase"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      },
+      {
+        "entries": [
+          {
+            "name": "minecraft:ice_ball",
+            "modifier": [
+              {
+                "count": {
+                  "min": 0,
+                  "max": 3,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:set_count"
+              },
+              {
+                "enchantment": "minecraft:looting",
+                "count": {
+                  "min": 0.0,
+                  "max": 1.0,
+                  "type": "minecraft:uniform"
+                },
+                "type": "minecraft:enchanted_count_increase"
+              }
+            ],
+            "type": "minecraft:item"
+          }
+        ],
+        "rolls": 1
+      }
+    ]
+  },
   "minecraft:entities/ghast": {
     "type": "minecraft:entity",
     "random_sequence": "minecraft:entities/ghast",
@@ -43913,8 +44506,8 @@
                         {
                           "enchantments": {
                             "minecraft:protection": 4,
-                            "minecraft:projectile_protection": 4,
-                            "minecraft:fire_protection": 4
+                            "minecraft:fire_protection": 4,
+                            "minecraft:projectile_protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -43945,8 +44538,8 @@
                         {
                           "enchantments": {
                             "minecraft:protection": 4,
-                            "minecraft:projectile_protection": 4,
-                            "minecraft:fire_protection": 4
+                            "minecraft:fire_protection": 4,
+                            "minecraft:projectile_protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -43985,8 +44578,8 @@
                         {
                           "enchantments": {
                             "minecraft:protection": 4,
-                            "minecraft:projectile_protection": 4,
-                            "minecraft:fire_protection": 4
+                            "minecraft:fire_protection": 4,
+                            "minecraft:projectile_protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44017,8 +44610,8 @@
                         {
                           "enchantments": {
                             "minecraft:protection": 4,
-                            "minecraft:projectile_protection": 4,
-                            "minecraft:fire_protection": 4
+                            "minecraft:fire_protection": 4,
+                            "minecraft:projectile_protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44057,8 +44650,8 @@
                         {
                           "enchantments": {
                             "minecraft:protection": 4,
-                            "minecraft:projectile_protection": 4,
-                            "minecraft:fire_protection": 4
+                            "minecraft:fire_protection": 4,
+                            "minecraft:projectile_protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44089,8 +44682,8 @@
                         {
                           "enchantments": {
                             "minecraft:protection": 4,
-                            "minecraft:projectile_protection": 4,
-                            "minecraft:fire_protection": 4
+                            "minecraft:fire_protection": 4,
+                            "minecraft:projectile_protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }

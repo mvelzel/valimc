@@ -25,7 +25,7 @@ public class HiveOracle {
 
   static class Level extends ServerLevel {
     Map<BlockPos,BlockState> blocks;
-    private Level() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    private Level() { super(null,null,null,null,null,null, List.of(),false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public BlockEntity getBlockEntity(BlockPos p) { return null; }

@@ -82,25 +82,12 @@ public class PlaceOracle {
     var holder = registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
     var settings = holder.value();
     DecorationOracle.SEA_LEVEL = settings.seaLevel();
-    Method doFill = NoiseBasedChunkGenerator.class.getDeclaredMethod("doFill", NoiseChunk.class, ChunkAccess.class);
-    doFill.setAccessible(true);
-    Method buildSurface = NoiseBasedChunkGenerator.class.getDeclaredMethod("buildSurface", ChunkAccess.class, NoiseChunk.class,
-        RandomState.class, BiomeManager.class, Set.class, net.minecraft.world.level.levelgen.material.rule.MaterialRule.class);
-    buildSurface.setAccessible(true);
-    Method generateCarvers = NoiseBasedChunkGenerator.class.getDeclaredMethod("generateCarvers", ChunkAccess.class, Blender.class,
-        NoiseChunk.class, RandomState.class, BiomeManager.class, net.minecraft.server.level.WorldGenRegion.class,
-        net.minecraft.world.level.levelgen.material.rule.MaterialRule.class);
-    generateCarvers.setAccessible(true);
-    Method createFluidPicker = NoiseBasedChunkGenerator.class.getDeclaredMethod("createFluidPicker", NoiseGeneratorSettings.class);
-    createFluidPicker.setAccessible(true);
-    var picker = (Aquifer.FluidPicker) createFluidPicker.invoke(null, settings);
     var heights = LevelHeightAccessor.create(DecorationOracle.MIN_Y, DecorationOracle.HEIGHT);
     long seed = 20261020L;
-    var state = RandomState.create(noises, seed, settings);
+    var state = RandomState.createForTesting(noises, seed, settings);
     var biomeSource = DecorationOracle.biomeSource(biomeLookup);
     var generator = new NoiseBasedChunkGenerator(biomeSource, holder);
-    var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, picker, generator, heights, biomeLookup, doFill,
-        buildSurface, generateCarvers);
+    var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, generator, heights, biomeLookup);
     var templates = DecorationOracle.Region.templateServer().getStructureTemplateManager();
 
     var cases = new ArrayList<Case>();
@@ -241,8 +228,8 @@ public class PlaceOracle {
             .getOrThrow(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(c.names().get(0))));
         var start = holder.value().generate(holder, net.minecraft.world.level.Level.OVERWORLD, registries, generator,
             biomeSource, state.createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
-            state, templates, seed, ChunkPos.containing(pos), 0, level, b -> true);
-        if (!start.isValid()) return false;
+            state, templates, seed, ChunkPos.containing(pos), level, b -> true);
+        if (start == null) return false;
         var box = start.getBoundingBox();
         var min = new ChunkPos(SectionPos.blockToSectionCoord(box.minX()), SectionPos.blockToSectionCoord(box.minZ()));
         var max = new ChunkPos(SectionPos.blockToSectionCoord(box.maxX()), SectionPos.blockToSectionCoord(box.maxZ()));

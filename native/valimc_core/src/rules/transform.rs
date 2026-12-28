@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use super::updater::{ALL, Engine, UPDATE_LIMIT, UPDATE_SHAPE_ORDER, World};
 use super::{BlockAccess, at};
-use crate::worldgen::blocks::BlockTable;
+use crate::worldgen::blocks::{BlockTable, Heightmap};
 use crate::worldgen::json::Json;
 use crate::worldgen::predicate::{BlockPredicate, Place, direction};
 use crate::worldgen::providers::GenContext;
@@ -126,6 +126,16 @@ impl<W: World> Place for Live<'_, '_, W> {
     }
     fn inside(&self, y: i32) -> bool {
         (self.0.pistons.min_y..=self.0.pistons.max_y).contains(&y)
+    }
+    fn height(&mut self, kind: Heightmap, x: i32, z: i32) -> i32 {
+        let table = &self.0.rules.table;
+        if matches!(kind, Heightmap::MotionBlocking) {
+            return self.0.world.motion_blocking(x, z, table);
+        }
+        let (min_y, max_y) = (self.0.pistons.min_y, self.0.pistons.max_y);
+        let mut heights = (min_y..=max_y).rev();
+        let top = heights.find(|&y| table.heightmap(self.0.world.get([x, y, z]), kind));
+        top.map_or(min_y, |y| y + 1)
     }
     fn heights(&self) -> GenContext {
         GenContext {

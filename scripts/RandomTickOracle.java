@@ -15,7 +15,7 @@ public class RandomTickOracle {
       if(run!=null&&run.get(0).getAsString().equals(name)){run.set(2,new JsonPrimitive(id));continue;}
       run=new JsonArray();run.add(name);run.add(id);run.add(id);runs.add(run);
     }
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("data_version",5023);facts.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.addProperty("data_version",Pin.DATA_VERSION);facts.addProperty("server_sha1",Pin.SERVER_SHA1);
     facts.addProperty("state_count",count);facts.addProperty("random_ticking_states",states);facts.add("runs",runs);
     Files.writeString(Path.of(args[0]),new GsonBuilder().create().toJson(facts)+"\n");
     System.out.println("PASS: "+states+" randomly ticking states in "+runs.size()+" runs of "+count);

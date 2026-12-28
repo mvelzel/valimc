@@ -1,5 +1,5 @@
 defmodule Valimc.Protocol.ItemStack do
-  @moduledoc "Pure bounded 26.3 stacks. Unsupported structured patches never become accepted data."
+  @moduledoc "Pure bounded item stacks. Unsupported structured patches never become accepted data."
   alias Valimc.Text.Codec
 
   alias Valimc.Protocol.{

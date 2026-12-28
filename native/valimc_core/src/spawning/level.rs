@@ -23,13 +23,8 @@ pub trait Level {
     /// `getHeight(type, x, z)`: one above the highest matching block, MIN_Y
     /// for none.
     fn height(&self, map: usize, x: i32, z: i32) -> i32;
-    /// The biome registry id at a block (`BiomeManager.getBiome`).
+    /// The biome registry id at a block (`getBiome`).
     fn biome(&self, p: [i32; 3]) -> u16;
-    /// The noise biome of a block's quart, without the zoom's fuzz
-    /// (`getNoiseBiomeAtPosition`, as environment attributes read biomes).
-    fn noise_biome(&self, p: [i32; 3]) -> u16 {
-        self.biome(p)
-    }
 }
 
 /// The physics kernel's view of a level's blocks: unreadable cells fail a
@@ -54,7 +49,6 @@ pub struct Live<'s> {
     pub stores: &'s [&'s ColumnStore],
     pub absent: &'s HashSet<(i32, i32)>,
     pub flags: &'s BlockFlags,
-    pub zoom_seed: i64,
     pub plains: u16,
     heights: HeightCache,
     routes: RefCell<HashMap<(i32, i32), Option<usize>>>,
@@ -65,14 +59,12 @@ impl<'s> Live<'s> {
         stores: &'s [&'s ColumnStore],
         absent: &'s HashSet<(i32, i32)>,
         flags: &'s BlockFlags,
-        zoom_seed: i64,
         plains: u16,
     ) -> Self {
         Live {
             stores,
             absent,
             flags,
-            zoom_seed,
             plains,
             heights: RefCell::new(HashMap::new()),
             routes: RefCell::new(HashMap::new()),
@@ -139,16 +131,8 @@ impl Level for Live<'_> {
     }
 
     fn biome(&self, p: [i32; 3]) -> u16 {
-        let quart = crate::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
-        self.store((quart.0 >> 2, quart.2 >> 2))
-            .and_then(|s| s.noise_biome(quart, self.plains))
-            .unwrap_or(self.plains)
-    }
-
-    fn noise_biome(&self, p: [i32; 3]) -> u16 {
-        let quart = (p[0] >> 2, p[1] >> 2, p[2] >> 2);
         self.store((p[0] >> 4, p[2] >> 4))
-            .and_then(|s| s.noise_biome(quart, self.plains))
+            .and_then(|s| s.biome((p[0], p[1], p[2]), self.plains))
             .unwrap_or(self.plains)
     }
 }
@@ -267,7 +251,7 @@ mod tests {
         store.columns.insert((-8, -8), column);
         let stores = [&store];
         let absent = HashSet::new();
-        let live = Live::new(&stores, &absent, &flags, 0, 0);
+        let live = Live::new(&stores, &absent, &flags, 0);
         assert_eq!(live.height(WORLD_SURFACE, -128, -128), 101);
         assert_eq!(live.heights.borrow().len(), 1);
         assert_eq!(live.height(MOTION_BLOCKING, -128, -128), 71);
@@ -294,7 +278,7 @@ mod tests {
         let second = ColumnStore::new((0, 0), 2, Box::new([0; HEIGHT]), 1 << 30);
         let stores = [&first, &second];
         let absent = HashSet::from([(1, 0)]);
-        let live = Live::new(&stores, &absent, &flags, 0, 0);
+        let live = Live::new(&stores, &absent, &flags, 0);
         for _ in 0..2 {
             assert!(std::ptr::eq(live.store((0, 0)).unwrap(), &first));
             assert_eq!(live.height(WORLD_SURFACE, 0, 0), 64);

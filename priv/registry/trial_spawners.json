@@ -1,5 +1,5 @@
 {
-  "version": "26.3",
+  "version": "26.4.1",
   "target_cooldown_length": 36000,
   "required_player_range": 14,
   "default": {

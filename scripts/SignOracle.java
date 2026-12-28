@@ -43,7 +43,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Signs (VMC-051a), from pinned 26.3. `cases OUT`; compounds are network NBT in hex.
+ * Signs (VMC-051a), from the pinned version. `cases OUT`; compounds are network NBT in hex.
  *
  * - `loads`: stored compounds, some malformed, as `loadWithComponents` reads and
  *   `saveWithFullMetadata` writes them.
@@ -63,7 +63,7 @@ public class SignOracle {
 
   static class Runner extends Commands {
     JsonArray ran;
-    private Runner(){super(null,null);}
+    private Runner(){super(dispatcher->{});}
     public void performPrefixedCommand(CommandSourceStack source,String command){
       var row=new JsonArray();row.add(command);
       row.add(source.getPosition().x);row.add(source.getPosition().y);row.add(source.getPosition().z);
@@ -84,7 +84,7 @@ public class SignOracle {
 
   static class World extends ServerLevel {
     Server server; BlockState state; BlockEntity entity; JsonArray events;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public MinecraftServer getServer(){return server;}
     public BlockState getBlockState(BlockPos pos){return pos.equals(POS)?state:Blocks.AIR.defaultBlockState();}
     public BlockEntity getBlockEntity(BlockPos pos){return pos.equals(POS)?entity:null;}
@@ -128,7 +128,7 @@ public class SignOracle {
     var lookup=MiningToolOracle.initialize();
     access=NetworkRegistries.load(lookup);
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);unsafe=(sun.misc.Unsafe)f.get(null);
-    var out=new JsonObject();out.addProperty("version","26.3");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);
     var signs=new ArrayList<BlockState>();
     for(var block:BuiltInRegistries.BLOCK)if(block instanceof SignBlock)signs.addAll(block.getStateDefinition().getPossibleStates());
     var none=new JsonArray();signs.stream().map(Block::getId).forEach(none::add);out.add("states",none);

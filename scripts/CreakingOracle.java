@@ -197,8 +197,8 @@ public class CreakingOracle {
       MobAiOracle.box(8, 65, 0, 12, 65, 8, stone));
     cases.add(run(level, "creaking_walls", true, List.of(new Turn(20, 0, 90, 0, new Vec3(-2.5, 64, 8.5), null), new Turn(44, 0, -90, 0, new Vec3(10.5, 66, 4.5), null)),
       kept, maze, List.of(creaking(-6.5, 64, 8.5, 853L)), List.of(stand(10.5, 66, 4.5, "survival", null, 90)), unhit, 500));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

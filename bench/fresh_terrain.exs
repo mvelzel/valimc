@@ -82,17 +82,17 @@ client = %{socket: socket, buffer: <<>>, threshold: nil}
 client =
   client
   |> Client.send(:handshake, "intention", [
-    Wire.varint(777),
+    Wire.varint(Valimc.protocol_version()),
     Wire.string("localhost"),
     <<25565::16, 2>>
   ])
   |> Client.send(:login, "hello", [Wire.string(name), <<0::128>>])
 
-{body, client} = Client.await(client, :login, "login_compression")
+{body, client} = Client.await(client, :login, "setup_compression")
 {threshold, <<>>} = Wire.take_varint(body)
-client = %{client | threshold: threshold}
 {_, client} = Client.await(client, :login, "login_finished")
 client = Client.send(client, :login, "login_acknowledged", <<>>)
+client = %{client | threshold: threshold}
 {packs, client} = Client.await(client, :configuration, "select_known_packs")
 
 client =

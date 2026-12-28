@@ -17,7 +17,7 @@ import net.minecraft.world.phys.*;
 public class ChestPlacementOracle {
   static class World extends ServerLevel {
     Map<BlockPos,BlockState> blocks;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){return blocks.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     public FluidState getFluidState(BlockPos pos){return getBlockState(pos).getFluidState();}
   }
@@ -69,7 +69,7 @@ public class ChestPlacementOracle {
       var row=new JsonObject();row.add("position",new Gson().toJsonTree(List.of(entry.getKey().getX(),entry.getKey().getY(),entry.getKey().getZ())));
       row.addProperty("state",Block.getId(entry.getValue()));rows.add(row);
     }worlds.add(rows);}
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
     out.addProperty("neighbor_worlds",neighbours.size());out.addProperty("double_candidates",doubles);out.add("isolated",isolated);out.add("yaw",yaw);out.add("fluid_states",fluidStates);out.add("neighbors",worlds);out.add("cases",contexts);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+contexts.size()+" native chest placement candidates over "+neighbours.size()+" isolated/single-neighbor worlds, plus all target fluid states and yaw boundaries; actual placement, neighbor updates and lifecycle excluded.");

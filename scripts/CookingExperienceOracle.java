@@ -25,7 +25,7 @@ public class CookingExperienceOracle {
     RandomSource random; List<Integer> values; int floats;
     net.minecraft.world.item.crafting.RecipeManager recipes; List<Entity> spawned;
     public net.minecraft.world.item.crafting.RecipeManager recipeAccess(){return recipes;}
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public RandomSource getRandom(){return random;}
     public RegistryAccess registryAccess(){return access;}
     public int getNextEntityId(){return 1;}
@@ -80,7 +80,7 @@ public class CookingExperienceOracle {
       }
     }
     var removals=removals(unsafe);
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.addProperty("rates",rates.size());out.add("cases",cases);out.add("math_boundaries",boundaries);out.add("removals",removals);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.addProperty("rates",rates.size());out.add("cases",cases);out.add("math_boundaries",boundaries);out.add("removals",removals);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+removals.size()+" occupied processor removals; "+cases.size()+" actual createExperience calls across "+rates.size()+" stock XP rates and "+boundaries.size()+" native Mth/float32 boundaries; no live award protocol claim.");
   }

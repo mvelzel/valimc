@@ -2,7 +2,7 @@ defmodule Valimc.Blocks.ChestBlockEntity do
   @moduledoc "Pinned chest presentation and chunk block-entity lists; stored items belong exclusively to container menus."
   import Bitwise
   alias Valimc.Protocol.{Packets, Wire}
-  # Mojang26.3 BuiltInRegistries.BLOCK_ENTITY_TYPE; checked by ChestBlockEntityOracle.
+  # Mojang BuiltInRegistries.BLOCK_ENTITY_TYPE; checked by ChestBlockEntityOracle.
   @entity_type 1
 
   # Every position of a chunk could hold a block entity; update tags beyond the

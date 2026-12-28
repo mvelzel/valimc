@@ -43,7 +43,7 @@ public class StatusEffectOracle {
     var current=effect(-1,0,0);var deep=new JsonObject();deep.add("initial",state(current));var ops=new JsonArray();
     for(int level=1;level<=255;level++)ops.add(update(current,effect(256-level,level,7)));
     ops.add(tick(current,body,256));deep.add("operations",ops);rows.add(deep);
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",rows);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",rows);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+rows.size()+" native status instance traces: all flags, finite/infinite refresh, hidden chains through256 amplifiers, mixed server ticks and promotion callbacks. Gameplay actions/attributes/client/persistence excluded.");
   }

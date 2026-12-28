@@ -95,7 +95,7 @@ defmodule Valimc.Storage.Anvil.Light do
 
   defp mask(layers), do: Enum.reduce(layers, 0, fn {i, _}, acc -> acc ||| 1 <<< i end)
 
-  # A `BitSet` as 26.3 writes it: its little-endian bytes, trailing zeros dropped.
+  # A `BitSet` as vanilla writes it: its little-endian bytes, trailing zeros dropped.
   defp bitset(0), do: <<0>>
 
   defp bitset(value) do

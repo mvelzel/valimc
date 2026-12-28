@@ -43,7 +43,7 @@ public class OrbOracle {
  static class World extends ServerLevel {
   Map<BlockPos,BlockState> blocks=new HashMap<>(); Set<BlockPos> queries=new HashSet<>(); Chunk chunk; WorldBorder border;
   Player target; List<ExperienceOrb> orbs=new ArrayList<>(); int nextId; int[] picks; int pickCalls;
-  private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  private World(){super(null,null,null,null,null,null, List.of(),false);}
   public int getNextEntityId(){return nextId++;}
   public BlockState getBlockState(BlockPos p){queries.add(p.immutable());return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
   public FluidState getFluidState(BlockPos p){return getBlockState(p).getFluidState();}
@@ -81,8 +81,7 @@ public class OrbOracle {
    try{
     var c=(EntityFluidInteraction)field(Entity.class,"fluidInteraction").get(this);
     c.update(this,false);
-    c.applyCurrentTo(FluidTags.WATER,this,.014);
-    c.applyCurrentTo(FluidTags.LAVA,this,.0023333333333333335);
+    c.applyCurrentsTo(this);
    }catch(Exception e){throw new AssertionError(e);}
   }
   public void move(MoverType kind,Vec3 movement){requested=movement;super.move(kind,movement);}
@@ -152,8 +151,8 @@ public class OrbOracle {
  public static void main(String[] args)throws Exception{
   MiningToolOracle.initialize();BlockFactsOracle.bindOnly(net.minecraft.tags.BlockTags.BLOCKS_FLUID_FLOW);
   var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-  for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
-  for(var fluid:List.of(Fluids.LAVA,Fluids.FLOWING_LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
+  for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
+  for(var fluid:List.of(Fluids.LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
   unsafe=(sun.misc.Unsafe)field(sun.misc.Unsafe.class,"theUnsafe").get(null);
   var world=(World)unsafe.allocateInstance(World.class);world.border=new WorldBorder();
   world.blocks=new HashMap<>();world.queries=new HashSet<>();world.orbs=new ArrayList<>();world.nextId=1;

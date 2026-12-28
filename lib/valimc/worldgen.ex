@@ -74,10 +74,7 @@ defmodule Valimc.Worldgen do
       facts
       |> Map.update!("noise_settings", fn settings ->
         Map.new(settings, fn {id, entry} ->
-          {id,
-           entry
-           |> Map.update!("default_block", &state_id/1)
-           |> Map.update!("default_fluid", &state_id/1)}
+          {id, Map.update!(entry, "default_fluid", &state_id/1)}
         end)
       end)
       |> Map.update!("material_rules", &Map.new(&1, fn {id, rule} -> {id, states(rule)} end))
@@ -155,11 +152,10 @@ defmodule Valimc.Worldgen do
     do: Blocks.state(name, Map.get(state, "Properties", %{}))
 
   # Per state: bit 0 air, 1 contains a fluid, 2 water, 3 uncarvable (block
-  # tag), 4 grass block or mycelium, 5 dirt.
+  # tag), 4 dirt.
   defp blocks(tags) do
     water = Blocks.id("water")
     uncarvable = MapSet.new(tags["minecraft:block"]["minecraft:uncarvable"])
-    grass = MapSet.new(~w(grass_block mycelium), &Blocks.id/1)
     dirt = Blocks.id("dirt")
 
     flags =
@@ -171,13 +167,13 @@ defmodule Valimc.Worldgen do
           if(BlockFacts.fluid(id).kind != :empty, do: 2, else: 0),
           if(block == water, do: 4, else: 0),
           if(block in uncarvable, do: 8, else: 0),
-          if(block in grass, do: 16, else: 0),
-          if(block == dirt, do: 32, else: 0)
+          if(block == dirt, do: 16, else: 0)
         ])
       end
 
     %{
       "air" => Blocks.default_state("air"),
+      "stone" => Blocks.default_state("stone"),
       "water" => Blocks.default_state("water"),
       "lava" => Blocks.default_state("lava"),
       "terracotta" => Enum.map(@terracotta, &Blocks.default_state/1),

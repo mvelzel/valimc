@@ -17,6 +17,7 @@
 //! Biome lookups go through one cached climate context per chunk, as
 //! vanilla's do, each from a fresh lookup history.
 
+pub mod corners;
 pub mod fortress;
 pub mod jigsaw;
 pub mod jigsaw_place;
@@ -46,8 +47,9 @@ use super::random::{Positional, Random};
 use super::sampler::{Context, Sampler};
 use super::surface::BiomeClimate;
 use super::template::OwnTemplates;
-use super::terrain::{Aquifer, AquiferSamplers, TerrainBlocks};
+use super::terrain::{Aquifer, AquiferSamplers, NoiseColumn, NoiseTerrain, TerrainBlocks};
 use super::volume::Volume;
+use corners::CornerSamplers;
 use piece::{BoundingBox, Nbt, Piece, encapsulating};
 use placement::{Placement, java_round};
 
@@ -277,6 +279,13 @@ impl StructureRegistry {
         Ok(registry)
     }
 
+    /// The density functions its pools' elements sample at their corners.
+    pub fn corner_functions(&self) -> impl Iterator<Item = &str> {
+        let elements = self.pools.values().flat_map(|pool| &pool.templates);
+        let predicates = elements.flat_map(|element| &element.corners);
+        predicates.map(|predicate| predicate.function.as_str())
+    }
+
     pub fn set_index(&self, id: &str) -> Option<usize> {
         self.sets.iter().position(|s| s.id == id)
     }
@@ -288,7 +297,7 @@ impl StructureRegistry {
     }
 
     /// A template's outline; a template the pack lacks is empty (size 0,
-    /// no palettes), as `StructureTemplateManager.getOrCreate` makes it.
+    /// no palettes), as `StructureTemplateManager.getOrEmpty` makes it.
     pub fn template(&self, id: &str) -> Result<&TemplateOutline, String> {
         static EMPTY: TemplateOutline = TemplateOutline {
             size: [0, 0, 0],
@@ -609,89 +618,49 @@ pub struct Heights {
     pub level_min_y: i32,
     pub level_height: i32,
     pub sea_level: i32,
-    /// Per state: bit 0 air, bit 1 contains a fluid.
-    pub flags: Arc<Vec<u8>>,
 }
 
 impl Heights {
-    /// The column's states from the bottom, or with `until` the column from
-    /// the top down to the first state it accepts (`None` when none does).
-    fn iterate(
+    /// Something of the one column of noise terrain at a place.
+    fn at<T>(
         &self,
         x: i32,
         z: i32,
-        until: Option<&dyn Fn(u16) -> bool>,
-    ) -> Result<(Vec<u16>, Option<i32>), String> {
+        of: impl FnOnce(&mut Context, &NoiseTerrain, &mut Aquifer) -> T,
+    ) -> Result<T, String> {
         let volume = Volume::new([1, self.height, 1], [x, self.min_y, z], [1, 1, 1])?;
         let mut ctx = Context::cached();
-        let mut aquifer = Aquifer::new(
+        let aquifer = self.aquifer.as_ref().map(|(s, p)| (s, *p));
+        let mut aquifer = Aquifer::new(&mut ctx, aquifer, &volume, self.sea_level, self.blocks);
+        let terrain = NoiseTerrain::new(
             &mut ctx,
-            self.aquifer.as_ref().map(|(s, p)| (s, *p)),
-            &volume,
-            self.sea_level,
-            self.blocks,
+            &self.final_density,
+            &mut aquifer,
+            volume,
+            self.blocks.air,
         );
-        let mut density = vec![0.0f32; volume.len()];
-        self.final_density.fill(&mut ctx, &mut density, &volume);
-        let mut states = vec![self.blocks.air; volume.len()];
-        for y in (0..self.height).rev() {
-            let block_y = self.min_y + y;
-            let state = aquifer
-                .compute_substance(&mut ctx, x, block_y, z, density[y as usize] as f64)
-                .unwrap_or(self.blocks.default_block);
-            states[y as usize] = state;
-            if let Some(test) = until
-                && test(state)
-            {
-                return Ok((states, Some(block_y + 1)));
-            }
+        Ok(of(&mut ctx, &terrain, &mut aquifer))
+    }
+
+    /// `getFirstFreeHeight`: one above the highest block that is not air, or
+    /// that is solid for the heightmaps other than the surface's.
+    pub fn first_free(&self, x: i32, z: i32, heightmap: Heightmap) -> Result<i32, String> {
+        if matches!(
+            heightmap,
+            Heightmap::WorldSurfaceWg | Heightmap::WorldSurface
+        ) {
+            return self.at(x, z, |_, terrain, _| terrain.first_free());
         }
-        Ok((states, None))
+        Ok(self.base_column(x, z)?.first_free_of_solid())
     }
 
-    /// `getBaseHeight`: one above the highest state the heightmap counts.
-    pub fn base_height(&self, x: i32, z: i32, heightmap: Heightmap) -> Result<i32, String> {
-        let flags = &self.flags;
-        let test: &dyn Fn(u16) -> bool = match heightmap {
-            Heightmap::WorldSurfaceWg | Heightmap::WorldSurface => {
-                &|s: u16| flags[s as usize] & 1 == 0
-            }
-            Heightmap::OceanFloorWg
-            | Heightmap::OceanFloor
-            | Heightmap::MotionBlocking
-            | Heightmap::MotionBlockingNoLeaves => &|s: u16| flags[s as usize] & 3 == 0,
-        };
-        Ok(self
-            .iterate(x, z, Some(test))?
-            .1
-            .unwrap_or(self.level_min_y))
-    }
-
-    /// `getBaseColumn`: the column's states from the bottom.
+    /// `getBaseColumn`: the column's noise terrain.
     pub fn base_column(&self, x: i32, z: i32) -> Result<NoiseColumn, String> {
-        Ok(NoiseColumn {
-            min_y: self.min_y,
-            states: self.iterate(x, z, None)?.0,
-            air: self.blocks.air,
+        self.at(x, z, |ctx, terrain, aquifer| {
+            let mut column = NoiseColumn::new(self.min_y, self.height, self.blocks.air);
+            terrain.column(ctx, aquifer, (0, 0), &mut column);
+            column
         })
-    }
-}
-
-/// `NoiseColumn`: a column's states, air outside it.
-pub struct NoiseColumn {
-    pub min_y: i32,
-    pub states: Vec<u16>,
-    pub air: u16,
-}
-
-impl NoiseColumn {
-    pub fn block(&self, y: i32) -> u16 {
-        let index = y - self.min_y;
-        if index >= 0 && (index as usize) < self.states.len() {
-            self.states[index as usize]
-        } else {
-            self.air
-        }
     }
 }
 
@@ -704,6 +673,8 @@ pub struct StructureEnv {
     pub heights: Heights,
     /// Per biome registry id, its temperature settings.
     pub climates: Arc<Vec<BiomeClimate>>,
+    /// What the pools' elements sample at their corners.
+    pub corners: CornerSamplers,
     /// Structure sets whose structures can occur, in identifier order.
     pub possible: Vec<usize>,
     rings: Vec<OnceLock<Vec<(i32, i32)>>>,
@@ -716,6 +687,7 @@ impl StructureEnv {
         biomes: ClimateBiomes,
         heights: Heights,
         climates: Arc<Vec<BiomeClimate>>,
+        corners: CornerSamplers,
     ) -> StructureEnv {
         let possible_biomes = biomes.possible();
         let possible = (0..registry.sets.len())
@@ -734,6 +706,7 @@ impl StructureEnv {
             biomes,
             heights,
             climates,
+            corners,
             possible,
             rings,
         }
@@ -1110,7 +1083,7 @@ impl GenContext<'_> {
         if let Some(&h) = self.memo.borrow().heights.get(&key) {
             return Ok(h);
         }
-        let h = self.env.heights.base_height(x, z, heightmap)?;
+        let h = self.env.heights.first_free(x, z, heightmap)?;
         self.memo.borrow_mut().heights.insert(key, h);
         Ok(h)
     }

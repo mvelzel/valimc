@@ -158,8 +158,8 @@ public class NetherMobOracle {
     // A player holding warped fungus tempts it.
     cases.add(MobAiOracle.run(level, "strider_tempt", floor, List.of(new MobAiOracle.Spawn("minecraft:strider", new Vec3(.5, 64, .5), 0, 197L)),
       List.of(new MobAiOracle.Stand(new Vec3(5.5, 64, 3.5), "survival", "minecraft:warped_fungus")), List.of(), 200));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

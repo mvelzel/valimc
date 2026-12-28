@@ -57,8 +57,8 @@ public class FrostOracle {
     if (!args[0].equals("cases")) throw new IllegalArgumentException("usage: FrostOracle cases OUT.json");
     level = MobAiOracle.setup(Snow.class);
     cases();
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     Files.writeString(java.nio.file.Path.of(args[1]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
     for (var c : cases) {
       int most = 0; long health = 0;

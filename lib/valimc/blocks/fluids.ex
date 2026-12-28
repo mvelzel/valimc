@@ -5,15 +5,27 @@ defmodule Valimc.Blocks.Fluids do
   read `priv/physics/fluids.json` themselves (`FluidOracle facts`); this
   module keeps its pickup items.
 
-  Fluid ticks are scheduled ticks keyed `{:fluid, id}` (vanilla's fluid
-  registry ids: 1 flowing water, 2 water, 3 flowing lava, 4 lava).
+  Fluid ticks are scheduled ticks keyed `{:fluid, id}`, by the ids of vanilla's fluid
+  registry: 1 water, 2 lava.
   """
   use Valimc.Data.Facts, "physics/fluids.json"
   import Bitwise
+  alias Valimc.Data.BucketFacts
+  alias Valimc.Protocol.ItemTypes
 
   @pickup_items @facts["pickup_items"] |> Enum.with_index(1) |> Map.new(fn {n, i} -> {i, n} end)
-  @fluids %{1 => :flowing_water, 2 => :water, 3 => :flowing_lava, 4 => :lava}
-  @ids Map.new(@fluids, fn {id, name} -> {name, id} end)
+  @ids %{water: 1, lava: 2}
+  @fluids Map.new(@ids, fn {name, id} -> {id, name} end)
+  @names Map.new(@ids, fn {name, id} -> {"minecraft:#{name}", id} end)
+  # What a bucket of each fluid, and of each mob in it, pours.
+  @buckets Map.merge(
+             Map.new(@ids, fn {name, id} -> {ItemTypes.id("#{name}_bucket"), id} end),
+             for(
+               {_, row} <- BucketFacts.types(),
+               into: %{},
+               do: {ItemTypes.id(row["item"]), {:mob, @names[row["content"]]}}
+             )
+           )
 
   @doc "The facts as the Rust rules parse them (read at run time)."
   def native_facts, do: Valimc.Data.Facts.read!("physics/fluids.json")
@@ -34,16 +46,18 @@ defmodule Valimc.Blocks.Fluids do
   @doc "A fluid id's name."
   def name(id), do: Map.fetch!(@fluids, id)
 
-  @doc "The id of the fluid a state holds, 0 for none (`FluidState.getType`)."
-  def of(state) do
-    case Valimc.Data.BlockFacts.fluid(state) do
-      %{kind: :empty} -> 0
-      %{kind: kind, source: true} -> @ids[kind]
-      %{kind: :water} -> @ids.flowing_water
-      %{kind: :lava} -> @ids.flowing_lava
-    end
-  end
+  @doc "The id of the fluid a state holds, flowing or not, 0 for none (`FluidState.getType`)."
+  def of(state), do: Map.get(@ids, Valimc.Data.BlockFacts.fluid(state).kind, 0)
+
+  @doc "The id of the fluid a state holds as a source, 0 for none (`isSourceOfType`)."
+  def source(state), do: if(Valimc.Data.BlockFacts.fluid(state).source, do: of(state), else: 0)
 
   @doc "A fluid's id by its registry name (`minecraft:water`)."
-  def id("minecraft:" <> name), do: Map.fetch!(@ids, String.to_existing_atom(name))
+  def id(name), do: Map.fetch!(@names, name)
+
+  @doc """
+  What the bucket `item` pours: a fluid's id, `{:mob, id}` for one with a mob in it (id nil
+  where it holds no fluid), or nil for another item.
+  """
+  def bucket(item), do: @buckets[item]
 end

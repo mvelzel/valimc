@@ -141,12 +141,11 @@ defmodule Valimc.RegionGenerationTest do
     chunk = {cx + 2, cz + 2}
     :ok = Region.await_chunks(owner, [chunk], 120_000)
     blocks = Valimc.TestRegion.section(owner).blocks
-    {zoom_seed, _} = Generator.client_info()
     view = View.new()
 
     for dx <- [3, 8, 12], dz <- [4, 11], y <- [-50, 20, 70, 140] do
       {x, z} = {cx * 16 + 32 + dx, cz * 16 + 32 + dz}
-      name = World.Blocks.biome(blocks, zoom_seed, {x, y, z})
+      name = World.Blocks.biome(blocks, {x, y, z})
 
       assert View.biome(view, {x, y, z}) ==
                {:ok, Data.registry_id("minecraft:worldgen/biome", name)}

@@ -91,8 +91,8 @@ public class AdvancementsOracle {
       list.add(row);
     }
     var facts = new JsonObject();
-    facts.addProperty("version", "26.3");
-    facts.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    facts.addProperty("version", Pin.VERSION);
+    facts.addProperty("server_sha1", Pin.SERVER_SHA1);
     facts.add("advancements", list);
     Files.writeString(Path.of(out), new GsonBuilder().disableHtmlEscaping().create().toJson(ordered(facts)) + "\n");
     System.out.println("PASS: " + list.size() + " advancements of vanilla's registries.");

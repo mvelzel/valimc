@@ -1,6 +1,6 @@
 defmodule Valimc.Text.Snbt do
   @moduledoc """
-  Vanilla 26.3 SNBT (`SnbtGrammar`, `TagParser`) as `Valimc.Data.NBT` tags, for
+  Vanilla SNBT (`SnbtGrammar`, `TagParser`) as `Valimc.Data.NBT` tags, for
   command arguments (VMC-053g): numbers with sign, base and type suffixes,
   quoted and unquoted strings with escapes, lists, typed arrays, compounds and
   the `bool(...)`/`uuid(...)` built-ins, with vanilla's errors.

@@ -1,166 +1,132 @@
 defmodule Valimc.Blocks.Dispensing do
   @moduledoc """
-  What a dispenser does with an item and where it puts it (VMC-049a), from
-  DispenserOracle's facts (`priv/physics/dispensers.json`: vanilla's
-  `DispenserBlock.getDispenseMethod` for every item's default stack):
+  What a dispenser does with an item and where it puts it (VMC-049a, VMC-110f), from
+  DispenserOracle's facts (`priv/physics/dispensers.json`).
 
-  - `:drop` (`DefaultDispenseItemBehavior`): one item flies out;
-  - `{:projectile, config}` (`ProjectileDispenseBehavior`): the entity it
-    shoots, power, spread, level event and start offset per facing;
-  - `:equipment` (`EquipmentDispenseItemBehavior`): worn by a mob in front;
-  - `:tnt`, `{:pour, fluid}` (water and lava buckets), `:fill` (an empty
-    bucket), `:bone_meal`, `:flint` (flint and steel), `{:boat, type}`
-    (VMC-046a1), `{:cart, type}` (VMC-046b2), `:armor_stand` (VMC-051c2): the
-    registered behaviours
-    ValiMC performs;
-  - `:spawn_egg` (`SpawnEggItemBehavior`): its mob, in front;
-  - `:mob_tool` (shears and a brush): used on the first mob in front that
-    takes it (VMC-043k1), shears first on a full beehive and on leads
-    (VMC-043j2);
-  - `:swallow` (`SulfurCubeBlockDispenseItemBehavior`): into the first sulfur
-    cube in front that swallows it, else dropped (VMC-043m6);
-  - `{:let_out, fluid}` (the mob buckets): the fluid (nil for none) poured in
-    front as a bucket's is, and the mob let out there;
-  - `:bottle` (a glass bottle): filled at a full beehive or at water;
-  - `:wax` (honeycomb): the copper in front waxed (VMC-043j3);
-  - `:saddlebag` (a chest): on a tame donkey, mule or llama in front;
-  - `:pumpkin` and `:skull` (a carved pumpkin, a wither skeleton skull): set
-    where it may complete a golem or a wither (VMC-043m1, VMC-045b2b), else
-    worn;
-  - `:shulker_box`, `:snow` (a powder snow bucket), `:charge` (glowstone on a
-    respawn anchor) and `:mud` (a water bottle on dirt): `change/5` says what
-    becomes of the block in front (VMC-034z).
-
-  An item vanilla registers a behaviour for that is not named here fails the
-  build; `scripts/check_dispensers.exs` compares the whole registry.
-
-  A dropper always drops (`DropperBlock`), into a container in front first.
+  The component `minecraft:dispense_behavior`, which every item has, names a list of
+  behaviours of the registry of that name, tried in order until one does something or
+  refuses for all (`Valimc.World.Section.Dispensers`). A behaviour is its type's name, or
+  with settings `{:shoot_projectile, config}` (where from, how fast, with how much spread
+  and what sound) and `{:transform_block, name}`. A dropper has a list of its own.
   """
-  use Valimc.Data.Facts, "physics/dispensers.json"
   use Valimc.Data.Tags
   alias Valimc.Blocks.{FallingBlock, HandUse, Placement, Rails, RespawnAnchor}
-  alias Valimc.Data.{BlockFacts, Blocks, BucketFacts}
+  alias Valimc.Data.{BlockFacts, Blocks, Float32, FloatProvider, Registries, TagFacts}
   alias Valimc.Protocol.{ItemStack, ItemTypes}
 
-  @sulfur "net.minecraft.core.dispenser.SulfurCubeBlockDispenseItemBehavior"
-  @spawn_egg "net.minecraft.core.dispenser.SpawnEggItemBehavior"
-  @registered %{
-    "tnt" => :tnt,
-    "water_bucket" => {:pour, 2},
-    "lava_bucket" => {:pour, 4},
-    "bucket" => :fill,
-    "bone_meal" => :bone_meal,
-    "flint_and_steel" => :flint,
-    "shears" => :mob_tool,
-    "brush" => :mob_tool,
-    "glass_bottle" => :bottle,
-    "honeycomb" => :wax,
-    "chest" => :saddlebag,
-    "armor_stand" => :armor_stand,
-    "carved_pumpkin" => :pumpkin,
-    "wither_skeleton_skull" => :skull,
-    "powder_snow_bucket" => :snow,
-    "glowstone" => :charge,
-    "potion" => :mud
+  @component "minecraft:dispense_behavior"
+  # Vanilla's behaviour types without settings.
+  @plain ~w(brush_armadillo charge_respawn_anchor convert_to_mud drop_item empty_bucket equip
+            equip_chest equip_sulfur_cube fill_bottle fill_bucket grow_plant ignite
+            insert_into_container place_armor_stand place_block place_boat place_minecart shear
+            spawn_golem_from_carved_pumpkin spawn_mob spawn_tnt
+            spawn_wither_from_wither_skeleton_skull)a
+  @types Map.new(@plain, &{"minecraft:#{&1}", &1})
+  # What an item that shoots flies as (`ProjectileItem.asProjectile`).
+  @shot Map.new(
+          %{
+            "arrow" => "arrow",
+            "tipped_arrow" => "arrow",
+            "spectral_arrow" => "spectral_arrow",
+            "snowball" => "snowball",
+            "ice_ball" => "ice_ball",
+            "egg" => "egg",
+            "blue_egg" => "egg",
+            "brown_egg" => "egg",
+            "experience_bottle" => "experience_bottle",
+            "splash_potion" => "splash_potion",
+            "lingering_potion" => "lingering_potion",
+            "fire_charge" => "small_fireball",
+            "firework_rocket" => "firework_rocket",
+            "wind_charge" => "wind_charge"
+          },
+          fn {item, entity} -> {ItemTypes.id(item), "minecraft:" <> entity} end
+        )
+
+  # `OminousItemSpawner`'s, for what is not shot by itself.
+  @default_shot %{
+    offset: {0.0, 0.1, 0.0},
+    scale: 0.699999988079071,
+    power: Float32.round(1.1),
+    uncertainty: 6.0,
+    sound: nil
   }
-  # The minecarts ValiMC has.
-  @carts ~w(minecart chest_minecart furnace_minecart hopper_minecart tnt_minecart
-           command_block_minecart)
-  @projectiles ~w(minecraft:arrow minecraft:spectral_arrow minecraft:snowball minecraft:egg minecraft:splash_potion
-                  minecraft:lingering_potion minecraft:experience_bottle minecraft:small_fireball
-                  minecraft:firework_rocket minecraft:wind_charge)
 
-  projectile = fn p ->
-    <<power::float-32>> = <<p["power"]::32>>
-    <<uncertainty::float-32>> = <<p["uncertainty"]::32>>
+  tagged lists(tags) do
+    lists = TagFacts.read!("physics/dispensers.json", tags)["behaviours"]
 
-    {:projectile,
-     %{
-       entity: p["entity"],
-       power: power,
-       uncertainty: uncertainty,
-       event: p["event"],
-       offsets: List.to_tuple(Enum.map(p["offsets"], &List.to_tuple/1))
-     }}
-  end
-
-  sulfur = @sulfur
-  boat = "net.minecraft.core.dispenser.BoatDispenseItemBehavior"
-  spawn_egg = @spawn_egg
-  shulker_box = "net.minecraft.core.dispenser.ShulkerBoxDispenseBehavior"
-  cart = "net.minecraft.core.dispenser.MinecartDispenseItemBehavior"
-  carts = Map.new(@carts, &{&1, true})
-  projectiles = Map.new(@projectiles, &{&1, true})
-  registered = @registered
-
-  # The mob buckets, by the fluid state id's kind they pour.
-  buckets =
-    for {_, row} <- BucketFacts.types(), into: %{} do
-      "minecraft:" <> item = row["item"]
-      {item, {:let_out, if(row["content"] == "minecraft:water", do: 2)}}
+    sound = fn sound ->
+      {Registries.sound(sound["sound"]), FloatProvider.parse(sound["volume"]),
+       FloatProvider.parse(sound["pitch"])}
     end
 
-  @behaviours (for {name, entry} <- @facts["items"], entry["class"] != sulfur, into: %{} do
-                 behaviour =
-                   case entry do
-                     %{"kind" => "equipment", "dispensable" => dispensable} ->
-                       if dispensable, do: :equipment, else: :drop
+    read = fn
+      %{"type" => "minecraft:shoot_projectile"} = shot ->
+        {:shoot_projectile,
+         %{
+           offset: List.to_tuple(for(at <- shot["offset"], do: at * 1.0)),
+           scale: shot["scale"] * 1.0,
+           power: Float32.round(shot["power"]),
+           uncertainty: Float32.round(shot["uncertainty"]),
+           sound: if(shot["sound"], do: sound.(shot["sound"]))
+         }}
 
-                     %{"kind" => "projectile", "entity" => entity} = p
-                     when is_map_key(projectiles, entity) ->
-                       projectile.(p)
+      %{"type" => "minecraft:transform_block", "transformer" => name} ->
+        {:transform_block, name}
 
-                     %{"kind" => "registered", "class" => ^boat} ->
-                       {:boat, "minecraft:" <> name}
+      %{"type" => type} ->
+        Map.fetch!(@types, type)
+    end
 
-                     %{"kind" => "registered", "class" => ^cart} when is_map_key(carts, name) ->
-                       {:cart, "minecraft:" <> name}
+    for name <- Registries.names(tags, @component),
+        into: %{},
+        do: {name, Enum.map(lists[name], read)}
+  end
 
-                     %{"kind" => "registered", "class" => ^spawn_egg} ->
-                       :spawn_egg
-
-                     %{"kind" => "registered", "class" => ^shulker_box} ->
-                       :shulker_box
-
-                     %{"kind" => "registered"} ->
-                       registered[name] || Map.fetch!(buckets, name)
-                   end
-
-                 {ItemTypes.id(name), behaviour}
-               end)
-
-  # What a sulfur cube swallows, unless the item does something of its own.
-  tagged(swallowed(tags),
-    do:
-      for(
-        {name, entry} <- Valimc.Data.TagFacts.read!("physics/dispensers.json", tags)["items"],
-        entry["class"] == @sulfur,
-        into: MapSet.new(),
-        do: ItemTypes.id(name)
-      )
-  )
-
-  unless Enum.all?(Map.keys(@registered), &(@behaviours[ItemTypes.id(&1)] == @registered[&1])) and
-           match?({:projectile, %{entity: "minecraft:arrow"}}, @behaviours[ItemTypes.id("arrow")]),
-         do: raise("Wrong dispenser facts")
+  tagged(swallowed(tags), do: ids(tags, "item", "sulfur_cube_swallowable"))
 
   # `Direction.get3DDataValue` order.
   @faces [{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}]
 
-  @doc "A dispenser's behaviour for `stack` (`getDispenseMethod`)."
-  def behaviour(%ItemStack{item_id: item}) do
-    if MapSet.member?(swallowed(), item), do: :swallow, else: Map.get(@behaviours, item, :drop)
+  @doc "What a dispenser tries with `stack`, in order (`DispenserBlock.getDispenseMethods`)."
+  def behaviours(%ItemStack{} = stack) do
+    case ItemStack.component(stack, @component) do
+      name when is_binary(name) -> Map.get(lists(), name, [])
+      nil -> []
+    end
   end
 
-  @doc "Whether `stack` is a spawn egg (every `SpawnEggItem` registers its behaviour)."
-  def spawn_egg?(%ItemStack{} = stack), do: behaviour(stack) == :spawn_egg
+  @doc "What a dropper tries with anything."
+  def dropped, do: Map.get(lists(), "minecraft:dropper", [])
+
+  @doc "Whether a sulfur cube swallows `stack` from a dispenser."
+  def swallowed?(%ItemStack{item_id: item}), do: item in swallowed()
+
+  @eggs for id <- 1..(ItemTypes.count() - 1),
+            String.ends_with?(ItemTypes.item(id)["name"], "_spawn_egg"),
+            into: MapSet.new(),
+            do: id
+
+  @doc "Whether `stack` is a spawn egg."
+  def spawn_egg?(%ItemStack{item_id: item}), do: MapSet.member?(@eggs, item)
   def spawn_egg?(nil), do: false
+
+  @doc "The entity `stack` flies as when it is shot by itself, or nil."
+  def flies_as(%ItemStack{item_id: item}), do: @shot[item]
+
+  @doc "How `stack`'s own list shoots it, else as an arrow (`OminousItemSpawner.spawnProjectile`)."
+  def shot(%ItemStack{} = stack) do
+    Enum.find_value(behaviours(stack), @default_shot, fn
+      {:shoot_projectile, config} -> config
+      _ -> nil
+    end)
+  end
 
   @doc "A facing's `get3DDataValue` (the smoke's direction, level event 2000)."
   def face(step), do: Enum.find_index(@faces, &(&1 == step))
 
   # A shulker box of each colour facing each way, by its item.
-  @boxes (for {name, %{"class" => ^shulker_box}} <- @facts["items"], into: %{} do
+  @boxes (for id <- Blocks.classes()["ShulkerBoxBlock"], name = Blocks.name(id), into: %{} do
             faces = for face <- ~w(down up north south west east), do: %{"facing" => face}
             {ItemTypes.id(name), List.to_tuple(Enum.map(faces, &Blocks.state(name, &1)))}
           end)
@@ -171,8 +137,8 @@ defmodule Valimc.Blocks.Dispensing do
 
   @doc """
   What `kind` of `stack`, dispensed along `step`, makes of the block `front`
-  before the dispenser, `below` being the one under that: `:drop` where the
-  item flies out instead, `:fail`, or
+  before the dispenser, `below` being the one under that: `:next` where it does nothing with
+  it, `:stop` where nothing else is to either, or
 
       %{block: the new state, sound: {name, volume, pitch}, event: game event,
         at: :front | :dispenser, left: the item it leaves or nil}
@@ -182,9 +148,9 @@ defmodule Valimc.Blocks.Dispensing do
   """
   def change(kind, stack, step, front, below)
 
-  # `ShulkerBoxDispenseBehavior`: it opens along the dispenser, on a floor up.
+  # `PlaceBlockDispenseBehavior` of a shulker box: it opens along the dispenser, on a floor up.
   # Every box is of stone's sounds (`BlockItem.place`).
-  def change(:shulker_box, %{item_id: item}, step, front, below) do
+  def change(:place_block, %{item_id: item}, step, front, below) do
     side = if BlockFacts.air?(below), do: face(step), else: @up
 
     if Placement.replaced?(front, item, side),
@@ -195,11 +161,11 @@ defmodule Valimc.Blocks.Dispensing do
         at: :front,
         left: nil
       },
-      else: :fail
+      else: :next
   end
 
   # `SolidBucketItem.emptyContents`.
-  def change(:snow, _stack, _step, front, _below) do
+  def change(:empty_bucket, _stack, _step, front, _below) do
     if BlockFacts.air?(front),
       do: %{
         block: @snow,
@@ -208,13 +174,13 @@ defmodule Valimc.Blocks.Dispensing do
         at: :front,
         left: "bucket"
       },
-      else: :drop
+      else: :next
   end
 
-  def change(:charge, _stack, _step, front, _below) do
+  def change(:charge_respawn_anchor, _stack, _step, front, _below) do
     cond do
       RespawnAnchor.charges(front) == nil ->
-        :drop
+        :next
 
       charged = RespawnAnchor.charged(front) ->
         %{
@@ -226,11 +192,11 @@ defmodule Valimc.Blocks.Dispensing do
         }
 
       true ->
-        :fail
+        :stop
     end
   end
 
-  def change(:mud, stack, _step, front, _below) do
+  def change(:convert_to_mud, stack, _step, front, _below) do
     if HandUse.water_bottle?(stack) and MapSet.member?(muddies(), front),
       do: %{
         block: @mud,
@@ -239,7 +205,7 @@ defmodule Valimc.Blocks.Dispensing do
         at: :dispenser,
         left: "glass_bottle"
       },
-      else: :drop
+      else: :next
   end
 
   @doc """
@@ -261,7 +227,7 @@ defmodule Valimc.Blocks.Dispensing do
   end
 
   @doc """
-  `DefaultDispenseItemBehavior.spawnItem`'s start and velocity for an item
+  `DropItemDispenseBehavior.spawnItem`'s start and velocity for an item
   dispensed from `cell` facing `step` (`getDispensePosition` 0.7 out, lowered
   by half the item's height, 6 accuracy), drawing on `float.()` in `[0, 1)`.
   """
@@ -279,8 +245,8 @@ defmodule Valimc.Blocks.Dispensing do
 
   @doc """
   Where a boat `width` wide leaves `cell` facing `step` and its yaw
-  (`BoatDispenseItemBehavior`): `{:ok, position, yaw}` into the water in
-  front (`front` its state) or the air over water (`below`), else `:drop`.
+  (`PlaceBoatDispenseBehavior`): `{:ok, position, yaw}` into the water in
+  front (`front` its state) or the air over water (`below`), else `:next`.
   """
   def boat({x, y, z}, {sx, sy, sz} = step, width, front, below) do
     out = 0.5625 + width / 2.0
@@ -297,13 +263,13 @@ defmodule Valimc.Blocks.Dispensing do
 
     if rise,
       do: {:ok, {x + 0.5 + sx * out, y + 0.5 + sy * 1.125 + rise, z + 0.5 + sz * out}, yaw},
-      else: :drop
+      else: :next
   end
 
   @doc """
-  Where a minecart leaves `cell` facing `step` (`MinecartDispenseItemBehavior`):
+  Where a minecart leaves `cell` facing `step` (`PlaceMinecartDispenseBehavior`):
   `{:ok, position}` onto the rail in front (`front` its state) or, through
-  air, the one below that (`below`), else `:drop`.
+  air, the one below that (`below`), else `:next`.
   """
   def cart({x, y, z}, {sx, sy, sz}, front, below) do
     rise =
@@ -316,14 +282,12 @@ defmodule Valimc.Blocks.Dispensing do
 
     if rise,
       do: {:ok, {x + 0.5 + sx * 1.125, y + sy + rise, z + 0.5 + sz * 1.125}},
-      else: :drop
+      else: :next
   end
 
-  @doc "Where a projectile starts from `cell` facing `step` (its config's offset)."
-  def launch({x, y, z}, step, %{offsets: offsets}) do
-    {ox, oy, oz} = elem(offsets, face(step))
-    {x + 0.5 + ox, y + 0.5 + oy, z + 0.5 + oz}
-  end
+  @doc "Where a projectile starts from `cell` facing `step` (`getDispensePosition`)."
+  def launch({x, y, z}, {sx, sy, sz}, %{offset: {ox, oy, oz}, scale: scale}),
+    do: {x + 0.5 + scale * sx + ox, y + 0.5 + scale * sy + oy, z + 0.5 + scale * sz + oz}
 
   @doc """
   `DispenserBlockEntity.insertItem`: `stack` merged into the first slots that

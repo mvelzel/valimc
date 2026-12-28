@@ -17,7 +17,7 @@ import net.minecraft.world.level.GameType;
 /** Native travel, ability gates and jump callbacks; owner/world contacts excluded. */
 public class MovementFoodOracle {
   private static class ProbeLevel extends ServerLevel {
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0,null,false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, null,false);}
   }
   private static class Probe extends ServerPlayer {
     int flags; float exhaustion; JsonArray way; ProbeLevel world;

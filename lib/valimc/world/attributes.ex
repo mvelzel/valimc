@@ -129,19 +129,12 @@ defmodule Valimc.World.Attributes do
 
   @doc "The value of `attribute` at a position of `dimension` now, by the chunks groups publish."
   def at(dimension, attribute, position) do
-    %{biomes: biomes, about: about} = here(dimension, attribute)
+    %{biomes: biomes} = here(dimension, attribute)
 
     biome =
       if biomes != %{} do
         {x, y, z} = position
-        view = View.new(dimension)
-
-        found =
-          if about["exact_biome"],
-            do: View.biome(view, {floor(x), floor(y), floor(z)}),
-            else: View.plain_biome(view, position)
-
-        with {:ok, id} <- found, do: id
+        with {:ok, id} <- View.biome(View.new(dimension), {floor(x), floor(y), floor(z)}), do: id
       end
 
     value(dimension, attribute, biome)

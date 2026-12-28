@@ -130,7 +130,7 @@ public class SupportOracle {
   static final class TickLevel extends net.minecraft.server.level.ServerLevel {
     // Allocated without a constructor, so fields are set by tickLevel.
     Probe probe;List<String> actions;
-    private TickLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private TickLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos p){return probe.at(p);}
     public FluidState getFluidState(BlockPos p){return probe.at(p).getFluidState();}
     public boolean setBlock(BlockPos p,BlockState s,int flags,int limit){actions.add(!p.equals(ORIGIN)?"other":s.isAir()?"remove":"set");return true;}
@@ -537,7 +537,7 @@ public class SupportOracle {
     for(int n=0;n<COUNT;n++)if(excluded[n]!=null)excludedClasses.merge(STATES[n].getBlock().getClass().getSimpleName()+": "+excluded[n],1,Integer::sum);
     var excludedJson=new JsonArray();
     for(var e:excludedClasses.entrySet()){var a=new JsonArray();a.add(e.getKey());a.add(e.getValue());excludedJson.add(a);}
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
     out.addProperty("state_count",COUNT);out.addProperty("dependent_states",dependent);
     out.add("partitions",partitions.json());out.add("rules",rules);
     out.add("profiles",profiles);out.add("states",runs);out.add("excluded",excludedJson);
@@ -613,7 +613,7 @@ public class SupportOracle {
     for(int n=0;n<COUNT;n++)if(excluded[n]!=null)excludedBlocks.merge(BuiltInRegistries.BLOCK.getKey(STATES[n].getBlock())+": "+excluded[n],1,Integer::sum);
     var excludedJson=new JsonArray();
     for(var e:excludedBlocks.entrySet()){var a=new JsonArray();a.add(e.getKey());a.add(e.getValue());excludedJson.add(a);}
-    var o=new JsonObject();o.addProperty("version","26.3");o.addProperty("data_version",5023);o.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var o=new JsonObject();o.addProperty("version",Pin.VERSION);o.addProperty("data_version",Pin.DATA_VERSION);o.addProperty("server_sha1",Pin.SERVER_SHA1);
     o.addProperty("state_count",COUNT);o.addProperty("dependent_states",dependent);
     o.add("partitions",partitions.json());o.add("rules",json);o.add("states",runs);o.add("excluded",excludedJson);
     Files.writeString(out,gson.toJson(o)+"\n");

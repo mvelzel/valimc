@@ -39,7 +39,7 @@ public class WaypointOracle {
 
   static class World extends ServerLevel {
     ServerWaypointManager manager;
-    World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    World() { super(null, null, null, null, null, null, List.of(), false); }
     public ServerWaypointManager getWaypointManager() { return manager; }
     public GameRules getGameRules() { return rules; }
   }
@@ -321,7 +321,7 @@ public class WaypointOracle {
     var cases = new JsonArray();
     for (int n = 0; n < 400; n++) cases.add(run(2 + n % 2, n % 4 > 1));
     var out = new JsonObject();
-    out.addProperty("version", "26.3");
+    out.addProperty("version", Pin.VERSION);
     out.add("cases", cases);
     Files.writeString(Path.of(args[1]), new Gson().toJson(out));
     System.out.println("PASS: " + cases.size() + " rounds of the locator bar");

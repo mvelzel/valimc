@@ -1,7 +1,7 @@
 {
-  "version": "26.3",
-  "data_version": 5023,
-  "protocol": 777,
+  "version": "26.4.1",
+  "data_version": 5141,
+  "protocol": 779,
   "paintings": [
     {
       "id": "minecraft:alban",

@@ -128,7 +128,7 @@ public class DragonActorOracle {
         row.add(d.isRemoved()); row.add(MobAiOracle.field(LivingEntity.class,"noActionTime").getInt(d));
         despawn.add(row);
       }
-    var out=new JsonObject(); out.addProperty("version","26.3"); out.addProperty("server_sha1",VersionMetadata.serverSha1()); out.add("cases",cases); out.add("despawn",despawn);
+    var out=new JsonObject(); out.addProperty("version",Pin.VERSION); out.addProperty("server_sha1",VersionMetadata.serverSha1()); out.add("cases",cases); out.add("despawn",despawn);
     Files.writeString(java.nio.file.Path.of(args[0]),new GsonBuilder().serializeNulls().create().toJson(out));
   }
 }

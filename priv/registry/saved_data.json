@@ -1679,7 +1679,7 @@
       ]
     },
     "minecraft:drowned": {
-      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"Health\":20.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"FallFlying\":0b,\"Fire\":0s,\"FreezingTime\":-1,\"FrostbiteConversionTime\":-1,\"Health\":20.0f,\"HurtTime\":0s,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
       "names": [
         "AbsorptionAmount",
         "Air",
@@ -1691,14 +1691,14 @@
         "DeathLootTable",
         "DeathLootTableSeed",
         "DeathTime",
-        "DrownedConversionTime",
         "FallFlying",
         "Fire",
+        "FreezingTime",
+        "FrostbiteConversionTime",
         "Glowing",
         "HasVisualFire",
         "Health",
         "HurtTime",
-        "InWaterTime",
         "Invulnerable",
         "IsBaby",
         "LeftHanded",
@@ -2397,6 +2397,60 @@
         "variant"
       ]
     },
+    "minecraft:frostbite": {
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"Health\":24.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
+      "names": [
+        "AbsorptionAmount",
+        "Air",
+        "Brain",
+        "CanBreakDoors",
+        "CanPickUpLoot",
+        "CustomName",
+        "CustomNameVisible",
+        "DeathLootTable",
+        "DeathLootTableSeed",
+        "DeathTime",
+        "DrownedConversionTime",
+        "FallFlying",
+        "Fire",
+        "Glowing",
+        "HasVisualFire",
+        "Health",
+        "HurtTime",
+        "InWaterTime",
+        "Invulnerable",
+        "IsBaby",
+        "LeftHanded",
+        "Motion",
+        "NoAI",
+        "NoGravity",
+        "OnGround",
+        "PersistenceRequired",
+        "PortalCooldown",
+        "Rotation",
+        "Silent",
+        "Tags",
+        "Team",
+        "TicksFrozen",
+        "active_effects",
+        "attributes",
+        "current_explosion_impact_pos",
+        "current_impulse_context_reset_grace_time",
+        "data",
+        "drop_chances",
+        "equipment",
+        "fall_distance",
+        "home_radius",
+        "invulnerable_time",
+        "last_hurt_by_mob",
+        "last_hurt_by_player",
+        "last_hurt_by_player_memory_time",
+        "leash",
+        "locator_bar_icon",
+        "sleeping_pos",
+        "ticks_since_last_hurt_by_mob"
+      ]
+    },
     "minecraft:furnace_minecart": {
       "saved": "{\"Air\":300s,\"Fire\":0s,\"FlippedRotation\":0b,\"Fuel\":0s,\"HasTicked\":1b,\"Invulnerable\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PortalCooldown\":0,\"PushX\":0.0d,\"PushZ\":0.0d,\"Rotation\":[0.0f,0.0f],\"fall_distance\":0.0d}",
       "names": [
@@ -2930,7 +2984,7 @@
       ]
     },
     "minecraft:husk": {
-      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"Health\":20.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"FreezingTime\":-1,\"FrostbiteConversionTime\":-1,\"Health\":20.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
       "names": [
         "AbsorptionAmount",
         "Air",
@@ -2945,6 +2999,8 @@
         "DrownedConversionTime",
         "FallFlying",
         "Fire",
+        "FreezingTime",
+        "FrostbiteConversionTime",
         "Glowing",
         "HasVisualFire",
         "Health",
@@ -2981,6 +3037,35 @@
         "locator_bar_icon",
         "sleeping_pos",
         "ticks_since_last_hurt_by_mob"
+      ]
+    },
+    "minecraft:ice_ball": {
+      "saved": "{\"Air\":300s,\"Fire\":0s,\"HasBeenShot\":0b,\"Invulnerable\":0b,\"Item\":{\"count\":1,\"id\":\"minecraft:ice_ball\"},\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PortalCooldown\":0,\"Rotation\":[0.0f,0.0f],\"fall_distance\":0.0d}",
+      "names": [
+        "Air",
+        "CustomName",
+        "CustomNameVisible",
+        "Fire",
+        "Glowing",
+        "HasBeenShot",
+        "HasVisualFire",
+        "Invulnerable",
+        "Item",
+        "LeftOwner",
+        "Motion",
+        "NoGravity",
+        "OnGround",
+        "Owner",
+        "PortalCooldown",
+        "Rotation",
+        "Silent",
+        "Tags",
+        "Team",
+        "TicksFrozen",
+        "can_break",
+        "data",
+        "fall_distance",
+        "invulnerable_time"
       ]
     },
     "minecraft:illusioner": {
@@ -4226,7 +4311,7 @@
       ]
     },
     "minecraft:pig": {
-      "saved": "{\"AbsorptionAmount\":0.0f,\"Age\":0,\"AgeLocked\":0b,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"FallFlying\":0b,\"Fire\":0s,\"ForcedAge\":0,\"Health\":10.0f,\"HurtTime\":0s,\"InLove\":0,\"Invulnerable\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d,\"sound_variant\":\"minecraft:classic\",\"variant\":\"minecraft:temperate\"}",
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Age\":0,\"AgeLocked\":0b,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"FallFlying\":0b,\"Fire\":0s,\"ForcedAge\":0,\"Health\":10.0f,\"HurtTime\":0s,\"InLove\":0,\"Invulnerable\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d,\"item_based_steering\":{\"boost_time\":0,\"boost_time_total\":0,\"boosting\":0b},\"sound_variant\":\"minecraft:classic\",\"variant\":\"minecraft:temperate\"}",
       "names": [
         "AbsorptionAmount",
         "Age",
@@ -4271,6 +4356,7 @@
         "fall_distance",
         "home_radius",
         "invulnerable_time",
+        "item_based_steering",
         "last_hurt_by_mob",
         "last_hurt_by_player",
         "last_hurt_by_player_memory_time",
@@ -5644,7 +5730,7 @@
       ]
     },
     "minecraft:strider": {
-      "saved": "{\"AbsorptionAmount\":0.0f,\"Age\":0,\"AgeLocked\":0b,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"FallFlying\":0b,\"Fire\":0s,\"ForcedAge\":0,\"Health\":20.0f,\"HurtTime\":0s,\"InLove\":0,\"Invulnerable\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Age\":0,\"AgeLocked\":0b,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"FallFlying\":0b,\"Fire\":0s,\"ForcedAge\":0,\"Health\":20.0f,\"HurtTime\":0s,\"InLove\":0,\"Invulnerable\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d,\"item_based_steering\":{\"boost_time\":0,\"boost_time_total\":0,\"boosting\":0b}}",
       "names": [
         "AbsorptionAmount",
         "Age",
@@ -5689,6 +5775,7 @@
         "fall_distance",
         "home_radius",
         "invulnerable_time",
+        "item_based_steering",
         "last_hurt_by_mob",
         "last_hurt_by_player",
         "last_hurt_by_player_memory_time",
@@ -6739,7 +6826,7 @@
       ]
     },
     "minecraft:zombie": {
-      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"Health\":20.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"FreezingTime\":-1,\"FrostbiteConversionTime\":-1,\"Health\":20.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
       "names": [
         "AbsorptionAmount",
         "Air",
@@ -6754,6 +6841,8 @@
         "DrownedConversionTime",
         "FallFlying",
         "Fire",
+        "FreezingTime",
+        "FrostbiteConversionTime",
         "Glowing",
         "HasVisualFire",
         "Health",
@@ -6908,7 +6997,7 @@
       ]
     },
     "minecraft:zombie_villager": {
-      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"ConversionTime\":-1,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"Health\":20.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"VillagerDataFinalized\":0b,\"Xp\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"ConversionTime\":-1,\"DeathTime\":0s,\"FallFlying\":0b,\"Fire\":0s,\"Health\":20.0f,\"HurtTime\":0s,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"VillagerDataFinalized\":0b,\"Xp\":0,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
       "names": [
         "AbsorptionAmount",
         "Air",
@@ -6921,7 +7010,6 @@
         "DeathLootTable",
         "DeathLootTableSeed",
         "DeathTime",
-        "DrownedConversionTime",
         "FallFlying",
         "Fire",
         "Glowing",
@@ -6929,7 +7017,6 @@
         "HasVisualFire",
         "Health",
         "HurtTime",
-        "InWaterTime",
         "Invulnerable",
         "IsBaby",
         "LeftHanded",
@@ -6968,7 +7055,7 @@
       ]
     },
     "minecraft:zombified_piglin": {
-      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"DrownedConversionTime\":-1,\"FallFlying\":0b,\"Fire\":0s,\"Health\":20.0f,\"HurtTime\":0s,\"InWaterTime\":-1,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"anger_end_time\":0L,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
+      "saved": "{\"AbsorptionAmount\":0.0f,\"Air\":300s,\"Brain\":{\"memories\":{}},\"CanBreakDoors\":0b,\"CanPickUpLoot\":0b,\"DeathTime\":0s,\"FallFlying\":0b,\"Fire\":0s,\"Health\":20.0f,\"HurtTime\":0s,\"Invulnerable\":0b,\"IsBaby\":0b,\"LeftHanded\":0b,\"Motion\":[0.0d,0.0d,0.0d],\"OnGround\":0b,\"PersistenceRequired\":0b,\"PortalCooldown\":0,\"anger_end_time\":0L,\"attributes\":[],\"current_impulse_context_reset_grace_time\":0,\"fall_distance\":0.0d}",
       "names": [
         "AbsorptionAmount",
         "Air",
@@ -6981,14 +7068,12 @@
         "DeathLootTable",
         "DeathLootTableSeed",
         "DeathTime",
-        "DrownedConversionTime",
         "FallFlying",
         "Fire",
         "Glowing",
         "HasVisualFire",
         "Health",
         "HurtTime",
-        "InWaterTime",
         "Invulnerable",
         "IsBaby",
         "LeftHanded",
@@ -7103,6 +7188,7 @@
         "RecordItem",
         "components",
         "id",
+        "playlist_position",
         "ticks_since_song_started"
       ]
     },

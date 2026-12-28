@@ -19,15 +19,6 @@ defmodule Valimc.Entity.Bucketable do
 
   def type(item), do: @items[item]
 
-  @doc """
-  What the bucket `item` pours before its mob comes out: `:water`, `:none`
-  (a cube's holds no fluid), nil for no mob's bucket.
-  """
-  def pours(item) do
-    if type = @items[item],
-      do: if(@types[type]["content"] == "minecraft:water", do: :water, else: :none)
-  end
-
   @doc "The sound of emptying the bucket `item` (`MobBucketItem.emptySound`)."
   def empty_sound(item), do: @types[@items[item]]["empty_sound"]
 

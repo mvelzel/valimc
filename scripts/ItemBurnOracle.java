@@ -57,7 +57,7 @@ public class ItemBurnOracle {
   Server server;
   public net.minecraft.server.MinecraftServer getServer(){return server;}
   Map<BlockPos,BlockState> blocks; Set<BlockPos> queries; Chunk chunk; WorldBorder border; DamageSources sources; GameRules rules; Predicate<BlockPos> rain=p->false;
-  private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  private World(){super(null,null,null,null,null,null, List.of(),false);}
   public int getNextEntityId(){return 2;}
   public int getMinY(){return -64;}
   public BlockState getBlockState(BlockPos p){queries.add(p.immutable());return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
@@ -76,13 +76,12 @@ public class ItemBurnOracle {
   public boolean isRainingAt(BlockPos p){return rain.test(p);}
  }
  static class Item extends ItemEntity {
-  EntityFluidInteraction contact=new EntityFluidInteraction(Set.of(FluidTags.WATER,FluidTags.LAVA));
+  EntityFluidInteraction contact=new EntityFluidInteraction();
   Item(World w,Vec3 position,Vec3 velocity,ItemStack stack){super(w,position.x,position.y,position.z,stack,velocity.x,velocity.y,velocity.z);}
   // Entity.baseTick's fluid update with the overworld's lava current; the rest of baseTick runs.
   public boolean updateFluidInteraction(){
    boolean changed=contact.update(this,false);
-   contact.applyCurrentTo(FluidTags.WATER,this,.014);
-   contact.applyCurrentTo(FluidTags.LAVA,this,.0023333333333333335);
+   contact.applyCurrentsTo(this);
    return changed;
   }
   public boolean isInWater(){return contact.isInFluid(FluidTags.WATER);}
@@ -101,8 +100,7 @@ public class ItemBurnOracle {
    try{
     var c=(EntityFluidInteraction)field(Entity.class,"fluidInteraction").get(this);
     boolean changed=c.update(this,false);
-    c.applyCurrentTo(FluidTags.WATER,this,.014);
-    c.applyCurrentTo(FluidTags.LAVA,this,.0023333333333333335);
+    c.applyCurrentsTo(this);
     return changed;
    }catch(Exception e){throw new AssertionError(e);}
   }
@@ -137,8 +135,8 @@ public class ItemBurnOracle {
  public static void main(String[] args)throws Exception{
   MiningToolOracle.initialize();BlockFactsOracle.bindOnly(BlockTags.BLOCKS_FLUID_FLOW);
   var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-  for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
-  for(var fluid:List.of(Fluids.LAVA,Fluids.FLOWING_LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
+  for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
+  for(var fluid:List.of(Fluids.LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
   // Damage types with vanilla's tags, so is_fire and netherite's damage_resistant hold.
   var original=net.minecraft.data.registries.VanillaRegistries.createWorldLookup().lookupOrThrow(Registries.DAMAGE_TYPE);
   var damage=new MappedRegistry<DamageType>(Registries.DAMAGE_TYPE,Lifecycle.stable());

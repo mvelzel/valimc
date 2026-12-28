@@ -19,7 +19,7 @@ public class CookingItemsOracle {
   static RegistryAccess access;
   static class World extends ServerLevel {
     List<ItemStack> drops; RandomSource random;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public RandomSource getRandom(){return random;}
     public int getNextEntityId(){return 1;}
     public boolean addFreshEntity(Entity entity){drops.add(((ItemEntity)entity).getItem().copy());return true;}
@@ -72,7 +72,7 @@ public class CookingItemsOracle {
       var slots=NonNullList.withSize(3,ItemStack.EMPTY);var stack=item(Items.LAVA_BUCKET,count,named);stack.set(DataComponents.MAX_STACK_SIZE,99);slots.set(1,stack);
       var row=new JsonObject();row.addProperty("before",encode(stack));consume.invoke(null,world,BlockPos.ZERO,slots,stack);row.addProperty("after",encode(slots.get(1)));row.add("drops",encode(world.drops));consumption.add(row);
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("completion",completion);out.add("consumption",consumption);out.add("remainders",remainders);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("completion",completion);out.add("consumption",consumption);out.add("remainders",remainders);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+completion.size()+" actual canBurn/burn transitions, "+consumption.size()+" actual consumeFuel transitions; no live cooking/recipes/timers/journal claim.");
   }
 }

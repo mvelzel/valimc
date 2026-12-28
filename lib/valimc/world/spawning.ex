@@ -182,12 +182,10 @@ defmodule Valimc.World.Spawning do
     moment = Attributes.moment(dimension)
     {difficulty, _} = Clock.difficulty()
     {x0, z0, x1, z1} = Valimc.World.Border.bounds(Clock.border(name))
-    {zoom, seed} = seeds(dimension)
 
     %{
       dimension: name,
-      zoom_seed: zoom,
-      seed: seed,
+      seed: Valimc.World.Spec.current().seed,
       sea_level: facts.sea_level,
       max_y: facts.min_y + facts.height - 1,
       darken: Attributes.sky_darken(dimension, moment),
@@ -202,11 +200,6 @@ defmodule Valimc.World.Spawning do
       spawns: Attributes.turn(facts.type, @spawns, moment, Attributes.added(dimension)),
       border: {x0, z0, x1, z1}
     }
-  end
-
-  defp seeds(dimension) do
-    {zoom, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)
-    {zoom, Valimc.World.Spec.current().seed}
   end
 
   # From this many chunks on it is worth it that several threads try them.

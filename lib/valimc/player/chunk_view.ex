@@ -1,6 +1,6 @@
 defmodule Valimc.Player.ChunkView do
   @moduledoc """
-  Which chunks a player tracks (VMC-070), as vanilla 26.3's `ChunkTrackingView`.
+  Which chunks a player tracks (VMC-070), as vanilla's `ChunkTrackingView`.
 
   A view is `{center, distance}` or `nil` (nothing tracked). The distance is the
   client's requested view distance clamped to `2..server_distance()`; the server

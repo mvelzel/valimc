@@ -1664,15 +1664,14 @@ defmodule Valimc.World.Section.Shots do
   @doc """
   What native mobs' turns read of the level (VMC-081d), for the group's
   `MobWorld` once a tick at game tick `tick` in `dimension`: the clock,
-  difficulty, sky, weather, game rules, height, sea level, border and
-  biome zoom seed (`Native.mob_world_set/2`'s `level`). A section's knots
+  difficulty, sky, weather, game rules, height, sea level and border
+  (`Native.mob_world_set/2`'s `level`). A section's knots
   and its tests' goals ride its own tick (`Mobs.native_extra/2`).
   """
   def native_level(dimension, tick) do
     {min_y, height} = Valimc.World.Dimension.bounds(dimension)
     {difficulty, _} = Valimc.World.Clock.difficulty()
     moment = Attributes.moment(dimension)
-    {zoom_seed, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), dimension)
 
     darken = Attributes.sky_darken(dimension, moment)
 
@@ -1708,7 +1707,6 @@ defmodule Valimc.World.Section.Shots do
       border: border && elem(Valimc.Physics.BorderSnapshot.bounds(border), 1),
       knots: [],
       wet: Clock.weather().wet,
-      zoom_seed: zoom_seed,
       dimension: dimension
     }
   end

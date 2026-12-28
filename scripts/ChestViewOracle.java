@@ -29,7 +29,7 @@ public class ChestViewOracle {
   static class World extends ServerLevel {
     BlockPos position;BlockState state;ChestBlockEntity chest;
     JsonArray events,sounds,games;int scheduled;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){return pos.equals(position)?state:Blocks.AIR.defaultBlockState();}
     public BlockEntity getBlockEntity(BlockPos pos){return pos.equals(position)?chest:null;}
     public void scheduleTick(BlockPos pos,Block block,int delay){
@@ -86,7 +86,7 @@ public class ChestViewOracle {
         var row=new JsonObject();row.add("position",new Gson().toJsonTree(List.of(pos.getX(),pos.getY(),pos.getZ())));row.addProperty("requested",count);row.addProperty("received",decoded.getB1());row.addProperty("hex",HexFormat.of().formatHex(bytes));packets.add(row);
       }finally{buffer.release();}
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.addProperty("chest_block_id",BuiltInRegistries.BLOCK.getId(Blocks.CHEST));out.add("cases",cases);out.add("packets",packets);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.addProperty("chest_block_id",BuiltInRegistries.BLOCK.getId(Blocks.CHEST));out.add("cases",cases);out.add("packets",packets);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+cases.size()+" native single-chest spectator/removal/first-last viewer/lid traces and "+packets.size()+" block event codecs, including byte truncation; sounds captured, no item/world simulation.");
   }

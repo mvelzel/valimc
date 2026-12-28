@@ -1,8 +1,8 @@
 {
-  "version": "26.3",
-  "data_version": 5023,
-  "protocol": 777,
-  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "version": "26.4.1",
+  "data_version": 5141,
+  "protocol": 779,
+  "server_sha1": "20079a472e74225dc17f924ae69eb7710b372f58",
   "serializers": {
     "armadillo_state": 36,
     "block_pos": 10,
@@ -959,15 +959,15 @@
       "serializer": 1
     },
     "zombie_villager_converting": {
-      "index": 19,
+      "index": 20,
       "serializer": 8
     },
     "zombie_villager_data": {
-      "index": 20,
+      "index": 21,
       "serializer": 18
     },
     "zombie_villager_finalized": {
-      "index": 21,
+      "index": 22,
       "serializer": 8
     }
   },
@@ -3893,7 +3893,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
-      "id": 160,
+      "id": 162,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -4068,6 +4068,89 @@
       ],
       "width": 0.5
     },
+    "minecraft:frostbite": {
+      "attributes": {
+        "minecraft:air_drag_modifier": 1.0,
+        "minecraft:armor": 2.0,
+        "minecraft:armor_toughness": 0.0,
+        "minecraft:attack_damage": 3.0,
+        "minecraft:attack_knockback": 0.0,
+        "minecraft:below_name_distance": 10.0,
+        "minecraft:bounciness": 0.0,
+        "minecraft:burning_time": 1.0,
+        "minecraft:camera_distance": 4.0,
+        "minecraft:entity_interaction_range": 3.0,
+        "minecraft:explosion_knockback_resistance": 0.0,
+        "minecraft:fall_damage_multiplier": 1.0,
+        "minecraft:follow_range": 35.0,
+        "minecraft:friction_modifier": 1.0,
+        "minecraft:gravity": 0.08,
+        "minecraft:jump_strength": 0.41999998688697815,
+        "minecraft:knockback_resistance": 0.0,
+        "minecraft:max_absorption": 0.0,
+        "minecraft:max_health": 24.0,
+        "minecraft:movement_efficiency": 0.0,
+        "minecraft:movement_speed": 0.20999999344348907,
+        "minecraft:name_tag_distance": 64.0,
+        "minecraft:oxygen_bonus": 0.0,
+        "minecraft:safe_fall_distance": 3.0,
+        "minecraft:scale": 1.0,
+        "minecraft:spawn_reinforcements": 0.0,
+        "minecraft:step_height": 0.6,
+        "minecraft:water_movement_efficiency": 0.0,
+        "minecraft:waypoint_transmit_range": 0.0
+      },
+      "baby": {
+        "height": 0.9800000190734863,
+        "passenger_attachments": [
+          [
+            0.0,
+            0.9800000190734863,
+            0.0
+          ]
+        ],
+        "vehicle_attachment": [
+          0.0,
+          0.1875,
+          0.0
+        ],
+        "width": 0.49000000953674316
+      },
+      "category": "monster",
+      "description": "entity.minecraft.frostbite",
+      "dismount": "top",
+      "enemy": true,
+      "eye_height": 1.74,
+      "fire_immune": false,
+      "fixed": false,
+      "height": 1.95,
+      "id": 57,
+      "inventory_screen": false,
+      "loot_table": "minecraft:entities/frostbite",
+      "passenger_attachments": [
+        [
+          0.0,
+          2.012500047683716,
+          0.0
+        ]
+      ],
+      "peaceful": false,
+      "pickable": true,
+      "saved": true,
+      "spawn_far": false,
+      "spawn_heightmap": "MOTION_BLOCKING_NO_LEAVES",
+      "spawn_placement": "on_ground",
+      "summonable": true,
+      "track_deltas": true,
+      "tracking_range": 8,
+      "update_interval": 3,
+      "vehicle_attachment": [
+        0.0,
+        0.699999988079071,
+        0.0
+      ],
+      "width": 0.6
+    },
     "minecraft:furnace_minecart": {
       "category": "misc",
       "description": "entity.minecraft.furnace_minecart",
@@ -4077,7 +4160,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
-      "id": 57,
+      "id": 58,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -4141,7 +4224,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 4.0,
-      "id": 58,
+      "id": 59,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/ghast",
       "passenger_attachments": [
@@ -4207,7 +4290,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 12.0,
-      "id": 60,
+      "id": 61,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/giant",
       "passenger_attachments": [
@@ -4243,7 +4326,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
-      "id": 61,
+      "id": 62,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -4322,7 +4405,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.8,
-      "id": 62,
+      "id": 63,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/glow_squid",
       "passenger_attachments": [
@@ -4405,7 +4488,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.3,
-      "id": 63,
+      "id": 64,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/goat",
       "passenger_attachments": [
@@ -4471,7 +4554,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.85,
-      "id": 64,
+      "id": 65,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/guardian",
       "passenger_attachments": [
@@ -4569,7 +4652,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 4.0,
-      "id": 59,
+      "id": 60,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/happy_ghast",
       "passenger_attachments": [
@@ -4666,7 +4749,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.4,
-      "id": 65,
+      "id": 66,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/hoglin",
       "passenger_attachments": [
@@ -4702,7 +4785,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
-      "id": 66,
+      "id": 67,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -4782,7 +4865,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
-      "id": 67,
+      "id": 68,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/horse",
       "passenger_attachments": [
@@ -4865,7 +4948,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 68,
+      "id": 69,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/husk",
       "passenger_attachments": [
@@ -4891,6 +4974,40 @@
         0.0
       ],
       "width": 0.6
+    },
+    "minecraft:ice_ball": {
+      "category": "misc",
+      "description": "entity.minecraft.ice_ball",
+      "dismount": null,
+      "enemy": false,
+      "eye_height": 0.2125,
+      "fire_immune": false,
+      "fixed": false,
+      "height": 0.25,
+      "id": 70,
+      "inventory_screen": false,
+      "loot_table": null,
+      "passenger_attachments": [
+        [
+          0.0,
+          0.25,
+          0.0
+        ]
+      ],
+      "peaceful": true,
+      "pickable": false,
+      "saved": true,
+      "spawn_far": true,
+      "summonable": true,
+      "track_deltas": true,
+      "tracking_range": 4,
+      "update_interval": 10,
+      "vehicle_attachment": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "width": 0.25
     },
     "minecraft:illusioner": {
       "attributes": {
@@ -4931,7 +5048,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 69,
+      "id": 71,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/illusioner",
       "passenger_attachments": [
@@ -4967,7 +5084,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
-      "id": 70,
+      "id": 72,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5031,7 +5148,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 2.7,
-      "id": 71,
+      "id": 73,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/iron_golem",
       "passenger_attachments": [
@@ -5067,7 +5184,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
-      "id": 72,
+      "id": 74,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5101,7 +5218,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
-      "id": 73,
+      "id": 75,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5135,7 +5252,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
-      "id": 74,
+      "id": 76,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5169,7 +5286,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 75,
+      "id": 77,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5203,7 +5320,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 76,
+      "id": 78,
       "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
@@ -5237,7 +5354,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
-      "id": 77,
+      "id": 79,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5271,7 +5388,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
-      "id": 78,
+      "id": 80,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5305,7 +5422,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
-      "id": 109,
+      "id": 111,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5385,7 +5502,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.87,
-      "id": 79,
+      "id": 81,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/llama",
       "passenger_attachments": [
@@ -5421,7 +5538,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
-      "id": 80,
+      "id": 82,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5485,7 +5602,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 0.52,
-      "id": 81,
+      "id": 83,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/magma_cube",
       "passenger_attachments": [
@@ -5503,7 +5620,7 @@
       "spawn_placement": "on_ground",
       "summonable": true,
       "track_deltas": true,
-      "tracking_range": 8,
+      "tracking_range": 10,
       "update_interval": 3,
       "vehicle_attachment": [
         0.0,
@@ -5521,7 +5638,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 82,
+      "id": 84,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5555,7 +5672,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 83,
+      "id": 85,
       "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
@@ -5617,7 +5734,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.8,
-      "id": 84,
+      "id": 86,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/mannequin",
       "passenger_attachments": [
@@ -5651,7 +5768,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
-      "id": 85,
+      "id": 87,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5685,7 +5802,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
-      "id": 86,
+      "id": 88,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5765,7 +5882,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.4,
-      "id": 87,
+      "id": 89,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/mooshroom",
       "passenger_attachments": [
@@ -5831,7 +5948,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
-      "id": 88,
+      "id": 90,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/mule",
       "passenger_attachments": [
@@ -5914,7 +6031,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.95,
-      "id": 89,
+      "id": 91,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/nautilus",
       "passenger_attachments": [
@@ -5950,7 +6067,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 90,
+      "id": 92,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -5984,7 +6101,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 91,
+      "id": 93,
       "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
@@ -6065,7 +6182,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
-      "id": 92,
+      "id": 94,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/ocelot",
       "passenger_attachments": [
@@ -6101,7 +6218,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
-      "id": 93,
+      "id": 95,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -6135,7 +6252,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
-      "id": 94,
+      "id": 96,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -6169,7 +6286,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 95,
+      "id": 97,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -6203,7 +6320,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 96,
+      "id": 98,
       "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
@@ -6284,7 +6401,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.25,
-      "id": 97,
+      "id": 99,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/panda",
       "passenger_attachments": [
@@ -6350,7 +6467,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.99,
-      "id": 98,
+      "id": 100,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/parched",
       "passenger_attachments": [
@@ -6418,7 +6535,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.9,
-      "id": 99,
+      "id": 101,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/parrot",
       "passenger_attachments": [
@@ -6484,7 +6601,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
-      "id": 100,
+      "id": 102,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/phantom",
       "passenger_attachments": [
@@ -6566,7 +6683,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.9,
-      "id": 101,
+      "id": 103,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/pig",
       "passenger_attachments": [
@@ -6648,7 +6765,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 102,
+      "id": 104,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/piglin",
       "passenger_attachments": [
@@ -6714,7 +6831,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 103,
+      "id": 105,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/piglin_brute",
       "passenger_attachments": [
@@ -6778,7 +6895,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 104,
+      "id": 106,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/pillager",
       "passenger_attachments": [
@@ -6841,8 +6958,8 @@
         "minecraft:submerged_mining_speed": 0.2,
         "minecraft:sweeping_damage_ratio": 0.0,
         "minecraft:water_movement_efficiency": 0.0,
-        "minecraft:waypoint_receive_range": 60000000.0,
-        "minecraft:waypoint_transmit_range": 60000000.0
+        "minecraft:waypoint_receive_range": 6.0E7,
+        "minecraft:waypoint_transmit_range": 6.0E7
       },
       "category": "misc",
       "description": "entity.minecraft.player",
@@ -6852,7 +6969,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.8,
-      "id": 159,
+      "id": 161,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/player",
       "passenger_attachments": [
@@ -6933,7 +7050,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.4,
-      "id": 105,
+      "id": 107,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/polar_bear",
       "passenger_attachments": [
@@ -6969,7 +7086,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 106,
+      "id": 108,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -7003,7 +7120,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 107,
+      "id": 109,
       "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
@@ -7066,7 +7183,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
-      "id": 110,
+      "id": 112,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/pufferfish",
       "passenger_attachments": [
@@ -7149,7 +7266,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.6,
-      "id": 111,
+      "id": 113,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/rabbit",
       "passenger_attachments": [
@@ -7215,7 +7332,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 2.2,
-      "id": 112,
+      "id": 114,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/ravager",
       "passenger_attachments": [
@@ -7280,7 +7397,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.4,
-      "id": 113,
+      "id": 115,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/salmon",
       "passenger_attachments": [
@@ -7362,7 +7479,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.3,
-      "id": 114,
+      "id": 116,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/sheep",
       "passenger_attachments": [
@@ -7427,7 +7544,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 1.0,
-      "id": 115,
+      "id": 117,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/shulker",
       "passenger_attachments": [
@@ -7463,7 +7580,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
-      "id": 116,
+      "id": 118,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -7527,7 +7644,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.3,
-      "id": 117,
+      "id": 119,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/silverfish",
       "passenger_attachments": [
@@ -7593,7 +7710,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.99,
-      "id": 118,
+      "id": 120,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/skeleton",
       "passenger_attachments": [
@@ -7675,7 +7792,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
-      "id": 119,
+      "id": 121,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/skeleton_horse",
       "passenger_attachments": [
@@ -7741,7 +7858,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.52,
-      "id": 120,
+      "id": 122,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/slime",
       "passenger_attachments": [
@@ -7777,7 +7894,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
-      "id": 121,
+      "id": 123,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -7841,7 +7958,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.75,
-      "id": 122,
+      "id": 124,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/sniffer",
       "passenger_attachments": [
@@ -7904,7 +8021,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.9,
-      "id": 124,
+      "id": 126,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/snow_golem",
       "passenger_attachments": [
@@ -7940,7 +8057,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
-      "id": 123,
+      "id": 125,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -7974,7 +8091,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
-      "id": 125,
+      "id": 127,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8008,7 +8125,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
-      "id": 126,
+      "id": 128,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8072,7 +8189,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.9,
-      "id": 127,
+      "id": 129,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/spider",
       "passenger_attachments": [
@@ -8108,7 +8225,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.25,
-      "id": 108,
+      "id": 110,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8142,7 +8259,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 128,
+      "id": 130,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8176,7 +8293,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5625,
-      "id": 129,
+      "id": 131,
       "inventory_screen": true,
       "loot_table": null,
       "passenger_attachments": [
@@ -8255,7 +8372,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.8,
-      "id": 130,
+      "id": 132,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/squid",
       "passenger_attachments": [
@@ -8321,7 +8438,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.99,
-      "id": 131,
+      "id": 133,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/stray",
       "passenger_attachments": [
@@ -8403,7 +8520,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 1.7,
-      "id": 132,
+      "id": 134,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/strider",
       "passenger_attachments": [
@@ -8469,7 +8586,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.49,
-      "id": 133,
+      "id": 135,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/sulfur_cube",
       "passenger_attachments": [
@@ -8535,7 +8652,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.3,
-      "id": 134,
+      "id": 136,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/tadpole",
       "passenger_attachments": [
@@ -8569,7 +8686,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.0,
-      "id": 135,
+      "id": 137,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8603,7 +8720,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 0.98,
-      "id": 136,
+      "id": 138,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8637,7 +8754,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.7,
-      "id": 137,
+      "id": 139,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8717,7 +8834,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.87,
-      "id": 138,
+      "id": 140,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/trader_llama",
       "passenger_attachments": [
@@ -8753,7 +8870,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.5,
-      "id": 139,
+      "id": 141,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -8816,7 +8933,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.4,
-      "id": 140,
+      "id": 142,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/tropical_fish",
       "passenger_attachments": [
@@ -8898,7 +9015,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.4,
-      "id": 141,
+      "id": 143,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/turtle",
       "passenger_attachments": [
@@ -8964,7 +9081,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 0.8,
-      "id": 142,
+      "id": 144,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/vex",
       "passenger_attachments": [
@@ -9045,7 +9162,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 143,
+      "id": 145,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/villager",
       "passenger_attachments": [
@@ -9111,7 +9228,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 144,
+      "id": 146,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/vindicator",
       "passenger_attachments": [
@@ -9176,7 +9293,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 145,
+      "id": 147,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/wandering_trader",
       "passenger_attachments": [
@@ -9242,7 +9359,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 2.9,
-      "id": 146,
+      "id": 148,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/warden",
       "passenger_attachments": [
@@ -9278,7 +9395,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
-      "id": 147,
+      "id": 149,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -9342,7 +9459,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 148,
+      "id": 150,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/witch",
       "passenger_attachments": [
@@ -9409,7 +9526,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 3.5,
-      "id": 149,
+      "id": 151,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/wither",
       "passenger_attachments": [
@@ -9475,7 +9592,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 2.4,
-      "id": 150,
+      "id": 152,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/wither_skeleton",
       "passenger_attachments": [
@@ -9511,7 +9628,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.3125,
-      "id": 151,
+      "id": 153,
       "inventory_screen": false,
       "loot_table": null,
       "passenger_attachments": [
@@ -9592,7 +9709,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.85,
-      "id": 152,
+      "id": 154,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/wolf",
       "passenger_attachments": [
@@ -9674,7 +9791,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 1.4,
-      "id": 153,
+      "id": 155,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/zoglin",
       "passenger_attachments": [
@@ -9757,7 +9874,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 154,
+      "id": 156,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/zombie",
       "passenger_attachments": [
@@ -9839,7 +9956,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.6,
-      "id": 155,
+      "id": 157,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/zombie_horse",
       "passenger_attachments": [
@@ -9906,7 +10023,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 0.95,
-      "id": 156,
+      "id": 158,
       "inventory_screen": true,
       "loot_table": "minecraft:entities/zombie_nautilus",
       "passenger_attachments": [
@@ -9987,7 +10104,7 @@
       "fire_immune": false,
       "fixed": false,
       "height": 1.95,
-      "id": 157,
+      "id": 159,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/zombie_villager",
       "passenger_attachments": [
@@ -10070,7 +10187,7 @@
       "fire_immune": true,
       "fixed": false,
       "height": 1.95,
-      "id": 158,
+      "id": 160,
       "inventory_screen": false,
       "loot_table": "minecraft:entities/zombified_piglin",
       "passenger_attachments": [

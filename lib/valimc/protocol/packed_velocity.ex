@@ -1,5 +1,5 @@
 defmodule Valimc.Protocol.PackedVelocity do
-  @moduledoc "Bounded Minecraft 26.3 LP vector codec, shared by entity spawn and motion."
+  @moduledoc "Bounded Minecraft LP vector codec, shared by entity spawn and motion."
   import Bitwise
   alias Valimc.Protocol.Wire
   @maximum 17_179_869_183.0

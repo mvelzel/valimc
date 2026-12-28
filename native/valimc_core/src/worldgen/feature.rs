@@ -12,7 +12,7 @@ use super::blocks::{
 use super::javahash::JavaHashSet;
 use super::json::Json;
 use super::placement::{Modifier, PlacedFeature};
-use super::predicate::{BlockPredicate, RuleTest, offset};
+use super::predicate::{BlockPredicate, offset};
 use super::providers::{GenContext, IntProvider, Weighted};
 use super::random::Random;
 use super::region::Region;
@@ -20,6 +20,7 @@ use super::state_provider::{Providers, StateProvider};
 use super::surface::{BiomeClimate, temperature};
 use crate::BlockAt;
 use crate::rules::Rules;
+use crate::section::Storage;
 
 /// A tick a shape update scheduled: its offset, whether a fluid's, and its
 /// block or fluid id.
@@ -41,7 +42,7 @@ pub enum Feature {
     BlockPile {
         provider: Arc<StateProvider>,
     },
-    Ore(Ore),
+    Ore(super::ore::Ore),
     Disk {
         provider: Arc<StateProvider>,
         target: BlockPredicate,
@@ -95,7 +96,8 @@ pub enum Feature {
     Geode(Box<super::formations::Geode>),
     UnderwaterMagma(Box<super::formations::UnderwaterMagma>),
     MonsterRoom(Box<super::formations::MonsterRoom>),
-    LargeDripstone(Box<super::speleothem::LargeDripstone>),
+    LargeSpeleothem(Box<super::speleothem::LargeSpeleothem>),
+    Crevasse(Box<super::crevasse::Crevasse>),
     SpeleothemCluster(Box<super::speleothem::SpeleothemCluster>),
     Speleothem(Box<super::speleothem::Speleothem>),
     MultifaceGrowth(Box<super::sculk::MultifaceGrowth>),
@@ -110,7 +112,7 @@ pub enum Feature {
     ReplaceBlobs(super::nether::ReplaceBlobs),
     NeighborSpread(Box<super::nether::NeighborSpread>),
     HugeFungus(Box<super::nether::HugeFungus>),
-    ScatteredOre(super::nether::ScatteredOre),
+    ScatteredOre(super::ore::ScatteredOre),
     EndIsland,
     EndSpikes(super::end::EndSpikes),
     EndGateway(super::end::EndGateway),
@@ -279,14 +281,7 @@ impl<'a> Parser<'a> {
         let kind = json.field("type")?.as_str()?;
         let i = |k: &str| json.field(k)?.as_i32();
         let feature = match kind {
-            "minecraft:ore" => {
-                let (targets, size, discard_on_air) = ore_config(json, table)?;
-                Feature::Ore(Ore {
-                    targets,
-                    size,
-                    discard_on_air,
-                })
-            }
+            "minecraft:ore" => Feature::Ore(super::ore::Ore::parse(json, table)?),
             "minecraft:disk" => Feature::Disk {
                 provider: self.provider(json.field("state_provider")?)?,
                 target: BlockPredicate::parse(json.field("target")?, table)?,
@@ -456,8 +451,8 @@ impl<'a> Parser<'a> {
             "minecraft:monster_room" => {
                 Feature::MonsterRoom(Box::new(super::formations::MonsterRoom::new(table)?))
             }
-            "minecraft:large_dripstone" => Feature::LargeDripstone(Box::new(
-                super::speleothem::LargeDripstone::parse(json, table)?,
+            "minecraft:large_speleothem" => Feature::LargeSpeleothem(Box::new(
+                super::speleothem::LargeSpeleothem::parse(json, table)?,
             )),
             "minecraft:speleothem_cluster" => Feature::SpeleothemCluster(Box::new(
                 super::speleothem::SpeleothemCluster::parse(json, table)?,
@@ -530,9 +525,16 @@ impl<'a> Parser<'a> {
             "minecraft:huge_fungus" => {
                 Feature::HugeFungus(Box::new(super::nether::HugeFungus::parse(json, table)?))
             }
+            "minecraft:crevasse" => {
+                let mut provider = |j: &Json| self.provider(j);
+                Feature::Crevasse(Box::new(super::crevasse::Crevasse::parse(
+                    json,
+                    table,
+                    &mut provider,
+                )?))
+            }
             "minecraft:scattered_ore" => {
-                let (targets, size, discard) = ore_config(json, table)?;
-                Feature::ScatteredOre(super::nether::ScatteredOre::new(targets, size, discard))
+                Feature::ScatteredOre(super::ore::ScatteredOre::parse(json, table)?)
             }
             "minecraft:end_island" => Feature::EndIsland,
             "minecraft:end_spike" => Feature::EndSpikes(super::end::EndSpikes::parse(json)?),
@@ -559,29 +561,6 @@ impl<'a> Parser<'a> {
             other => Ok(vec![self.placed(other)?]),
         }
     }
-}
-
-/// An ore feature's targets, size and discard chance on air exposure
-/// (`AbstractOreFeature`).
-type OreConfig = (Vec<(RuleTest, u16)>, i32, f32);
-
-fn ore_config(json: &Json, table: &BlockTable) -> Result<OreConfig, String> {
-    let targets = json
-        .field("targets")?
-        .as_array()?
-        .iter()
-        .map(|t| {
-            Ok((
-                RuleTest::parse(t.field("target")?, table)?,
-                table.state(t.field("state")?)?,
-            ))
-        })
-        .collect::<Result<_, String>>()?;
-    let discard = match json.get("discard_chance_on_air_exposure") {
-        Some(v) => v.as_f64()? as f32,
-        None => 0.0,
-    };
-    Ok((targets, json.field("size")?.as_i32()?, discard))
 }
 
 /// The inputs `Decoration::parse` reads.
@@ -829,14 +808,14 @@ impl Decoration {
             0,
             (min_y, height),
             vec![air; 256 * height as usize],
-            Arc::new(vec![0; (height / 16 * 64) as usize]),
+            Arc::new(vec![Storage::Single(0); height as usize / 16]),
             &self.table,
         );
         let mut area = super::region::Area::of(vec![chunk])?;
         let origin = [8, 64, 8];
         let mut out = Vec::with_capacity(cases.len());
         for (state, d, cells) in cases {
-            let mut region = Region::new(&mut area, &self.table, (0, 0), 0, 0, 63)?;
+            let mut region = Region::new(&mut area, &self.table, (0, 0), 0, 63)?;
             for (o, cell) in cells {
                 region.set_raw(offset(origin, *o), *cell);
             }
@@ -953,8 +932,13 @@ impl Decoration {
                     .area
                     .chunk(cx + dx, cz + dz)
                     .ok_or("a neighbour chunk outside the area")?;
-                for &b in chunk.biomes.iter() {
-                    possible[b as usize] = self.source_biomes[b as usize];
+                // Those the sections list, also when no block has them.
+                for section in chunk.biomes.iter() {
+                    let mut add = |b: u16| possible[b as usize] = self.has_source_biome(b);
+                    match section.palette() {
+                        Some(biomes) => biomes.iter().for_each(|&b| add(b)),
+                        None => section.for_each(|_, b| add(b)),
+                    }
                 }
             }
         }
@@ -1206,7 +1190,8 @@ impl Feature {
             Feature::Iceberg(f) => return f.place(d, region, random, origin),
             Feature::Spike(f) => return f.place(d, region, random, origin),
             Feature::Geode(f) => return f.place(d, region, random, origin),
-            Feature::LargeDripstone(f) => return f.place(d, region, random, origin),
+            Feature::Crevasse(f) => return f.place(d, region, random, origin),
+            Feature::LargeSpeleothem(f) => return f.place(d, region, random, origin),
             Feature::SculkPatch(f) => return f.place(d, region, random, origin),
             Feature::Delta(f) => return f.place(d, region, random, origin),
             Feature::SteppedColumnCluster(f) => return f.place(d, region, random, origin),
@@ -1215,7 +1200,7 @@ impl Feature {
             Feature::ReplaceBlobs(f) => return f.place(d, region, random, origin),
             Feature::NeighborSpread(f) => return f.place(d, region, random, origin),
             Feature::HugeFungus(f) => return f.place(d, region, random, origin),
-            Feature::ScatteredOre(f) => return f.place(d, region, random, origin),
+            Feature::ScatteredOre(f) => f.place(d, region, random, origin),
             Feature::EndIsland => {
                 super::end::place_island(d, region, random, origin);
                 true
@@ -1594,197 +1579,6 @@ impl Feature {
                 true
             }
         })
-    }
-}
-
-/// `OreConfiguration`.
-#[derive(Debug)]
-pub struct Ore {
-    targets: Vec<(RuleTest, u16)>,
-    size: i32,
-    discard_on_air: f32,
-}
-
-/// Where a vein runs: between two points, inside a box.
-struct Vein {
-    ends: [[f64; 3]; 2],
-    start: [i32; 3],
-    size_xz: i32,
-    size_y: i32,
-}
-
-impl Ore {
-    /// `OreFeature.place`.
-    fn place(
-        &self,
-        d: &Decoration,
-        region: &mut Region,
-        random: &mut Random,
-        origin: [i32; 3],
-    ) -> bool {
-        let size = self.size;
-        let table = d.table.as_ref();
-        let dir = random.next_float() * std::f64::consts::PI as f32;
-        let spread = size as f32 / 8.0;
-        let max_radius = ((size as f32 / 16.0 * 2.0 + 1.0) / 2.0).ceil() as i32;
-        let (sin, cos) = (super::java::sin(dir as f64), super::java::cos(dir as f64));
-        let x0 = origin[0] as f64 + sin * spread as f64;
-        let x1 = origin[0] as f64 - sin * spread as f64;
-        let z0 = origin[2] as f64 + cos * spread as f64;
-        let z1 = origin[2] as f64 - cos * spread as f64;
-        let y0 = (origin[1] + random.next_int_bounded(3) - 2) as f64;
-        let y1 = (origin[1] + random.next_int_bounded(3) - 2) as f64;
-        let spread_ceil = spread.ceil() as i32;
-        let x_start = origin[0] - spread_ceil - max_radius;
-        let y_start = origin[1] - 2 - max_radius;
-        let z_start = origin[2] - spread_ceil - max_radius;
-        let size_xz = 2 * (spread_ceil + max_radius);
-        let size_y = 2 * (2 + max_radius);
-        for xp in x_start..=x_start + size_xz {
-            for zp in z_start..=z_start + size_xz {
-                if y_start <= region.height_at(Heightmap::OceanFloorWg, xp, zp) {
-                    let vein = Vein {
-                        ends: [[x0, y0, z0], [x1, y1, z1]],
-                        start: [x_start, y_start, z_start],
-                        size_xz,
-                        size_y,
-                    };
-                    return self.place_vein(table, region, random, vein);
-                }
-            }
-        }
-        false
-    }
-
-    /// `OreFeature.doPlace`.
-    fn place_vein(
-        &self,
-        table: &BlockTable,
-        region: &mut Region,
-        random: &mut Random,
-        vein: Vein,
-    ) -> bool {
-        let Vein {
-            ends: [[x0, y0, z0], [x1, y1, z1]],
-            start: [x_start, y_start, z_start],
-            size_xz,
-            size_y,
-        } = vein;
-        let (size, discard) = (self.size, self.discard_on_air);
-        let n = size as usize;
-        let mut data = vec![0.0f64; n * 4];
-        let lerp = |t: f32, a: f64, b: f64| a + t as f64 * (b - a);
-        for i in 0..n {
-            let step = i as f32 / size as f32;
-            let ss = random.next_double() * size as f64 / 16.0;
-            let sin = super::java::mth_sin((std::f64::consts::PI as f32 * step) as f64);
-            let r = (((sin + 1.0) as f64) * ss + 1.0) / 2.0;
-            data[i * 4] = lerp(step, x0, x1);
-            data[i * 4 + 1] = lerp(step, y0, y1);
-            data[i * 4 + 2] = lerp(step, z0, z1);
-            data[i * 4 + 3] = r;
-        }
-        for a in 0..n.saturating_sub(1) {
-            if data[a * 4 + 3] <= 0.0 {
-                continue;
-            }
-            for b in a + 1..n {
-                if data[b * 4 + 3] <= 0.0 {
-                    continue;
-                }
-                let dx = data[a * 4] - data[b * 4];
-                let dy = data[a * 4 + 1] - data[b * 4 + 1];
-                let dz = data[a * 4 + 2] - data[b * 4 + 2];
-                let dr = data[a * 4 + 3] - data[b * 4 + 3];
-                if dr * dr > dx * dx + dy * dy + dz * dz {
-                    if dr > 0.0 {
-                        data[b * 4 + 3] = -1.0;
-                    } else {
-                        data[a * 4 + 3] = -1.0;
-                    }
-                }
-            }
-        }
-        // `BulkSectionAccess.getBlockState`: air outside the world's height.
-        let air = region.air;
-        let bulk = |region: &mut Region, p: [i32; 3]| {
-            if region.is_outside_build_height(p[1]) {
-                air
-            } else {
-                region.get(p)
-            }
-        };
-        let mut tested: Vec<u64> = Vec::new();
-        let mut placed = 0;
-        for i in 0..n {
-            let r = data[i * 4 + 3];
-            if r < 0.0 {
-                continue;
-            }
-            let (xx, yy, zz) = (data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
-            let x_min = ((xx - r).floor() as i32).max(x_start);
-            let y_min = ((yy - r).floor() as i32).max(y_start);
-            let z_min = ((zz - r).floor() as i32).max(z_start);
-            let x_max = ((xx + r).floor() as i32).max(x_min);
-            let y_max = ((yy + r).floor() as i32).max(y_min);
-            let z_max = ((zz + r).floor() as i32).max(z_min);
-            for x in x_min..=x_max {
-                let xd = (x as f64 + 0.5 - xx) / r;
-                if xd * xd >= 1.0 {
-                    continue;
-                }
-                for y in y_min..=y_max {
-                    let yd = (y as f64 + 0.5 - yy) / r;
-                    if xd * xd + yd * yd >= 1.0 {
-                        continue;
-                    }
-                    for z in z_min..=z_max {
-                        let zd = (z as f64 + 0.5 - zz) / r;
-                        if xd * xd + yd * yd + zd * zd >= 1.0 || region.is_outside_build_height(y) {
-                            continue;
-                        }
-                        let bit = (x - x_start
-                            + (y - y_start) * size_xz
-                            + (z - z_start) * size_xz * size_y)
-                            as usize;
-                        if tested.len() <= bit / 64 {
-                            tested.resize(bit / 64 + 1, 0);
-                        }
-                        if tested[bit / 64] & (1 << (bit % 64)) != 0 {
-                            continue;
-                        }
-                        tested[bit / 64] |= 1 << (bit % 64);
-                        let pos = [x, y, z];
-                        if !region.can_write(pos) {
-                            continue;
-                        }
-                        let state = region.get(pos);
-                        for (target, ore) in &self.targets {
-                            if !target.test(table, state, pos, random) {
-                                continue;
-                            }
-                            let skip_air_check = if discard <= 0.0 {
-                                true
-                            } else if discard >= 1.0 {
-                                false
-                            } else {
-                                random.next_float() >= discard
-                            };
-                            let ok = skip_air_check
-                                || !DIRECTIONS
-                                    .iter()
-                                    .any(|dir| table.is_air(bulk(region, offset(pos, *dir))));
-                            if ok {
-                                region.set_raw(pos, *ore);
-                                placed += 1;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        placed > 0
     }
 }
 

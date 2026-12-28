@@ -87,7 +87,7 @@ public class TrialSpawnerOracle {
 
   static void facts(Path out) throws Exception {
     var root = new JsonObject();
-    root.addProperty("version", "26.3");
+    root.addProperty("version", Pin.VERSION);
     root.addProperty("target_cooldown_length", TrialSpawner.FullConfig.DEFAULT.targetCooldownLength());
     root.addProperty("required_player_range", TrialSpawner.FullConfig.DEFAULT.requiredPlayerRange());
     root.add("default", config(TrialSpawnerConfig.DEFAULT));
@@ -559,7 +559,7 @@ public class TrialSpawnerOracle {
       rows.add(row);
     }
     var root = new JsonObject();
-    root.addProperty("version", "26.3");
+    root.addProperty("version", Pin.VERSION);
     root.add("cases", rows);
     root.add("hanging", hanging());
     Files.writeString(out, new Gson().toJson(root));

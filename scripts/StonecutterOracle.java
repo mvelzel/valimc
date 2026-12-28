@@ -102,7 +102,7 @@ public class StonecutterOracle extends PlayerCraftingOracle {
     for (int n = 0; n < 40; n++) {
       player.dropped = new ArrayList<>(); player.thrown = new ArrayList<>(); player.notes = new ArrayList<>();
       var step = new JsonObject();
-      int shown = menu.getNumberOfVisibleRecipes();
+      int shown = menu.getVisibleRecipes().size();
       // Mostly there is a stone to cut, and a recipe chosen for it.
       if (shown > 0 && (one(5) || (menu.getSelectedRecipeIndex() < 0 && !one(4)))) {
         int button = one(10) ? pick(List.of(-1, shown, shown + 3)) : random.nextInt(shown);
@@ -118,7 +118,7 @@ public class StonecutterOracle extends PlayerCraftingOracle {
         step.addProperty("action", action.name().toLowerCase(Locale.ROOT)); step.addProperty("slot", slot); step.addProperty("button", button);
         menu.clicked(slot, button, action, player);
       }
-      step.addProperty("index", menu.getSelectedRecipeIndex()); step.addProperty("shown", menu.getNumberOfVisibleRecipes());
+      step.addProperty("index", menu.getSelectedRecipeIndex()); step.addProperty("shown", menu.getVisibleRecipes().size());
       step.add("slots", slots(menu, inventory)); step.addProperty("carried", hex(menu.getCarried()));
       var dropped = new JsonArray();
       for (int i = 0; i < player.dropped.size(); i++) {

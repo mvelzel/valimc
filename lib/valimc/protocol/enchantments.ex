@@ -1,5 +1,5 @@
 defmodule Valimc.Protocol.Enchantments do
-  @moduledoc "Bounded 26.3 enchantment maps using the negotiated core-pack holder IDs."
+  @moduledoc "Bounded enchantment maps using the negotiated core-pack holder IDs."
   alias Valimc.Protocol.Wire
   alias Valimc.Data.{Registries, Tags}
   @registry "minecraft:enchantment"

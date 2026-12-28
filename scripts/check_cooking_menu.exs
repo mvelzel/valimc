@@ -5,8 +5,9 @@ alias Valimc.Protocol.{ItemStack, Packets}
 facts = JSON.decode!(File.read!(path))
 
 true =
-  facts["version"] == "26.3" and facts["protocol"] == 777 and
-    facts["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  facts["version"] == Valimc.Data.Version.minecraft() and
+    facts["protocol"] == Valimc.Data.Version.protocol() and
+    facts["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 true = Enum.map(facts["cases"], & &1["kind"]) == [0, 1, 2] and length(facts["progress"]) == 180
 kinds = {:furnace, :smoker, :blast_furnace}

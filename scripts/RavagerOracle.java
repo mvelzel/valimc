@@ -75,8 +75,8 @@ public class RavagerOracle {
         new MobAiOracle.Spawn("minecraft:pillager", new Vec3(.5, 65, .5), 0, 349L, Map.of("vehicle", 0, "mainhand", "minecraft:crossbow"))),
       List.of(new MobAiOracle.Stand(new Vec3(4.5, 64, .5), "creative", null)), List.of(new MobAiOracle.Hit(0, 0, 0, 200.0F)), 60));
     level.rules.set(GameRules.MOB_DROPS, true, null);
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

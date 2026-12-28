@@ -5,7 +5,7 @@ Valimc.Data.BlockFacts.install!()
 
 [file] = System.argv()
 raw = file |> File.read!() |> JSON.decode!()
-true = raw["version"] == "26.3"
+true = raw["version"] == Valimc.Data.Version.minecraft()
 
 decode = fn bits ->
   <<v::float-64>> = Base.decode16!(bits, case: :lower)

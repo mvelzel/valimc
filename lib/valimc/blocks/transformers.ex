@@ -28,7 +28,7 @@ defmodule Valimc.Blocks.Transformers do
       transformers[name]
       |> Enum.map(fn entry ->
         %{
-          sound: Registries.sound(entry["sound"] || "minecraft:intentionally_empty"),
+          sound: entry["sound"] && Registries.sound(entry["sound"]),
           particle: Map.fetch!(@particles, entry["particle"] || "none"),
           consume: entry["consume_on_use"] != false,
           damage: entry["item_damage_per_use"] || 0,
@@ -45,13 +45,16 @@ defmodule Valimc.Blocks.Transformers do
   @doc "The transformer an item stack carries (its index), or nil."
   def tool(%ItemStack{} = stack) do
     with name when is_binary(name) <- ItemStack.component(stack, @registry),
-         do: Registries.id(@registry, name)
+         do: id(name)
   end
 
   def tool(_), do: nil
 
+  @doc "The index of the transformer `name`, or nil."
+  def id(name), do: Registries.id(@registry, name)
+
   @doc """
-  Entry `index` of transformer `tool`: its sound, particle, consumption,
+  Entry `index` of transformer `tool`: its sound (or nil), particle, consumption,
   damage, loot table (or nil), drop strategy (`"clicked_face"`,
   `"from_middle"`) and type (`"copper_chest"` also sends its particles to a
   joined chest's other half, VMC-032c4).

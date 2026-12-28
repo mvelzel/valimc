@@ -386,7 +386,7 @@ defmodule Valimc.Data.BlockFacts do
 
   @doc """
   Install the table in the Rust core once per VM (later calls do nothing): the
-  flags, heightmap predicates, the fluid as vanilla's fluid registry id, its
+  flags, heightmap predicates, the fluid (flowing and still water, flowing and still lava from 1), its
   level and what removal leaves, and the light and sky columns. The storage flags, the light engine and
   worldgen's block table read only this install.
   """

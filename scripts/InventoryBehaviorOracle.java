@@ -56,7 +56,7 @@ public class InventoryBehaviorOracle {
     final SimpleContainer contents = new SimpleContainer(46);
     Menu() {
       super(null, 0);
-      for (int i = 0; i < 46; i++) addSlot(new Slot(contents, i, 0, 0));
+      for (int i = 0; i < 46; i++) addSlot(new Slot(contents, i, 0, 0, Slot.Section.INPUT));
     }
     public boolean stillValid(Player player) { return true; }
     public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
@@ -156,7 +156,7 @@ public class InventoryBehaviorOracle {
     abilities.instabuild = false;
     for (int slot : new int[]{9, 10}) menu.clicked(slot, 9, ContainerInput.QUICK_CRAFT, player);
     menu.clicked(-999, 10, ContainerInput.QUICK_CRAFT, player); menu.expect(0, 9, 64, 10, 64);
-    System.out.println("PASS: Mojang 26.3 collect/creative behavior: order, caps, triggers, components, output exclusion, clone/fill permissions and single-target fill no-op.");
+    System.out.println("PASS: Mojang collect/creative behavior: order, caps, triggers, components, output exclusion, clone/fill permissions and single-target fill no-op.");
 
     var inventory = new Inventory(player, new EntityEquipment());
     inventory.setSelectedSlot(2);
@@ -195,7 +195,7 @@ public class InventoryBehaviorOracle {
     inventory.placeItemBackInInventory(sword.copy(), false, Prediction.SERVER_ONLY);
     expectInventory(inventory, 0,1, 1,1);
     if (!ItemStack.matches(inventory.getItem(1), sword)) throw new AssertionError("Lost returned damage");
-    System.out.println("PASS: Mojang 26.3 inventory return: selected/offhand/storage order, caps, component identity, nonstackable damage and overflow in both permission modes. Drop effects captured; no item entity simulated.");
+    System.out.println("PASS: Mojang inventory return: selected/offhand/storage order, caps, component identity, nonstackable damage and overflow in both permission modes. Drop effects captured; no item entity simulated.");
 
     var redundant = new ItemStack(Items.STONE,10);
     redundant.set(DataComponents.MAX_STACK_SIZE,64);
@@ -239,7 +239,7 @@ public class InventoryBehaviorOracle {
       for (int i=0; i<36; i++) if (!ItemStack.matches(inventory.getItem(i),shiny.copyWithCount(64)))
         throw new AssertionError("Partial return changed full storage");
     }
-    System.out.println("PASS: Mojang 26.3 ordered cursor/grid return sequence: partial merge and five exact overflow stacks in both permission modes; effects captured without entity simulation.");
+    System.out.println("PASS: Mojang ordered cursor/grid return sequence: partial merge and five exact overflow stacks in both permission modes; effects captured without entity simulation.");
 
     for (boolean infinite : new boolean[]{false, true}) {
       var disconnected = (DisconnectedPlayer)((Unsafe)field.get(null)).allocateInstance(DisconnectedPlayer.class);
@@ -268,7 +268,7 @@ public class InventoryBehaviorOracle {
       for (int i=0; i<36; i++) if (i!=2 && !owned.getItem(i).isEmpty())
         throw new AssertionError("Disconnect merged into free storage");
     }
-    System.out.println("PASS: Mojang 26.3 disconnected menu removal/clearContainer: cursor then four whole grid stacks, unchanged free storage/offhand and exact patches in both permission modes; requested effects only.");
+    System.out.println("PASS: Mojang disconnected menu removal/clearContainer: cursor then four whole grid stacks, unchanged free storage/offhand and exact patches in both permission modes; requested effects only.");
 
     for (boolean infinite : new boolean[]{false, true}) {
       abilities.instabuild = infinite;
@@ -285,7 +285,7 @@ public class InventoryBehaviorOracle {
       if (!inventory.removeFromSelected(false).isEmpty() || !inventory.removeFromSelected(true).isEmpty())
         throw new AssertionError("Empty selected stack dropped an item");
     }
-    System.out.println("PASS: Mojang 26.3 selected-hand single/all/empty drop counts and component identity in both permission modes; item physics remains separate.");
+    System.out.println("PASS: Mojang selected-hand single/all/empty drop counts and component identity in both permission modes; item physics remains separate.");
 
     for (boolean infinite : new boolean[]{false, true}) {
       abilities.instabuild = infinite;
@@ -323,6 +323,6 @@ public class InventoryBehaviorOracle {
       if (dropped.size()!=1 || !ItemStack.matches(dropped.getFirst(),shiny.copyWithCount(7)))
         throw new AssertionError("Retry after quick-craft reset did not drop");
     }
-    System.out.println("PASS: Mojang 26.3 ordinary menu THROW/outside PICKUP+QUICK_MOVE counts, nonstandard buttons, patches, empty/cursor/negative no-ops and quick-craft interruption.");
+    System.out.println("PASS: Mojang ordinary menu THROW/outside PICKUP+QUICK_MOVE counts, nonstandard buttons, patches, empty/cursor/negative no-ops and quick-craft interruption.");
   }
 }

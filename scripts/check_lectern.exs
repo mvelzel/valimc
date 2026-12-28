@@ -6,7 +6,7 @@ alias Valimc.Protocol.ItemStack
 
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
-true = raw["version"] == "26.3"
+true = raw["version"] == Valimc.Data.Version.minecraft()
 
 # A book as the oracle describes it: its item, count, content and pages.
 stack = fn

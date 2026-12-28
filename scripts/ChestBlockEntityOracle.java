@@ -18,7 +18,7 @@ import io.netty.buffer.Unpooled;
 public class ChestBlockEntityOracle {
   static RegistryAccess access;
   static class World extends ServerLevel {
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public RegistryAccess registryAccess(){return access;}
   }
   static String hex(RegistryFriendlyByteBuf buffer){var bytes=new byte[buffer.readableBytes()];buffer.getBytes(0,bytes);return HexFormat.of().formatHex(bytes);}
@@ -51,8 +51,8 @@ public class ChestBlockEntityOracle {
       }finally{buffer.release();}
       cases.add(row);
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);
-    out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);
     out.addProperty("block_entity_type",BuiltInRegistries.BLOCK_ENTITY_TYPE.getId(BlockEntityTypes.CHEST));out.add("cases",cases);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     if(args.length==2) {

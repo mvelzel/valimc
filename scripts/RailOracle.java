@@ -24,7 +24,7 @@ import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTicks;
 
 /**
- * Rails (VMC-046b1) from pinned 26.3: random rail scenes over RedstoneOracle's probe level, in its
+ * Rails (VMC-046b1) from the pinned version: random rail scenes over RedstoneOracle's probe level, in its
  * scene format (`check_redstone.exs` replays them). Rails of the four kinds, in any shape or as a
  * player places them, go down and up beside each other on ground of uneven height, lose their floor
  * or the block a slope leans on, and take power from levers, blocks and torches; minecarts (plain,

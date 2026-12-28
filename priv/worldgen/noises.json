@@ -150,6 +150,16 @@
     "base_octave": -4,
     "octave_count": 4
   },
+  "minecraft:ice_cave_gradient": {
+    "base_amplitude": 1.1817507833955654,
+    "base_octave": -4,
+    "octave_count": 3,
+    "amplitude_modifiers": [
+      1.0,
+      0.0,
+      1.0
+    ]
+  },
   "minecraft:iceberg_pillar": {
     "base_amplitude": 0.939546696581729,
     "base_octave": -6,

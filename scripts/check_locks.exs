@@ -8,7 +8,8 @@ alias Valimc.Text.{Reader, Snbt}
 [path] = System.argv()
 facts = path |> File.read!() |> JSON.decode!()
 
-unless facts["version"] == "26.3" and facts["protocol"] == 777 and
+unless facts["version"] == Valimc.Data.Version.minecraft() and
+         facts["protocol"] == Valimc.Data.Version.protocol() and
          length(facts["locks"]) == 58 and length(facts["stacks"]) == 17,
        do: raise("Incomplete lock facts")
 

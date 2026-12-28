@@ -7,8 +7,8 @@ use crate::light::LightFacts;
 use crate::light_grid::{Blocks, ChunkLight, Kind, Layer, LightGrid, TooLarge, light_alone};
 use crate::piston::Moving;
 use crate::random_tick::RandomTicks;
-use crate::saved_biomes::{self, SavedBiomes};
-use crate::section::{Biomes, Storage, VOLUME, index, widen};
+use crate::saved_biomes;
+use crate::section::{Storage, VOLUME, index, widen};
 use crate::snapshot::ChunkSnapshot;
 use crate::wire;
 use std::collections::HashMap;
@@ -36,7 +36,7 @@ pub type EncodedChunk = (Vec<u8>, Vec<u8>, Vec<u8>);
 pub struct Column {
     pub sections: Vec<Arc<Storage>>,
     /// Per-section biomes; `None` uses the region's default biome everywhere.
-    pub biomes: Option<Arc<Vec<Biomes>>>,
+    pub biomes: Option<Arc<Vec<Storage>>>,
     /// The WORLD_SURFACE heights read so far (natural spawning's starts,
     /// VMC-081g2); a write forgets its column's.
     surface: SurfaceCache,
@@ -62,7 +62,7 @@ impl std::fmt::Debug for SurfaceCache {
 }
 
 impl Column {
-    pub fn new(sections: Vec<Storage>, biomes: Option<Vec<Biomes>>) -> Self {
+    pub fn new(sections: Vec<Storage>, biomes: Option<Vec<Storage>>) -> Self {
         Self {
             sections: sections.into_iter().map(Arc::new).collect(),
             biomes: biomes.map(Arc::new),
@@ -226,25 +226,9 @@ impl Column {
     pub fn to_image(&self) -> Vec<u8> {
         let mut out = vec![IMAGE_VERSION, self.biomes.is_some() as u8];
         for storage in &self.sections {
-            match &**storage {
-                Storage::Single(state) => {
-                    out.push(0);
-                    out.extend(state.to_be_bytes());
-                }
-                Storage::Packed { palette, cells } => {
-                    image_indexed(&mut out, palette, &widen(cells));
-                }
-                Storage::Indexed { palette, cells } => image_indexed(&mut out, palette, cells),
-                Storage::Dense(cells) => image_palette(&mut out, &cells[..]),
-            }
+            image_storage(&mut out, storage);
         }
-        let saved = saved_biomes::current();
-        for biomes in self.biomes.iter().flat_map(|b| b.iter()) {
-            match biomes {
-                Biomes::Single(biome) => image_biomes(&mut out, &[*biome], saved.as_deref()),
-                Biomes::Cells(cells) => image_biomes(&mut out, &cells[..], saved.as_deref()),
-            }
-        }
+        image_biomes(&mut out, self.biomes.as_ref().map_or(&[], |b| &b[..]));
         out
     }
 
@@ -285,13 +269,13 @@ impl Column {
             let saved = saved_biomes::current();
             let mut all = Vec::with_capacity(count);
             for _ in 0..count {
-                let (mut palette, data, bits) = read_palette(&mut input, 64)?;
+                let (mut palette, data, bits) = read_palette(&mut input, VOLUME)?;
                 if let Some(saved) = &saved {
                     for biome in &mut palette {
                         *biome = saved.live(*biome)?;
                     }
                 }
-                all.push(Biomes::from_palette(&palette, data, bits)?);
+                all.push(Storage::from_palette(&palette, data, bits)?);
             }
             Some(all)
         } else {
@@ -311,7 +295,7 @@ impl Column {
         let biomes = self
             .biomes
             .as_ref()
-            .map_or(0, |b| b.iter().map(Biomes::heap_bytes).sum());
+            .map_or(0, |b| b.iter().map(Storage::heap_bytes).sum());
         self.sections.iter().map(|s| s.heap_bytes()).sum::<usize>() + biomes
     }
 }
@@ -421,16 +405,19 @@ pub fn sections_between(min_y: i32, max_y: i32) -> std::ops::Range<usize> {
     section(min_y) as usize..section(max_y + 16) as usize
 }
 
-/// The stored biome of quart `(qx, qy, qz)` (y clamped to the column) in a
-/// column's per-section biomes.
-pub fn quart_biome(biomes: &[Biomes], (qx, qy, qz): (i32, i32, i32)) -> u16 {
-    let min = MIN_Y >> 2;
-    let qy = qy.clamp(min, min + (HEIGHT as i32 >> 2) - 1) - min;
-    biomes[(qy >> 2) as usize].get((((qy & 3) * 4 + (qz & 3)) * 4 + (qx & 3)) as usize)
+/// The stored biome of a block (y clamped to the column) in a column's
+/// per-section biomes.
+pub fn block_biome(biomes: &[Storage], (x, y, z): (i32, i32, i32)) -> u16 {
+    let y = (y - MIN_Y).clamp(0, HEIGHT as i32 - 1) as usize;
+    biomes[y >> 4].get(index(
+        (x & 15) as usize,
+        y & 15,
+        (z & 15) as usize,
+    ))
 }
 
-/// Version 2 added the stored light (VMC-077c); older images are refused.
-pub const IMAGE_VERSION: u8 = 2;
+/// Version 3 holds a biome for each block (VMC-110); older images are refused.
+pub const IMAGE_VERSION: u8 = 3;
 
 /// `image` (a column image without light) with `light` stored after it.
 pub fn with_light(image: &[u8], light: &ChunkLight) -> Vec<u8> {
@@ -442,32 +429,41 @@ pub fn with_light(image: &[u8], light: &ChunkLight) -> Vec<u8> {
 
 /// A column image built from raw cells (VMC-025d proto chunks), byte for
 /// byte as `to_image` writes a column with these states: per section its
-/// 4,096 states in index order, then optionally per section its 64 biomes.
+/// 4,096 states in index order, then optionally per section its biomes.
 pub fn image_of_cells<'a>(
     sections: impl Iterator<Item = &'a [u16]>,
-    biomes: Option<&mut dyn Iterator<Item = &'a [u16]>>,
+    biomes: Option<&[Storage]>,
 ) -> Vec<u8> {
     let mut out = vec![IMAGE_VERSION, biomes.is_some() as u8];
     for cells in sections {
         image_cells(&mut out, cells);
     }
-    if let Some(biomes) = biomes {
-        let saved = saved_biomes::current();
-        for cells in biomes {
-            image_biomes(&mut out, cells, saved.as_deref());
-        }
-    }
+    image_biomes(&mut out, biomes.unwrap_or_default());
     out
 }
 
-/// A section's biomes as an image holds them: by their saved ids.
-fn image_biomes(out: &mut Vec<u8>, cells: &[u16], saved: Option<&SavedBiomes>) {
-    match saved {
-        Some(saved) => {
-            let cells: Vec<u16> = cells.iter().map(|&id| saved.saved(id)).collect();
-            image_cells(out, &cells);
+/// Sections' biomes as an image holds them: by their saved ids.
+fn image_biomes(out: &mut Vec<u8>, sections: &[Storage]) {
+    let saved = saved_biomes::current();
+    for biomes in sections {
+        match &saved {
+            Some(saved) => {
+                image_storage(out, &biomes.map_states(|biome| saved.saved(biome)));
+            }
+            None => image_storage(out, biomes),
         }
-        None => image_cells(out, cells),
+    }
+}
+
+fn image_storage(out: &mut Vec<u8>, storage: &Storage) {
+    match storage {
+        Storage::Single(state) => {
+            out.push(0);
+            out.extend(state.to_be_bytes());
+        }
+        Storage::Packed { palette, cells } => image_indexed(out, palette, &widen(cells)),
+        Storage::Indexed { palette, cells } => image_indexed(out, palette, cells),
+        Storage::Dense(cells) => image_palette(out, &cells[..]),
     }
 }
 
@@ -1255,15 +1251,14 @@ impl ColumnStore {
         self.chunk_of(chunk.0 * 16, chunk.1 * 16).map(|_| ())
     }
 
-    /// The biome of quart `(qx, qy, qz)` as `getNoiseBiome` reads it (y
-    /// clamped to the column), `default_biome` for a flat column; None outside
-    /// the region.
-    pub fn noise_biome(&self, (qx, qy, qz): (i32, i32, i32), default_biome: u16) -> Option<u16> {
-        let chunk = (qx >> 2, qz >> 2);
+    /// The biome of a block as `getBiome` reads it (y clamped to the column),
+    /// `default_biome` for a flat column; None outside the region.
+    pub fn biome(&self, (x, y, z): (i32, i32, i32), default_biome: u16) -> Option<u16> {
+        let chunk = (x >> 4, z >> 4);
         self.check_chunk(chunk).ok()?;
         Some(
             match self.columns.get(&chunk).and_then(|c| c.biomes.as_ref()) {
-                Some(biomes) => quart_biome(biomes, (qx, qy, qz)),
+                Some(biomes) => block_biome(biomes, (x, y, z)),
                 None => default_biome,
             },
         )
@@ -1417,7 +1412,7 @@ impl ColumnStore {
     }
 
     /// `/fillbiome` (VMC-053j4), vanilla's `FillBiomeCommand` resolver: in
-    /// `chunks`, every biome cell whose corner block lies in `min..=max` and
+    /// `chunks`, every block that lies in `min..=max` and
     /// whose biome passes `filter` (`None`: any) becomes `biome`, at once. The
     /// count of cells that changed and the column images of the chunks with
     /// changes, for the owner to persist. Columns without stored biomes hold
@@ -1439,39 +1434,31 @@ impl ColumnStore {
                 Some(column) => column.clone(),
                 None => self.flat.clone(),
             };
-            let mut biomes: Vec<Biomes> = match column.biomes.take() {
+            let mut biomes: Vec<Storage> = match column.biomes.take() {
                 Some(stored) => Arc::unwrap_or_clone(stored),
                 None => (0..SECTIONS)
-                    .map(|_| Biomes::Single(default_biome))
+                    .map(|_| Storage::Single(default_biome))
                     .collect(),
             };
             let before = count;
-            for (section, cells) in biomes.iter_mut().enumerate() {
-                for i in 0..64usize {
-                    let qx = chunk.0 * 4 + (i & 3) as i32;
-                    let qz = chunk.1 * 4 + ((i >> 2) & 3) as i32;
-                    let qy = (MIN_Y >> 2) + section as i32 * 4 + (i >> 4) as i32;
-                    let corner = [qx * 4, qy * 4, qz * 4];
-                    let inside = (0..3).all(|a| corner[a] >= min[a] && corner[a] <= max[a]);
-                    let current = cells.get(i);
-                    if !inside || filter.is_some_and(|f| !f.contains(&current)) {
-                        continue;
-                    }
-                    if current != biome {
-                        count += 1;
-                        let mut all = match cells {
-                            Biomes::Single(b) => Box::new([*b; 64]),
-                            Biomes::Cells(c) => c.clone(),
-                        };
-                        all[i] = biome;
-                        *cells = if all.iter().all(|&b| b == all[0]) {
-                            Biomes::Single(all[0])
-                        } else {
-                            Biomes::Cells(all)
-                        };
+            let corner = [chunk.0 * 16, MIN_Y, chunk.1 * 16];
+            let top = [15, HEIGHT as i32 - 1, 15];
+            let from: [i32; 3] = std::array::from_fn(|a| min[a].saturating_sub(corner[a]).max(0));
+            let to: [i32; 3] = std::array::from_fn(|a| max[a].saturating_sub(corner[a]).min(top[a]));
+            for y in from[1]..=to[1] {
+                let cells = &mut biomes[(y >> 4) as usize];
+                for z in from[2]..=to[2] {
+                    for x in from[0]..=to[0] {
+                        let i = index(x as usize, (y & 15) as usize, z as usize);
+                        let current = cells.get(i);
+                        if current != biome && filter.is_none_or(|f| f.contains(&current)) {
+                            cells.set(i, biome);
+                            count += 1;
+                        }
                     }
                 }
             }
+            biomes.iter_mut().for_each(Storage::normalize);
             column.biomes = Some(Arc::new(biomes));
             if count != before {
                 images.push((chunk, column.to_image()));
@@ -1536,7 +1523,7 @@ impl ColumnStore {
         self.columns.values().chain(std::iter::once(&self.flat))
     }
 
-    /// One chunk's states (24 × 4096, section index order) and biomes (24 × 64);
+    /// One chunk's states (24 × 4096, section index order) and biomes alike;
     /// biomes are `default_biome` where the column has none.
     pub fn dump_column(
         &self,
@@ -1551,7 +1538,7 @@ impl ColumnStore {
         }
         let biomes = (0..SECTIONS)
             .flat_map(|s| {
-                (0..64).map(move |i| match &column.biomes {
+                (0..VOLUME).map(move |i| match &column.biomes {
                     Some(b) => b[s].get(i),
                     None => default_biome,
                 })
@@ -1577,8 +1564,8 @@ mod tests {
                 (i % 200) as u16 + 4,
             );
         }
-        let mut biomes = vec![Biomes::Single(3); SECTIONS];
-        biomes[5] = Biomes::Cells(Box::new(std::array::from_fn(|i| (i % 3) as u16)));
+        let mut biomes = vec![Storage::Single(3); SECTIONS];
+        biomes[5] = Storage::of_cells(vec![4, 9, 3], Box::new(std::array::from_fn(|i| (i % 3) as u8)));
         column.biomes = Some(Arc::new(biomes));
         let image = column.to_image();
         let back = Column::from_image(&image).unwrap();
@@ -1688,24 +1675,23 @@ mod tests {
     }
 
     #[test]
-    fn noise_biomes_index_quarts_as_paletted_containers_do() {
+    fn biomes_are_read_by_block() {
         let mut store = ColumnStore::new((0, 0), 8, flat(), 1 << 30);
         let mut column = Column::from_layers(&flat());
-        let mut biomes = vec![Biomes::Single(1); SECTIONS];
-        // Section 5 (y 16..31): biome = its cell index, (y * 4 + z) * 4 + x.
-        biomes[5] = Biomes::Cells(Box::new(std::array::from_fn(|i| 100 + i as u16)));
+        let mut biomes = vec![Storage::Single(1); SECTIONS];
+        // Section 5 (y 16..31), by its cell's index.
+        biomes[5] = Storage::Dense(Box::new(std::array::from_fn(|i| 100 + i as u16)));
         column.biomes = Some(Arc::new(biomes));
         store.put_column((2, 3), column, &flags()).unwrap();
-        // Quart (x 9, y 5, z 14): chunk (2, 3), local (1, 1, 2), section 5.
         assert_eq!(
-            store.noise_biome((9, 5, 14), 7),
-            Some(100 + (4 + 2) * 4 + 1)
+            store.biome((38, 21, 57), 7),
+            Some(100 + ((5 << 8) | (9 << 4) | 6))
         );
         // y clamps to the column; a flat column reads the default; outside is None.
-        assert_eq!(store.noise_biome((9, -40, 14), 7), Some(1));
-        assert_eq!(store.noise_biome((9, 200, 14), 7), Some(1));
-        assert_eq!(store.noise_biome((0, 5, 0), 7), Some(7));
-        assert_eq!(store.noise_biome((-1, 5, 0), 7), None);
+        assert_eq!(store.biome((38, -400, 57), 7), Some(1));
+        assert_eq!(store.biome((38, 800, 57), 7), Some(1));
+        assert_eq!(store.biome((0, 20, 0), 7), Some(7));
+        assert_eq!(store.biome((-1, 20, 0), 7), None);
     }
 
     #[test]

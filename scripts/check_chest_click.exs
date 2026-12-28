@@ -3,8 +3,9 @@ alias Valimc.Protocol.ItemStack
 [path] = System.argv()
 facts = path |> File.read!() |> JSON.decode!()
 
-unless facts["version"] == "26.3" and facts["protocol"] == 777 and
-         facts["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c" and
+unless facts["version"] == Valimc.Data.Version.minecraft() and
+         facts["protocol"] == Valimc.Data.Version.protocol() and
+         facts["server_sha1"] == Valimc.Data.Version.server_sha1() and
          length(facts["cases"]) == 23_040,
        do: raise("Incomplete native chest clicks")
 

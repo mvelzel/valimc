@@ -14,8 +14,8 @@ defmodule Valimc.Commands.Parser.Arguments do
   @int_min -2_147_483_648
   @int_max 2_147_483_647
 
-  @supported ~w(brigadier:bool brigadier:integer brigadier:long brigadier:float brigadier:double
-    brigadier:string minecraft:entity minecraft:gamemode minecraft:vec3 minecraft:vec2 minecraft:block_pos
+  @supported ~w(minecraft:bool minecraft:integer minecraft:long minecraft:float minecraft:double
+    minecraft:word minecraft:quoted_string minecraft:greedy_string minecraft:entity minecraft:gamemode minecraft:vec3 minecraft:vec2 minecraft:block_pos
     minecraft:rotation minecraft:entity_anchor minecraft:time minecraft:message
     minecraft:item_stack minecraft:item_predicate minecraft:block_state minecraft:block_predicate
     minecraft:resource minecraft:resource_selector minecraft:resource_or_tag
@@ -38,12 +38,12 @@ defmodule Valimc.Commands.Parser.Arguments do
   def parse(%{parser: parser, properties: props}, reader, source),
     do: parse(parser, props, reader, source)
 
-  def parse("brigadier:bool", _props, reader, _source), do: Reader.read_boolean(reader)
+  def parse("minecraft:bool", _props, reader, _source), do: Reader.read_boolean(reader)
 
-  def parse("brigadier:integer", props, reader, _source),
+  def parse("minecraft:integer", props, reader, _source),
     do: bounded(reader, :int, props["min"] || @int_min, props["max"] || @int_max, "integer")
 
-  def parse("brigadier:long", props, reader, _source),
+  def parse("minecraft:long", props, reader, _source),
     do:
       bounded(
         reader,
@@ -53,25 +53,25 @@ defmodule Valimc.Commands.Parser.Arguments do
         "long"
       )
 
-  def parse("brigadier:float", props, reader, _source),
+  def parse("minecraft:float", props, reader, _source),
     do: bounded(reader, :float, float32(props["min"]), float32(props["max"]), "float")
 
-  def parse("brigadier:double", props, reader, _source),
+  def parse("minecraft:double", props, reader, _source),
     do: bounded(reader, :double, props["min"], props["max"], "double")
 
-  def parse("brigadier:string", %{"type" => "word"}, reader, _source),
+  def parse("minecraft:word", _props, reader, _source),
     do: Reader.read_unquoted_string(reader)
 
-  def parse("brigadier:string", %{"type" => "phrase"}, reader, _source),
+  def parse("minecraft:quoted_string", _props, reader, _source),
     do: Reader.read_string(reader)
 
-  def parse("brigadier:string", %{"type" => "greedy"}, reader, _source),
+  def parse("minecraft:greedy_string", _props, reader, _source),
     do: {Reader.remaining(reader), Reader.set_cursor(reader, reader.size)}
 
   def parse("minecraft:entity", props, reader, source) do
     {selector, after_selector} = Selector.parse(reader, allow_selectors?(source))
-    single = props["amount"] == "single"
-    players_only = props["type"] == "players"
+    single = props["single_result"]
+    players_only = props["players_only"]
     at_input_start = Reader.set_cursor(after_selector, 0)
 
     cond do

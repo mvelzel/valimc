@@ -205,8 +205,8 @@ public class WardenOracle {
       MobAiOracle.box(8, 65, 0, 12, 65, 8, stone));
     cases.add(run(level, "warden_walls", egg, List.of(), maze, List.of(warden(-2.5, 64, .5, 487L)),
       List.of(stand(10.5, 66, 4.5, "survival")), List.of(new MobAiOracle.Hit(5, 0, 0, 1.0F)), 500));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

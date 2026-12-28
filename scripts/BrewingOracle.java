@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Brewing as 26.3's data gives it (VMC-034o). `facts OUT` writes the
+ * Brewing as vanilla's data gives it (VMC-034o). `facts OUT` writes the
  * uses and speed of each brewing fuel. `tick OUT` runs
  * `BrewingStandBlockEntity.serverTick` over scripts of slot sets and ticks:
  * after each step its slots, times, ingredient, `has_bottle_*` states, drops
@@ -57,7 +57,7 @@ public class BrewingOracle {
     return out;
   }
 
-  /** A context provider that 26.3's data gives as a plain number. */
+  /** A context provider that vanilla's data gives as a plain number. */
   static JsonElement constant(String kind, String key) throws Exception {
     var path = Identifier.parse(key).withPath(p -> kind + "/" + p + ".json");
     try (var reader = resources.getResourceOrThrow(path).openAsReader()) {
@@ -69,8 +69,8 @@ public class BrewingOracle {
 
   static JsonObject facts() throws Exception {
     var out = new JsonObject();
-    out.addProperty("version", "26.3"); out.addProperty("data_version", 5023);
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    out.addProperty("version", Pin.VERSION); out.addProperty("data_version", Pin.DATA_VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     var fuels = new JsonArray();
     var ops = lookup.createSerializationContext(JsonOps.INSTANCE);
     for (var item : BuiltInRegistries.ITEM) {
@@ -93,7 +93,7 @@ public class BrewingOracle {
   }
   static class World extends net.minecraft.server.level.ServerLevel {
     Server server; BlockState state; List<ItemStack> drops; List<Integer> events; RegistryAccess access;
-    private World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private World() { super(null, null, null, null, null, null, List.of(), false); }
     public net.minecraft.server.MinecraftServer getServer() { return server; }
     public net.minecraft.util.RandomSource getRandom() { return server.random; }
     public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS; }

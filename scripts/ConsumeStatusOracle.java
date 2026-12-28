@@ -54,7 +54,7 @@ public class ConsumeStatusOracle {
       var fact=new JsonObject();fact.addProperty("item",name);fact.addProperty("item_id",BuiltInRegistries.ITEM.getId(item));fact.add("callbacks",callbacks);facts.add(fact);
     }
     for(float probability:new float[]{0,.3f,.8f,1})observe(rows,body,"synthetic_empty",ItemStack.EMPTY,new ApplyStatusEffectsConsumeEffect(List.of(),probability));
-    var metadata=new JsonObject();metadata.addProperty("version","26.3");metadata.addProperty("protocol",777);metadata.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");metadata.add("items",facts);
+    var metadata=new JsonObject();metadata.addProperty("version",Pin.VERSION);metadata.addProperty("protocol",Pin.PROTOCOL);metadata.addProperty("server_sha1",Pin.SERVER_SHA1);metadata.add("items",facts);
     var teleports=new JsonArray();
     for(var item:BuiltInRegistries.ITEM){
       var consumable=new ItemStack(item).get(DataComponents.CONSUMABLE);if(consumable==null)continue;

@@ -3,7 +3,10 @@ alias Valimc.Protocol.Data
 alias Valimc.World.Chunk
 [input, output] = System.argv()
 raw = JSON.decode!(File.read!(input))
-true = raw["version"] == "26.3" and raw["protocol"] == 777 and raw["block_entity_type"] == 1
+
+true =
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["protocol"] == Valimc.Data.Version.protocol() and raw["block_entity_type"] == 1
 
 for row <- raw["cases"] do
   position = List.to_tuple(row["position"])
@@ -14,12 +17,13 @@ for row <- raw["cases"] do
   true = Base.encode16(IO.iodata_to_binary(payload), case: :lower) == row["update_hex"]
 end
 
-facts = JSON.decode!(File.read!("priv/protocol/chest_states.json"))
-block = hd(facts["single_states"])
+block = Valimc.Data.Blocks.default_state("chest")
 # A chunk of copper chests (VMC-032c4) lists them as chests too, so a client
 # that reconnects renders them.
 coppers =
-  for row <- facts["states"], row["part"] == "single", row["block"] != "chest", do: row["state"]
+  for state <- Enum.sort(Valimc.Blocks.Chest.single_states()),
+      Valimc.Blocks.Chest.states()[state]["block"] != "chest",
+      do: state
 
 copper_positions =
   for {state, i} <- Enum.with_index(coppers), do: {{32 + rem(i, 16), 70 + div(i, 16), 48}, state}

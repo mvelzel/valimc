@@ -78,7 +78,7 @@ defmodule Valimc.World.Dimension do
 
   @doc """
   Where `dimension` keeps its files in the world folder `base`: the overworld
-  at `base` itself, the others under `dimensions/minecraft/<name>` as 26.3's
+  at `base` itself, the others under `dimensions/minecraft/<name>` as vanilla's
   `DimensionType.getStorageFolder` lays them out.
   """
   def storage(nil, _dimension), do: nil

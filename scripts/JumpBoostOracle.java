@@ -51,8 +51,8 @@ public class JumpBoostOracle {
       MobEffects.JUMP_BOOST.value().removeAttributeModifiers(body.attributes);
       row.addProperty("removed_safe",safe.getValue());rows.add(row);
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);
-    out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",rows);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",rows);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+rows.size()+" native Jump Boost attributes/removal, "+rows.size()*40+" fall calculations; live motion/packets excluded.");
   }

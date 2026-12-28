@@ -538,18 +538,15 @@ fn dump_column<'a>(
     Ok((be_u16(env, &states), be_u16(env, &biomes)).encode(env))
 }
 
-/// The biome registry id at a block as `Level.getBiome` reads it (vanilla's
-/// fuzzed zoom with the hashed seed), or nil when the quart it picks lies
+/// The biome registry id at a block as `Level.getBiome` reads it, or nil
 /// outside the region (VMC-072b).
 #[rustler::nif]
 fn region_biome(
     region: ResourceArc<Region>,
-    zoom_seed: i64,
     position: (i32, i32, i32),
     default_biome: u16,
 ) -> Result<Option<u16>, Atom> {
-    let quart = valimc_core::worldgen::surface::zoom(zoom_seed, position.0, position.1, position.2);
-    with_store(&region, |store| Ok(store.noise_biome(quart, default_biome)))
+    with_store(&region, |store| Ok(store.biome(position, default_biome)))
 }
 
 /// Sky and block light at each position (`{sky, block}`), nil where the

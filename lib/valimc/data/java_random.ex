@@ -22,6 +22,9 @@ defmodule Valimc.Data.JavaRandom do
     {seed >>> (48 - bits), seed}
   end
 
+  @doc "`nextInt()`: 32 bits without their sign, `{value, random}`."
+  def next_int(random), do: next(random, 32)
+
   @doc "`nextInt(bound)`: `{value, random}`."
   def next_int(random, bound) when bound > 0 do
     if (bound &&& bound - 1) == 0 do

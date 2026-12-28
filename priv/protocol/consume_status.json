@@ -1,11 +1,11 @@
 {
-  "version": "26.3",
-  "protocol": 777,
-  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "version": "26.4.1",
+  "protocol": 779,
+  "server_sha1": "20079a472e74225dc17f924ae69eb7710b372f58",
   "items": [
     {
       "item": "minecraft:golden_apple",
-      "item_id": 1100,
+      "item_id": 1123,
       "callbacks": [
         {
           "probability": 1.0,
@@ -36,7 +36,7 @@
     },
     {
       "item": "minecraft:enchanted_golden_apple",
-      "item_id": 1101,
+      "item_id": 1124,
       "callbacks": [
         {
           "probability": 1.0,
@@ -87,7 +87,7 @@
     },
     {
       "item": "minecraft:pufferfish",
-      "item_id": 1193,
+      "item_id": 1217,
       "callbacks": [
         {
           "probability": 1.0,
@@ -128,7 +128,7 @@
     },
     {
       "item": "minecraft:chicken",
-      "item_id": 1262,
+      "item_id": 1286,
       "callbacks": [
         {
           "probability": 0.30000001192092896,
@@ -149,7 +149,7 @@
     },
     {
       "item": "minecraft:rotten_flesh",
-      "item_id": 1264,
+      "item_id": 1288,
       "callbacks": [
         {
           "probability": 0.800000011920929,
@@ -170,7 +170,7 @@
     },
     {
       "item": "minecraft:spider_eye",
-      "item_id": 1272,
+      "item_id": 1296,
       "callbacks": [
         {
           "probability": 1.0,
@@ -191,7 +191,7 @@
     },
     {
       "item": "minecraft:poisonous_potato",
-      "item_id": 1381,
+      "item_id": 1406,
       "callbacks": [
         {
           "probability": 0.6000000238418579,
@@ -214,7 +214,7 @@
   "teleports": [
     {
       "item": "minecraft:chorus_fruit",
-      "item_id": 1434,
+      "item_id": 1459,
       "diameter": 16.0,
       "trail": true
     }

@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * What a block gives as an item and an item as a block (VMC-005d), from pinned 26.3.
+ * What a block gives as an item and an item as a block (VMC-005d), from the pinned version.
  *
  * - `facts OUT`: every state's `getCloneItemStack` with the block entity it creates:
  *   runs `[first, last, item or null, block_state component or null]`. A decorated
@@ -40,7 +40,7 @@ public class BlockDataOracle {
     SignOracle.unsafe = (sun.misc.Unsafe) f.get(null);
     SignOracle.access = access;
     var out = args[0].equals("facts") ? facts() : cases();
-    out.addProperty("version", "26.3");
+    out.addProperty("version", Pin.VERSION);
     Files.writeString(Path.of(args[1]), new GsonBuilder().serializeNulls().create().toJson(out) + "\n");
   }
 

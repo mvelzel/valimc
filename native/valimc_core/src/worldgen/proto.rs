@@ -6,9 +6,9 @@
 //! so they cannot be recomputed from the blocks), post-processing marks,
 //! scheduled ticks, block entity positions and created block entities.
 //!
-//! Layout (big-endian), version 7: version, chunk x and z, the dimension's
+//! Layout (big-endian), version 8: version, chunk x and z, the dimension's
 //! bottom Y and height, the column image's length and the image (the
-//! dimension's sections of states, then of biome registry ids), 6 × 256
+//! dimension's sections of states, then of its blocks' biome registry ids), 6 × 256
 //! heightmap heights above the bottom, then counted lists of marks, block
 //! ticks, fluid ticks, block entity positions, created block entities (with
 //! an end gateway's exit and a template's NBT as a four-byte-length string)
@@ -25,7 +25,7 @@ use super::region::{BlockEntityData, Entity, HEIGHT, ProtoChunk, SpawnStructure}
 use crate::column::{Column, image_of_cells};
 use crate::section::{VOLUME, index as section_index};
 
-const VERSION: u8 = 7;
+const VERSION: u8 = 8;
 
 /// The binary form of `chunk`.
 pub fn encode(chunk: &ProtoChunk) -> Vec<u8> {
@@ -41,8 +41,7 @@ pub fn encode(chunk: &ProtoChunk) -> Vec<u8> {
             }
         }
     }
-    let mut biomes = chunk.biomes.chunks(64);
-    let image = image_of_cells(cells.chunks(VOLUME), Some(&mut biomes));
+    let image = image_of_cells(cells.chunks(VOLUME), Some(&chunk.biomes));
 
     let mut out = Vec::with_capacity(image.len() + 4096);
     out.push(VERSION);
@@ -279,11 +278,7 @@ pub fn decode(bytes: &[u8], table: &BlockTable) -> Result<ProtoChunk, String> {
     if !valid || column.sections.len() != sections {
         return Err("a proto chunk state outside the registry".into());
     }
-    let section_biomes = column.biomes.ok_or("a proto chunk without biomes")?;
-    let mut biomes = Vec::with_capacity(sections * 64);
-    for section in section_biomes.iter() {
-        biomes.extend((0..64).map(|i| section.get(i)));
-    }
+    let biomes = column.biomes.ok_or("a proto chunk without biomes")?;
     let mut non_air = [0u16; super::region::MAX_SECTIONS];
     for column in 0..256 {
         for y in 0..rows {
@@ -391,7 +386,7 @@ pub fn decode(bytes: &[u8], table: &BlockTable) -> Result<ProtoChunk, String> {
         min_y,
         height,
         blocks,
-        biomes: Arc::new(biomes),
+        biomes,
         heightmaps,
         non_air,
         marks,

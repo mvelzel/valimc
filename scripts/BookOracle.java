@@ -30,7 +30,7 @@ import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.phys.*;
 
 /**
- * Books and item text (VMC-051b), from pinned 26.3. `cases OUT`; stacks are
+ * Books and item text (VMC-051b), from the pinned version. `cases OUT`; stacks are
  * their network form and texts network NBT, both in hex.
  *
  * - `texts`: components as the codec reads them, some malformed: whether it
@@ -59,7 +59,7 @@ public class BookOracle {
     var lookup=MiningToolOracle.initialize();
     access=NetworkRegistries.load(lookup);ops=access.createSerializationContext(NbtOps.INSTANCE);
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);unsafe=(sun.misc.Unsafe)f.get(null);
-    var out=new JsonObject();out.addProperty("version","26.3");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);
     texts(out);books(out);edits(out);resolved(out);grids(out,lookup);
     Files.writeString(Path.of(args[1]),new Gson().toJson(out)+"\n");
   }

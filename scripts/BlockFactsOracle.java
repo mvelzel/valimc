@@ -218,7 +218,7 @@ public class BlockFactsOracle {
   /** A level that holds one block at every position and records base block removal. */
   static class Probe extends ServerLevel {
     BlockState block,replacement;FluidState fluid;int flags,calls;DamageSources sources;RandomSource random;
-    private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private Probe(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos position){return block;}
     public FluidState getFluidState(BlockPos position){return fluid;}
     public boolean setBlock(BlockPos position,BlockState state,int flags){replacement=state;this.flags=flags;calls++;return true;}
@@ -244,6 +244,7 @@ public class BlockFactsOracle {
     public Level level(){return world;}
     public boolean isSuppressingBounce(){return shift;}
     public void playSound(SoundEvent sound,float volume,float pitch){}
+    public boolean isSilent(){return true;}
     public boolean hurtServer(ServerLevel level,DamageSource source,float amount){throw new AssertionError("Unexpected direct damage");}
     public boolean causeFallDamage(double distance,float multiplier,DamageSource source){
       if(call!=null)throw new AssertionError("Multiple fall damage calls");
@@ -445,7 +446,7 @@ public class BlockFactsOracle {
   static Column shape(JsonObject contextual)throws Exception{
     var cache=field(BlockBehaviour.BlockStateBase.class,"cache");
     var maxOffset=BlockBehaviour.class.getDeclaredMethod("getMaxHorizontalOffset");maxOffset.setAccessible(true);
-    var offsetBlocks=Set.of(Blocks.BAMBOO,Blocks.POINTED_DRIPSTONE,Blocks.SULFUR_SPIKE);
+    var offsetBlocks=Set.of(Blocks.BAMBOO,Blocks.POINTED_DRIPSTONE,Blocks.SULFUR_SPIKE,Blocks.ICICLE);
     var column=new Column(COUNT,true);int offsets=0;
     for(int id=0;id<COUNT;id++){
       var state=STATES[id];var cached=cache.get(state);
@@ -459,7 +460,7 @@ public class BlockFactsOracle {
         throw new AssertionError("Unclassified contextual shape "+state);
       column.set(id,value);
     }
-    if(offsets!=52)throw new AssertionError("Wrong position-offset state coverage");
+    if(offsets!=92)throw new AssertionError("Wrong position-offset state coverage");
     contextual.add("scaffolding_stable",geometry(scaffoldingField("SHAPE_STABLE")));
     contextual.add("scaffolding_unstable_bottom",geometry(scaffoldingField("SHAPE_UNSTABLE_BOTTOM")));
     contextual.addProperty("scaffolding_below_height",scaffoldingField("SHAPE_BELOW_BLOCK").max(Axis.Y));
@@ -487,7 +488,7 @@ public class BlockFactsOracle {
     var probe=probe(Probe.class);var column=new Column(COUNT,true);
     for(int id=0;id<COUNT;id++){
       var fluid=STATES[id].getFluidState();var type=fluid.getType();
-      int kind=fluid.isEmpty()?0:(type==Fluids.WATER||type==Fluids.FLOWING_WATER)?1:(type==Fluids.LAVA||type==Fluids.FLOWING_LAVA)?2:-1;
+      int kind=fluid.isEmpty()?0:type==Fluids.WATER?1:type==Fluids.LAVA?2:-1;
       if(kind<0)throw new AssertionError("Unknown native fluid "+type);
       int replacement=Block.getId(fluid.createLegacyBlock());
       for(boolean moving:new boolean[]{false,true}){
@@ -496,7 +497,7 @@ public class BlockFactsOracle {
           throw new AssertionError("Native base removal "+STATES[id]);
       }
       var f=new JsonObject();f.addProperty("kind",kind);f.addProperty("amount",fluid.getAmount());f.addProperty("height",(double)fluid.getOwnHeight());
-      f.addProperty("source",fluid.isSource());f.addProperty("falling",fluid.hasProperty(FlowingFluid.FALLING)&&fluid.getValue(FlowingFluid.FALLING));
+      f.addProperty("source",fluid.isSource());f.addProperty("falling",fluid.isFalling());
       f.addProperty("replacement",replacement);column.set(id,f);
     }
     return column;

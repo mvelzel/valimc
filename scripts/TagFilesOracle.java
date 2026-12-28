@@ -20,7 +20,7 @@ public class TagFilesOracle {
   static final List<String> SERVER_ONLY=List.of("villager_trade","worldgen/feature","worldgen/structure");
 
   static void write(Path path,TreeMap<String,TreeMap<String,JsonArray>> registries,TreeMap<String,JsonArray> entries)throws Exception{
-    var text=new StringBuilder("{\"version\":\"26.3\",\n\"data_version\":5023,\n\"server_sha1\":\"33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c\",\n\"tags\":{");
+    var text=new StringBuilder("{\"version\":\""+Pin.VERSION+"\",\n\"data_version\":"+Pin.DATA_VERSION+",\n\"server_sha1\":\""+Pin.SERVER_SHA1+"\",\n\"tags\":{");
     String next="\n";
     for(var registry:registries.entrySet()){
       text.append(next).append(new JsonPrimitive(registry.getKey())).append(":{");next=",\n";

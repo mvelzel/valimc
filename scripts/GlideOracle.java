@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public class GlideOracle {
   static class Level extends ServerLevel {
-    private Level() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    private Level() { super(null,null,null,null,null,null, List.of(),false); }
     public FluidState getFluidState(BlockPos p) { return Fluids.EMPTY.defaultFluidState(); }
   }
 

@@ -1,6 +1,6 @@
 defmodule Valimc.Storage.Anvil.Export do
   @moduledoc """
-  Export a ValiMC world to vanilla 26.3 Anvil files (VMC-021e3).
+  Export a ValiMC world to vanilla Anvil files (VMC-021e3).
 
   Every chunk a region of the overworld, the Nether or the End holds beyond
   untouched terrain (stored columns, edits, containers, items, preserved

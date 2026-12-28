@@ -1,7 +1,9 @@
 //! Vanilla's block predicates (`levelgen.blockpredicates`) and rule tests
-//! (`structure.templatesystem`), as 26.3's codecs write them.
+//! (`structure.templatesystem`), as vanilla's codecs write them.
 
-use super::blocks::{BlockSet, BlockTable, REPLACEABLE, SOLID, STURDY};
+use super::blocks::{
+    BlockSet, BlockTable, FLUID_EMPTY, Heightmap, REPLACEABLE, SOLID, STURDY, is_source,
+};
 use super::feature::Decoration;
 use super::json::Json;
 use super::providers::GenContext;
@@ -45,6 +47,7 @@ pub enum BlockPredicate {
     AnyOf(Vec<BlockPredicate>),
     MatchingBlocks([i32; 3], BlockSet),
     MatchingFluids([i32; 3], Vec<u8>),
+    BelowHeightmap(Heightmap),
     /// By their ids, which whoever has the biomes puts in place of the names.
     MatchingBiomes(Vec<u16>),
     Replaceable([i32; 3]),
@@ -87,8 +90,11 @@ impl BlockPredicate {
                 },
             ),
             "minecraft:matching_fluids" => {
-                BlockPredicate::MatchingFluids(off()?, table.fluid_set(json.field("fluids")?)?)
+                BlockPredicate::MatchingFluids(off()?, matching_fluids(json, table)?)
             }
+            "minecraft:below_heightmap" => BlockPredicate::BelowHeightmap(Heightmap::parse(
+                json.field("heightmap")?.as_str()?,
+            )?),
             "minecraft:matching_biomes" => BlockPredicate::MatchingBiomes(
                 json.field("biomes")?
                     .as_array()?
@@ -142,6 +148,7 @@ impl BlockPredicate {
             BlockPredicate::MatchingFluids(o, fluids) => {
                 fluids.contains(&table.fluid(place.block(offset(pos, *o))))
             }
+            BlockPredicate::BelowHeightmap(kind) => pos[1] < place.height(*kind, pos[0], pos[2]),
             BlockPredicate::MatchingBiomes(biomes) => biomes.contains(&place.biome(pos)),
             BlockPredicate::WouldSurvive(o, state) => place.survives(*state, offset(pos, *o)),
             BlockPredicate::InsideWorldBounds(o) => place.inside(pos[1] + o[1]),
@@ -166,6 +173,22 @@ impl BlockPredicate {
     }
 }
 
+/// The fluids a `matching_fluids` predicate takes, of its `state` when it asks for one.
+fn matching_fluids(json: &Json, table: &BlockTable) -> Result<Vec<u8>, String> {
+    let mut fluids = table.fluid_set(json.field("fluids")?)?;
+    let Some(state) = json.get("state") else {
+        return Ok(fluids);
+    };
+    for (property, value) in state.entries()? {
+        if property != "source" {
+            return Err(format!("a fluid predicate on {property}"));
+        }
+        let source = value.as_str()? == "true";
+        fluids.retain(|&fluid| fluid != FLUID_EMPTY && is_source(fluid) == source);
+    }
+    Ok(fluids)
+}
+
 /// Where a predicate or a state provider looks: a chunk region being decorated, or a
 /// running world.
 pub trait Place {
@@ -176,6 +199,8 @@ pub trait Place {
     fn unobstructed(&mut self, pos: [i32; 3]) -> bool;
     /// Whether height `y` is one the world has.
     fn inside(&self, y: i32) -> bool;
+    /// The first free height of a column by a heightmap.
+    fn height(&mut self, kind: Heightmap, x: i32, z: i32) -> i32;
     /// What vertical anchors go by.
     fn heights(&self) -> GenContext;
 }
@@ -196,6 +221,9 @@ impl Place for (&Decoration, &mut Region<'_>) {
     }
     fn inside(&self, y: i32) -> bool {
         !self.1.is_outside_build_height(y)
+    }
+    fn height(&mut self, kind: Heightmap, x: i32, z: i32) -> i32 {
+        self.1.height_at(kind, x, z)
     }
     fn heights(&self) -> GenContext {
         self.0.context()

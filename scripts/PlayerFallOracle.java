@@ -20,9 +20,14 @@ import net.minecraft.world.phys.Vec3;
 public class PlayerFallOracle {
   private static class ProbeLevel extends ServerLevel {
     DamageSources sources;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public void gameEvent(Holder<GameEvent> event,Vec3 position,GameEvent.Context context){}
     public DamageSources damageSources(){return sources;}
+  }
+  /** The fluids the probe stands in, by what they make of its fall. */
+  private static class Fluids extends EntityFluidInteraction {
+    float multiplier;
+    @Override public float getFallDistanceMultiplier(){return multiplier;}
   }
   private static class ProbeEntity extends Entity {
     boolean water; ProbeLevel world; Double landed;
@@ -34,7 +39,7 @@ public class PlayerFallOracle {
     public boolean causeFallDamage(double distance,float multiplier,DamageSource source){landed=distance;return false;}
     public boolean isInWater(){return water;}
     public Level level(){return world;}
-    void check(double dy,boolean ground,BlockState state){checkFallDamage(dy,ground,state,BlockPos.ZERO);}
+    void check(double dy,boolean ground,BlockState state){updateFallDistanceAndCheckFallDamage(dy,ground,state,BlockPos.ZERO);}
   }
   private static Field field(Class<?> type,String name)throws Exception{
     var f=type.getDeclaredField(name);f.setAccessible(true);return f;
@@ -44,14 +49,14 @@ public class PlayerFallOracle {
     var unsafe=(sun.misc.Unsafe)field(sun.misc.Unsafe.class,"theUnsafe").get(null);
     var world=(ProbeLevel)unsafe.allocateInstance(ProbeLevel.class);
     world.sources=(DamageSources)unsafe.allocateInstance(DamageSources.class);
-    var position=field(Entity.class,"position");var support=field(Entity.class,"mainSupportingBlockPos");
+    var position=field(Entity.class,"position");var interaction=field(Entity.class,"fluidInteraction");var support=field(Entity.class,"mainSupportingBlockPos");
     var block=Blocks.STONE.defaultBlockState();
     var cases=new JsonArray();
     for(double initial:new double[]{0,.1,2.5,Math.nextUp(2.5),1000})
       for(double dy:new double[]{-64,-2.50000001,-.0784,-.0000000001,-0.0,0,.1,64})
         for(boolean water:new boolean[]{false,true})for(boolean ground:new boolean[]{false,true}){
           var entity=(ProbeEntity)unsafe.allocateInstance(ProbeEntity.class);
-          entity.world=world;entity.water=water;entity.fallDistance=initial;
+          entity.world=world;entity.water=water;var fluids=new Fluids();fluids.multiplier=water?net.minecraft.world.level.material.Fluids.WATER.getFallDistanceMultiplier():1;interaction.set(entity,fluids);entity.fallDistance=initial;
           position.set(entity,Vec3.ZERO);support.set(entity,Optional.empty());
           entity.check(dy,ground,block);
           var c=new JsonObject();c.addProperty("initial",initial);c.addProperty("dy",dy);

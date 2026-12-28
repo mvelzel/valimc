@@ -204,7 +204,7 @@ defmodule Valimc.InventoryPersistenceTest do
 
     assert capture_log(fn ->
              Client.send_packet(client, :handshake, "intention", [
-               Wire.varint(777),
+               Wire.varint(Valimc.protocol_version()),
                Wire.string("localhost"),
                <<25565::16, 2>>
              ])

@@ -157,41 +157,17 @@ defmodule Valimc.World.View do
   end
 
   @doc """
-  The biome registry id at a block as `Level.getBiome` reads it: the world's
-  fuzzed zoom, then the stored biome of that quart (plains for a column
-  without biomes): `{:ok, id}` or `:error` where the quart cannot be read.
+  The biome registry id at a block as `Level.getBiome` reads it (plains for a
+  column without biomes): `{:ok, id}` or `:error` where it cannot be read.
   """
   def biome(%__MODULE__{supplied: nil} = view, {x, y, z}) do
-    {zoom_seed, _} =
-      Valimc.World.Spec.client_info(Valimc.World.Spec.current(), view.dimension)
-
-    {:ok, quart} = Native.biome_zoom(zoom_seed, x, y, z)
-    quart_biome(view, quart)
+    case entry(view, {chunk(x), chunk(z)}) do
+      :unavailable -> :error
+      snapshot -> {:ok, Native.snapshot_biome(snapshot, x, y, z) || Valimc.World.Climate.plains()}
+    end
   end
 
   def biome(_view, _position), do: :error
-
-  @doc "`biome/2` without the zoom (`BiomeManager.getNoiseBiomeAtPosition`)."
-  def plain_biome(%__MODULE__{supplied: nil} = view, {x, y, z}),
-    do: quart_biome(view, {bsr(floor(x), 2), bsr(floor(y), 2), bsr(floor(z), 2)})
-
-  def plain_biome(_view, _position), do: :error
-
-  defp quart_biome(view, {qx, qy, qz}) do
-    case entry(view, {bsr(qx, 2), bsr(qz, 2)}) do
-      :unavailable ->
-        :error
-
-      snapshot ->
-        case Native.snapshot_biome(snapshot, qx, qy, qz) do
-          nil ->
-            {:ok, Valimc.World.Climate.plains()}
-
-          id ->
-            {:ok, id}
-        end
-    end
-  end
 
   @doc "The state at a position, or nil where it cannot be read."
   def block(view, position) do

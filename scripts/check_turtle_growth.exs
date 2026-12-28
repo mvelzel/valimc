@@ -28,7 +28,6 @@ level = fn drops ->
     border: nil,
     knots: [],
     wet: false,
-    zoom_seed: 0,
     tops: nil,
     no_chunks: true
   }

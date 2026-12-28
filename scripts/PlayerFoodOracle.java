@@ -22,7 +22,7 @@ import com.mojang.serialization.Lifecycle;
 public class PlayerFoodOracle {
   private static class ProbeLevel extends ServerLevel {
     Difficulty difficulty; GameRules rules;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0,null,false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, null,false);}
     public Difficulty getDifficulty(){return difficulty;}
     public GameRules getGameRules(){return rules;}
   }

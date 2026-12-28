@@ -7,7 +7,7 @@ defmodule Valimc.ChestConnectionTest do
   alias Valimc.Protocol.{ItemStack, ItemTypes, Wire}
   alias Valimc.World.Containers
   alias Valimc.TestClient, as: Client
-  @chest hd(JSON.decode!(File.read!("priv/protocol/chest_states.json"))["single_states"])
+  @chest Valimc.Data.Blocks.state("chest", %{"waterlogged" => "true"})
 
   setup do
     nonce = System.unique_integer([:positive])

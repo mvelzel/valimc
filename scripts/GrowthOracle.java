@@ -35,9 +35,9 @@ import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickPriority;
 
 /**
- * Plants that grow and the tools that till (VMC-039a, VMC-039b, VMC-039c), from pinned 26.3, and frosted ice (VMC-037q). Six modes:
+ * Plants that grow and the tools that till (VMC-039a, VMC-039b, VMC-039c), from the pinned version, and frosted ice (VMC-037q). Six modes:
  *
- * - `facts OUT`: the tree growers (`TreeGrower.GROWERS`: per grower its weighted tree, mega
+ * - `facts OUT`: the tree growers (`TreeGrower`'s constants: per grower its weighted tree, mega
  *   tree and flower tree features and `getMinimumHeight`), each `SaplingBlock`'s grower and the
  *   azaleas', and the states a grass block or mycelium (`SpreadingSnowyBlock.canStayAlive`) and
  *   nylium (`canBeNylium`) die under, as runs of state ids; per biome its bone meal features, per
@@ -103,7 +103,7 @@ public class GrowthOracle {
     net.minecraft.world.attribute.EnvironmentAttributeSystem env;
     @Override public net.minecraft.world.attribute.EnvironmentAttributeSystem environmentAttributes(){return env;}
     JsonArray writes=new JsonArray(),events=new JsonArray();
-    private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private Probe(){super(null,null,null,null,null,null, List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
     @Override public FluidState getFluidState(BlockPos pos){return cell(pos).getFluidState();}
@@ -231,23 +231,26 @@ public class GrowthOracle {
   static void facts(String out)throws Exception{
     var probe=probe(0);
     var growers=new TreeMap<String,JsonObject>();
-    var all=(Map<String,TreeGrower>)field(null,TreeGrower.class,"GROWERS");
-    for(var grower:all.values()){
+    // A grower has no name of its own but its constant's.
+    var named=new IdentityHashMap<TreeGrower,String>();
+    for(var constant:TreeGrower.class.getFields())if(constant.getType()==TreeGrower.class)
+      named.put((TreeGrower)constant.get(null),constant.getName().toLowerCase(Locale.ROOT));
+    for(var grower:named.keySet()){
       var json=new JsonObject();
       json.add("trees",weighted(field(grower,TreeGrower.class,"trees")));
       json.add("mega",weighted(field(grower,TreeGrower.class,"megaTrees")));
       json.add("flowers",weighted(field(grower,TreeGrower.class,"flowerTrees")));
       json.addProperty("min_height",grower.getMinimumHeight(probe).orElse(0));
-      growers.put((String)field(grower,TreeGrower.class,"name"),json);
+      growers.put(named.get(grower),json);
     }
     var saplings=new TreeMap<String,String>();
     for(var block:BuiltInRegistries.BLOCK)if(block instanceof SaplingBlock){
       var grower=(TreeGrower)field(block,SaplingBlock.class,"treeGrower");
-      saplings.put(BuiltInRegistries.BLOCK.getKey(block).getPath(),(String)field(grower,TreeGrower.class,"name"));
+      saplings.put(BuiltInRegistries.BLOCK.getKey(block).getPath(),named.get(grower));
     }
     var azaleas=new JsonObject();
     for(var block:new Block[]{Blocks.AZALEA,Blocks.FLOWERING_AZALEA})
-      azaleas.addProperty(BuiltInRegistries.BLOCK.getKey(block).getPath(),(String)field(TreeGrower.AZALEA,TreeGrower.class,"name"));
+      azaleas.addProperty(BuiltInRegistries.BLOCK.getKey(block).getPath(),named.get(TreeGrower.AZALEA));
     // The states a grass block (or mycelium) and nylium die under: `canStayAlive` and `canBeNylium`
     // read only the cell above, the same for each of their states.
     var smothers=new JsonObject();

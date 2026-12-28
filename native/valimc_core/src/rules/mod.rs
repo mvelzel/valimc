@@ -921,7 +921,7 @@ impl Rules {
                 pos[2] + tick.offset[2],
             ];
             if tick.fluid {
-                access.schedule_fluid_tick(tick_pos, tick.id as u8, tick.delay);
+                access.schedule_fluid_tick(tick_pos, fluid::source_kind(tick.id as u8), tick.delay);
             } else {
                 access.schedule_block_tick(tick_pos, tick.id, tick.delay);
             }

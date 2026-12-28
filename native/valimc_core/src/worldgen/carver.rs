@@ -157,36 +157,10 @@ impl CarvingMask {
         !self.bits.contains(&true)
     }
 
-    /// `visit`: each run of set bits, column by column in index order, as
-    /// (x, z, bottom y, top y).
-    pub fn segments(&self) -> Vec<(i32, i32, i32, i32)> {
-        let mut out = Vec::new();
-        let n = self.bits.len();
-        let mut i = 0;
-        while i < n {
-            if !self.bits[i] {
-                i += 1;
-                continue;
-            }
-            let start = i;
-            while i < n && self.bits[i] {
-                i += 1;
-            }
-            let end = i - 1;
-            let h = self.height as usize;
-            for column in start / h..=end / h {
-                let base = column * h;
-                let bottom = (start.max(base) - base) as i32 + self.min_y;
-                let top = (end - base).min(h - 1) as i32 + self.min_y;
-                out.push((
-                    ((column >> 4) & 15) as i32,
-                    (column & 15) as i32,
-                    bottom,
-                    top,
-                ));
-            }
-        }
-        out
+    /// Whether the block at a place of the chunk and a height is carved.
+    pub fn is_carved(&self, x: i32, y: i32, z: i32) -> bool {
+        (self.min_y..=self.max_y).contains(&y)
+            && self.bits[(y - self.min_y + (z + (x << 4)) * self.height) as usize]
     }
 }
 
@@ -520,15 +494,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mask_segments_run_across_columns() {
-        let mut mask = CarvingMask::new(0, 3);
-        mask.set(0, 2, 0);
-        mask.set(0, 3, 0);
-        mask.set(0, 0, 1);
-        mask.set(0, 2, 1);
-        assert_eq!(
-            mask.segments(),
-            vec![(0, 0, 2, 3), (0, 1, 0, 0), (0, 1, 2, 2)]
-        );
+    fn a_mask_holds_what_was_set_within_its_heights() {
+        let mut mask = CarvingMask::new(-3, 3);
+        assert!(mask.is_empty());
+        mask.set(0, 2, 15);
+        mask.set(15, -3, 0);
+        let carved: Vec<_> = (0..16 * 16 * 11)
+            .map(|i| (i / 11 / 16, i % 11 - 5, i / 11 % 16))
+            .filter(|&(x, y, z)| mask.is_carved(x, y, z))
+            .collect();
+        assert_eq!(carved, vec![(0, 2, 15), (15, -3, 0)]);
     }
 }

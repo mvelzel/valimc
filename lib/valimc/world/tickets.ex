@@ -1,6 +1,6 @@
 defmodule Valimc.World.Tickets do
   @moduledoc """
-  A region owner's chunk tickets (VMC-077e), after vanilla 26.3's `TicketType`.
+  A region owner's chunk tickets (VMC-077e), after vanilla's `TicketType`.
 
   Each holder (a process) holds at most one ticket of each type over chunks of the
   region. A ticket with a timeout lasts that many game ticks; one without lasts

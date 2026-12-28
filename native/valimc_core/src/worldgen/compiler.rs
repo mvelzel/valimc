@@ -32,17 +32,20 @@ use super::random::{Positional, Random};
 use super::region::{Area, ProtoChunk, Region, SpawnStructure};
 use super::sampler::{Context, Field, GradientKind, Sampler, SplineNode};
 use super::starts::{Around, StartTable};
+use super::structure::corners::CornerSamplers;
 use super::structure::place::{Ctx, Placer, place_in_chunk, visit_order, writable_area};
 use super::structure::{
     ClimateBiomes, DECORATION_STEPS, Heights, Start, StructureDef, StructureEnv, StructureRegistry,
 };
 use super::surface::{
-    self, Biomes, ChunkBlocks, MaterialRegistry, MaterialRules, MaterialSystem, Rule, SurfaceEnv,
-    SurfaceInput, Terracotta,
+    self, BiomeSet, Biomes, ExtendedBiomes, MaterialRegistry, MaterialRules, MaterialSystem, Rule,
+    SurfaceEnv, SurfaceInput, Terracotta,
 };
 use super::template::Templates;
-use super::terrain::{self, Aquifer, AquiferSamplers, FilledChunk, TerrainBlocks};
+use super::terrain::{Aquifer, AquiferSamplers, FilledChunk, NoiseTerrain, TerrainBlocks};
+use super::upscale::Upscale;
 use super::volume::Volume;
+use super::zoom::{biome_zoom_seed, block_biomes};
 use crate::column::{
     Column, HEIGHT as COLUMN_HEIGHT, MIN_Y as COLUMN_MIN_Y, SECTIONS as COLUMN_SECTIONS,
 };
@@ -50,7 +53,7 @@ use crate::facts::StateFacts;
 use crate::rules::Rules;
 use crate::rules::shapes::Shapes;
 use crate::rules::support::Support;
-use crate::section::{Biomes as SectionBiomes, Storage, index as section_index};
+use crate::section::{Storage, index as section_index};
 
 /// Noise settings: vertical bounds, random algorithm and the named functions
 /// of the noise router and aquifers.
@@ -59,8 +62,7 @@ pub struct Settings {
     pub min_y: i32,
     pub height: i32,
     pub sea_level: i32,
-    /// Global state ids.
-    pub default_block: u16,
+    /// A global state id.
     pub default_fluid: u16,
     pub legacy_random_source: bool,
     pub router: Vec<(String, Df)>,
@@ -74,12 +76,14 @@ pub struct Settings {
 #[derive(Clone, Debug, Default)]
 pub struct BlockFacts {
     pub air: u16,
+    pub stone: u16,
     pub water: u16,
     pub lava: u16,
     pub terracotta: Terracotta,
     pub snow_block: u16,
     pub packed_ice: u16,
-    /// Per state: bit 0 air, bit 1 contains a fluid, bit 2 a water block.
+    /// Per state: bit 0 air, bit 1 contains a fluid, bit 2 a water block,
+    /// bit 3 what carvers leave, bit 4 dirt.
     pub flags: Vec<u8>,
 }
 
@@ -313,6 +317,7 @@ impl Registry {
         }
         registry.blocks = BlockFacts {
             air: state(blocks.field("air")?)?,
+            stone: state(blocks.field("stone")?)?,
             water: state(blocks.field("water")?)?,
             lava: state(blocks.field("lava")?)?,
             terracotta: std::array::from_fn(|i| state(&terracotta[i]).unwrap_or(0)),
@@ -395,7 +400,6 @@ impl Registry {
                 min_y: noise.field("min_y")?.as_i32()?,
                 height: noise.field("height")?.as_i32()?,
                 sea_level: json.field("sea_level")?.as_i32()?,
-                default_block: state(json.field("default_block")?)?,
                 default_fluid: state(json.field("default_fluid")?)?,
                 legacy_random_source: json.field("legacy_random_source")?.as_bool()?,
                 router: named_functions(Some(json.field("noise_router")?))?,
@@ -598,8 +602,8 @@ pub struct SeedContext {
     structure_envs: Mutex<HashMap<BiomeSource, Arc<StructureEnv>>>,
     /// Decorations of fixed biome sources by biome (VMC-028b), derived once.
     fixed_decorations: Mutex<HashMap<u16, Arc<Decoration>>>,
-    /// Chunk biomes by biome source and chunk: each chunk's surface needs its
-    /// 3 × 3 chunks' biomes, so neighbouring chunks share them.
+    /// Noise biomes by biome source and chunk: those of a chunk's blocks need
+    /// its 3 × 3 chunks', so neighbouring chunks share them.
     chunk_biomes: Mutex<HashMap<ChunkKey, Arc<Vec<u16>>>>,
     /// Carver biomes by biome source and chunk (each chunk's carvers look at
     /// the 17 × 17 around it).
@@ -623,7 +627,7 @@ impl std::ops::Deref for Worldgen {
     }
 }
 
-/// Chunks whose biomes the context keeps (about 3 KB each).
+/// Chunks whose noise biomes the context keeps (about 3 KB each).
 const CHUNK_BIOME_CACHE_LIMIT: usize = 8192;
 /// A fixed biome source's name: this prefix and the biome (VMC-028b).
 pub const FIXED: &str = "fixed:";
@@ -866,14 +870,15 @@ impl Worldgen {
         Ok(ChunkBiomes { biomes, targets })
     }
 
-    /// A chunk's noise terrain (vanilla's `doFill`, without structures):
-    /// final density over the chunk at block resolution, then the aquifer.
+    /// A chunk's noise terrain (vanilla's `NoiseChunk`, without structures):
+    /// final density over the chunk at block resolution, then the aquifer,
+    /// with stone where it is solid.
     pub fn fill_terrain(&mut self, chunk_x: i32, chunk_z: i32) -> Result<FilledChunk, String> {
-        self.terrain(chunk_x, chunk_z, None, false, None)
+        self.terrain((chunk_x, chunk_z), None, false, None)
     }
 
     /// A chunk's terrain as vanilla's `buildTerrain` makes it, without
-    /// structures: the noise fill, the material rule, and with `carve` the
+    /// structures: the noise terrain, the material rule, and with `carve` the
     /// carvers of the 17 × 17 chunks around, all through one noise chunk
     /// context. Biomes come from `biome_source` (a multi-noise preset or
     /// `minecraft:the_end`): chunk biomes each filled from a fresh lookup
@@ -885,7 +890,46 @@ impl Worldgen {
         biome_source: &BiomeSource,
         carve: bool,
     ) -> Result<FilledChunk, String> {
-        self.terrain(chunk_x, chunk_z, Some(biome_source), carve, None)
+        let biomes = self.block_biomes(biome_source, chunk_x, chunk_z)?;
+        self.terrain(
+            (chunk_x, chunk_z),
+            Some((biome_source, &biomes)),
+            carve,
+            None,
+        )
+    }
+
+    /// The biomes of a chunk's blocks as registry ids, per section of the
+    /// dimension from the bottom.
+    pub fn block_biomes(
+        &mut self,
+        biome_source: &BiomeSource,
+        chunk_x: i32,
+        chunk_z: i32,
+    ) -> Result<Vec<Storage>, String> {
+        let (min_y, height) = self.biome_bounds;
+        if let BiomeSource::Fixed(biome) = *biome_source {
+            return Ok(vec![Storage::Single(biome); height as usize / 16]);
+        }
+        // The 3 × 3 chunks' noise biomes, x major.
+        let mut around = Vec::with_capacity(9);
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                around.push(self.cached_chunk_biomes(biome_source, chunk_x + dx, chunk_z + dz)?);
+            }
+        }
+        let (min_quart, quarts) = (min_y >> 2, height >> 2);
+        Ok(block_biomes(
+            biome_zoom_seed(self.seed),
+            (chunk_x, chunk_z),
+            (min_y >> 4, height >> 4),
+            |qx, qy, qz| {
+                let column = ((qx >> 2) - chunk_x + 1) * 3 + (qz >> 2) - chunk_z + 1;
+                let qy = (qy - min_quart).clamp(0, quarts - 1);
+                let cell = (qy >> 2) * 64 + ((qy & 3) * 4 + (qz & 3)) * 4 + (qx & 3);
+                around[column as usize][cell as usize]
+            },
+        ))
     }
 
     fn chunk_volume(&self, chunk_x: i32, chunk_z: i32) -> Result<Volume, String> {
@@ -920,23 +964,25 @@ impl Worldgen {
         Ok(Some((samplers, positional)))
     }
 
+    fn terrain_blocks(&self) -> TerrainBlocks {
+        let b = &self.registry.blocks;
+        TerrainBlocks {
+            air: b.air,
+            water: b.water,
+            lava: b.lava,
+            default_fluid: self.settings.default_fluid,
+        }
+    }
+
     fn terrain(
         &mut self,
-        chunk_x: i32,
-        chunk_z: i32,
-        biome_source: Option<&BiomeSource>,
+        (chunk_x, chunk_z): (i32, i32),
+        surface: Option<(&BiomeSource, &[Storage])>,
         carve: bool,
         beard: Option<Arc<Beardifier>>,
     ) -> Result<FilledChunk, String> {
         let volume = self.chunk_volume(chunk_x, chunk_z)?;
-        let b = &self.registry.blocks;
-        let blocks = TerrainBlocks {
-            air: b.air,
-            water: b.water,
-            lava: b.lava,
-            default_block: self.settings.default_block,
-            default_fluid: self.settings.default_fluid,
-        };
+        let blocks = self.terrain_blocks();
         let mut ctx = Context::cached();
         ctx.beardifier = beard;
         let aquifer_samplers = self.aquifer_samplers()?;
@@ -949,149 +995,126 @@ impl Worldgen {
         );
         let final_density = self.named("router:final_density")?;
         let final_density = self.sampler(&final_density)?;
-        let mut filled = terrain::fill(&mut ctx, &final_density, &mut aquifer, &volume, blocks);
-        let Some(biome_source) = biome_source else {
-            return Ok(filled);
+        let terrain = NoiseTerrain::new(&mut ctx, &final_density, &mut aquifer, volume, blocks.air);
+        let Some((biome_source, biomes)) = surface else {
+            return Ok(terrain.filled(&mut ctx, &mut aquifer, self.registry.blocks.stone));
         };
-
-        // The 3 × 3 chunks' biomes, x major.
-        let mut biomes = Vec::with_capacity(9);
-        for dx in -1..=1 {
-            for dz in -1..=1 {
-                biomes.push(self.cached_chunk_biomes(biome_source, chunk_x + dx, chunk_z + dz)?);
-            }
-        }
-        let point_biomes = self.point_biomes(biome_source)?;
+        let mask = match carve {
+            true => self.carving_mask(biome_source, chunk_x, chunk_z)?,
+            false => None,
+        };
         let system = self.material_system()?;
         let rules = self.material_rules()?;
         let registry = self.registry.clone();
-        let settings = self.settings.clone();
-        let zoom = surface::ChunkZoom::new(
-            surface::biome_zoom_seed(self.seed),
-            chunk_x,
-            chunk_z,
-            settings.min_y,
-            settings.height,
-        );
-        let (min_quart, quart_height) = (self.biome_bounds.0 >> 2, self.biome_bounds.1 >> 2);
-        let chunk_biomes = surface::ZoomedBiomes::new(&zoom, |qx: i32, qy: i32, qz: i32| {
-            let column = &biomes
-                [((qx >> 2) - chunk_x + 1) as usize * 3 + ((qz >> 2) - chunk_z + 1) as usize];
-            let qy = qy.clamp(min_quart, min_quart + quart_height - 1) - min_quart;
-            column[((qy >> 2) * 64 + ((qy & 3) * 4 + (qz & 3)) * 4 + (qx & 3)) as usize]
-        });
-        let biome_at = |x: i32, y: i32, z: i32| chunk_biomes.get(x, y, z);
-        let mut input = SurfaceInput {
+        let (min_y, height) = self.biome_bounds;
+        let biome_at = |x: i32, y: i32, z: i32| {
+            let y = (y - min_y).clamp(0, height - 1) as usize;
+            biomes[y >> 4].get(section_index((x & 15) as usize, y & 15, (z & 15) as usize))
+        };
+        let input = SurfaceInput {
             biomes: &registry.biomes,
             system: &system,
             rules: &rules,
             biome_at: &biome_at,
-            flags: &registry.blocks.flags,
-            min_y: settings.min_y,
-            sea_level: settings.sea_level,
+            blocks: &registry.blocks,
+            extended: ExtendedBiomes {
+                eroded_badlands: registry.biomes.id("minecraft:eroded_badlands")?,
+                frozen_oceans: [
+                    registry.biomes.id("minecraft:frozen_ocean")?,
+                    registry.biomes.id("minecraft:deep_frozen_ocean")?,
+                ],
+            },
+            sea_level: self.settings.sea_level,
         };
-        let flags = &registry.blocks.flags;
-        let mut surface_heights = [settings.min_y; 256];
-        for (column, height) in surface_heights.iter_mut().enumerate() {
-            let tall = settings.height as usize;
-            let mut below = &filled.blocks[column * tall..][..tall];
-            // The air above, sixteen blocks at a time.
-            while let Some((rest, run)) = below.split_last_chunk::<16>()
-                && run.iter().fold(true, |all, &s| all & (s == blocks.air))
-            {
-                below = rest;
-            }
-            if let Some(top) = below.iter().rposition(|&s| flags[s as usize] & 1 == 0) {
-                *height = settings.min_y + top as i32 + 1;
-            }
-        }
-        let mut fluid_updates = std::mem::take(&mut filled.fluid_updates);
-        let mut chunk = ChunkBlocks {
-            blocks: &mut filled.blocks,
-            min_y: settings.min_y,
-            height: settings.height,
-            chunk_x,
-            chunk_z,
-            flags,
-            surface: surface_heights,
-            fluid_updates: &mut fluid_updates,
-        };
-        let frozen = [
-            registry.biomes.id("minecraft:frozen_ocean")?,
-            registry.biomes.id("minecraft:deep_frozen_ocean")?,
-        ];
-        let eroded = registry.biomes.id("minecraft:eroded_badlands")?;
-        let present = surface::BiomeSet::new(&chunk_biomes.present());
-        surface::build_surface(&mut ctx, &input, &mut chunk, &present, frozen, eroded);
+        let present: Vec<u16> = biomes
+            .iter()
+            .flat_map(|section| section.palette().unwrap_or_default())
+            .copied()
+            .collect();
+        Ok(surface::fill_chunk(
+            &mut ctx,
+            &input,
+            &terrain,
+            &mut aquifer,
+            mask.as_ref(),
+            &BiomeSet::new(&present),
+        ))
+    }
 
-        if carve {
-            let context = GenContext {
-                min_y: settings.min_y,
-                height: settings.height,
-                sea_level: settings.sea_level,
-            };
-            let mut mask =
-                CarvingMask::new(settings.min_y + 1, settings.min_y + settings.height - 1 - 7);
-            let mut random = Random::legacy(0);
-            let sources: Vec<(i32, i32)> = (-8..=8)
-                .flat_map(|dx| (-8..=8).map(move |dz| (chunk_x + dx, chunk_z + dz)))
-                .collect();
-            let known: Vec<Option<u16>> = {
-                let cache = self
-                    .carver_biomes
-                    .lock()
-                    .map_err(|_| "carver biomes poisoned")?;
-                sources
-                    .iter()
-                    .map(|&(x, z)| cache.get(&(biome_source.clone(), x, z)).copied())
-                    .collect()
-            };
-            let mut found = Vec::new();
-            let biomes: Vec<u16> = sources
-                .iter()
-                .zip(known)
-                .map(|(&(x, z), known)| {
-                    known.unwrap_or_else(|| {
-                        let biome = point_biomes.biome(x * 4, 0, z * 4);
-                        found.push(((biome_source.clone(), x, z), biome));
-                        biome
-                    })
-                })
-                .collect();
-            if !found.is_empty() {
-                let mut cache = self
-                    .carver_biomes
-                    .lock()
-                    .map_err(|_| "carver biomes poisoned")?;
-                for (key, biome) in found {
-                    bounded_insert(&mut cache, CARVER_BIOME_CACHE_LIMIT, key, biome);
+    /// `NoiseBasedChunkGenerator.createCarvingMask`: what the carvers of the
+    /// 17 × 17 chunks around take of a chunk, if anything.
+    fn carving_mask(
+        &mut self,
+        biome_source: &BiomeSource,
+        chunk_x: i32,
+        chunk_z: i32,
+    ) -> Result<Option<CarvingMask>, String> {
+        let registry = self.registry.clone();
+        let context = GenContext {
+            min_y: self.settings.min_y,
+            height: self.settings.height,
+            sea_level: self.settings.sea_level,
+        };
+        let mut mask = CarvingMask::new(context.min_y + 1, context.min_y + context.height - 1 - 7);
+        let mut random = Random::legacy(0);
+        let sources: Vec<(i32, i32)> = (-8..=8)
+            .flat_map(|dx| (-8..=8).map(move |dz| (chunk_x + dx, chunk_z + dz)))
+            .collect();
+        let biomes = self.carver_biomes(biome_source, &sources)?;
+        for (&source, &biome) in sources.iter().zip(&biomes) {
+            for (index, carver) in registry.biome_carvers[biome as usize].iter().enumerate() {
+                let carver = &registry.carvers[carver];
+                carver::set_large_feature_seed(
+                    &mut random,
+                    self.seed.wrapping_add(index as i64),
+                    source.0,
+                    source.1,
+                );
+                if carver.is_start(&mut random) {
+                    carver.carve(context, &mut random, (chunk_x, chunk_z), source, &mut mask);
                 }
-            }
-            for (&source, &biome) in sources.iter().zip(&biomes) {
-                for (index, carver) in registry.biome_carvers[biome as usize].iter().enumerate() {
-                    let carver = &registry.carvers[carver];
-                    carver::set_large_feature_seed(
-                        &mut random,
-                        self.seed.wrapping_add(index as i64),
-                        source.0,
-                        source.1,
-                    );
-                    if carver.is_start(&mut random) {
-                        carver.carve(context, &mut random, (chunk_x, chunk_z), source, &mut mask);
-                    }
-                }
-            }
-            if !mask.is_empty() {
-                let carver_biome_at = |x: i32, y: i32, z: i32| -> u16 {
-                    let (qx, qy, qz) = zoom.zoom(x, y, z);
-                    point_biomes.biome(qx, qy, qz)
-                };
-                input.biome_at = &carver_biome_at;
-                apply_carving_mask(&mut ctx, &input, &mut chunk, &mut aquifer, &mask);
             }
         }
-        filled.fluid_updates = fluid_updates;
-        Ok(filled)
+        Ok((!mask.is_empty()).then_some(mask))
+    }
+
+    /// The noise biomes whose carvers start in the chunks of `sources`.
+    fn carver_biomes(
+        &mut self,
+        biome_source: &BiomeSource,
+        sources: &[(i32, i32)],
+    ) -> Result<Vec<u16>, String> {
+        let points = self.point_biomes(biome_source)?;
+        let cache = || {
+            let cache = self.ctx.carver_biomes.lock();
+            cache.map_err(|_| "carver biomes poisoned".to_string())
+        };
+        let known: Vec<Option<u16>> = {
+            let cache = cache()?;
+            sources
+                .iter()
+                .map(|&(x, z)| cache.get(&(biome_source.clone(), x, z)).copied())
+                .collect()
+        };
+        let mut found = Vec::new();
+        let biomes: Vec<u16> = sources
+            .iter()
+            .zip(known)
+            .map(|(&(x, z), known)| {
+                known.unwrap_or_else(|| {
+                    let biome = points.biome(x * 4, 0, z * 4);
+                    found.push(((biome_source.clone(), x, z), biome));
+                    biome
+                })
+            })
+            .collect();
+        if !found.is_empty() {
+            let mut cache = cache()?;
+            for (key, biome) in found {
+                bounded_insert(&mut cache, CARVER_BIOME_CACHE_LIMIT, key, biome);
+            }
+        }
+        Ok(biomes)
     }
 
     /// Structure generation for `biome_source` (VMC-025e): placement, ring
@@ -1151,14 +1174,7 @@ impl Worldgen {
             _ => (self.settings.min_y, self.settings.height),
         };
         let final_density = self.named("router:final_density")?;
-        let b = &self.registry.blocks;
-        let blocks = TerrainBlocks {
-            air: b.air,
-            water: b.water,
-            lava: b.lava,
-            default_block: self.settings.default_block,
-            default_fluid: self.settings.default_fluid,
-        };
+        let blocks = self.terrain_blocks();
         let heights = Heights {
             final_density: self.sampler(&final_density)?,
             aquifer: self.aquifer_samplers()?,
@@ -1169,14 +1185,18 @@ impl Worldgen {
             level_min_y,
             level_height,
             sea_level: self.settings.sea_level,
-            flags: Arc::new(self.registry.blocks.flags.clone()),
         };
+        let mut corners = CornerSamplers::new();
+        for name in registry.corner_functions() {
+            corners.insert(name.to_string(), self.sampler(&self.named(name)?)?);
+        }
         let env = Arc::new(StructureEnv::new(
             registry,
             self.seed,
             biomes,
             heights,
             Arc::new(self.registry.biomes.climate.clone()),
+            corners,
         ));
         Ok(self
             .structure_envs
@@ -1237,7 +1257,6 @@ impl Worldgen {
             self.registry.blocks.terracotta,
         );
         let system = Arc::new(MaterialSystem {
-            default_block: self.settings.default_block,
             sea_level: self.settings.sea_level,
             clay_bands: bands,
             noise_random,
@@ -1442,7 +1461,6 @@ impl Worldgen {
         }
         let decoration = self.decoration(biome_source)?;
         let placer = Placer::new(&decoration, self.seed)?;
-        let zoom_seed = surface::biome_zoom_seed(self.seed);
         let (min_y, height) = (area.min_y, area.height);
         let mut lenient_reads = 0;
         for &(cx, cz) in order {
@@ -1454,7 +1472,6 @@ impl Worldgen {
                 &decoration.table,
                 (cx, cz),
                 self.seed,
-                zoom_seed,
                 self.settings.sea_level,
             )?;
             region.lenient = lenient;
@@ -1598,20 +1615,21 @@ impl Worldgen {
     ) -> Result<ProtoChunk, String> {
         let decoration = self.decoration(biome_source)?;
         let (min_y, height) = decoration.dimension;
-        let filled = self.terrain(chunk_x, chunk_z, Some(biome_source), true, beard)?;
-        let blocks = self.dimension_blocks(filled.blocks, min_y, height)?;
-        let biomes = self.cached_chunk_biomes(biome_source, chunk_x, chunk_z)?;
-        if biomes.len() != (height / 16 * 64) as usize {
+        let biomes = self.block_biomes(biome_source, chunk_x, chunk_z)?;
+        if biomes.len() != height as usize / 16 {
             return Err(format!(
                 "chunk biomes do not cover {biome_source}'s dimension"
             ));
         }
+        let surface = Some((biome_source, &biomes[..]));
+        let filled = self.terrain((chunk_x, chunk_z), surface, true, beard)?;
+        let blocks = self.dimension_blocks(filled.blocks, min_y, height)?;
         let mut chunk = ProtoChunk::new(
             chunk_x,
             chunk_z,
             (min_y, height),
             blocks,
-            biomes,
+            Arc::new(biomes),
             &decoration.table,
         );
         for (fx, fy, fz) in filled.fluid_updates {
@@ -1634,7 +1652,6 @@ impl Worldgen {
         lenient: bool,
     ) -> Result<u32, String> {
         let decoration = self.decoration(biome_source)?;
-        let zoom_seed = surface::biome_zoom_seed(self.seed);
         let mut lenient_reads = 0;
         for &(cx, cz) in order {
             let mut region = Region::new(
@@ -1642,7 +1659,6 @@ impl Worldgen {
                 &decoration.table,
                 (cx, cz),
                 self.seed,
-                zoom_seed,
                 self.settings.sea_level,
             )?;
             region.lenient = lenient;
@@ -1753,8 +1769,9 @@ impl Worldgen {
         biome_source: &BiomeSource,
         protocol_biomes: &[u16],
     ) -> Result<(Column, [i32; 256]), String> {
-        let filled = self.build_terrain(chunk_x, chunk_z, biome_source, true)?;
-        let biomes = self.cached_chunk_biomes(biome_source, chunk_x, chunk_z)?;
+        let biomes = self.block_biomes(biome_source, chunk_x, chunk_z)?;
+        let surface = Some((biome_source, &biomes[..]));
+        let filled = self.terrain((chunk_x, chunk_z), surface, true, None)?;
         self.column_of(
             &filled.blocks,
             (self.settings.min_y, self.settings.height),
@@ -1790,13 +1807,13 @@ impl Worldgen {
         &self,
         blocks: &[u16],
         (min_y, height): (i32, i32),
-        biomes: &[u16],
+        biomes: &[Storage],
         biome_min_y: i32,
         protocol_biomes: &[u16],
     ) -> Result<(Column, [i32; 256]), String> {
         let air = self.registry.blocks.air;
         let rows = height as usize;
-        if blocks.len() != 256 * rows || biomes.is_empty() || !biomes.len().is_multiple_of(64) {
+        if blocks.len() != 256 * rows || biomes.is_empty() {
             return Err("a chunk's blocks or biomes do not fit its bounds".into());
         }
         // The block at column Y index `y` (0 at the overworld's bottom).
@@ -1808,7 +1825,7 @@ impl Worldgen {
                 blocks[(world_y - min_y) as usize + (x + z * 16) * rows]
             }
         };
-        let biome_sections = (biomes.len() / 64) as i32;
+        let biome_sections = biomes.len() as i32;
         let first_biome_section = (biome_min_y - COLUMN_MIN_Y).div_euclid(16);
         let mut sections = Vec::with_capacity(COLUMN_SECTIONS);
         let mut section_biomes = Vec::with_capacity(COLUMN_SECTIONS);
@@ -1828,20 +1845,10 @@ impl Worldgen {
             storage.normalize();
             sections.push(storage);
             let b = (s as i32 - first_biome_section).clamp(0, biome_sections - 1) as usize;
-            let cells: Vec<u16> = biomes[b * 64..b * 64 + 64]
-                .iter()
-                .map(|&b| {
-                    protocol_biomes
-                        .get(b as usize)
-                        .copied()
-                        .ok_or("biome without protocol id")
-                })
-                .collect::<Result<_, _>>()?;
-            section_biomes.push(if cells.iter().all(|&b| b == cells[0]) {
-                SectionBiomes::Single(cells[0])
-            } else {
-                SectionBiomes::Cells(Box::new(cells.try_into().expect("64 biomes")))
-            });
+            if !biomes[b].states_valid(|biome| (biome as usize) < protocol_biomes.len()) {
+                return Err("biome without protocol id".into());
+            }
+            section_biomes.push(biomes[b].map_states(|biome| protocol_biomes[biome as usize]));
         }
         let flags = &self.registry.blocks.flags;
         let mut heights = [COLUMN_MIN_Y - 1; 256];
@@ -1858,7 +1865,7 @@ impl Worldgen {
         Ok((Column::new(sections, Some(section_biomes)), heights))
     }
 
-    /// A chunk's biomes as registry ids (sections from the bottom, each in
+    /// A chunk's noise biomes as registry ids (sections from the bottom, each in
     /// index order y, z, x), with a fresh lookup history.
     pub fn chunk_biome_ids(
         &mut self,
@@ -1869,7 +1876,7 @@ impl Worldgen {
         match *biome_source {
             BiomeSource::End => return self.end_biomes(chunk_x, chunk_z),
             BiomeSource::Fixed(biome) => {
-                return Ok(vec![biome; (self.settings.height / 16 * 64) as usize]);
+                return Ok(vec![biome; (self.biome_bounds.1 / 16 * 64) as usize]);
             }
             BiomeSource::MultiNoise(_) => {}
         }
@@ -2135,18 +2142,24 @@ impl Compiling<'_> {
                 from_value,
                 to_value,
             } => {
-                let range = to.wrapping_sub(*from);
+                let settings = &self.ctx.settings;
+                let bounds = (settings.min_y, settings.height, settings.sea_level);
+                let (from, mut to) = (from.resolve(bounds), to.resolve(bounds));
+                if from == to {
+                    to = from.wrapping_add(1);
+                }
+                let range = to.wrapping_sub(from);
                 Sampler::Gradient {
                     axis: *axis,
                     kind: match tiling {
                         Tiling::ClampToEdge => GradientKind::Clamped {
-                            min: *from.min(to),
-                            max: *from.max(to),
+                            min: from.min(to),
+                            max: from.max(to),
                         },
                         Tiling::Repeat => GradientKind::Repeat { range },
                         Tiling::MirroredRepeat => GradientKind::Mirrored { range },
                     },
-                    from: *from,
+                    from,
                     from_value: from_value.0,
                     factor: (to_value.0 - from_value.0) / range as f32,
                 }
@@ -2176,6 +2189,9 @@ impl Compiling<'_> {
             Df::Unary(op, input) => Sampler::Unary(*op, b(self.compile(input)?)),
             Df::Binary(op, l, r) => self.compile_binary(*op, l, r)?,
             Df::Spline(spline) => {
+                if let Spline::Constant(value) = **spline {
+                    return Ok(Sampler::Constant(value.0));
+                }
                 let mut indices: HashMap<Df, usize> = HashMap::new();
                 let mut coordinates = Vec::new();
                 let node = self.compile_spline(spline, &mut indices, &mut coordinates)?;
@@ -2196,7 +2212,16 @@ impl Compiling<'_> {
                     Sampler::Lerp(Box::new([alpha, first, second]))
                 }
             }
-            Df::Clamp { input, min, max } => Sampler::Clamp(b(self.compile(input)?), min.0, max.0),
+            Df::Clamp { input, min, max } => {
+                let range = input.range(self)?;
+                let input = self.compile(input)?;
+                match (min.0 <= range.min, max.0 >= range.max) {
+                    (true, true) => input,
+                    (false, true) => Sampler::ConstMax(b(input), min.0),
+                    (true, false) => Sampler::ConstMin(b(input), max.0),
+                    (false, false) => Sampler::Clamp(b(input), min.0, max.0),
+                }
+            }
             Df::RangeChoice {
                 input,
                 min,
@@ -2255,13 +2280,23 @@ impl Compiling<'_> {
                     .ok_or("cache used while it is being prepared")?,
             },
             Df::BlendDensity(input) => Sampler::BlendDensity(b(self.compile(input)?)),
-            Df::Interpolated { input, xz, y } => Sampler::Interpolated {
-                input: b(self.compile(input)?),
-                xz: *xz,
-                y: *y,
-                xz_inv: 1.0 / *xz as f32,
-                y_inv: 1.0 / *y as f32,
-            },
+            Df::Upscale { input, axes } => {
+                Sampler::Upscale(b(self.compile(input)?), Box::new(Upscale::new(*axes)))
+            }
+            Df::DomainWarp { input, offsets } => {
+                let flat = input.axes(self)? & AXIS_Y == 0;
+                let input = self.compile(input)?;
+                let [x, y, z] = &**offsets;
+                if let (Some(x), Some(y), Some(z)) = (constant(x), constant(y), constant(z)) {
+                    return Ok(Sampler::Moved(b(input), [x as i32, y as i32, z as i32]));
+                }
+                let (x, z) = (self.compile(x)?, self.compile(z)?);
+                if flat {
+                    Sampler::WarpedXz(Box::new([input, x, z]))
+                } else {
+                    Sampler::Warped(Box::new([input, x, self.compile(y)?, z]))
+                }
+            }
             Df::Slice {
                 axis,
                 coordinate,
@@ -2553,54 +2588,6 @@ impl PointBiomes {
                     ids[3]
                 } else {
                     ids[4]
-                }
-            }
-        }
-    }
-}
-
-/// `NoiseBasedChunkGenerator.applyCarvingMask`: carved positions become what
-/// the aquifer leaves at zero density; dirt uncovered below grass or mycelium
-/// gets the rule's top material.
-fn apply_carving_mask(
-    ctx: &mut Context,
-    input: &SurfaceInput,
-    chunk: &mut ChunkBlocks,
-    aquifer: &mut Aquifer,
-    mask: &CarvingMask,
-) {
-    const FLUID: u8 = 2;
-    const UNCARVABLE: u8 = 8;
-    const GRASS_OR_MYCELIUM: u8 = 16;
-    const DIRT: u8 = 32;
-    let (min_x, min_z) = (chunk.chunk_x * 16, chunk.chunk_z * 16);
-    for (x, z, bottom, top) in mask.segments() {
-        let mut has_grass = false;
-        let (wx, wz) = (min_x + x, min_z + z);
-        for wy in (bottom..=top).rev() {
-            let old = chunk.state(x, wy, z);
-            if chunk.flag(old, UNCARVABLE) {
-                continue;
-            }
-            if chunk.flag(old, GRASS_OR_MYCELIUM) {
-                has_grass = true;
-            }
-            let Some(state) = aquifer.compute_substance(ctx, wx, wy, wz, 0.0) else {
-                continue;
-            };
-            chunk.put(x, wy, z, state);
-            let fluid = chunk.flag(Some(state), FLUID);
-            if aquifer.should_schedule_fluid_update() && fluid {
-                chunk.mark_fluid_update(x, wy, z);
-            }
-            if has_grass
-                && chunk.flag(chunk.state(x, wy - 1, z), DIRT)
-                && let Some(material) =
-                    surface::top_material(ctx, input, chunk, (wx, wy - 1, wz), fluid)
-            {
-                chunk.put(x, wy - 1, z, material);
-                if chunk.flag(Some(material), FLUID) {
-                    chunk.mark_fluid_update(x, wy - 1, z);
                 }
             }
         }

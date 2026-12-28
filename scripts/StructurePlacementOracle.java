@@ -83,27 +83,14 @@ public class StructurePlacementOracle {
     HolderGetter<Biome> biomeLookup = registries.lookupOrThrow(Registries.BIOME);
     var settings = registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(DecorationOracle.SETTINGS).value();
     DecorationOracle.SEA_LEVEL = settings.seaLevel();
-    var doFill = NoiseBasedChunkGenerator.class.getDeclaredMethod("doFill", NoiseChunk.class, ChunkAccess.class);
-    doFill.setAccessible(true);
-    var buildSurface = NoiseBasedChunkGenerator.class.getDeclaredMethod("buildSurface", ChunkAccess.class, NoiseChunk.class,
-        RandomState.class, BiomeManager.class, Set.class, MaterialRule.class);
-    buildSurface.setAccessible(true);
-    var generateCarvers = NoiseBasedChunkGenerator.class.getDeclaredMethod("generateCarvers", ChunkAccess.class, Blender.class,
-        NoiseChunk.class, RandomState.class, BiomeManager.class, net.minecraft.server.level.WorldGenRegion.class, MaterialRule.class);
-    generateCarvers.setAccessible(true);
-    var createFluidPicker = NoiseBasedChunkGenerator.class.getDeclaredMethod("createFluidPicker", NoiseGeneratorSettings.class);
-    createFluidPicker.setAccessible(true);
-    var picker = (Aquifer.FluidPicker) createFluidPicker.invoke(null, settings);
     var heights = LevelHeightAccessor.create(DecorationOracle.MIN_Y, DecorationOracle.HEIGHT);
 
     if (args[1].equals("live")) {
-      live(Path.of(args[0]), source, registries, factory, settings, picker, heights, biomeLookup, doFill, buildSurface,
-          generateCarvers);
+      live(Path.of(args[0]), source, registries, factory, settings, heights, biomeLookup);
       return;
     }
     if (args[1].equals("bench")) {
-      bench(Path.of(args[0]), source, registries, factory, settings, picker, heights, biomeLookup, doFill, buildSurface,
-          generateCarvers, args.length > 3 ? Integer.parseInt(args[3]) : 4, args.length > 4 ? Integer.parseInt(args[4]) : 3);
+      bench(Path.of(args[0]), source, registries, factory, settings, heights, biomeLookup, args.length > 3 ? Integer.parseInt(args[3]) : 4, args.length > 4 ? Integer.parseInt(args[4]) : 3);
       return;
     }
     var gen = new Random(20261020L);
@@ -113,8 +100,7 @@ public class StructurePlacementOracle {
     for (long seed : seeds) {
       var world = StructureOracle.World.create(seed, source, registries, factory);
       var state = world.state().randomState();
-      var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, picker, world.generator(), heights, biomeLookup,
-          doFill, buildSurface, generateCarvers);
+      var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, world.generator(), heights, biomeLookup);
       var centres = new ArrayList<Map.Entry<String, ChunkPos>>();
       centres.add(Map.entry("", new ChunkPos(0, 0)));
       centres.add(Map.entry("", new ChunkPos(gen.nextInt(4001) - 2000, gen.nextInt(4001) - 2000)));
@@ -232,7 +218,7 @@ public class StructurePlacementOracle {
         for (var candidate : world.state().getRingPositionsFor(rings)) {
           if (found.size() >= wanted) break;
           var start = world.createStructures(candidate.x(), candidate.z()).getStartForStructure(structure);
-          if (start != null && start.isValid()) found.add(start);
+          if (start != null) found.add(start);
         }
         continue;
       }
@@ -242,7 +228,7 @@ public class StructurePlacementOracle {
         var candidate = placement.getPotentialStructureChunk(world.seed(), x, z);
         if (!placement.isStructureChunk(world.state(), candidate.x(), candidate.z())) continue;
         var start = world.createStructures(candidate.x(), candidate.z()).getStartForStructure(structure);
-        if (start != null && start.isValid()) found.add(start);
+        if (start != null) found.add(start);
       }
     }
     if (found.isEmpty()) throw new IllegalStateException("no start of " + id);
@@ -354,8 +340,7 @@ public class StructurePlacementOracle {
    * and the starts it references whose structures override spawns (`structures`, VMC-042b).
    */
   static void live(Path out, String source, RegistryAccess registries, net.minecraft.world.level.chunk.PalettedContainerFactory factory,
-      NoiseGeneratorSettings settings, Aquifer.FluidPicker picker, LevelHeightAccessor heights, HolderGetter<Biome> biomeLookup,
-      Method doFill, Method buildSurface, Method generateCarvers) throws Exception {
+      NoiseGeneratorSettings settings, LevelHeightAccessor heights, HolderGetter<Biome> biomeLookup) throws Exception {
     final int region = DecorationOracle.REGION;
     long seed = 20261020L;
     var cases = new ArrayList<List<ChunkPos>>();
@@ -396,8 +381,7 @@ public class StructurePlacementOracle {
       var regions = cases.get(index);
       var world = StructureOracle.World.create(seed, source, registries, factory);
       var state = world.state().randomState();
-      var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, picker, world.generator(), heights, biomeLookup,
-          doFill, buildSurface, generateCarvers);
+      var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, world.generator(), heights, biomeLookup);
       // Chunks with their starts, and those also with their references, made when first asked for.
       var holding = new HashMap<ChunkPos, ProtoChunk>();
       var referenced = new HashSet<ChunkPos>();
@@ -512,7 +496,7 @@ public class StructurePlacementOracle {
       if (structure.spawnOverrides().isEmpty() && !LOCATED.contains(world.ids().get(structure))) return;
       for (long key : starts) {
         var start = withStarts.apply(ChunkPos.unpack(key)).getStartForStructure(structure);
-        if (start == null || !start.isValid()) continue;
+        if (start == null) continue;
         var pieces = new TreeSet<String>();
         for (var piece : start.getPieces()) {
           var b = piece.getBoundingBox();
@@ -535,8 +519,7 @@ public class StructurePlacementOracle {
    * (8N + 2)², Z outer and X inner. Written: per pass each stage's nanoseconds.
    */
   static void bench(Path out, String source, RegistryAccess registries, net.minecraft.world.level.chunk.PalettedContainerFactory factory,
-      NoiseGeneratorSettings settings, Aquifer.FluidPicker picker, LevelHeightAccessor heights, HolderGetter<Biome> biomeLookup,
-      Method doFill, Method buildSurface, Method generateCarvers, int n, int passes) throws Exception {
+      NoiseGeneratorSettings settings, LevelHeightAccessor heights, HolderGetter<Biome> biomeLookup, int n, int passes) throws Exception {
     long seed = 20261020L;
     int side = 8 * n;
     var rows = new JsonArray();
@@ -544,8 +527,7 @@ public class StructurePlacementOracle {
       int x0 = pass * (n + 4) * 8;
       var world = StructureOracle.World.create(seed, source, registries, factory);
       var state = world.state().randomState();
-      var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, picker, world.generator(), heights, biomeLookup,
-          doFill, buildSurface, generateCarvers);
+      var terrain = new DecorationOracle.Terrain(factory, seed, state, settings, world.generator(), heights, biomeLookup);
       long t0 = System.nanoTime();
       var holding = new HashMap<ChunkPos, ProtoChunk>();
       for (int z = -2 - 8; z < side + 2 + 8; z++) {

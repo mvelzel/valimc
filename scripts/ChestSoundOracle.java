@@ -26,7 +26,7 @@ public class ChestSoundOracle {
   /** One barrel's level: its state writes, sounds and rechecks, nothing else. */
   static class BarrelWorld extends ServerLevel {
     BlockPos position;BlockState state;BarrelBlockEntity barrel;JsonArray sounds,states;int scheduled;
-    private BarrelWorld(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private BarrelWorld(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){return pos.equals(position)?state:Blocks.AIR.defaultBlockState();}
     public BlockEntity getBlockEntity(BlockPos pos){return pos.equals(position)?barrel:null;}
     public void scheduleTick(BlockPos pos,net.minecraft.world.level.block.Block block,int delay){
@@ -47,7 +47,7 @@ public class ChestSoundOracle {
   /** One shulker box's level: its block events and sounds, nothing else. */
   static class ShulkerWorld extends ServerLevel {
     BlockPos position;JsonArray sounds,events;
-    private ShulkerWorld(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ShulkerWorld(){super(null,null,null,null,null,null, List.of(),false);}
     public void blockEvent(BlockPos pos,Block block,int b0,int b1){
       if(!pos.equals(position))throw new AssertionError("Unexpected block event");
       var row=new JsonArray();row.add(BuiltInRegistries.BLOCK.getId(block));row.add(b0);row.add(b1);events.add(row);
@@ -226,7 +226,7 @@ public class ChestSoundOracle {
           row.add("position",new Gson().toJsonTree(pos)); row.addProperty("pitch",pitch); row.addProperty("seed",seed); row.addProperty("hex",HexFormat.of().formatHex(bytes)); enderPackets.add(row);
         } finally {buffer.release();}
       }
-    var out=new JsonObject(); out.addProperty("version","26.3"); out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject(); out.addProperty("version",Pin.VERSION); out.addProperty("server_sha1",Pin.SERVER_SHA1);
     out.addProperty("blocks_source",SoundSource.BLOCKS.ordinal()); out.add("registry",registry); out.add("traces",traces);out.add("halves",halves); out.add("packets",packets); out.add("barrels",barrels); out.add("barrel_packets",barrelPackets); out.add("shulker_boxes",shulkers); out.add("ender_chests",enderChests); out.add("ender_packets",enderPackets); out.add("copper_chests",coppers);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+traces.size()+" actual native chest sound RNG traces, "+barrels.size()+" barrel open-state/sound traces, "+shulkers.size()+" shulker box event/sound traces, "+enderChests.size()+" ender chest event/sound traces, "+coppers.size()+" copper chest event/sound traces and "+(packets.size()+barrelPackets.size()+enderPackets.size())+" registered sound codec bodies.");

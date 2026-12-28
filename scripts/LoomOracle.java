@@ -248,7 +248,7 @@ public class LoomOracle {
     var field=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");field.setAccessible(true);
     var unsafe=(sun.misc.Unsafe)field.get(null);
     var out=new JsonObject();
-    out.addProperty("version","26.3");out.addProperty("protocol",777);
+    out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);
     out.add("offers",offers(unsafe));
     var traces=new JsonArray();
     for(int seed=0;seed<400;seed++)traces.add(trace(unsafe,new Random(seed)));

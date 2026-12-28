@@ -4,7 +4,7 @@ alias Valimc.Text.Dialog
 
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
-true = raw["version"] == "26.3"
+true = raw["version"] == Valimc.Data.Version.minecraft()
 
 tag = fn hex ->
   {:ok, tag} = NBT.decode(Base.decode16!(hex, case: :lower), NBT.disk_limits())

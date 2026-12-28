@@ -17,8 +17,7 @@ defmodule Valimc.OnlineConnectionTest do
   use ExUnit.Case, async: false
   @moduletag :tcp
   alias Valimc.TestClient, as: Client
-  alias Valimc.Protocol.{Data, Encryption, Wire}
-  alias Valimc.Net.LoginKeys
+  alias Valimc.Protocol.{Encryption, Wire}
   alias Valimc.Player.PlayerList
   alias Valimc.Net.LoginJobs
 
@@ -62,46 +61,10 @@ defmodule Valimc.OnlineConnectionTest do
     }
   end
 
-  defp key(name, tail \\ false) do
-    client = Client.begin_login(name)
-    {body, client} = Client.await(client, :login, "hello")
-    {"", body} = Wire.take_string(body)
-    {size, body} = Wire.take_varint(body)
-    <<encoded::binary-size(^size), body::binary>> = body
-    {4, <<nonce::binary-size(4), 1>>} = Wire.take_varint(body)
-    pair = LoginKeys.pair()
-    assert encoded == pair.encoded
+  defp key(name) do
+    {client, answer, keys} = Client.begin_key(name)
     pid = owner(name)
-    secret = :crypto.strong_rand_bytes(16)
-
-    response =
-      for bytes <- [secret, nonce], into: <<>> do
-        encrypted =
-          :crypto.public_encrypt(:rsa, bytes, pair.public, rsa_padding: :rsa_pkcs1_padding)
-
-        IO.iodata_to_binary([Wire.varint(byte_size(encrypted)), encrypted])
-      end
-
-    {:ok, cipher} = Encryption.new(secret)
-    frame = Wire.frame(Data.id(:login, :serverbound, "key"), response, nil)
-
-    if tail do
-      ack =
-        Wire.frame(
-          Data.id(:login, :serverbound, "login_acknowledged"),
-          <<>>,
-          Valimc.config(:compression_threshold)
-        )
-        |> IO.iodata_to_binary()
-
-      {:ok, bytes} = Encryption.encrypt(cipher, ack)
-      :ok = :gen_tcp.send(client.socket, [frame, bytes])
-    else
-      :ok = :gen_tcp.send(client.socket, frame)
-    end
-
-    client = client |> Map.put(:cipher, cipher) |> Map.put(:login_ack_sent, tail)
-    {client, pid, Encryption.server_hash(secret, encoded)}
+    {Client.send_packet(client, :login, "key", answer) |> Map.put(:keys, keys), pid, keys.digest}
   end
 
   defp no_lease(pid, name) do
@@ -116,7 +79,7 @@ defmodule Valimc.OnlineConnectionTest do
     assert_receive {:verify_session, worker, ^name, ^digest, _}
     no_lease(pid, name)
     send(worker, {:auth_result, {:ok, profile(name)}})
-    {uuid, client} = Client.login_session(client, name)
+    {uuid, client} = Client.login_session(Client.encrypt(client, client.keys), name)
     assert uuid == profile(name).uuid
     assert client.properties == profile(name).properties
     {Client.load_world(client), pid}
@@ -131,7 +94,7 @@ defmodule Valimc.OnlineConnectionTest do
     assert player.properties == profile(name).properties
     state = Valimc.TestConn.state(pid)
     assert state.cipher.owner == pid and state.auth_job == nil
-    assert state.key_public == nil and state.key_pair == nil and state.key_challenge == nil
+    assert state.key_exchange == nil and state.keys == nil and state.profile == nil
     client = Client.send_packet(client, :play, "chat_command", Wire.string("stats"))
     {_body, _} = Client.await_stats(client)
     Client.close(client)
@@ -141,16 +104,20 @@ defmodule Valimc.OnlineConnectionTest do
     Client.close(client)
   end
 
-  test "coalesced encrypted tail waits for verification; stale results cannot admit" do
+  test "what comes too early waits for verification; stale results cannot admit" do
     name = "VerifiedTail"
-    {client, pid, digest} = key(name, true)
+    {client, pid, digest} = key(name)
     assert_receive {:verify_session, worker, ^name, ^digest, _}
     no_lease(pid, name)
+    # Before the server asked for it, which no client does: it waits, and is then in order.
+    client = Client.send_packet(client, :login, "options_applied", <<>>)
     send(pid, {:session_verified, self(), make_ref(), {:ok, profile(name)}})
     send(pid, {:session_deadline, make_ref()})
     assert Valimc.TestConn.state(pid).step == :auth_job
     no_lease(pid, name)
     send(worker, {:auth_result, {:ok, profile(name)}})
+    {<<1>>, client} = Client.await(client, :login, "apply_options")
+    client = Map.put(client, :cipher, Encryption.new(client.keys))
     {uuid, client} = Client.login_session(client, name)
     assert uuid == profile(name).uuid
     Client.close(Client.load_world(client))
@@ -180,7 +147,7 @@ defmodule Valimc.OnlineConnectionTest do
 
   test "authentication saturation rejects a new peer while existing encrypted play responds" do
     {live, _} = verified("AuthLive")
-    limit = :sys.get_state(LoginJobs.pool(:session)).limit
+    limit = :sys.get_state(LoginJobs).limit
 
     jobs =
       for _ <- 1..limit do
@@ -205,7 +172,7 @@ defmodule Valimc.OnlineConnectionTest do
       Client.close(live)
     end
 
-    eventually(fn -> map_size(:sys.get_state(LoginJobs.pool(:session)).jobs) == 0 end)
+    eventually(fn -> map_size(:sys.get_state(LoginJobs).jobs) == 0 end)
   end
 
   test "absolute deadlines reject late valid results and expire stalled verification" do
@@ -234,7 +201,7 @@ defmodule Valimc.OnlineConnectionTest do
       Client.close(client)
     end
 
-    eventually(fn -> map_size(:sys.get_state(LoginJobs.pool(:session)).jobs) == 0 end)
+    eventually(fn -> map_size(:sys.get_state(LoginJobs).jobs) == 0 end)
   end
 
   test "abrupt connection loss cancels its authentication worker and reclaims capacity" do
@@ -245,7 +212,7 @@ defmodule Valimc.OnlineConnectionTest do
     assert_receive {:DOWN, ^ref, :process, ^worker, :killed}
     no_lease(pid, "AuthOwnerGone")
     Client.close(client)
-    eventually(fn -> map_size(:sys.get_state(LoginJobs.pool(:session)).jobs) == 0 end)
+    eventually(fn -> map_size(:sys.get_state(LoginJobs).jobs) == 0 end)
   end
 
   test "worker failure rejects its pending encrypted login" do
@@ -264,7 +231,7 @@ defmodule Valimc.OnlineConnectionTest do
     previous = Valimc.config(:admission_call_ms)
     Application.put_env(:valimc, :admission_call_ms, 50)
     on_exit(fn -> Application.put_env(:valimc, :admission_call_ms, previous) end)
-    :sys.suspend(LoginJobs.pool(:session))
+    :sys.suspend(LoginJobs)
 
     try do
       {client, pid, _} = key("SessionAdmission")
@@ -275,10 +242,10 @@ defmodule Valimc.OnlineConnectionTest do
       no_lease(pid, "SessionAdmission")
       Client.close(client)
     after
-      :sys.resume(LoginJobs.pool(:session))
+      :sys.resume(LoginJobs)
       Client.close(live)
     end
 
-    eventually(fn -> map_size(:sys.get_state(LoginJobs.pool(:session)).jobs) == 0 end)
+    eventually(fn -> map_size(:sys.get_state(LoginJobs).jobs) == 0 end)
   end
 end

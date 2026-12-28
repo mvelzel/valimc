@@ -1,21 +1,24 @@
-//! Material rules (VMC-024b): vanilla 26.3's `MaterialSystem.buildSurface`,
-//! which replaces a filled chunk's stone with surface materials, bedrock and
-//! ore veins by the noise settings' material rule, and extends eroded badlands
-//! pillars and frozen-ocean icebergs.
+//! Material rules (VMC-024b): vanilla's `ChunkTerrainBuilder`, which gives
+//! each solid block of the noise terrain its material by the noise settings'
+//! rule (stone, surface, bedrock and ore veins), leaves out what is carved,
+//! and extends eroded badlands pillars and frozen-ocean icebergs.
 //!
 //! Rules read their context lazily as vanilla's `MaterialRuleContext` does:
-//! noises once per column or block, biomes through vanilla's fuzzy biome zoom,
+//! noises once per column or block, biomes from the chunk's blocks,
 //! and densities through the noise chunk's cached sampling context, after the
 //! ore-vein volumes vanilla samples when it compiles the rule.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
+use super::carver::CarvingMask;
+use super::compiler::BlockFacts;
 use super::java::floor_f32;
 use super::json::Json;
 use super::noise::{Simplex, Stack};
-use super::random::{Positional, Random, sha256};
+use super::random::{Positional, Random};
 use super::sampler::{Context, Sampler};
+use super::terrain::{Aquifer, FilledChunk, NoiseColumn, NoiseTerrain, SOLID};
 use super::volume::Volume;
 
 /// `DimensionType.WAY_BELOW_MIN_Y`.
@@ -128,227 +131,9 @@ pub fn temperature(climate: &BiomeClimate, x: i32, y: i32, z: i32, sea_level: i3
     }
 }
 
-/// `BiomeManager.obfuscateSeed`: the first eight bytes of the SHA-256 of the
-/// seed, both little-endian.
-pub fn biome_zoom_seed(seed: i64) -> i64 {
-    let digest = sha256(&seed.to_le_bytes());
-    i64::from_le_bytes(digest[..8].try_into().expect("eight bytes"))
-}
-
-fn lcg(value: i64, c: i64) -> i64 {
-    value
-        .wrapping_mul(
-            value
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407),
-        )
-        .wrapping_add(c)
-}
-
-fn fiddle(value: i64) -> f64 {
-    ((value >> 24).rem_euclid(1024) as f64 / 1024.0 - 0.5) * 0.9
-}
-
-/// A quart corner's fiddle offsets (x, y, z) for `zoom`.
-fn corner_fiddles(seed: i64, cx: i32, cy: i32, cz: i32) -> [f64; 3] {
-    let mut r = seed;
-    for c in [cx, cy, cz, cx, cy, cz] {
-        r = lcg(r, c as i64);
-    }
-    let fx = fiddle(r);
-    r = lcg(r, seed);
-    let fy = fiddle(r);
-    r = lcg(r, seed);
-    [fx, fy, fiddle(r)]
-}
-
-/// `zoom` for the blocks of one chunk column, each quart corner's fiddles
-/// computed once instead of once per block (the same arithmetic, so the same
-/// results); positions outside the column fall back to `zoom`.
-pub struct ChunkZoom {
-    seed: i64,
-    min: (i32, i32, i32),
-    size: (i32, i32, i32),
-    corners: std::cell::RefCell<Vec<[f64; 3]>>,
-}
-
-impl ChunkZoom {
-    pub fn new(seed: i64, chunk_x: i32, chunk_z: i32, min_y: i32, height: i32) -> Self {
-        let corner = |block: i32| (block - 2) >> 2;
-        let min = (corner(chunk_x * 16), corner(min_y), corner(chunk_z * 16));
-        let size = (
-            corner(chunk_x * 16 + 15) - min.0 + 2,
-            corner(min_y + height - 1) - min.1 + 2,
-            corner(chunk_z * 16 + 15) - min.2 + 2,
-        );
-        let cells = (size.0 * size.1 * size.2) as usize;
-        Self {
-            seed,
-            min,
-            size,
-            corners: std::cell::RefCell::new(vec![[f64::NAN; 3]; cells]),
-        }
-    }
-
-    /// The slot of a quart cell whose eight corners all have fiddles here.
-    fn cell(&self, px: i32, py: i32, pz: i32) -> Option<usize> {
-        let (ox, oy, oz) = (px - self.min.0, py - self.min.1, pz - self.min.2);
-        let held = (0..self.size.0 - 1).contains(&ox)
-            && (0..self.size.1 - 1).contains(&oy)
-            && (0..self.size.2 - 1).contains(&oz);
-        held.then(|| ((ox * self.size.1 + oy) * self.size.2 + oz) as usize)
-    }
-
-    pub fn zoom(&self, x: i32, y: i32, z: i32) -> (i32, i32, i32) {
-        let (ax, ay, az) = (x - 2, y - 2, z - 2);
-        let (px, py, pz) = (ax >> 2, ay >> 2, az >> 2);
-        let (ox, oy, oz) = (px - self.min.0, py - self.min.1, pz - self.min.2);
-        if ox < 0
-            || oy < 0
-            || oz < 0
-            || ox + 1 >= self.size.0
-            || oy + 1 >= self.size.1
-            || oz + 1 >= self.size.2
-        {
-            return zoom(self.seed, x, y, z);
-        }
-        let (fx, fy, fz) = (
-            (ax & 3) as f64 / 4.0,
-            (ay & 3) as f64 / 4.0,
-            (az & 3) as f64 / 4.0,
-        );
-        let mut corners = self.corners.borrow_mut();
-        let mut best = 0;
-        let mut best_distance = f64::INFINITY;
-        for i in 0..8 {
-            let (xe, ye, ze) = (i & 4 == 0, i & 2 == 0, i & 1 == 0);
-            let (cx, cy, cz) = (ox + !xe as i32, oy + !ye as i32, oz + !ze as i32);
-            let slot = ((cx * self.size.1 + cy) * self.size.2 + cz) as usize;
-            if corners[slot][0].is_nan() {
-                corners[slot] =
-                    corner_fiddles(self.seed, cx + self.min.0, cy + self.min.1, cz + self.min.2);
-            }
-            let [fx2, fy2, fz2] = corners[slot];
-            let (dx, dy, dz) = (
-                if xe { fx } else { fx - 1.0 },
-                if ye { fy } else { fy - 1.0 },
-                if ze { fz } else { fz - 1.0 },
-            );
-            let sq = |v: f64| v * v;
-            let distance = sq(dz + fz2) + sq(dy + fy2) + sq(dx + fx2);
-            if best_distance > distance {
-                best = i;
-                best_distance = distance;
-            }
-        }
-        (
-            px + (best & 4 != 0) as i32,
-            py + (best & 2 != 0) as i32,
-            pz + (best & 1 != 0) as i32,
-        )
-    }
-}
-
-/// The biomes at the blocks of one chunk column: `at` a quart, through the
-/// zoom. A quart cell whose eight corners share a biome is answered without
-/// the distances, whichever corner is closest.
-pub struct ZoomedBiomes<'a, F: Fn(i32, i32, i32) -> u16> {
-    zoom: &'a ChunkZoom,
-    at: F,
-    /// Per cell: not looked at yet, mixed, or `UNIFORM` and its one biome.
-    cells: std::cell::RefCell<Vec<u32>>,
-}
-
-const MIXED: u32 = 1;
-const UNIFORM: u32 = 1 << 16;
-
-impl<'a, F: Fn(i32, i32, i32) -> u16> ZoomedBiomes<'a, F> {
-    pub fn new(zoom: &'a ChunkZoom, at: F) -> Self {
-        let cells = (zoom.size.0 * zoom.size.1 * zoom.size.2) as usize;
-        Self {
-            zoom,
-            at,
-            cells: std::cell::RefCell::new(vec![0; cells]),
-        }
-    }
-
-    /// The biomes the chunk's blocks may be of: those of every quart the zoom
-    /// may choose for one.
-    pub fn present(&self) -> Vec<u16> {
-        let ((x, y, z), size) = (self.zoom.min, self.zoom.size);
-        let mut present: Vec<u16> = Vec::new();
-        let mut last = None;
-        for qx in x..x + size.0 {
-            for qz in z..z + size.2 {
-                for qy in y..y + size.1 {
-                    let biome = (self.at)(qx, qy, qz);
-                    if last != Some(biome) && !present.contains(&biome) {
-                        present.push(biome);
-                    }
-                    last = Some(biome);
-                }
-            }
-        }
-        present
-    }
-
-    pub fn get(&self, x: i32, y: i32, z: i32) -> u16 {
-        let (px, py, pz) = ((x - 2) >> 2, (y - 2) >> 2, (z - 2) >> 2);
-        if let Some(slot) = self.zoom.cell(px, py, pz) {
-            let cell = &mut self.cells.borrow_mut()[slot];
-            if *cell == 0 {
-                let first = (self.at)(px, py, pz);
-                let same = (1..8)
-                    .all(|i| (self.at)(px + (i >> 2), py + (i >> 1 & 1), pz + (i & 1)) == first);
-                *cell = if same { UNIFORM | first as u32 } else { MIXED };
-            }
-            if *cell & UNIFORM != 0 {
-                return *cell as u16;
-            }
-        }
-        let (qx, qy, qz) = self.zoom.zoom(x, y, z);
-        (self.at)(qx, qy, qz)
-    }
-}
-
-/// `BiomeManager.getBiome`: the quart whose fiddled corner is closest to a
-/// block.
-pub fn zoom(seed: i64, x: i32, y: i32, z: i32) -> (i32, i32, i32) {
-    let (ax, ay, az) = (x - 2, y - 2, z - 2);
-    let (px, py, pz) = (ax >> 2, ay >> 2, az >> 2);
-    let (fx, fy, fz) = (
-        (ax & 3) as f64 / 4.0,
-        (ay & 3) as f64 / 4.0,
-        (az & 3) as f64 / 4.0,
-    );
-    let mut best = 0;
-    let mut best_distance = f64::INFINITY;
-    for i in 0..8 {
-        let (xe, ye, ze) = (i & 4 == 0, i & 2 == 0, i & 1 == 0);
-        let (cx, cy, cz) = (px + !xe as i32, py + !ye as i32, pz + !ze as i32);
-        let (dx, dy, dz) = (
-            if xe { fx } else { fx - 1.0 },
-            if ye { fy } else { fy - 1.0 },
-            if ze { fz } else { fz - 1.0 },
-        );
-        let [fx2, fy2, fz2] = corner_fiddles(seed, cx, cy, cz);
-        let sq = |v: f64| v * v;
-        let distance = sq(dz + fz2) + sq(dy + fy2) + sq(dx + fx2);
-        if best_distance > distance {
-            best = i;
-            best_distance = distance;
-        }
-    }
-    (
-        px + (best & 4 != 0) as i32,
-        py + (best & 2 != 0) as i32,
-        pz + (best & 1 != 0) as i32,
-    )
-}
-
 // ---------------------------------------------------------------- data
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Anchor {
     Absolute(i32),
     AboveBottom(i32),
@@ -597,8 +382,6 @@ struct VeinValues {
 /// volume does not change.
 pub struct MaterialRules {
     rule: CompiledRule,
-    /// The rule as steps, for a block of any biome.
-    steps: Vec<Step>,
     conditions: Vec<CompiledCondition>,
     ore_veins: Vec<OreVein>,
     /// The noises read at y 0, once per column.
@@ -628,14 +411,11 @@ impl MaterialRules {
             ore_veins: Vec::new(),
         };
         let rule = compiler.rule(env, rule)?;
-        let mut steps = Vec::new();
-        add_steps(&mut steps, &rule, &compiler.conditions, None);
         let mut stacks = |ids: &[String]| -> Result<Vec<_>, String> {
             ids.iter().map(|id| env.noise(id)).collect()
         };
         Ok(MaterialRules {
             rule,
-            steps,
             conditions: compiler.conditions,
             ore_veins: compiler.ore_veins,
             flat_noises: stacks(&compiler.flat_noises)?,
@@ -649,7 +429,7 @@ impl MaterialRules {
     /// through the context: those samples depend on their order.
     fn steps_among(&self, present: &BiomeSet) -> Vec<Step> {
         let mut steps = Vec::new();
-        add_steps(&mut steps, &self.rule, &self.conditions, Some(present));
+        add_steps(&mut steps, &self.rule, &self.conditions, present);
         steps
     }
 
@@ -927,7 +707,7 @@ fn add_steps(
     steps: &mut Vec<Step>,
     rule: &CompiledRule,
     conditions: &[CompiledCondition],
-    present: Option<&BiomeSet>,
+    present: &BiomeSet,
 ) -> bool {
     match rule {
         CompiledRule::Block(s) => steps.push(Step::Block(*s)),
@@ -943,7 +723,7 @@ fn add_steps(
         }
         CompiledRule::Condition(condition, then) => {
             let tested = &conditions[*condition];
-            match present.and_then(|present| tested.among(present)) {
+            match tested.among(present) {
                 Some(true) => return add_steps(steps, then, conditions, present),
                 Some(false) => return false,
                 None => {}
@@ -975,16 +755,23 @@ pub trait SurfaceEnv {
     fn random_factory(&mut self, name: &str) -> Positional;
 }
 
+/// The biomes whose terrain surface extensions reach above the noise's.
+#[derive(Clone, Copy, Debug)]
+pub struct ExtendedBiomes {
+    pub eroded_badlands: u16,
+    pub frozen_oceans: [u16; 2],
+}
+
 /// The chunk-level surface inputs.
 pub struct SurfaceInput<'a> {
     pub biomes: &'a Biomes,
     pub system: &'a MaterialSystem,
     pub rules: &'a MaterialRules,
-    /// Biome registry index at a block (vanilla's `BiomeManager.getBiome`).
+    /// Biome registry index at a block of the chunk.
     pub biome_at: &'a dyn Fn(i32, i32, i32) -> u16,
-    /// Per state: bit 0 air, bit 1 contains a fluid, bit 2 a water block.
-    pub flags: &'a [u8],
-    pub min_y: i32,
+    pub blocks: &'a BlockFacts,
+    /// The biomes whose columns are extended.
+    pub extended: ExtendedBiomes,
     pub sea_level: i32,
 }
 
@@ -1142,7 +929,6 @@ impl Compiler<'_> {
 /// Vanilla's `MaterialSystem` for one seed: surface noises, clay bands and
 /// the preliminary surface function.
 pub struct MaterialSystem {
-    pub default_block: u16,
     pub sea_level: i32,
     pub clay_bands: Vec<u16>,
     pub noise_random: Positional,
@@ -1574,326 +1360,291 @@ impl<'a> RuleContext<'a> {
 
 // ---------------------------------------------------------------- chunk
 
-/// A chunk's blocks during terrain generation, with its worldgen surface
-/// heightmap and fluid post-processing marks.
-pub struct ChunkBlocks<'a> {
-    pub blocks: &'a mut [u16],
-    pub min_y: i32,
-    pub height: i32,
-    pub chunk_x: i32,
-    pub chunk_z: i32,
-    pub flags: &'a [u8],
-    /// `WORLD_SURFACE_WG`: the first air above the highest non-air block.
-    pub surface: [i32; 256],
-    pub fluid_updates: &'a mut Vec<(i32, i32, i32)>,
+/// Bits of `BlockFacts::flags`.
+const AIR: u8 = 1;
+const FLUID: u8 = 2;
+const WATER: u8 = 4;
+const UNCARVABLE: u8 = 8;
+const DIRT: u8 = 16;
+
+/// `ChunkTerrainBuilder`: the noise terrain's columns with the materials of
+/// the rule, without what the `mask` carves.
+struct TerrainBuilder<'a, 'b> {
+    input: &'a SurfaceInput<'a>,
+    rules: RuleContext<'a>,
+    bands: Vec<Band>,
+    aquifer: &'a mut Aquifer<'b>,
+    mask: Option<&'a CarvingMask>,
+    filled: FilledChunk,
+    /// The chunk's.
+    volume: Volume,
 }
 
-impl ChunkBlocks<'_> {
-    fn index(&self, x: i32, y: i32, z: i32) -> Option<usize> {
-        let ry = y - self.min_y;
-        (0..self.height)
-            .contains(&ry)
-            .then(|| (ry + (x + z * 16) * self.height) as usize)
-    }
-
-    /// Outside the chunk's height, vanilla reads void air.
-    fn get(&self, x: i32, y: i32, z: i32) -> Option<u16> {
-        self.index(x, y, z).map(|i| self.blocks[i])
-    }
-
-    fn is_air(&self, state: Option<u16>) -> bool {
-        state.is_none_or(|s| self.flags[s as usize] & 1 != 0)
-    }
-
-    fn has_fluid(&self, state: Option<u16>) -> bool {
-        state.is_some_and(|s| self.flags[s as usize] & 2 != 0)
-    }
-
-    fn is_water(&self, state: Option<u16>) -> bool {
-        state.is_some_and(|s| self.flags[s as usize] & 4 != 0)
-    }
-
-    /// `WORLD_SURFACE_WG.getFirstAvailable - 1` (`ChunkAccess.getHeight`).
-    fn height_at(&self, x: i32, z: i32) -> i32 {
-        self.surface[(x + z * 16) as usize] - 1
-    }
-
-    /// `ProtoChunk.setBlockState` through a column: updates the surface
-    /// heightmap and marks fluids for post-processing.
-    fn set(&mut self, x: i32, y: i32, z: i32, state: u16) {
-        if self.put(x, y, z, state) && self.flags[state as usize] & 2 != 0 {
-            self.fluid_updates
-                .push((self.chunk_x * 16 + x, y, self.chunk_z * 16 + z));
-        }
-    }
-
-    /// `ProtoChunk.setBlockState` alone: the block and the surface heightmap.
-    /// False outside the chunk's height.
-    pub(crate) fn put(&mut self, x: i32, y: i32, z: i32, state: u16) -> bool {
-        let Some(index) = self.index(x, y, z) else {
-            return false;
-        };
-        self.blocks[index] = state;
-        let column = (x + z * 16) as usize;
-        let first = self.surface[column];
-        if y > first - 2 {
-            if self.flags[state as usize] & 1 == 0 {
-                if y >= first {
-                    self.surface[column] = y + 1;
-                }
-            } else if first - 1 == y {
-                let mut height = self.min_y;
-                for below in (self.min_y..y).rev() {
-                    if !self.is_air(self.get(x, below, z)) {
-                        height = below + 1;
-                        break;
-                    }
-                }
-                self.surface[column] = height;
-            }
-        }
-        true
-    }
-
-    pub(crate) fn mark_fluid_update(&mut self, x: i32, y: i32, z: i32) {
-        self.fluid_updates
-            .push((self.chunk_x * 16 + x, y, self.chunk_z * 16 + z));
-    }
-
-    pub(crate) fn state(&self, x: i32, y: i32, z: i32) -> Option<u16> {
-        self.get(x, y, z)
-    }
-
-    pub(crate) fn flag(&self, state: Option<u16>, bit: u8) -> bool {
-        state.is_some_and(|s| self.flags[s as usize] & bit != 0)
-    }
-}
-
-/// `MaterialSystem.buildSurface` on a filled chunk, through the noise chunk's
-/// sampling context. Every block of it is of a biome in `present`.
-pub fn build_surface(
-    ctx: &mut Context,
-    input: &SurfaceInput,
-    chunk: &mut ChunkBlocks,
-    present: &BiomeSet,
-    frozen_oceans: [u16; 2],
-    eroded_badlands: u16,
-) {
-    let system = input.system;
-    let (min_x, min_z) = (chunk.chunk_x * 16, chunk.chunk_z * 16);
-    let max_y = chunk.min_y + chunk.height - 1;
-    // The top of the highest section with a block.
-    let highest = chunk.surface.iter().copied().max().unwrap_or(chunk.min_y) - 1;
-    let max_block_y = (highest >> 4) * 16 + 15;
-    let expected = Volume {
-        size: [16, (max_block_y - chunk.min_y + 1).max(1), 16],
-        min: [min_x, chunk.min_y, min_z],
-        step: [1, 1, 1],
-    };
-    let mut rc = RuleContext::new(input, ctx, expected);
-    let ends: Vec<i32> = rc
-        .veins
-        .iter()
-        .map(|vein| chunk.min_y + vein.height as i32)
-        .collect();
-    let steps = input.rules.steps_among(present);
-    let bands = input.rules.bands(&steps, chunk.min_y, &ends);
-    for x in 0..16 {
-        for z in 0..16 {
-            let (bx, bz) = (min_x + x, min_z + z);
-            let starting_height = chunk.height_at(x, z) + 1;
-            let surface_biome = (input.biome_at)(bx, starting_height, bz);
-            if surface_biome == eroded_badlands {
-                eroded_badlands_extension(system, chunk, x, z, bx, bz, starting_height);
-            }
-            let height = chunk.height_at(x, z) + 1;
-            let gradient_x =
-                chunk.height_at((x + 1).min(15), z) - chunk.height_at((x - 1).max(0), z);
-            let gradient_z =
-                chunk.height_at(x, (z + 1).min(15)) - chunk.height_at(x, (z - 1).max(0));
-            rc.update_xz(bx, bz, gradient_x, gradient_z);
-            let mut stone_above = 0;
-            let mut water_height = i32::MIN;
-            let mut next_ceiling = i32::MAX;
-            let end_y = chunk.min_y;
-            let mut y = height;
-            let mut lower = bands.iter();
-            let mut band = lower.next();
-            while y >= end_y {
-                let old = chunk.get(x, y, z);
-                if chunk.is_air(old) {
-                    stone_above = 0;
-                    water_height = i32::MIN;
-                } else if chunk.has_fluid(old) {
-                    if water_height == i32::MIN {
-                        water_height = y + 1;
-                    }
-                } else {
-                    if next_ceiling >= y {
-                        next_ceiling = WAY_BELOW_MIN_Y;
-                        let mut look = y - 1;
-                        while look >= end_y - 1 {
-                            let s = chunk.get(x, look, z);
-                            if chunk.is_air(s) || chunk.has_fluid(s) {
-                                next_ceiling = look + 1;
-                                break;
-                            }
-                            look -= 1;
-                        }
-                    }
-                    stone_above += 1;
-                    let stone_below = y - next_ceiling + 1;
-                    rc.update_y(stone_above, stone_below, water_height, y);
-                    while band.is_some_and(|band| y < band.from) {
-                        band = lower.next();
-                    }
-                    if y <= max_y
-                        && let Some(band) = band
-                        && let Some(state) = rc.apply(ctx, &band.steps)
-                    {
-                        chunk.set(x, y, z, state);
-                    }
-                }
-                y -= 1;
-            }
-            if frozen_oceans.contains(&surface_biome) {
-                let min_surface = rc.min_surface_level(ctx);
-                frozen_ocean_extension(
-                    system,
-                    input,
-                    chunk,
-                    surface_biome,
-                    min_surface,
-                    (x, z, bx, bz),
-                    starting_height,
-                );
-            }
-        }
-    }
-}
-
-/// `MaterialSystem.topMaterial`: the material the rule places at one block
-/// (a carver uncovering dirt below grass), from a context over that block
-/// alone.
-pub fn top_material(
-    ctx: &mut Context,
-    input: &SurfaceInput,
-    chunk: &ChunkBlocks,
-    (x, y, z): (i32, i32, i32),
-    under_fluid: bool,
-) -> Option<u16> {
-    let expected = Volume {
-        size: [1, 1, 1],
-        min: [x, y, z],
-        step: [1, 1, 1],
-    };
-    let mut rc = RuleContext::new(input, ctx, expected);
-    let (lx, lz) = (x & 15, z & 15);
-    let gradient_x = chunk.height_at((lx + 1).min(15), lz) - chunk.height_at((lx - 1).max(0), lz);
-    let gradient_z = chunk.height_at(lx, (lz + 1).min(15)) - chunk.height_at(lx, (lz - 1).max(0));
-    rc.update_xz(x, z, gradient_x, gradient_z);
-    rc.update_y(1, 1, if under_fluid { y + 1 } else { i32::MIN }, y);
-    rc.apply(ctx, &input.rules.steps)
-}
-
-fn eroded_badlands_extension(
-    system: &MaterialSystem,
-    chunk: &mut ChunkBlocks,
+/// A column's place in the chunk and in the level.
+#[derive(Clone, Copy)]
+struct Place {
+    ix: i32,
+    iz: i32,
     x: i32,
     z: i32,
-    bx: i32,
-    bz: i32,
-    height: i32,
-) {
-    let surface = (system.badlands_surface.get(bx as f64, 0.0, bz as f64) as f64 * 8.25).abs();
-    let pillar = (system
-        .badlands_pillar
-        .get(bx as f64 * 0.2, 0.0, bz as f64 * 0.2)
-        * 15.0) as f64;
+    /// Where its bottom block is among the chunk's.
+    base: usize,
+}
+
+/// `ChunkTerrainBuilder.fillChunk`, all through the noise chunk's sampling
+/// context. Every block is of a biome in `present`.
+pub fn fill_chunk(
+    ctx: &mut Context,
+    input: &SurfaceInput,
+    terrain: &NoiseTerrain,
+    aquifer: &mut Aquifer,
+    mask: Option<&CarvingMask>,
+    present: &BiomeSet,
+) -> FilledChunk {
+    let volume = *terrain.volume();
+    let (min_y, air) = (volume.min[1], input.blocks.air);
+    let rules = RuleContext::new(input, ctx, terrain.volume_with_blocks());
+    let ends: Vec<i32> = rules
+        .veins
+        .iter()
+        .map(|vein| min_y + vein.height as i32)
+        .collect();
+    let steps = input.rules.steps_among(present);
+    let mut builder = TerrainBuilder {
+        input,
+        rules,
+        bands: input.rules.bands(&steps, min_y, &ends),
+        aquifer,
+        mask,
+        filled: FilledChunk {
+            blocks: vec![air; volume.len()],
+            fluid_updates: Vec::new(),
+        },
+        volume,
+    };
+    let mut column = NoiseColumn::new(min_y, volume.size[1], air);
+    for ix in 0..volume.size[0] {
+        for iz in 0..volume.size[2] {
+            terrain.column(ctx, builder.aquifer, (ix, iz), &mut column);
+            let place = Place {
+                ix,
+                iz,
+                x: volume.block(0, ix),
+                z: volume.block(2, iz),
+                base: volume.index(ix, 0, iz),
+            };
+            let first_free = column.first_free();
+            let surface_biome = (input.biome_at)(place.x, first_free, place.z);
+            if surface_biome == input.extended.eroded_badlands {
+                extend_eroded_badlands(input, &mut column, place.x, place.z);
+            }
+            builder.fill_column(ctx, &column, place);
+            if input.extended.frozen_oceans.contains(&surface_biome) {
+                builder.extend_frozen_ocean(ctx, surface_biome, first_free, place);
+            }
+        }
+    }
+    builder.filled
+}
+
+impl TerrainBuilder<'_, '_> {
+    fn has(&self, state: u16, flag: u8) -> bool {
+        self.input.blocks.flags[state as usize] & flag != 0
+    }
+
+    fn carved(&self, place: Place, y: i32) -> bool {
+        self.mask
+            .is_some_and(|mask| mask.is_carved(place.ix, y, place.iz))
+    }
+
+    fn set(&mut self, place: Place, iy: i32, state: u16) {
+        self.filled.blocks[place.base + iy as usize] = state;
+    }
+
+    fn mark(&mut self, place: Place, y: i32) {
+        self.filled.fluid_updates.push((place.x, y, place.z));
+    }
+
+    /// `fillColumn`: from the column's top down.
+    fn fill_column(&mut self, ctx: &mut Context, column: &NoiseColumn, place: Place) {
+        let air = self.input.blocks.air;
+        let [gradient_x, gradient_z] = column.gradient;
+        self.rules
+            .update_xz(place.x, place.z, gradient_x, gradient_z);
+        let mut solid_above = 0;
+        let mut fluid_height = i32::MIN;
+        let mut next_ceiling = i32::MAX;
+        // Whether what was the top block is carved, and nothing solid is above.
+        let mut carved_top = false;
+        let mut band = 0;
+        for iy in (0..=column.top).rev() {
+            let y = column.min_y + iy;
+            let noise = column.blocks[iy as usize];
+            if noise == air {
+                solid_above = 0;
+                fluid_height = i32::MIN;
+                carved_top = carved_top && self.carved(place, y);
+                continue;
+            }
+            if noise != SOLID {
+                if fluid_height == i32::MIN {
+                    fluid_height = y + 1;
+                }
+                self.set(place, iy, noise);
+                if column.fluid_updates[iy as usize] {
+                    self.mark(place, y);
+                }
+                carved_top = carved_top && self.carved(place, y);
+                continue;
+            }
+            if iy <= next_ceiling {
+                next_ceiling = column
+                    .ceiling_below(iy as usize)
+                    .map_or(WAY_BELOW_MIN_Y, |ceiling| ceiling as i32);
+            }
+            solid_above += 1;
+            let solid_below = iy - next_ceiling + 1;
+            while self.bands.get(band).is_some_and(|band| y < band.from) {
+                band += 1;
+            }
+            let mut block = self.material(ctx, band, [solid_above, solid_below, fluid_height, y]);
+            if self.carved(place, y) && block.is_none_or(|block| !self.has(block, UNCARVABLE)) {
+                let left = self
+                    .aquifer
+                    .compute_substance(ctx, place.x, y, place.z, 0.0);
+                if let Some(state) = left {
+                    carved_top = carved_top || solid_above == 1;
+                    if state != air {
+                        self.set(place, iy, state);
+                        if self.aquifer.should_schedule_fluid_update() {
+                            self.mark(place, y);
+                        }
+                    }
+                    continue;
+                }
+            }
+            if std::mem::take(&mut carved_top) && block.is_some_and(|block| self.has(block, DIRT)) {
+                block = self.material(ctx, band, [1, solid_below, fluid_height, y]);
+            }
+            if let Some(state) = block {
+                self.set(place, iy, state);
+                if self.has(state, FLUID) {
+                    self.mark(place, y);
+                }
+            }
+        }
+    }
+
+    /// The rule's material for a block with that many solid ones above and
+    /// below, itself counted, below fluid up to a height, at a height.
+    fn material(
+        &mut self,
+        ctx: &mut Context,
+        band: usize,
+        [above, below, fluid_height, y]: [i32; 4],
+    ) -> Option<u16> {
+        self.rules.update_y(above, below, fluid_height, y);
+        let band = self.bands.get(band)?;
+        self.rules.apply(ctx, &band.steps)
+    }
+
+    /// `SurfaceExtensions.extendFrozenOcean`: an iceberg, except where carved.
+    fn extend_frozen_ocean(
+        &mut self,
+        ctx: &mut Context,
+        biome: u16,
+        first_free: i32,
+        place: Place,
+    ) {
+        let system = self.input.system;
+        let bottom_y = self.rules.min_surface_level(ctx);
+        let sea = system.sea_level;
+        let (x, z) = (place.x as f64, place.z as f64);
+        let surface = (system.iceberg_surface.get(x, 0.0, z) as f64 * 8.25).abs();
+        let pillar = (system.iceberg_pillar.get(x * 1.28, 0.0, z * 1.28) * 15.0) as f64;
+        let iceberg = dmin(surface, pillar);
+        if iceberg <= 1.8 {
+            return;
+        }
+        let roof = system.iceberg_pillar_roof.get(x * 1.17, 0.0, z * 1.17);
+        let roof = (roof as f64 * 1.5).abs();
+        let mut top = dmin(iceberg * iceberg * 1.2, (roof * 40.0).ceil() + 14.0);
+        let climate = &self.input.biomes.climate[biome as usize];
+        if temperature(climate, place.x, sea, place.z, sea) > 0.1 {
+            top -= 2.0;
+        }
+        if top <= 2.0 {
+            return;
+        }
+        let bottom = sea as f64 - top - 7.0;
+        top += sea as f64;
+        let mut random = system.noise_random.at(place.x, 0, place.z);
+        let max_snow_depth = 2 + random.next_int_bounded(4);
+        let min_snow_height = sea + 18 + random.next_int_bounded(10);
+        let mut snow_depth = 0;
+        let (top, bottom) = (top as i32, bottom as i32);
+        for y in (bottom_y..=first_free.max(top + 1)).rev() {
+            let iy = y - self.volume.min[1];
+            let inside = (0..self.volume.size[1]).contains(&iy);
+            // Above and below the chunk is air.
+            let current = if inside {
+                self.filled.blocks[place.base + iy as usize]
+            } else {
+                self.input.blocks.air
+            };
+            let ice = (self.has(current, AIR) && y < top && random.next_double() > 0.01)
+                || (self.has(current, WATER)
+                    && y > bottom
+                    && y < sea
+                    && random.next_double() > 0.15);
+            if !ice {
+                continue;
+            }
+            let state = if snow_depth <= max_snow_depth && y > min_snow_height {
+                snow_depth += 1;
+                system.snow_block
+            } else {
+                system.packed_ice
+            };
+            if inside && !self.carved(place, y) {
+                self.set(place, iy, state);
+            }
+        }
+    }
+}
+
+/// `SurfaceExtensions.extendErodedBadlands`: a pillar on the noise column.
+fn extend_eroded_badlands(input: &SurfaceInput, column: &mut NoiseColumn, x: i32, z: i32) {
+    let system = input.system;
+    let air = input.blocks.air;
+    let (bx, bz) = (x as f64, z as f64);
+    let surface = (system.badlands_surface.get(bx, 0.0, bz) as f64 * 8.25).abs();
+    let pillar = (system.badlands_pillar.get(bx * 0.2, 0.0, bz * 0.2) * 15.0) as f64;
     let buffer = dmin(surface, pillar);
     if buffer <= 0.0 {
         return;
     }
-    let floor = (system
-        .badlands_pillar_roof
-        .get(bx as f64 * 0.75, 0.0, bz as f64 * 0.75) as f64
-        * 1.5)
-        .abs();
+    let floor = system.badlands_pillar_roof.get(bx * 0.75, 0.0, bz * 0.75);
+    let floor = (floor as f64 * 1.5).abs();
     let top = 64.0 + dmin(buffer * buffer * 2.5, (floor * 50.0).ceil() + 24.0);
-    let start = top.floor() as i32;
-    if height > start {
+    let start = (top.floor() as i32).min(column.max_y());
+    if column.first_free() > start {
         return;
     }
-    let mut y = start;
-    while y >= chunk.min_y {
-        let old = chunk.get(x, y, z);
-        if old == Some(system.default_block) {
+    // Not on water: only what is above the first solid block counts.
+    let mut below = (column.min_y..=start).rev().map(|y| column.block(y));
+    let water = |block: u16| input.blocks.flags[block as usize] & WATER != 0;
+    if below
+        .find(|&block| block == SOLID || water(block))
+        .is_some_and(|block| block != SOLID)
+    {
+        return;
+    }
+    for y in (column.min_y..=start).rev() {
+        if column.block(y) != air {
             break;
         }
-        if chunk.is_water(old) {
-            return;
-        }
-        y -= 1;
-    }
-    let mut y = start;
-    while y >= chunk.min_y && chunk.is_air(chunk.get(x, y, z)) {
-        chunk.set(x, y, z, system.default_block);
-        y -= 1;
-    }
-}
-
-fn frozen_ocean_extension(
-    system: &MaterialSystem,
-    input: &SurfaceInput,
-    chunk: &mut ChunkBlocks,
-    biome: u16,
-    min_surface: i32,
-    (x, z, bx, bz): (i32, i32, i32, i32),
-    height: i32,
-) {
-    let sea = system.sea_level;
-    let surface = (system.iceberg_surface.get(bx as f64, 0.0, bz as f64) as f64 * 8.25).abs();
-    let pillar = (system
-        .iceberg_pillar
-        .get(bx as f64 * 1.28, 0.0, bz as f64 * 1.28)
-        * 15.0) as f64;
-    let iceberg = dmin(surface, pillar);
-    if iceberg <= 1.8 {
-        return;
-    }
-    let roof = (system
-        .iceberg_pillar_roof
-        .get(bx as f64 * 1.17, 0.0, bz as f64 * 1.17) as f64
-        * 1.5)
-        .abs();
-    let mut top = dmin(iceberg * iceberg * 1.2, (roof * 40.0).ceil() + 14.0);
-    if temperature(&input.biomes.climate[biome as usize], bx, sea, bz, sea) > 0.1 {
-        top -= 2.0;
-    }
-    if top <= 2.0 {
-        return;
-    }
-    let bottom = sea as f64 - top - 7.0;
-    top += sea as f64;
-    let mut random = system.noise_random.at(bx, 0, bz);
-    let max_snow_depth = 2 + random.next_int_bounded(4);
-    let min_snow_height = sea + 18 + random.next_int_bounded(10);
-    let mut snow_depth = 0;
-    let (top_i, bottom_i) = (top as i32, bottom as i32);
-    let mut y = height.max(top_i + 1);
-    while y >= min_surface {
-        let current = chunk.get(x, y, z);
-        let place = (chunk.is_air(current) && y < top_i && random.next_double() > 0.01)
-            || (chunk.is_water(current) && y > bottom_i && y < sea && random.next_double() > 0.15);
-        if place {
-            if snow_depth <= max_snow_depth && y > min_snow_height {
-                chunk.set(x, y, z, system.snow_block);
-                snow_depth += 1;
-            } else {
-                chunk.set(x, y, z, system.packed_ice);
-            }
-        }
-        y -= 1;
+        column.set_solid(y);
     }
 }
 
@@ -1910,52 +1661,5 @@ mod tests {
         assert_eq!(java_round(2.4), 2);
         assert_eq!(java_round(f32::NAN), 0);
         assert_eq!(java_round(1.0e10), i32::MAX);
-    }
-
-    #[test]
-    fn chunk_zoom_equals_zoom() {
-        let seed = biome_zoom_seed(20261020);
-        for (cx, cz) in [(0, 0), (-3, 7), (1875, -1875)] {
-            let cached = ChunkZoom::new(seed, cx, cz, -64, 384);
-            for x in cx * 16 - 3..cx * 16 + 19 {
-                for z in cz * 16 - 3..cz * 16 + 19 {
-                    for y in (-70..330).step_by(3) {
-                        assert_eq!(cached.zoom(x, y, z), zoom(seed, x, y, z), "{x} {y} {z}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn zoomed_biomes_equal_the_zoomed_lookup() {
-        let seed = biome_zoom_seed(20261020);
-        // Biomes in blobs, so that cells of one biome and mixed ones occur.
-        let at = |x: i32, y: i32, z: i32| ((x >> 2) + 3 * (y >> 3) + 7 * (z >> 1)) as u16;
-        for (cx, cz) in [(0, 0), (-3, 7)] {
-            let cached = ChunkZoom::new(seed, cx, cz, -64, 384);
-            let biomes = ZoomedBiomes::new(&cached, at);
-            for x in cx * 16 - 3..cx * 16 + 19 {
-                for z in cz * 16 - 3..cz * 16 + 19 {
-                    for y in -70..330 {
-                        let (qx, qy, qz) = zoom(seed, x, y, z);
-                        assert_eq!(biomes.get(x, y, z), at(qx, qy, qz), "{x} {y} {z}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn zoom_stays_near_the_block() {
-        let seed = biome_zoom_seed(20261020);
-        for (x, y, z) in [(0, 0, 0), (-17, 70, 33), (1000, -64, -1000)] {
-            let (qx, qy, qz) = zoom(seed, x, y, z);
-            assert!(
-                (qx - (x >> 2)).abs() <= 1
-                    && (qy - (y >> 2)).abs() <= 1
-                    && (qz - (z >> 2)).abs() <= 1
-            );
-        }
     }
 }

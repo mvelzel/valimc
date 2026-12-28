@@ -22,7 +22,7 @@ import net.minecraft.world.level.GameType;
 /** Actual codecs and native active-use tick prefixes; completion/stop/world callbacks controlled. */
 public class ItemUseOracle {
   private static class ProbeLevel extends ServerLevel {
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0,null,false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, null,false);}
   }
   private static class Probe extends Player {
     ProbeLevel world; ItemStack current; InteractionHand hand; boolean active; int completed,stopped;

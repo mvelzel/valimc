@@ -1,8 +1,8 @@
 alias Valimc.Entity.OrbMotion
 [path] = System.argv()
 data = path |> File.read!() |> JSON.decode!()
-true = data["version"] == "26.3"
-true = data["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+true = data["version"] == Valimc.Data.Version.minecraft()
+true = data["server_sha1"] == Valimc.Data.Version.server_sha1()
 true = length(data["launches"]) == 56
 
 bits = fn vector ->

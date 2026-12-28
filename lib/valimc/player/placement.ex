@@ -850,9 +850,14 @@ defmodule Valimc.Player.Placement do
 
   # Others hear `block` placed (`BlockItem.place`), a bucket's snow by the
   # bucket (`SolidBucketItem`).
-  defp heard(state, stack, {x, y, z}, block) do
-    {sound, volume, pitch} = Valimc.Data.AiFacts.place_sound(block)
+  defp heard(state, stack, at, block) do
+    case Valimc.Data.AiFacts.place_sound(block) do
+      nil -> :ok
+      sound -> publish_placed(state, stack, at, sound)
+    end
+  end
 
+  defp publish_placed(state, stack, {x, y, z}, {sound, volume, pitch}) do
     sound =
       if Rules.bucket?(stack.item_id), do: "minecraft:item.bucket.empty_powder_snow", else: sound
 
@@ -869,8 +874,11 @@ defmodule Valimc.Player.Placement do
   defp transformed(state, {x, y, z} = position, entry) do
     key = Grid.section(state.player.dimension, Grid.chunk_key(x, z))
     at = {x + 0.5, y + 0.5, z + 0.5}
-    packet = Valimc.World.Sounds.packet(entry.sound, :block, at, :rand.uniform(1 <<< 62))
-    World.publish(key, {:sound, at, 16.0, packet, state.connection})
+
+    if entry.sound do
+      packet = Valimc.World.Sounds.packet(entry.sound, :block, at, :rand.uniform(1 <<< 62))
+      World.publish(key, {:sound, at, 16.0, packet, state.connection})
+    end
 
     if entry.particle != 0,
       do: World.publish(key, {:level_events, [{position, entry.particle, 0}], state.connection})

@@ -13,8 +13,8 @@ import net.minecraft.tags.TagLoader;
  * The registries a client holds after ValiMC's configuration phase: the built-in
  * ones, and every synchronized data-driven registry in identifier order (the order
  * a data pack lists, and `priv/protocol/registries.json` sends), with the vanilla
- * pack's tags bound. Holders from `lookup` keep their identity, so prototype
- * components encode against it.
+ * pack's tags bound. The items' prototype components are bound against them, so
+ * those encode: a component codec refuses another registry's holder.
  */
 public final class NetworkRegistries {
   private NetworkRegistries() {}
@@ -27,6 +27,7 @@ public final class NetworkRegistries {
         List.of(ServerPacksSource.createVanillaPackSource().fullResources()))) {
       TagLoader.loadTagsForExistingRegistries(resources, access).forEach(Registry.PendingTags::apply);
     }
+    BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(access).forEach(pending -> pending.apply());
     return access;
   }
 

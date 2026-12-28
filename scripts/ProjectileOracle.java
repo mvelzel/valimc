@@ -62,7 +62,7 @@ public class ProjectileOracle {
     Server server;
     public net.minecraft.server.MinecraftServer getServer() { return server; }
     Map<BlockPos, BlockState> blocks; List<Entity> entities; GameRules rules; DamageSources sources; WorldBorder border;
-    Probe() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    Probe() { super(null,null,null,null,null,null, List.of(),false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public net.minecraft.world.level.blockscan.BlockMatcher findBlocksIn(BlockPos from, BlockPos to) { return new WildOracle.Box(this, from, to); }
@@ -644,8 +644,8 @@ public class ProjectileOracle {
     var wall = new ArrayList<Block>();
     for (int x = -3; x <= 4; x++) for (int y = 70; y < 90; y++) wall.add(new Block(x, y, 9, Blocks.STONE.defaultBlockState()));
     for (int bursts : new int[]{0, 1, 3}) pulls.add(pull(v(0, 0, .5), 0, 0, 2, bursts, wall));
-    var out = new JsonObject(); out.add("pulls", pulls); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.add("pulls", pulls); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     int ticks = 0; for (var c : cases) ticks += c.getAsJsonObject().getAsJsonArray("ticks").size();
     System.out.println("PASS: " + cases.size() + " vanilla projectile flights, " + pulls.size() + " rockets pushing a glider, " + ticks + " ticks (arrows, thrown items, llama spit, fireballs, eyes of ender, firework rockets).");

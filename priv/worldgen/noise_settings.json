@@ -5,7 +5,6 @@
       "height": 384
     },
     "sea_level": 63,
-    "default_block": "minecraft:stone",
     "default_fluid": "minecraft:water",
     "legacy_random_source": false,
     "noise_router": {
@@ -116,7 +115,6 @@
       "height": 192
     },
     "sea_level": 32,
-    "default_block": "minecraft:stone",
     "default_fluid": "minecraft:water",
     "legacy_random_source": true,
     "noise_router": {
@@ -162,9 +160,19 @@
               "right": 0.6399999856948853,
               "type": "minecraft:mul"
             },
-            "cell_size_xz": 4,
-            "cell_size_y": 8,
-            "type": "minecraft:interpolated"
+            "x": {
+              "mode": "interpolate_linear",
+              "cell_size": 4
+            },
+            "y": {
+              "mode": "interpolate_linear",
+              "cell_size": 8
+            },
+            "z": {
+              "mode": "interpolate_linear",
+              "cell_size": 4
+            },
+            "type": "minecraft:upscale"
           },
           "type": "minecraft:squeeze"
         },
@@ -183,7 +191,6 @@
       "height": 128
     },
     "sea_level": 0,
-    "default_block": "minecraft:end_stone",
     "default_fluid": "minecraft:air",
     "legacy_random_source": true,
     "noise_router": {
@@ -229,9 +236,19 @@
               "right": 0.6399999856948853,
               "type": "minecraft:mul"
             },
-            "cell_size_xz": 8,
-            "cell_size_y": 4,
-            "type": "minecraft:interpolated"
+            "x": {
+              "mode": "interpolate_linear",
+              "cell_size": 8
+            },
+            "y": {
+              "mode": "interpolate_linear",
+              "cell_size": 4
+            },
+            "z": {
+              "mode": "interpolate_linear",
+              "cell_size": 8
+            },
+            "type": "minecraft:upscale"
           },
           "type": "minecraft:squeeze"
         },
@@ -250,7 +267,6 @@
       "height": 256
     },
     "sea_level": -64,
-    "default_block": "minecraft:stone",
     "default_fluid": "minecraft:water",
     "legacy_random_source": true,
     "noise_router": {
@@ -296,9 +312,19 @@
               "right": 0.6399999856948853,
               "type": "minecraft:mul"
             },
-            "cell_size_xz": 8,
-            "cell_size_y": 4,
-            "type": "minecraft:interpolated"
+            "x": {
+              "mode": "interpolate_linear",
+              "cell_size": 8
+            },
+            "y": {
+              "mode": "interpolate_linear",
+              "cell_size": 4
+            },
+            "z": {
+              "mode": "interpolate_linear",
+              "cell_size": 8
+            },
+            "type": "minecraft:upscale"
           },
           "type": "minecraft:squeeze"
         },
@@ -317,7 +343,6 @@
       "height": 384
     },
     "sea_level": 63,
-    "default_block": "minecraft:stone",
     "default_fluid": "minecraft:water",
     "legacy_random_source": false,
     "noise_router": {
@@ -428,7 +453,6 @@
       "height": 128
     },
     "sea_level": 32,
-    "default_block": "minecraft:netherrack",
     "default_fluid": "minecraft:lava",
     "legacy_random_source": true,
     "noise_router": {
@@ -484,9 +508,19 @@
               "right": 0.6399999856948853,
               "type": "minecraft:mul"
             },
-            "cell_size_xz": 4,
-            "cell_size_y": 8,
-            "type": "minecraft:interpolated"
+            "x": {
+              "mode": "interpolate_linear",
+              "cell_size": 4
+            },
+            "y": {
+              "mode": "interpolate_linear",
+              "cell_size": 8
+            },
+            "z": {
+              "mode": "interpolate_linear",
+              "cell_size": 4
+            },
+            "type": "minecraft:upscale"
           },
           "type": "minecraft:squeeze"
         },
@@ -505,7 +539,6 @@
       "height": 384
     },
     "sea_level": 63,
-    "default_block": "minecraft:stone",
     "default_fluid": "minecraft:water",
     "legacy_random_source": false,
     "noise_router": {

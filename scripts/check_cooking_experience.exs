@@ -2,8 +2,8 @@
 raw = JSON.decode!(File.read!(path))
 alias Valimc.Blocks.CookingAwards
 
-true = raw["version"] == "26.3"
-true = raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+true = raw["version"] == Valimc.Data.Version.minecraft()
+true = raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 true = raw["rates"] == 8 and length(raw["cases"]) == 712
 true = length(raw["math_boundaries"]) == 219
 

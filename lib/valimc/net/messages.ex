@@ -1,7 +1,7 @@
 defmodule Valimc.Net.Messages do
   @moduledoc """
   The connection's own messages (VMC-069, VMC-077i3): socket data and the
-  read loop, the login jobs' replies and deadlines, the login deadline,
+  read loop, the session check's reply and deadline, the login deadline,
   keepalives, chunk replies and the chunk stream, and linked exits. Before
   play the connection runs this router on its whole state, after its
   session's jobs (`dispatch/2`), and hands anything else to the session's
@@ -10,7 +10,7 @@ defmodule Valimc.Net.Messages do
   """
   alias Valimc.Data.Metrics
   alias Valimc.Net.LoginFlow
-  alias Valimc.Protocol.{Encryption, Packets}
+  alias Valimc.Protocol.Packets
   alias Valimc.Session.{Messages, Replication}
   alias Valimc.World.ChestLidReplication
 
@@ -58,68 +58,6 @@ defmodule Valimc.Net.Messages do
   def info({:tcp_error, _, _}, state), do: {:stop, :normal, state}
 
   def info(
-        {:key_verified, worker, token, result},
-        %{key_job: %{pid: worker, token: token} = job} = state
-      ) do
-    Process.cancel_timer(job.timer)
-    Process.demonitor(job.monitor, [:flush])
-    Valimc.Net.LoginJobs.cancel(job)
-    state = %{state | key_job: nil}
-
-    Messages.guard(state, fn ->
-      if System.monotonic_time(:millisecond) >= job.deadline,
-        do: reject(state, "Login encryption timed out")
-
-      case result do
-        {:ok, secret} ->
-          {:ok, cipher} = Encryption.new(secret)
-          # This tail followed the plaintext key frame and has never been decrypted.
-          state = %{
-            state
-            | cipher: cipher,
-              buffer: crypt_bytes(cipher, :decrypt, state.buffer),
-              step: nil
-          }
-
-          if state.online_mode do
-            digest = Encryption.server_hash(secret, state.key_public)
-            token = make_ref()
-
-            address =
-              if Valimc.config(:prevent_proxy_connections),
-                do: Valimc.Admin.Login.address(state.socket)
-
-            case Valimc.Net.LoginJobs.session(self(), token, state.login_name, digest, address) do
-              {:ok, job} ->
-                timeout = max(job.deadline - System.monotonic_time(:millisecond), 0)
-                timer = Process.send_after(self(), {:session_deadline, token}, timeout)
-                Valimc.Net.LoginJobs.activate(job)
-
-                {:noreply,
-                 %{
-                   state
-                   | step: :auth_job,
-                     auth_job: Map.put(job, :timer, timer),
-                     key_public: nil
-                 }}
-
-              _ ->
-                reject(state, "Authentication busy; please retry")
-            end
-          else
-            state = LoginFlow.start_player_login(%{state | key_public: nil}, state.login_name)
-            Valimc.Net.Connection.consume(state, 64)
-          end
-
-        _ ->
-          reject(state, "Invalid login encryption response")
-      end
-    end)
-  end
-
-  def info({:key_verified, _, _, _}, state), do: {:noreply, state}
-
-  def info(
         {:session_verified, worker, token, result},
         %{auth_job: %{pid: worker, token: token} = job} = state
       ) do
@@ -137,7 +75,7 @@ defmodule Valimc.Net.Messages do
           if not Valimc.Net.Auth.Profile.valid?(profile, state.login_name),
             do: reject(state, "Invalid authentication profile")
 
-          state = LoginFlow.start_player_login(%{state | step: nil}, state.login_name, profile)
+          state = LoginFlow.apply_encryption(%{state | profile: profile})
           Valimc.Net.Connection.consume(state, 64)
 
         {:error, :unverified_session} ->
@@ -166,23 +104,6 @@ defmodule Valimc.Net.Messages do
     do:
       Messages.guard(state, fn ->
         reject(state, "Authentication servers unavailable; please retry")
-      end)
-
-  def info({:key_deadline, token}, %{key_job: %{token: token} = job} = state) do
-    if System.monotonic_time(:millisecond) >= job.deadline,
-      do:
-        Messages.guard(state, fn ->
-          reject(state, "Login encryption timed out")
-        end),
-      else: {:noreply, state}
-  end
-
-  def info({:key_deadline, _}, state), do: {:noreply, state}
-
-  def info({:DOWN, ref, :process, _, _}, %{key_job: %{monitor: ref}} = state),
-    do:
-      Messages.guard(state, fn ->
-        reject(state, "Login encryption unavailable")
       end)
 
   def info({:DOWN, ref, :process, pid, _} = message, %{socket: socket} = state)

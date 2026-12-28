@@ -34,7 +34,7 @@ public class BlockEntityOracle {
     var types=new JsonArray();
     for(int id=0;id<BuiltInRegistries.BLOCK_ENTITY_TYPE.size();id++)
       types.add(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(BuiltInRegistries.BLOCK_ENTITY_TYPE.byId(id)).toString());
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("data_version",5023);facts.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.addProperty("data_version",Pin.DATA_VERSION);facts.addProperty("server_sha1",Pin.SERVER_SHA1);
     facts.addProperty("state_count",count);facts.addProperty("block_entity_states",states);facts.add("runs",runs);
     facts.add("types",types);
     var used=new JsonArray();interactive.forEach(used::add);facts.add("interactive",used);

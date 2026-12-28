@@ -56,7 +56,7 @@ public class FallingBlockOracle {
   Map<BlockPos,BlockState> blocks; Chunk chunk; WorldBorder border; ServerChunkCache cache; Rules rules;
   net.minecraft.world.damagesource.DamageSources sources;
   List<Entity> added=new ArrayList<>(); JsonArray placed=new JsonArray();
-  private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+  private World(){super(null,null,null,null,null,null, List.of(),false);}
   public int getNextEntityId(){return 1;}
   public int getMinY(){return -64;}
   public int getHeight(){return 384;}
@@ -110,8 +110,8 @@ public class FallingBlockOracle {
  public static void main(String[] args)throws Exception{
   MiningToolOracle.initialize();BlockFactsOracle.bindOnly(net.minecraft.tags.BlockTags.FIRE);
   var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-  for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(net.minecraft.tags.FluidTags.WATER));
-  for(var fluid:List.of(Fluids.LAVA,Fluids.FLOWING_LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(net.minecraft.tags.FluidTags.LAVA));
+  for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(net.minecraft.tags.FluidTags.WATER));
+  for(var fluid:List.of(Fluids.LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(net.minecraft.tags.FluidTags.LAVA));
   var u=(sun.misc.Unsafe)field(sun.misc.Unsafe.class,"theUnsafe").get(null);
   var world=(World)u.allocateInstance(World.class);world.server=(ItemBurnOracle.Server)u.allocateInstance(ItemBurnOracle.Server.class);world.server.subscribers=new net.minecraft.util.debug.ServerDebugSubscribers(world.server);field(ServerLevel.class,"players").set(world,new ArrayList<>());world.border=new WorldBorder();world.added=new ArrayList<>();
   world.chunk=(Chunk)u.allocateInstance(Chunk.class);world.chunk.sections=new LevelChunkSection[]{(Section)u.allocateInstance(Section.class)};
@@ -147,7 +147,7 @@ public class FallingBlockOracle {
     for(var e:world.added)if(e instanceof ItemEntity item){var d=new JsonObject();d.add("position",vec(item.position()));d.addProperty("item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(item.getItem().getItem()));d.addProperty("count",item.getItem().getCount());drops.add(d);}
     row.add("drops",drops);falls.add(row);
    }
-  var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+  var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
   out.add("free",free);out.add("falls",falls);
   Files.writeString(Path.of(args[0]),new Gson().toJson(out));
   System.out.println("PASS: "+falls.size()+" actual FallingBlockEntity falls and "+free.size()+" free states; supplied world, no peers.");

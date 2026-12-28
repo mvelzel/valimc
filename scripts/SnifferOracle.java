@@ -95,8 +95,8 @@ public class SnifferOracle {
     cases.add(run(level, "sniffer_swim", List.of(), lake, List.of(sniffer(.5, 61, .5, 593L)), List.of(), List.of(), 700));
     // Two dig side by side.
     cases.add(run(level, "sniffer_two", List.of(), floor, List.of(sniffer(-4.5, 64, .5, 599L), sniffer(4.5, 64, 2.5, 601L)), List.of(), List.of(), 1200));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

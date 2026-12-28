@@ -21,17 +21,11 @@ defmodule Valimc.Menus.MenuAccess do
   (`EnderChestBlock.useWithoutItem`), a sitting cat does not. A lectern
   (VMC-032c6c) opens only while it shows a readable book.
   """
-  import Bitwise
   alias Valimc.Blocks.{Cooking, CookingBlocks}
+  alias Valimc.Data.BlockFacts
   alias Valimc.Living.Interaction
   alias Valimc.Blocks.{Chest, EnderChest, Lock, Machine, Storage}
   alias Valimc.Protocol.Data
-  use Valimc.Data.Facts, "protocol/chest_opening.json"
-
-  @count @facts["state_count"]
-  @mask Base.decode64!(@facts["blocked_above_bits"])
-  unless @count == Data.block_state_count() and byte_size(@mask) == div(@count + 7, 8),
-    do: raise("Wrong chest opening facts")
 
   @table Data.item_block(Data.item("crafting_table"))
   # Block menus over no owned entry (VMC-038, a beacon's VMC-045b1): their
@@ -287,8 +281,8 @@ defmodule Valimc.Menus.MenuAccess do
     do: authorize(:table, block, nil, nil, position, grant, now)
 
   @doc "Whether a block on a chest blocks it from opening (a sitting cat does too)."
-  def obstructed?(above, false) when is_integer(above) and above >= 0 and above < @count,
-    do: (:binary.at(@mask, above >>> 3) &&& 1 <<< (above &&& 7)) != 0
+  def obstructed?(above, false) when is_integer(above) and above >= 0,
+    do: BlockFacts.flag?(above, :redstone_conductor)
 
   def obstructed?(_, _), do: true
 

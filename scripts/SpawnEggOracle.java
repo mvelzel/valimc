@@ -213,7 +213,7 @@ public class SpawnEggOracle {
     var eggs = new JsonObject(); var tags = new JsonArray(); var babies = new JsonArray();
     var types = new ArrayList<String>();
     for (var item : BuiltInRegistries.ITEM) if (item instanceof SpawnEggItem) {
-      var type = BuiltInRegistries.ENTITY_TYPE.getKey(SpawnEggItem.getType(new ItemStack(item))).toString();
+      var type = BuiltInRegistries.ENTITY_TYPE.getKey(net.minecraft.world.item.component.TypedEntityData.getType(new ItemStack(item))).toString();
       eggs.addProperty(BuiltInRegistries.ITEM.getKey(item).toString(), type); types.add(type);
     }
     Collections.sort(types);

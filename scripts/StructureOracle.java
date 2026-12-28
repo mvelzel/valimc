@@ -341,7 +341,7 @@ public class StructureOracle {
       };
       var heights = source.equals("minecraft:overworld") ? LevelHeightAccessor.create(MIN_Y, HEIGHT) : LevelHeightAccessor.create(0, 256);
       var settings = registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(settingsKey);
-      var randomState = RandomState.create(registries.lookupOrThrow(Registries.NOISE), seed, settings.value());
+      var randomState = RandomState.createForTesting(registries.lookupOrThrow(Registries.NOISE), seed, settings.value());
       var generator = new NoiseBasedChunkGenerator(biomeSource, settings);
       var state = generator.createState(registries.lookupOrThrow(Registries.STRUCTURE_SET), randomState, seed);
       var templates = DecorationOracle.Region.templateServer().getStructureTemplateManager();
@@ -350,7 +350,7 @@ public class StructureOracle {
           .forEach(h -> ids.put(h.value(), h.key().identifier().toString()));
       return new World(seed, source, settingsKey.identifier().toString(), registries, generator, state,
           new StructureManager(null, new WorldOptions(seed, true, false), null), templates, factory, heights,
-          new StructurePieceSerializationContext(null, registries, templates), ids, level);
+          new StructurePieceSerializationContext(registries, templates), ids, level);
     }
 
     ProtoChunk createStructures(int x, int z) {

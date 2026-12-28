@@ -12,8 +12,8 @@ defmodule Valimc.Data.ElementFacts do
 
   @doc "The files that hold such rows."
   def files,
-    do:
-      ~w(loot/registries.json physics/block_transformers.json physics/jukebox_songs.json protocol/instruments.json
+    do: ~w(loot/registries.json physics/block_transformers.json physics/dispensers.json
+           physics/jukebox_songs.json protocol/instruments.json
            registry/ai_facts.json registry/animal_facts.json registry/biome_attributes.json registry/combat_facts.json
            registry/enchantments.json registry/environment.json registry/hanging_facts.json
            worldgen/biomes.json)
@@ -66,6 +66,9 @@ defmodule Valimc.Data.ElementFacts do
 
   def patch("physics/block_transformers.json", facts, tags),
     do: map(facts, "transformers", tags, "minecraft:block_transformer", & &1)
+
+  def patch("physics/dispensers.json", facts, tags),
+    do: map(facts, "behaviours", tags, "minecraft:dispense_behavior", & &1)
 
   def patch("worldgen/biomes.json", facts, tags) do
     %{"biomes" => biomes} =
@@ -248,6 +251,10 @@ defmodule Valimc.Data.ElementFacts do
     end)
   end
 
+  # -1: none is heard.
+  defp sound(nil), do: -1
+  defp sound(id), do: Registries.sound(id)
+
   defp archetype(name, cube) do
     knockback = cube["knockback_modifiers"]
     sounds = cube["sound_settings"]
@@ -261,8 +268,8 @@ defmodule Valimc.Data.ElementFacts do
       "buoyant" => cube["buoyant"] || false,
       "horizontal_power" => knockback["horizontal_power"],
       "vertical_power" => knockback["vertical_power"],
-      "hit_sound" => Registries.sound(sounds["hit_sound"]),
-      "push_sound" => Registries.sound(sounds["push_sound"]),
+      "hit_sound" => sound(sounds["hit_sound"]),
+      "push_sound" => sound(sounds["push_sound"]),
       "push_threshold" => sounds["push_sound_impulse_threshold"],
       "push_cooldown" => sounds["push_sound_cooldown"],
       "explosion" =>

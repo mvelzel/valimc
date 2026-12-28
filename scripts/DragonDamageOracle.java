@@ -72,7 +72,7 @@ public class DragonDamageOracle {
       var row=new JsonObject(); row.addProperty("phase",phase);
       row.addProperty("wire",HexFormat.of().formatHex(ExplosionOracle.encode(packet))); packets.add(row);
     }
-    var out=new JsonObject(); out.addProperty("version","26.3"); out.addProperty("server_sha1",VersionMetadata.serverSha1()); out.add("cases",cases); out.add("packets",packets);
+    var out=new JsonObject(); out.addProperty("version",Pin.VERSION); out.addProperty("server_sha1",VersionMetadata.serverSha1()); out.add("cases",cases); out.add("packets",packets);
     Files.writeString(Path.of(args[0]),new GsonBuilder().create().toJson(out));
   }
 }

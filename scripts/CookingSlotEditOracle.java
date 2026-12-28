@@ -44,6 +44,6 @@ public class CookingSlotEditOracle {
         row.add("after",observe(storage));cases.add(row);
       }
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual cooking block-entity changed-slot assignments, count/identity/clear/fuel/output and contextual duration boundaries; live writes/XP excluded.");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual cooking block-entity changed-slot assignments, count/identity/clear/fuel/output and contextual duration boundaries; live writes/XP excluded.");
   }
 }

@@ -11,6 +11,7 @@ pub mod carver;
 #[cfg_attr(valimc_coverage, coverage(off))]
 pub mod climate;
 pub mod compiler;
+pub mod crevasse;
 pub mod density;
 pub mod end;
 pub mod feature;
@@ -25,6 +26,7 @@ pub mod multiface;
 pub mod nether;
 #[cfg_attr(valimc_coverage, coverage(off))]
 pub mod noise;
+pub mod ore;
 pub mod placement;
 pub mod plants;
 pub mod predicate;
@@ -49,4 +51,8 @@ pub mod terrain;
 pub mod trace;
 pub mod tree;
 #[cfg_attr(valimc_coverage, coverage(off))]
+pub mod upscale;
+#[cfg_attr(valimc_coverage, coverage(off))]
 pub mod volume;
+#[cfg_attr(valimc_coverage, coverage(off))]
+pub mod zoom;

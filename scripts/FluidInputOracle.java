@@ -17,7 +17,7 @@ import net.minecraft.world.phys.*;
 public class FluidInputOracle {
   private static final RuntimeException STOP=new RuntimeException("Stopped at native travel boundary");
   private static class ProbeLevel extends ServerLevel {
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
   }
   private static class Probe extends LivingEntity {
     ProbeLevel world;double water,lava,threshold;boolean ground,affected;String action;
@@ -43,7 +43,7 @@ public class FluidInputOracle {
     public LivingEntity getControllingPassenger(){return null;}
     public void travel(Vec3 input){throw STOP;}
     public void jumpFromGround(){action="ground";}
-    protected void jumpInLiquid(TagKey<Fluid> tag){action="float";super.jumpInLiquid(tag);}
+    protected void jumpInLiquid(List<Holder<Fluid>> tag){action="float";super.jumpInLiquid(tag);}
     public void sink(){goDownInWater();}
   }
   private static Field field(Class<?> c,String name)throws Exception{var f=c.getDeclaredField(name);f.setAccessible(true);return f;}

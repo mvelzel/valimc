@@ -18,6 +18,7 @@ fails on unregistered scripts.
 
 # Sources that are compiled with the oracles but are not stages of their own.
 HELPERS = {
+    "Pin": "the version every oracle is written for, checked against priv/version.json",
     "VerifyBatch": "runs several stages' verify steps in one JVM for check_vanilla.py",
     "ProtocolMetadata": "registry/tag generator used by generate_protocol.py",
     "MethodTrace": "an agent that notes which of Mojang's methods an oracle runs, for checklist_methods.py",
@@ -440,6 +441,7 @@ STAGES = [
     ]),
     ('mining_tool', [
         ('java', 'MiningToolOracle', '@mining-tools.json', '@mining-tool-cases.json'),
+        ('same', '@mining-tools.json', 'priv/physics/mining_tools.json'),
         ('check', 'check_mining_tools.exs', '@mining-tools.json', '@mining-tool-cases.json'),
     ]),
     ('player_mining', [
@@ -456,6 +458,7 @@ STAGES = [
     ]),
     ('placement', [
         ('java', 'PlacementOracle', '@placement.json', '@placement-cases.json'),
+        ('same', '@placement.json', 'priv/physics/placement.json'),
         ('java', 'PlacementConsumptionOracle', '@placement.json', '@placement-consumption.json'),
         ('check', 'check_placement.exs', '@placement.json', '@placement-cases.json'),
         ('check', 'check_placement_consumption.exs', '@placement-consumption.json'),
@@ -479,11 +482,13 @@ STAGES = [
     ]),
     ('status_effect_packet', [
         ('java', 'StatusEffectPacketOracle', '@effect-types.json', '@effect-packets.json'),
+        ('same', '@effect-types.json', 'priv/protocol/status_effects.json'),
         ('check', 'check_status_effect_packets.exs', '@effect-types.json', '@effect-packets.json', '@effect-encoded.json'),
         ('java', 'StatusEffectPacketOracle', 'verify', '@effect-encoded.json'),
     ]),
     ('status_damage', [
         ('java', 'StatusDamageOracle', '@status-damage.json', '@status-damage-cases.json'),
+        ('same', '@status-damage.json', 'priv/protocol/status_damage.json'),
         ('check', 'check_status_damage.exs', '@status-damage.json', '@status-damage-cases.json'),
     ]),
     ('armor_wear', [
@@ -700,6 +705,7 @@ STAGES = [
     ]),
     ('consume_status', [
         ('java', 'ConsumeStatusOracle', '@consume-status-facts.json', '@consume-status.json'),
+        ('same', '@consume-status-facts.json', 'priv/protocol/consume_status.json'),
         ('check', 'check_consume_status.exs', '@consume-status-facts.json', '@consume-status.json'),
     ]),
     ('nausea', [
@@ -1104,7 +1110,8 @@ STAGES = [
         ('check', 'check_block_loot.exs', '@block-loot-cases.json'),
     ]),
     ('cooking_fuel', [
-        ('java', 'CookingFuelOracle', '@cooking-fuel.json'),
+        ('java', 'CookingFuelOracle', '@cooking-fuel.json', '@cooking-fuel-facts.json'),
+        ('same', '@cooking-fuel-facts.json', 'priv/physics/cooking_fuel.json'),
         ('check', 'check_cooking_fuel.exs', '@cooking-fuel.json'),
     ]),
     ('cooking_items', [
@@ -1372,11 +1379,13 @@ STAGES = [
     ]),
     ('item_food', [
         ('java', 'ItemFoodOracle', 'generate', '@food-items.json', '@food-components.json'),
+        ('same', '@food-items.json', 'priv/protocol/food_items.json'),
         ('check', 'check_item_food.exs', '@food-items.json', '@food-components.json', '@food-encoded.json'),
         ('java', 'ItemFoodOracle', 'verify', '@food-encoded.json'),
     ]),
     ('potion', [
         ('java', 'PotionOracle', '@potions.json', '@potion-cases.json'),
+        ('same', '@potions.json', 'priv/protocol/potions.json'),
         ('check', 'check_potions.exs', '@potions.json', '@potion-cases.json', '@potion-encoded.json'),
         ('java', 'PotionOracle', 'verify', '@potion-encoded.json'),
     ]),
@@ -1609,7 +1618,7 @@ STAGES = [
         ('java', 'MobAiOracle', 'cases', '@mob-ai.json'),
         ('check', 'check_mob_ai.exs', '@mob-ai.json'),
     ]),
-    # VMC-030: everything 26.3 has, each with a status in `scripts/checklist.json`.
+    # VMC-030: everything vanilla has, each with a status in `scripts/checklist.json`.
     ('checklist', [
         ('java', 'ChecklistOracle', '@checklist.json'),
         ('check', 'check_checklist.exs', '@checklist.json'),

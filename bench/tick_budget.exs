@@ -74,17 +74,17 @@ defmodule Bench.TickBudget do
     client =
       %{socket: socket, buffer: <<>>, threshold: nil}
       |> send_packet(:handshake, "intention", [
-        Wire.varint(777),
+        Wire.varint(Valimc.protocol_version()),
         Wire.string("localhost"),
         <<25565::16, 2>>
       ])
       |> send_packet(:login, "hello", [Wire.string(@name), <<0::128>>])
 
-    {body, client} = await(client, :login, "login_compression")
+    {body, client} = await(client, :login, "setup_compression")
     {threshold, <<>>} = Wire.take_varint(body)
-    client = %{client | threshold: threshold}
     {_, client} = await(client, :login, "login_finished")
     client = send_packet(client, :login, "login_acknowledged", <<>>)
+    client = %{client | threshold: threshold}
     {packs, client} = await(client, :configuration, "select_known_packs")
 
     client =

@@ -165,8 +165,8 @@ public class AllayOracle {
     cases.add(run(level, "allay_two", List.of(new Prep(0, 1), new Prep(1, 1)), quiet, still, floor,
       List.of(allay(-3.5, 64, .5, 809L, cookie), allay(3.5, 65, 2.5, 811L, "minecraft:stick")), List.of(stand(8.5, 64, -6.5, "adventure")), unhit,
       List.of(drop(-6.5, 64, -5.5, cookie, 5), drop(-7.5, 64, 4.5, "minecraft:stick", 3), drop(3.5, 64, 8.5, cookie, 2)), 700));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

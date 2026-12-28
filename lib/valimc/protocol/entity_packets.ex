@@ -87,6 +87,12 @@ defmodule Valimc.Protocol.EntityPackets do
     Packets.packet("set_entity_motion", [Wire.varint(id), PackedVelocity.encode(velocity)])
   end
 
+  @doc "`impulse` for the client to add to what the entity `id` it moves itself is doing."
+  def add_motion(id, impulse) do
+    entity_id!(id)
+    Packets.packet("add_entity_motion", [Wire.varint(id), PackedVelocity.encode(impulse)])
+  end
+
   @doc "How fast the fireball `id` speeds up (`ClientboundProjectilePowerPacket`)."
   def projectile_power(id, acceleration) do
     entity_id!(id)
@@ -126,7 +132,7 @@ defmodule Valimc.Protocol.EntityPackets do
 
     Packets.packet("entity_position_sync", [
       Wire.varint(id),
-      # 26.3 PositionPath.Type.LINEAR, followed by the final Vec3 (no velocity).
+      # PositionPath.Type.LINEAR, followed by the final Vec3 (no velocity).
       <<0, x::float-64, y::float-64, z::float-64, yaw::float-32, pitch::float-32,
         if(on_ground, do: 1, else: 0)>>
     ])
@@ -135,7 +141,7 @@ defmodule Valimc.Protocol.EntityPackets do
   def position(_), do: raise(ArgumentError, "invalid entity position")
 
   @doc """
-  A relative move (26.3 `ClientboundMoveEntityPacket.Pos`): a linear delta in
+  A relative move (`ClientboundMoveEntityPacket.Pos`): a linear delta in
   1/4096 blocks from the position the client last received, and the ground flag.
   """
   def move(id, {dx, dy, dz}, on_ground) do
@@ -154,7 +160,7 @@ defmodule Valimc.Protocol.EntityPackets do
   end
 
   @doc """
-  A relative move with the absolute rotation (26.3
+  A relative move with the absolute rotation (vanilla's
   `ClientboundMoveEntityPacket.PosRot`): the properties (ground flag, step
   count 0), the delta in 1/4096 blocks and the yaw and pitch as angle bytes.
   """
@@ -173,7 +179,7 @@ defmodule Valimc.Protocol.EntityPackets do
     ])
   end
 
-  @doc "A rotation alone (26.3 `ClientboundMoveEntityPacket.Rot`): the ground flag, yaw and pitch bytes."
+  @doc "A rotation alone (`ClientboundMoveEntityPacket.Rot`): the ground flag, yaw and pitch bytes."
   def rotate(id, yaw, pitch, on_ground) do
     entity_id!(id)
     check(yaw in 0..255 and pitch in 0..255 and is_boolean(on_ground), "invalid entity rotation")

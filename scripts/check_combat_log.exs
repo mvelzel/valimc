@@ -5,7 +5,7 @@ alias Valimc.Protocol.ItemStack
 
 [path] = System.argv()
 raw = path |> File.read!() |> JSON.decode!()
-"26.3" = raw["version"]
+true = raw["version"] == Valimc.Data.Version.minecraft()
 
 named = %{
   ItemStack.new("iron_sword")

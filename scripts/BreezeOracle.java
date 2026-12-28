@@ -128,8 +128,8 @@ public class BreezeOracle {
     level = MobAiOracle.setup(Cave.class);
     level.effects = List.of();
     cases();
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     var text = new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out);
     Files.writeString(java.nio.file.Path.of(args[1]), text);
     for (var needed : List.of("\"pose\":\"inhaling\"", "\"pose\":\"long_jumping\"", "\"pose\":\"shooting\"", "\"pose\":\"sliding\"", "minecraft:breeze_wind_charge",

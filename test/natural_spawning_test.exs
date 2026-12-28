@@ -17,7 +17,6 @@ defmodule Valimc.NaturalSpawningTest do
 
   @night %{
     dimension: "minecraft:overworld",
-    zoom_seed: 0,
     seed: 0,
     sea_level: 63,
     max_y: 319,

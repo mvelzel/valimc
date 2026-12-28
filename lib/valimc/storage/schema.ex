@@ -2,7 +2,7 @@ defmodule Valimc.Storage.Schema do
   @moduledoc """
   Vanilla world-file kinds and their data version (VMC-020).
 
-  Every NBT file in a 26.3 world records the `DataVersion` its schema follows:
+  Every NBT file in a vanilla world records the `DataVersion` its schema follows:
   `level.dat` inside its `Data` compound, every other file (player, `data/*.dat`,
   region, entity and POI chunks) at the root. ValiMC reads the pinned version;
   chunks from 26.2 on are upgraded to it first (`Valimc.Storage.DataFix`,

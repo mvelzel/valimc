@@ -34,7 +34,7 @@ public class DamageProtectionOracle {
   }
   private static class ProbeLevel extends ServerLevel {
     ProbeServer server;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public MinecraftServer getServer(){return server;}
     public RandomSource getRandom(){return RandomSource.create(1);}
   }

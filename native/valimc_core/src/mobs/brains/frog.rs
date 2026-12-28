@@ -572,7 +572,7 @@ impl Jumper for FrogJump {
         if !(dry(at) && dry(below) && dry([x, y + 1, z])) {
             return false;
         }
-        let trapdoor = |p| random_pos::static_type(level, t.paths, p) == types::TRAPDOOR;
+        let trapdoor = |p| random_pos::static_type(level, t.paths, p) == types::DROP_DOWN;
         preferred(level, at)
             || preferred(level, below)
             || trapdoor(at)

@@ -62,7 +62,7 @@ public class ChestClickOracle {
         for(int button:new int[]{0,8,40})observe(cases,rows,creative,layout,profile,0,slot,ContainerInput.SWAP.ordinal(),button);
       }
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+cases.size()+" actual native pickup/shift/number/offhand container clicks; rows1/3/6, permissions, capacities, patches, packed/merge/empty boundaries. No persistence/world claim.");
   }

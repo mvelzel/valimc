@@ -263,9 +263,19 @@
         "when_out_of_range": -1.0,
         "type": "minecraft:range_choice"
       },
-      "cell_size_xz": 4,
-      "cell_size_y": 8,
-      "type": "minecraft:interpolated"
+      "x": {
+        "mode": "interpolate_linear",
+        "cell_size": 4
+      },
+      "y": {
+        "mode": "interpolate_linear",
+        "cell_size": 8
+      },
+      "z": {
+        "mode": "interpolate_linear",
+        "cell_size": 4
+      },
+      "type": "minecraft:upscale"
     },
     "min_inclusive": -1000000.0,
     "max_exclusive": 0.0,
@@ -293,9 +303,19 @@
           "when_out_of_range": 0.0,
           "type": "minecraft:range_choice"
         },
-        "cell_size_xz": 4,
-        "cell_size_y": 8,
-        "type": "minecraft:interpolated"
+        "x": {
+          "mode": "interpolate_linear",
+          "cell_size": 4
+        },
+        "y": {
+          "mode": "interpolate_linear",
+          "cell_size": 8
+        },
+        "z": {
+          "mode": "interpolate_linear",
+          "cell_size": 4
+        },
+        "type": "minecraft:upscale"
       },
       "right": {
         "left": {
@@ -314,9 +334,19 @@
                 "when_out_of_range": 0.0,
                 "type": "minecraft:range_choice"
               },
-              "cell_size_xz": 4,
-              "cell_size_y": 8,
-              "type": "minecraft:interpolated"
+              "x": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "y": {
+                "mode": "interpolate_linear",
+                "cell_size": 8
+              },
+              "z": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "type": "minecraft:upscale"
             },
             "type": "minecraft:abs"
           },
@@ -335,9 +365,19 @@
                 "when_out_of_range": 0.0,
                 "type": "minecraft:range_choice"
               },
-              "cell_size_xz": 4,
-              "cell_size_y": 8,
-              "type": "minecraft:interpolated"
+              "x": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "y": {
+                "mode": "interpolate_linear",
+                "cell_size": 8
+              },
+              "z": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "type": "minecraft:upscale"
             },
             "type": "minecraft:abs"
           },
@@ -572,9 +612,19 @@
   },
   "minecraft:overworld/chunk_surface_level": {
     "input": "minecraft:overworld/preliminary_surface_level",
-    "cell_size_xz": 16,
-    "cell_size_y": 1,
-    "type": "minecraft:interpolated"
+    "x": {
+      "mode": "interpolate_linear",
+      "cell_size": 16
+    },
+    "y": {
+      "mode": "interpolate_linear",
+      "cell_size": 1
+    },
+    "z": {
+      "mode": "interpolate_linear",
+      "cell_size": 16
+    },
+    "type": "minecraft:upscale"
   },
   "minecraft:overworld/continents": {
     "input": {
@@ -1611,9 +1661,19 @@
             "right": 0.6399999856948853,
             "type": "minecraft:mul"
           },
-          "cell_size_xz": 4,
-          "cell_size_y": 8,
-          "type": "minecraft:interpolated"
+          "x": {
+            "mode": "interpolate_linear",
+            "cell_size": 4
+          },
+          "y": {
+            "mode": "interpolate_linear",
+            "cell_size": 8
+          },
+          "z": {
+            "mode": "interpolate_linear",
+            "cell_size": 4
+          },
+          "type": "minecraft:upscale"
         },
         "type": "minecraft:squeeze"
       },
@@ -3562,9 +3622,19 @@
                 "when_out_of_range": 1.0,
                 "type": "minecraft:range_choice"
               },
-              "cell_size_xz": 4,
-              "cell_size_y": 8,
-              "type": "minecraft:interpolated"
+              "x": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "y": {
+                "mode": "interpolate_linear",
+                "cell_size": 8
+              },
+              "z": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "type": "minecraft:upscale"
             },
             "type": "minecraft:abs"
           },
@@ -3583,9 +3653,19 @@
                 "when_out_of_range": 1.0,
                 "type": "minecraft:range_choice"
               },
-              "cell_size_xz": 4,
-              "cell_size_y": 8,
-              "type": "minecraft:interpolated"
+              "x": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "y": {
+                "mode": "interpolate_linear",
+                "cell_size": 8
+              },
+              "z": {
+                "mode": "interpolate_linear",
+                "cell_size": 4
+              },
+              "type": "minecraft:upscale"
             },
             "type": "minecraft:abs"
           },
@@ -3629,9 +3709,19 @@
         "when_out_of_range": 0.0,
         "type": "minecraft:range_choice"
       },
-      "cell_size_xz": 4,
-      "cell_size_y": 8,
-      "type": "minecraft:interpolated"
+      "x": {
+        "mode": "interpolate_linear",
+        "cell_size": 4
+      },
+      "y": {
+        "mode": "interpolate_linear",
+        "cell_size": 8
+      },
+      "z": {
+        "mode": "interpolate_linear",
+        "cell_size": 4
+      },
+      "type": "minecraft:upscale"
     },
     "type": "minecraft:cache"
   },
@@ -3808,9 +3898,19 @@
   },
   "minecraft:overworld_amplified/chunk_surface_level": {
     "input": "minecraft:overworld_amplified/preliminary_surface_level",
-    "cell_size_xz": 16,
-    "cell_size_y": 1,
-    "type": "minecraft:interpolated"
+    "x": {
+      "mode": "interpolate_linear",
+      "cell_size": 16
+    },
+    "y": {
+      "mode": "interpolate_linear",
+      "cell_size": 1
+    },
+    "z": {
+      "mode": "interpolate_linear",
+      "cell_size": 16
+    },
+    "type": "minecraft:upscale"
   },
   "minecraft:overworld_amplified/depth": {
     "left": {
@@ -4825,9 +4925,19 @@
             "right": 0.6399999856948853,
             "type": "minecraft:mul"
           },
-          "cell_size_xz": 4,
-          "cell_size_y": 8,
-          "type": "minecraft:interpolated"
+          "x": {
+            "mode": "interpolate_linear",
+            "cell_size": 4
+          },
+          "y": {
+            "mode": "interpolate_linear",
+            "cell_size": 8
+          },
+          "z": {
+            "mode": "interpolate_linear",
+            "cell_size": 4
+          },
+          "type": "minecraft:upscale"
         },
         "type": "minecraft:squeeze"
       },
@@ -6756,9 +6866,19 @@
   },
   "minecraft:overworld_large_biomes/chunk_surface_level": {
     "input": "minecraft:overworld_large_biomes/preliminary_surface_level",
-    "cell_size_xz": 16,
-    "cell_size_y": 1,
-    "type": "minecraft:interpolated"
+    "x": {
+      "mode": "interpolate_linear",
+      "cell_size": 16
+    },
+    "y": {
+      "mode": "interpolate_linear",
+      "cell_size": 1
+    },
+    "z": {
+      "mode": "interpolate_linear",
+      "cell_size": 16
+    },
+    "type": "minecraft:upscale"
   },
   "minecraft:overworld_large_biomes/continents": {
     "input": {
@@ -7795,9 +7915,19 @@
             "right": 0.6399999856948853,
             "type": "minecraft:mul"
           },
-          "cell_size_xz": 4,
-          "cell_size_y": 8,
-          "type": "minecraft:interpolated"
+          "x": {
+            "mode": "interpolate_linear",
+            "cell_size": 4
+          },
+          "y": {
+            "mode": "interpolate_linear",
+            "cell_size": 8
+          },
+          "z": {
+            "mode": "interpolate_linear",
+            "cell_size": 4
+          },
+          "type": "minecraft:upscale"
         },
         "type": "minecraft:squeeze"
       },

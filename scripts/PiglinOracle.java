@@ -215,8 +215,8 @@ public class PiglinOracle {
     cases.add(HostileOracle.run(level, "hoglins_turn", false, List.of(prep(0, Map.of(), "overworld=200"), prep(1, Map.of(), "overworld=180")), floor,
       List.of(hoglin(-12.5, .5, 0, 727L), baby("hoglin", 12.5, 1.5, 0, 733L)), nobody, noHits, noDrops, 150));
     MobAiOracle.zombify = false;
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 

@@ -62,7 +62,7 @@ public class DragonFlightOracle {
       row.addProperty("id",i); row.addProperty("name",p.toString().split(" ")[0]);
       row.addProperty("speed",(double)instance.getFlySpeed()); row.addProperty("sitting",instance.isSitting()); phases.add(row);
     }
-    out.add("phases",phases); out.addProperty("version","26.3"); out.addProperty("server_sha1",VersionMetadata.serverSha1()); return out;
+    out.add("phases",phases); out.addProperty("version",Pin.VERSION); out.addProperty("server_sha1",VersionMetadata.serverSha1()); return out;
   }
   static JsonObject snapshot(EnderDragon d) {
     var row = new JsonObject(); row.add("position",vec(d.position())); row.add("velocity",vec(d.getDeltaMovement()));

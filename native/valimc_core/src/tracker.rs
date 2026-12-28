@@ -320,7 +320,7 @@ fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 const MAX_VELOCITY: f64 = 17_179_869_183.0;
 
-/// The 26.3 LP vector (`PackedVelocity.encode/1`).
+/// Vanilla's LP vector (`PackedVelocity.encode/1`).
 pub fn packed_velocity(out: &mut Vec<u8>, v: [f64; 3]) {
     let [x, y, z] = v.map(|c| c.clamp(-MAX_VELOCITY, MAX_VELOCITY));
     let length = x.abs().max(y.abs().max(z.abs()));

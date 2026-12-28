@@ -14,6 +14,7 @@ use super::super::json::Json;
 use super::super::providers::{GenContext as HeightContext, HeightProvider, Weighted};
 use super::super::random::Random;
 use super::super::template::{Mirror, ROTATIONS, Rotation, transform};
+use super::corners::{self, CornerSamplers, DensityPredicate};
 use super::piece::{BoundingBox, Nbt, Piece, PieceKind, rotation_name};
 use super::templated::template_box;
 use super::{GenContext, StructureRegistry};
@@ -42,112 +43,95 @@ impl Projection {
     }
 }
 
-/// A pool element (`StructurePoolElement`), with the NBT a piece saves it
-/// as.
+/// A pool element (`StructurePoolElement`).
 #[derive(Debug)]
-pub enum Element {
+pub struct Element {
+    pub kind: ElementKind,
+    pub projection: Projection,
+    /// The NBT a piece saves it as.
+    nbt: String,
+    /// What must hold at its corners (`CornerConstraint`).
+    pub corners: Vec<DensityPredicate>,
+}
+
+#[derive(Debug)]
+pub enum ElementKind {
     /// Single and legacy single elements: one template, its processors (a
     /// list's identifier or the list itself) and whether it is legacy (air
     /// in the template is left out).
     Single {
         location: String,
-        projection: Projection,
-        nbt: String,
         legacy: bool,
         processors: Json,
     },
-    List {
-        elements: Vec<Element>,
-        projection: Projection,
-        nbt: String,
-    },
+    List(Vec<Element>),
     /// A placed feature (by identifier).
-    Feature {
-        projection: Projection,
-        nbt: String,
-        feature: String,
-    },
+    Feature(String),
     Empty,
 }
 
 impl Element {
     fn parse(json: &Json, nbt: String) -> Result<Element, String> {
-        let projection = || Projection::parse(json.field("projection")?);
-        Ok(match json.field("element_type")?.as_str()? {
+        let kind = match json.field("element_type")?.as_str()? {
             kind @ ("minecraft:single_pool_element" | "minecraft:legacy_single_pool_element") => {
-                Element::Single {
+                ElementKind::Single {
                     location: json.field("location")?.as_str()?.to_string(),
-                    projection: projection()?,
-                    nbt,
                     legacy: kind == "minecraft:legacy_single_pool_element",
                     processors: json.field("processors")?.clone(),
                 }
             }
             "minecraft:list_pool_element" => {
-                // The list's projection is set on each of its elements.
-                let projection = projection()?;
-                let elements = json
-                    .field("elements")?
-                    .as_array()?
-                    .iter()
-                    .map(|e| {
-                        Ok(match Element::parse(e, String::new())? {
-                            Element::Single {
-                                location,
-                                legacy,
-                                processors,
-                                ..
-                            } => Element::Single {
-                                location,
-                                projection,
-                                nbt: String::new(),
-                                legacy,
-                                processors,
-                            },
-                            Element::Feature { feature, .. } => Element::Feature {
-                                projection,
-                                nbt: String::new(),
-                                feature,
-                            },
-                            other => other,
-                        })
-                    })
+                let elements = json.field("elements")?.as_array()?.iter();
+                let elements = elements
+                    .map(|e| Element::parse(e, String::new()))
                     .collect::<Result<Vec<_>, String>>()?;
                 if elements.is_empty() {
                     return Err("a list element needs elements".into());
                 }
-                Element::List {
-                    elements,
-                    projection,
-                    nbt,
-                }
+                ElementKind::List(elements)
             }
-            "minecraft:feature_pool_element" => Element::Feature {
-                projection: projection()?,
-                nbt,
-                feature: json.field("feature")?.as_str()?.to_string(),
-            },
-            "minecraft:empty_pool_element" => Element::Empty,
+            "minecraft:feature_pool_element" => {
+                ElementKind::Feature(json.field("feature")?.as_str()?.to_string())
+            }
+            "minecraft:empty_pool_element" => {
+                return Ok(Element {
+                    kind: ElementKind::Empty,
+                    projection: Projection::TerrainMatching,
+                    nbt: "{element_type:\"minecraft:empty_pool_element\"}".into(),
+                    corners: Vec::new(),
+                });
+            }
             other => return Err(format!("unknown pool element {other}")),
-        })
+        };
+        let mut element = Element {
+            kind,
+            projection: Projection::parse(json.field("projection")?)?,
+            nbt,
+            corners: corners::parse(json)?,
+        };
+        element.project(element.projection);
+        Ok(element)
     }
 
-    fn projection(&self) -> Projection {
-        match self {
-            Element::Single { projection, .. }
-            | Element::List { projection, .. }
-            | Element::Feature { projection, .. } => *projection,
-            Element::Empty => Projection::TerrainMatching,
+    /// `setProjection`: a list's is that of each of its elements.
+    fn project(&mut self, projection: Projection) {
+        self.projection = projection;
+        if let ElementKind::List(elements) = &mut self.kind {
+            elements.iter_mut().for_each(|e| e.project(projection));
         }
     }
 
-    fn nbt(&self) -> &str {
-        match self {
-            Element::Single { nbt, .. }
-            | Element::List { nbt, .. }
-            | Element::Feature { nbt, .. } => nbt,
-            Element::Empty => "{element_type:\"minecraft:empty_pool_element\"}",
+    pub fn is_empty(&self) -> bool {
+        matches!(self.kind, ElementKind::Empty)
+    }
+
+    fn allows(&self, bounds: &BoundingBox, samplers: &CornerSamplers) -> Result<bool, String> {
+        for predicate in &self.corners {
+            if !predicate.test(bounds, samplers)? {
+                return Ok(false);
+            }
         }
+        Ok(true)
     }
 
     /// `getBoundingBox`.
@@ -157,18 +141,18 @@ impl Element {
         position: [i32; 3],
         rotation: Rotation,
     ) -> Result<BoundingBox, String> {
-        match self {
-            Element::Single { location, .. } => Ok(template_box(
+        match &self.kind {
+            ElementKind::Single { location, .. } => Ok(template_box(
                 registry.template(location)?.size,
                 position,
                 rotation,
                 [0, 0, 0],
                 Mirror::None,
             )),
-            Element::List { elements, .. } => {
+            ElementKind::List(elements) => {
                 let mut result: Option<BoundingBox> = None;
                 for element in elements {
-                    if matches!(element, Element::Empty) {
+                    if element.is_empty() {
                         continue;
                     }
                     let b = element.bounding_box(registry, position, rotation)?;
@@ -179,7 +163,7 @@ impl Element {
                 }
                 result.ok_or_else(|| "a list element without boxes".into())
             }
-            Element::Feature { .. } => Ok(BoundingBox::new(
+            ElementKind::Feature(_) => Ok(BoundingBox::new(
                 position[0],
                 position[1],
                 position[2],
@@ -187,7 +171,7 @@ impl Element {
                 position[1],
                 position[2],
             )),
-            Element::Empty => Err("the empty element has no box".into()),
+            ElementKind::Empty => Err("the empty element has no box".into()),
         }
     }
 
@@ -201,8 +185,8 @@ impl Element {
         rotation: Rotation,
         random: &mut Random,
     ) -> Result<Vec<Jigsaw<'r>>, String> {
-        match self {
-            Element::Single { location, .. } => {
+        match &self.kind {
+            ElementKind::Single { location, .. } => {
                 let outline = registry.template(location)?;
                 if outline.palettes == 0 {
                     return Ok(Vec::new());
@@ -238,10 +222,10 @@ impl Element {
                 jigsaws.sort_by_key(|j| std::cmp::Reverse(j.selection_priority));
                 Ok(jigsaws)
             }
-            Element::List { elements, .. } => {
+            ElementKind::List(elements) => {
                 elements[0].shuffled_jigsaws(registry, position, rotation, random)
             }
-            Element::Feature { .. } => Ok(vec![Jigsaw {
+            ElementKind::Feature(_) => Ok(vec![Jigsaw {
                 pos: position,
                 front: Dir::Down,
                 top: Dir::South,
@@ -252,7 +236,7 @@ impl Element {
                 placement_priority: 0,
                 selection_priority: 0,
             }]),
-            Element::Empty => Ok(Vec::new()),
+            ElementKind::Empty => Ok(Vec::new()),
         }
     }
 }
@@ -407,7 +391,7 @@ impl Pool {
         }
         let mut size = 0;
         for element in &self.templates {
-            if !matches!(**element, Element::Empty) {
+            if !element.is_empty() {
                 size = size.max(
                     element
                         .bounding_box(registry, [0, 0, 0], Rotation::None)?
@@ -598,7 +582,7 @@ impl JigsawPiece {
         put("PosY", Nbt::Int(self.position[1]));
         put("PosZ", Nbt::Int(self.position[2]));
         put("ground_level_delta", Nbt::Int(self.ground_level_delta));
-        put("pool_element", Nbt::Raw(self.element.nbt().to_string()));
+        put("pool_element", Nbt::Raw(self.element.nbt.clone()));
         put("rotation", Nbt::string(rotation_name(self.rotation)));
         put(
             "junctions",
@@ -706,7 +690,7 @@ pub fn add_pieces(
     }) else {
         return Ok(None);
     };
-    if matches!(*center, Element::Empty) {
+    if center.is_empty() {
         return Ok(None);
     }
     let anchored = match &config.start_jigsaw_name {
@@ -757,6 +741,9 @@ pub fn add_pieces(
         && (center_box.min_y < level_min_y + config.padding_bottom
             || center_box.max_y > level_max_y - config.padding_top)
     {
+        return Ok(None);
+    }
+    if !center.allows(&center_box, &gc.env.corners)? {
         return Ok(None);
     }
     let center_y = bottom_y + local_anchor[1];
@@ -843,7 +830,7 @@ impl Placer<'_, '_, '_> {
         let source_element = placed[source].piece.element.clone();
         let source_position = placed[source].piece.position;
         let source_rotation = placed[source].piece.rotation;
-        let source_projection = source_element.projection();
+        let source_projection = source_element.projection;
         let source_rigid = source_projection == Projection::Rigid;
         let source_bb = placed[source].bbox;
         let source_box_y = source_bb.min_y;
@@ -891,7 +878,7 @@ impl Placer<'_, '_, '_> {
             targets.extend(fallback.shuffled(&mut self.gc.random));
             let priority = source_jigsaw.placement_priority;
             for target in targets {
-                if matches!(*target, Element::Empty) {
+                if target.is_empty() {
                     break;
                 }
                 let mut rotations = ROTATIONS;
@@ -938,7 +925,7 @@ impl Placer<'_, '_, '_> {
                             target_pos[2] - local[2],
                         ];
                         let raw_bb = target.bounding_box(registry, raw_position, rotation)?;
-                        let target_projection = target.projection();
+                        let target_projection = target.projection;
                         let target_rigid = target_projection == Projection::Rigid;
                         let delta_y = source_local_y - local[1] + source_jigsaw.front.step()[1];
                         let target_box_y = if source_rigid && target_rigid {
@@ -955,6 +942,9 @@ impl Placer<'_, '_, '_> {
                             target_bb.max_y = target_bb.max_y.max(target_bb.min_y + size);
                         }
                         if !self.frees[children_free].contains(&target_bb) {
+                            continue;
+                        }
+                        if !target.allows(&target_bb, &self.gc.env.corners)? {
                             continue;
                         }
                         self.frees[children_free].holes.push(target_bb);

@@ -527,7 +527,7 @@ mod tests {
             .flat_map(|i| mth_sine(i).to_bits().to_be_bytes())
             .collect();
         let hex: String = sha256(&bytes).iter().map(|b| format!("{b:02x}")).collect();
-        // SHA-256 of vanilla 26.3's Mth.SIN (big-endian float bits).
+        // SHA-256 of vanilla's Mth.SIN (big-endian float bits).
         assert_eq!(
             hex,
             "87a67a39fff59636acb04edcda4ef622831037291f11fb61586c57596771dac2"

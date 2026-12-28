@@ -2,8 +2,8 @@
 raw = JSON.decode!(File.read!(input))
 alias Valimc.Protocol.{EntityPackets, Wire}
 alias Valimc.Entity.ExperienceOrbs
-true = raw["version"] == "26.3"
-true = raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+true = raw["version"] == Valimc.Data.Version.minecraft()
+true = raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 true = length(raw["splits"]) == 16_458
 true = length(raw["entities"]) == 39
 

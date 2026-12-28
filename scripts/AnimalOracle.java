@@ -107,6 +107,8 @@ public class AnimalOracle {
     return a;
   }
 
+  static String sound(Optional<Holder<SoundEvent>> s, Set<String> used) { return s.map(h -> sound(h, used)).orElse(null); }
+
   static String sound(Holder<SoundEvent> s, Set<String> used) {
     var name = s.value().location().toString();
     used.add(name);
@@ -115,8 +117,8 @@ public class AnimalOracle {
 
   @SuppressWarnings({"unchecked", "rawtypes"})
   static JsonObject facts(HolderLookup.Provider lookup, MobAiOracle.Probe level, net.minecraft.server.packs.resources.ResourceManager resources) throws Exception {
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     out.addProperty("spawn_group_baby_chance", Float.floatToRawIntBits(
         new net.minecraft.world.entity.AgeableMob.AgeableMobGroupData(true).getBabySpawnChance()));
     var water = new JsonObject();
@@ -851,7 +853,7 @@ public class AnimalOracle {
             catch (ClassCastException e) {
               // Shears took something off, all but its last steps: an advancement, which asks for a server's player, and the sound.
               var off = ((net.minecraft.world.entity.item.ItemEntity)level.added.get(level.added.size() - 1)).getItem();
-              a.playSound(off.get(net.minecraft.core.component.DataComponents.EQUIPPABLE).shearingSound().value());
+              a.playSound(off.get(net.minecraft.core.component.DataComponents.EQUIPPABLE).shearingSound().orElseThrow().value());
             }
             f.setShiftKeyDown(false);
             var o = new JsonObject(); o.add("held", held(f.getMainHandItem())); o.addProperty("opened", ((Rider)f).opened);
@@ -888,7 +890,7 @@ public class AnimalOracle {
         var moved = m.position().subtract(from);
         m.setOnGroundWithMovement(d.onGround, moved);
         level.driving = true; level.acted = m;
-        m.doCheckFallDamage(moved.x, moved.y, moved.z, d.onGround);
+        m.updateFallDistanceAndCheckFallDamageForClientControlledEntity(moved, d.onGround);
         level.driving = false;
         var o = new JsonObject(); o.addProperty("tick", t); o.addProperty("player", d.player); o.addProperty("id", m.getId());
         o.add("position", MobAiOracle.bits(to)); o.addProperty("yaw", Float.floatToRawIntBits(yaw)); o.addProperty("pitch", Float.floatToRawIntBits(pitch));
@@ -1139,8 +1141,8 @@ public class AnimalOracle {
     pandas(level, pen(meadow, 12), cases);
     bears(level, pen(meadow, 12), cases);
     EquineOracle.scenes(level, meadow, creative, cases);
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     out.add("breeding", breeding(level));
     out.add("spawns", spawns(level));
     out.add("drops", drops(level));
@@ -1774,8 +1776,8 @@ public class AnimalOracle {
    * and the one a goat horn has by itself.
    */
   static JsonObject instruments(HolderLookup.Provider lookup) throws Exception {
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     var registry = MobAiOracle.instruments(lookup);
     var all = new JsonObject();
     registry.listElements().sorted(Comparator.comparing(h -> h.key().identifier().toString())).forEach(h -> {

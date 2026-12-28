@@ -55,7 +55,7 @@ public class BucketMobOracle {
   }
 
   static JsonObject facts() throws Exception {
-    var out = new JsonObject(); out.addProperty("version", "26.3");
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
     var types = new JsonObject();
     for (String type : TYPES) {
       var bucket = (Bucketable)mob(type);

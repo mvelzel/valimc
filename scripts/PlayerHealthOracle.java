@@ -32,7 +32,7 @@ public class PlayerHealthOracle {
     public boolean isInvulnerableTo(ServerLevel level,DamageSource source){return false;}
     public boolean isSleeping(){return false;}
     public ItemStack getUseItem(){return ItemStack.EMPTY;}
-    public float applyItemBlocking(ServerLevel level,DamageSource source,float amount){return 0;}
+    public Optional<Float> applyItemBlocking(ServerLevel level,DamageSource source,float amount){return Optional.empty();}
     protected void actuallyHurt(ServerLevel level,DamageSource source,float amount){damage=amount;}
     protected void resolveMobResponsibleForDamage(DamageSource source){throw STOP;}
     void window(int cooldown,float last){damageCooldownTime=cooldown;lastHurt=last;hurtTime=7;damage=null;}

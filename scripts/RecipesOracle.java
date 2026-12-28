@@ -30,16 +30,16 @@ public class RecipesOracle {
     var dyes = new JsonObject();
     for (var color : net.minecraft.world.item.DyeColor.values()) {
       var row = new JsonArray();
-      row.add(color.getTextureDiffuseColor() & 0xFFFFFF);
-      row.add(color.getFireworkColor());
+      row.add(net.minecraft.util.CommonColors.TEXTURE_TINT_COLORS.pick(color) & 0xFFFFFF);
+      row.add(net.minecraft.world.item.component.FireworkExplosion.defaultFireworkTint(color));
       dyes.add(color.getSerializedName(), row);
     }
     var names = new ArrayList<>(recipes.keySet());
     if (!names.equals(names.stream().sorted().toList())) throw new AssertionError("Recipes are not in the order of their names");
     var out = new JsonObject();
-    out.addProperty("version", "26.3");
-    out.addProperty("data_version", 5023);
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    out.addProperty("version", Pin.VERSION);
+    out.addProperty("data_version", Pin.DATA_VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     out.add("remainders", remainders);
     out.add("dyes", dyes);
     out.add("recipes", recipes);

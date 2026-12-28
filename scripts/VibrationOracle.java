@@ -38,7 +38,7 @@ import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTicks;
 
 /**
- * Game events and vibrations (VMC-051e), from pinned 26.3. Three modes:
+ * Game events and vibrations (VMC-051e), from the pinned version. Three modes:
  *
  * - `facts OUT`: the game events in registry order with their frequencies, how far they reach and
  *   the tags they are in (bits: vibrations, shrieker, warden and allay can listen, ignored of a

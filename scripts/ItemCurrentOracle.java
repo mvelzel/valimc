@@ -30,8 +30,14 @@ public class ItemCurrentOracle {
     public int getSectionIndexFromSectionY(int y){return 0;}
   }
   private static class ProbeLevel extends ServerLevel {
-    Map<BlockPos,BlockState> blocks; ProbeChunk chunk;Set<BlockPos> queries;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    Map<BlockPos,BlockState> blocks; ProbeChunk chunk;Set<BlockPos> queries;boolean fast;
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
+    static net.minecraft.world.attribute.EnvironmentAttributeSystem lava(boolean fast){
+      return net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().addConstantLayer(net.minecraft.world.attribute.EnvironmentAttributeMap.builder()
+        .set(net.minecraft.world.attribute.EnvironmentAttributes.FAST_LAVA,fast).build()).build();
+    }
+    static final net.minecraft.world.attribute.EnvironmentAttributeSystem SLOW=lava(false),FAST=lava(true);
+    public net.minecraft.world.attribute.EnvironmentAttributeSystem environmentAttributes(){return fast?FAST:SLOW;}
     public BlockState getBlockState(BlockPos p){queries.add(p.immutable());return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
     public FluidState getFluidState(BlockPos p){return getBlockState(p).getFluidState();}
     public net.minecraft.world.level.block.entity.BlockEntity getBlockEntity(BlockPos p){queries.add(p.immutable());return null;}
@@ -48,8 +54,8 @@ public class ItemCurrentOracle {
   public static void main(String[] args)throws Exception{
     SharedConstants.tryDetectVersion();Bootstrap.bootStrap();BlockFactsOracle.bindOnly(net.minecraft.tags.BlockTags.BLOCKS_FLUID_FLOW);
     var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-    for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
-    for(var fluid:List.of(Fluids.LAVA,Fluids.FLOWING_LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
+    for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
+    for(var fluid:List.of(Fluids.LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var u=(sun.misc.Unsafe)f.get(null);
     var world=(ProbeLevel)u.allocateInstance(ProbeLevel.class);world.chunk=(ProbeChunk)u.allocateInstance(ProbeChunk.class);
     world.chunk.sections=new LevelChunkSection[]{(ProbeSection)u.allocateInstance(ProbeSection.class)};
@@ -68,8 +74,8 @@ public class ItemCurrentOracle {
             blocks.put(new BlockPos(1,63,-1),state);world.blocks=blocks;world.queries=new HashSet<>();
             var body=new AABB(.875,feet,.375,1.125,feet+.25,.625);field(Entity.class,"bb").set(p,body);field(Entity.class,"position").set(p,new Vec3(1,feet,.5));
             field(Entity.class,"blockPosition").set(p,BlockPos.containing(1,feet,.5));p.setDeltaMovement(initial);
-            var interaction=new EntityFluidInteraction(Set.of(FluidTags.WATER,FluidTags.LAVA));interaction.update(p,!pushed);
-            if(pushed){interaction.applyCurrentTo(FluidTags.WATER,p,.014);interaction.applyCurrentTo(FluidTags.LAVA,p,fast?.007:.0023333333333333335);}
+            var interaction=new EntityFluidInteraction();interaction.update(p,!pushed);
+            world.fast=fast;if(pushed)interaction.applyCurrentsTo(p);
             var c=new JsonObject();c.add("box",vector(body.minX,body.minY,body.minZ,body.maxX,body.maxY,body.maxZ));c.add("initial",vector(initial.x,initial.y,initial.z));c.addProperty("pushed",pushed);c.addProperty("fast_lava",fast);
             var velocity=p.getDeltaMovement();c.add("velocity",vector(velocity.x,velocity.y,velocity.z));c.addProperty("water",interaction.getFluidHeight(FluidTags.WATER));c.addProperty("lava",interaction.getFluidHeight(FluidTags.LAVA));
             var entries=new JsonArray();for(var entry:blocks.entrySet()){var b=new JsonObject();b.add("position",position(entry.getKey()));b.addProperty("state",Block.getId(entry.getValue()));entries.add(b);}c.add("states",entries);

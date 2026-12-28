@@ -42,7 +42,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.ticks.TickPriority;
 
 /**
- * Hoppers moving items (VMC-049a), from pinned 26.3: `scenes OUT [SCENES [SEED]]` runs hopper
+ * Hoppers moving items (VMC-049a), from the pinned version: `scenes OUT [SCENES [SEED]]` runs hopper
  * chains, hopper-fed furnaces and hoppers picking up item entities over a probe level whose block
  * entities live and tick as `LevelChunk` and `Level.tickBlockEntities` keep them (in the order they
  * were created: the containers, then the furnaces) and whose entity lookups list entities as the
@@ -89,7 +89,7 @@ public class HopperOracle {
       for(var v:row)if(v instanceof Number n)out.add(n);else if(v instanceof BlockPos p){out.add(p.getX());out.add(p.getY());out.add(p.getZ());}else out.add(v.toString());
       log.add(out);
     }
-    private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private Probe(){super(null,null,null,null,null,null, List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
     @Override public FluidState getFluidState(BlockPos pos){return cell(pos).getFluidState();}

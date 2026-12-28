@@ -4913,8 +4913,7 @@ defmodule Valimc.World.RegionData do
 
   # The biome a wolf stands in, whose variant its pack gets (VMC-043g).
   defp pack_biome(state, %{type: "minecraft:wolf", x: x, y: y, z: z}) do
-    {zoom_seed, _} = Valimc.World.Spec.client_info(Valimc.World.Spec.current(), state.dimension)
-    name = Blocks.biome(state.blocks, zoom_seed, {floor(x), floor(y), floor(z)})
+    name = Blocks.biome(state.blocks, {floor(x), floor(y), floor(z)})
     name && Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", name)
   end
 

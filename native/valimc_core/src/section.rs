@@ -212,6 +212,19 @@ impl Storage {
         }
     }
 
+    /// The section with every state replaced by `of` it.
+    pub fn map_states(&self, of: impl Fn(u16) -> u16) -> Storage {
+        let mut mapped = self.clone();
+        match &mut mapped {
+            Storage::Single(state) => *state = of(*state),
+            Storage::Packed { palette, .. } | Storage::Indexed { palette, .. } => {
+                palette.iter_mut().for_each(|state| *state = of(*state));
+            }
+            Storage::Dense(cells) => cells.iter_mut().for_each(|state| *state = of(*state)),
+        }
+        mapped
+    }
+
     /// Whether every state the storage can hold passes `valid`: a section's
     /// palette (a stricter test than its cells, once per entry).
     pub fn states_valid(&self, valid: impl Fn(u16) -> bool) -> bool {
@@ -337,50 +350,6 @@ impl Storage {
     }
 }
 
-/// Biomes of one section: 4×4×4 cells, index `(y << 4) | (z << 2) | x`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Biomes {
-    Single(u16),
-    Cells(Box<[u16; 64]>),
-}
-
-impl Biomes {
-    pub fn from_palette(palette: &[u16], data: &[u8], bits: u32) -> Option<Biomes> {
-        match palette.len() {
-            0 => None,
-            1 if bits == 0 => Some(Biomes::Single(palette[0])),
-            _ if bits == 0 => None,
-            _ => {
-                let indices = unpack(data, bits, 64)?;
-                let mut cells = Box::new([0u16; 64]);
-                for (cell, &i) in cells.iter_mut().zip(&indices) {
-                    *cell = *palette.get(i as usize)?;
-                }
-                Some(if cells.iter().all(|&b| b == cells[0]) {
-                    Biomes::Single(cells[0])
-                } else {
-                    Biomes::Cells(cells)
-                })
-            }
-        }
-    }
-
-    #[inline]
-    pub fn get(&self, index: usize) -> u16 {
-        match self {
-            Biomes::Single(biome) => *biome,
-            Biomes::Cells(cells) => cells[index],
-        }
-    }
-
-    pub fn heap_bytes(&self) -> usize {
-        match self {
-            Biomes::Single(_) => 0,
-            Biomes::Cells(_) => 128,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -473,8 +442,6 @@ mod tests {
             Storage::from_palette(&[3, 4], &zeros, 4),
             Some(Storage::Single(3))
         );
-        let biomes = Biomes::from_palette(&[9, 8], &[0, 0, 0, 0, 0, 0, 0, 2], 1).unwrap();
-        assert_eq!((biomes.get(0), biomes.get(1), biomes.get(2)), (9, 8, 9));
     }
 
     #[test]

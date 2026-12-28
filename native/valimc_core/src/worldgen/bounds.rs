@@ -8,7 +8,7 @@ use std::sync::Arc;
 use super::beard::Beardifier;
 use super::density::{Axis, Unary};
 use super::noise::Stack;
-use super::sampler::{Context, Field, GradientKind, Sampler, corners, gradient, unary};
+use super::sampler::{Context, Field, GradientKind, Sampler, gradient, unary};
 use super::volume::{Volume, X, Y, Z};
 
 /// The least and greatest value.
@@ -112,8 +112,10 @@ impl Sampler {
     fn sampled_bounds(&self, volume: &Volume) -> Bounds {
         match self {
             Sampler::Cache { input, .. } => input.sampled_bounds(volume),
-            Sampler::Interpolated { input, xz, y, .. } => {
-                let (corners, _) = corners(volume, [*xz, *y, *xz]);
+            Sampler::Upscale(input, upscale) => {
+                let Some(corners) = upscale.corners(volume) else {
+                    return UNKNOWN;
+                };
                 let mut values = vec![0.0f32; corners.len()];
                 input.fill(&mut Context::uncached(), &mut values, &corners);
                 interpolated(of(values))
@@ -243,10 +245,10 @@ impl Sampler {
             },
             Sampler::Cache { input, .. } => input.bounds(known, v),
             Sampler::BlendDensity(input) => input.bounds(known, v),
-            Sampler::Interpolated { input, xz, y, .. } if v.step == [1, 1, 1] => {
-                let (corners, _) = corners(v, [*xz, *y, *xz]);
-                interpolated(input.bounds(known, &corners))
-            }
+            Sampler::Upscale(input, upscale) => match upscale.corners(v) {
+                Some(corners) => interpolated(input.bounds(known, &corners)),
+                None => UNKNOWN,
+            },
             Sampler::SliceY(input, y) => {
                 let plane = Volume {
                     size: [v.size[X], 1, v.size[Z]],
@@ -284,6 +286,7 @@ fn within((low, high): Bounds, min: f32, max: f32) -> Option<bool> {
 mod tests {
     use super::super::noise::BlendedParameters;
     use super::super::random::Random;
+    use super::super::upscale::linear;
     use super::*;
 
     #[test]
@@ -336,13 +339,7 @@ mod tests {
         let top = Sampler::LerpConstSecond(height(0.0, 0.0078125), Box::new(both), -0.1);
         let density = Sampler::Unary(
             Unary::Squeeze,
-            Box::new(Sampler::Interpolated {
-                input: Box::new(top),
-                xz: 4,
-                y: 8,
-                xz_inv: 0.25,
-                y_inv: 0.125,
-            }),
+            Box::new(Sampler::Upscale(Box::new(top), Box::new(linear(4, 8)))),
         );
         let mut air = 0;
         for x in 0..16 {

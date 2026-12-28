@@ -21,6 +21,12 @@ defmodule Valimc.Data.UUID do
     <<a::48, (b &&& 0x0FFF) ||| 0x3000::16, (c &&& 0x3FFF) ||| 0x8000::16, d::48>>
   end
 
+  @doc "A new random one."
+  def random do
+    <<a::48, _::4, b::12, _::2, c::62>> = :crypto.strong_rand_bytes(16)
+    <<a::48, 4::4, b::12, 2::2, c::62>>
+  end
+
   @doc "Java `UUID.fromString`: five hex groups split by four dashes, each at most 16 digits."
   def parse(text) when is_binary(text) do
     with parts when length(parts) == 5 <- String.split(text, "-"),

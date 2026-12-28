@@ -23,7 +23,7 @@ import net.minecraft.world.level.block.entity.*;
 /** Original native furnace-family layouts, data ordering and packet bodies; no live clicks or XP claim. */
 public class CookingMenuOracle {
   static class World extends ServerLevel {
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     RecipeManager recipes;
     public RecipeManager recipeAccess(){return recipes;}
   }
@@ -75,7 +75,7 @@ public class CookingMenuOracle {
       menu.removed(owner);var after=new JsonArray();for(int i=0;i<3;i++)after.add(TableMenuOracle.stack(storage.getItem(i)));
       if(!after.equals(stored)||!owner.drops.isEmpty())throw new AssertionError("Closing processor changed storage");row.add("after_close",after);cases.add(row);
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);out.add("progress",progress);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);out.add("progress",progress);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS:3 native cooking menu layouts/open/content bodies and "+progress.size()+" actual block-entity progress observations; clicks/XP excluded.");
   }
 }

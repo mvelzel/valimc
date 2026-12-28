@@ -33,7 +33,7 @@ public class FluidEyeOracle {
   }
   private static class ProbeLevel extends ServerLevel {
     Map<BlockPos,BlockState> blocks; ProbeChunk chunk;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public int getNextEntityId(){return 1;}
     public BlockState getBlockState(BlockPos p){return blocks.getOrDefault(p,Blocks.AIR.defaultBlockState());}
     public FluidState getFluidState(BlockPos p){return getBlockState(p).getFluidState();}
@@ -53,8 +53,8 @@ public class FluidEyeOracle {
   public static void main(String[] args)throws Exception{
     SharedConstants.tryDetectVersion();Bootstrap.bootStrap();
     var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-    for(var fluid:List.of(Fluids.WATER,Fluids.FLOWING_WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
-    for(var fluid:List.of(Fluids.LAVA,Fluids.FLOWING_LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
+    for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
+    for(var fluid:List.of(Fluids.LAVA))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.LAVA));
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var u=(sun.misc.Unsafe)f.get(null);
     var world=(ProbeLevel)u.allocateInstance(ProbeLevel.class);world.chunk=(ProbeChunk)u.allocateInstance(ProbeChunk.class);
     world.chunk.sections=new LevelChunkSection[]{(ProbeSection)u.allocateInstance(ProbeSection.class)};
@@ -68,7 +68,7 @@ public class FluidEyeOracle {
           var e=new ProbeEntity(world);position.set(e,new Vec3(x,y,.5));blockPosition.set(e,BlockPos.containing(x,y,.5));e.eye=eye;
           var box=new AABB(x-(double).6f/2,y,.5-(double).6f/2,x+(double).6f/2,y+1.8,.5+(double).6f/2);bb.set(e,box);
           world.blocks=Map.of(BlockPos.ZERO,state,new BlockPos(0,1,0),above,new BlockPos(1,0,0),Blocks.LAVA.defaultBlockState());
-          var interaction=new EntityFluidInteraction(Set.of());interaction.update(e,true);
+          var interaction=new EntityFluidInteraction();interaction.update(e,true);
           var c=new JsonObject();c.add("box",vector(box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ));c.add("eye",vector(x,eye,.5));
           var supplied=new JsonArray();for(var entry:world.blocks.entrySet()){var b=new JsonObject();var p=entry.getKey();b.add("position",vector(p.getX(),p.getY(),p.getZ()));b.addProperty("state",Block.getId(entry.getValue()));supplied.add(b);}
           c.add("states",supplied);c.addProperty("water",interaction.isEyeInFluid(FluidTags.WATER));c.addProperty("lava",interaction.isEyeInFluid(FluidTags.LAVA));cases.add(c);

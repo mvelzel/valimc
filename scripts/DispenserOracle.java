@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * What a dispenser does with each item (VMC-049a), from pinned 26.3: `facts OUT` asks
+ * What a dispenser does with each item (VMC-049a), from the pinned version: `facts OUT` asks
  * `DispenserBlock.getDispenseMethod` for every item's default stack and writes, for each item
  * whose behaviour is not the plain drop (`DefaultDispenseItemBehavior`): `equipment` (worn by a
  * living entity in front, `EquipmentDispenseItemBehavior`, with whether its `Equippable` is
@@ -52,44 +52,18 @@ public class DispenserOracle {
   public static void main(String[] args)throws Exception{
     if(args[0].equals("cases")){cases(Path.of(args[1]));return;}
     if(!args[0].equals("facts"))throw new IllegalArgumentException(args[0]);
-    var level=HopperOracle.level();
-    var method=DispenserBlock.class.getDeclaredMethod("getDispenseMethod",net.minecraft.world.level.Level.class,ItemStack.class);method.setAccessible(true);
-    var defaultField=DispenserBlock.class.getDeclaredField("DEFAULT_BEHAVIOR");defaultField.setAccessible(true);
-    var plain=defaultField.get(null);
-    var configField=ProjectileDispenseBehavior.class.getDeclaredField("dispenseConfig");configField.setAccessible(true);
-    var itemField=ProjectileDispenseBehavior.class.getDeclaredField("projectileItem");itemField.setAccessible(true);
-    var items=new JsonObject();var counts=new TreeMap<String,Integer>();
+    var registries=StructureOracle.serverRegistries();var ops=registries.createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+    var items=new JsonObject();
     for(var item:BuiltInRegistries.ITEM){
-      var stack=new ItemStack(item);if(stack.isEmpty())continue;
-      var behaviour=method.invoke(Blocks.DISPENSER,level,stack);
-      if(behaviour==plain)continue;
-      var entry=new JsonObject();String kind;
-      if(behaviour==EquipmentDispenseItemBehavior.INSTANCE){
-        kind="equipment";entry.addProperty("dispensable",stack.get(DataComponents.EQUIPPABLE).dispensable());
-      }else if(behaviour instanceof ProjectileDispenseBehavior projectile){
-        kind="projectile";
-        var config=(ProjectileItem.DispenseConfig)configField.get(projectile);var projectileItem=(ProjectileItem)itemField.get(projectile);
-        var shot=projectileItem.asProjectile(level,Vec3.ZERO,stack,Direction.NORTH);
-        entry.addProperty("entity",BuiltInRegistries.ENTITY_TYPE.getKey(shot.getType()).toString());
-        entry.addProperty("power",Float.floatToIntBits(config.power()));
-        entry.addProperty("uncertainty",Float.floatToIntBits(config.uncertainty()));
-        entry.addProperty("event",config.overrideDispenseEvent().orElse(1002));
-        var offsets=new JsonArray();
-        for(var facing:Direction.values()){
-          var source=new BlockSource(level,BlockPos.ZERO,Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING,facing),null);
-          var at=config.positionFunction().getDispensePosition(source,facing);
-          var row=new JsonArray();for(double v:new double[]{at.x()-0.5,at.y()-0.5,at.z()-0.5})row.add(v);offsets.add(row);
-        }
-        entry.add("offsets",offsets);
-      }else{
-        kind="registered";entry.addProperty("class",behaviour.getClass().getName());
-      }
-      var ordered=new JsonObject();ordered.addProperty("kind",kind);for(var e:entry.entrySet())ordered.add(e.getKey(),e.getValue());
-      items.add(BuiltInRegistries.ITEM.getKey(item).getPath(),ordered);counts.merge(kind,1,Integer::sum);
+      var own=item.components().get(DataComponents.DISPENSE_BEHAVIOR);
+      if(own!=null)items.addProperty(BuiltInRegistries.ITEM.getKey(item).getPath(),own.unwrapKey().orElseThrow().identifier().toString());
     }
-    var result=new JsonObject();result.add("items",items);
+    var behaviours=new TreeMap<String,JsonElement>();
+    registries.lookupOrThrow(net.minecraft.core.registries.Registries.DISPENSE_BEHAVIOR).listElements().forEach(h->behaviours.put(
+      h.key().identifier().toString(),net.minecraft.core.dispenser.DispenseBehavior.LIST_CODEC.encodeStart(ops,h.value()).getOrThrow()));
+    var result=new JsonObject();result.add("items",items);var lists=new JsonObject();behaviours.forEach(lists::add);result.add("behaviours",lists);
     Files.writeString(Path.of(args[1]),new GsonBuilder().disableHtmlEscaping().create().toJson(result)+"\n");
-    System.out.println("PASS: dispense facts for "+items.size()+" items "+counts);
+    System.out.println("PASS: "+behaviours.size()+" lists of dispense behaviours, "+items.size()+" items that name one");
   }
 
   static final BlockPos AT=new BlockPos(4,70,-9);

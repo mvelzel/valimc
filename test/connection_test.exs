@@ -5,15 +5,22 @@ defmodule Valimc.ConnectionTest do
   alias Valimc.Protocol.{Data, Wire}
   defp name(prefix), do: prefix <> Integer.to_string(System.unique_integer([:positive]))
 
-  test "fragmented status handshake returns 26.3 metadata and echoes ping" do
+  test "fragmented status handshake returns the version and echoes ping" do
     client = Client.connect()
     on_exit(fn -> Client.close(client) end)
-    bytes = Wire.frame(0, [Wire.varint(777), Wire.string("localhost"), <<25565::16, 1>>])
+
+    bytes =
+      Wire.frame(0, [
+        Wire.varint(Valimc.protocol_version()),
+        Wire.string("localhost"),
+        <<25565::16, 1>>
+      ])
+
     for <<byte <- bytes>>, do: Client.send_raw(client, <<byte>>)
     Client.send_raw(client, Wire.frame(0, <<>>) <> Wire.frame(1, <<42::signed-64>>))
     {0, body, client} = Client.read(client)
     {json, <<>>} = Wire.take_string(body)
-    assert :json.decode(json)["version"]["protocol"] == 777
+    assert :json.decode(json)["version"]["protocol"] == Valimc.Data.Version.protocol()
     assert {1, <<42::signed-64>>, _} = Client.read(client)
   end
 
@@ -48,7 +55,7 @@ defmodule Valimc.ConnectionTest do
 
     {id, body, _} = Client.read(other)
     assert id == Data.id(:login, :clientbound, "login_disconnect")
-    assert :binary.match(body, "26.3") != :nomatch
+    assert :binary.match(body, Valimc.version()) != :nomatch
   end
 
   # Reads until the server closes the socket (a disconnect packet may come first).
@@ -70,7 +77,7 @@ defmodule Valimc.ConnectionTest do
     login = Client.connect()
 
     Client.send_packet(login, :handshake, "intention", [
-      Wire.varint(777),
+      Wire.varint(Valimc.protocol_version()),
       Wire.string("localhost"),
       <<25565::16, 2>>
     ])

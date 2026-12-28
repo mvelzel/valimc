@@ -187,8 +187,8 @@ public class ChestMenuOracle {
         row.addProperty("hex",HexFormat.of().formatHex(bytes));corrections.add(row);
       }finally{buffer.release();}
     }
-    var out=new JsonObject();out.add("offhand_corrections",corrections);out.addProperty("version","26.3");out.addProperty("protocol",777);
-    out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);out.add("barrels",barrels);out.add("shulker_boxes",shulkers);out.add("ender_chests",enderChests);out.add("named",named);
+    var out=new JsonObject();out.add("offhand_corrections",corrections);out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);out.add("barrels",barrels);out.add("shulker_boxes",shulkers);out.add("ender_chests",enderChests);out.add("named",named);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: six native chest layouts/open/content bodies/hotbar pickup input codecs and empty-cursor close retaining storage; gameplay clicks/world/ownership/persistence excluded.");
   }

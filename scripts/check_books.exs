@@ -7,7 +7,7 @@ alias Valimc.Text.{Codec, Error}
 
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
-true = raw["version"] == "26.3"
+true = raw["version"] == Valimc.Data.Version.minecraft()
 
 bytes = fn hex -> Base.decode16!(hex, case: :lower) end
 

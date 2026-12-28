@@ -43,7 +43,7 @@ import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickPriority;
 
 /**
- * Water and lava (VMC-031a), from pinned 26.3. Four modes:
+ * Water and lava (VMC-031a), from the pinned version. Four modes:
  *
  * - `facts OUT`: what the fluid rules read beyond the block fact table. `game_rules`: the
  *   source conversion rules' defaults; `liquid`: per state a byte (hex), bit 0 a
@@ -89,10 +89,12 @@ public class FluidOracle {
   }
 
   static class Probe extends ServerLevel {
+    // Only a bucket's pickup asks: for the item a fluid names.
+    @Override public net.minecraft.core.RegistryAccess registryAccess(){return net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);}
     Map<BlockPos,BlockState> cells;Server server;RandomSource random;GameRules rules;
     LevelTicks<Block> blockTicks;LevelTicks<Fluid> fluidTicks;long time,subTick;boolean fireSpread;net.minecraft.world.attribute.EnvironmentAttributeSystem attributes;
     JsonArray writes=new JsonArray(),events=new JsonArray();
-    Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    Probe(){super(null,null,null,null,null,null, List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
     @Override public FluidState getFluidState(BlockPos pos){return cell(pos).getFluidState();}
@@ -163,7 +165,7 @@ public class FluidOracle {
       var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
       for(var fluid:BuiltInRegistries.FLUID)bind.invoke(fluid.builtInRegistryHolder(),memberships.getOrDefault(fluid.builtInRegistryHolder(),List.of()));
     }
-    if(!Fluids.WATER.is(net.minecraft.tags.FluidTags.WATER))throw new AssertionError("fluid tags unbound");
+    if(!Fluids.WATER.builtInRegistryHolder().is(net.minecraft.tags.FluidTags.WATER))throw new AssertionError("fluid tags unbound");
     return lookup;
   }
 
@@ -198,7 +200,9 @@ public class FluidOracle {
 
   static void facts(String out)throws Exception{
     var probe=probe(0);var origin=new BlockPos(0,64,0);int count=Block.BLOCK_STATE_REGISTRY.size();
-    Fluid[] FLUIDS={Fluids.EMPTY,Fluids.FLOWING_WATER,Fluids.WATER,Fluids.FLOWING_LAVA,Fluids.LAVA};
+    Fluid[] FLUIDS={Fluids.EMPTY,Fluids.WATER,Fluids.LAVA};
+    // What a cell may be asked to take: flowing water, a water source, flowing lava, a lava source.
+    FluidState[] OFFERED={Fluids.EMPTY.defaultFluidState(),Fluids.WATER.getFlowing(1),Fluids.WATER.getSource(),Fluids.LAVA.getFlowing(1),Fluids.LAVA.getSource()};
     for(int f=0;f<FLUIDS.length;f++)if(BuiltInRegistries.FLUID.getId(FLUIDS[f])!=f)throw new AssertionError("fluid ids");
     var result=stamped(count);
     var rules=new JsonObject();
@@ -214,12 +218,12 @@ public class FluidOracle {
       int bits=(state.canBeReplaced(Fluids.WATER)?32:0)|(state.canBeReplaced(Fluids.LAVA)?64:0)|(state.ignitedByLava()?128:0);
       if(block instanceof LiquidBlockContainer container){
         bits|=1;containers++;
-        for(int f=1;f<FLUIDS.length;f++)if(container.canPlaceLiquid(null,probe,origin,state,FLUIDS[f]))bits|=1<<f;
+        for(int f=1;f<OFFERED.length;f++)if(container.canPlaceLiquid(null,probe,origin,state,OFFERED[f]))bits|=1<<f;
         probe.cells.clear();probe.cells.put(origin,state);
         probe.blockTicks=new LevelTicks<>(p->true);probe.fluidTicks=new LevelTicks<>(p->true);
         probe.blockTicks.addContainer(new net.minecraft.world.level.ChunkPos(0,0),new LevelChunkTicks<>());
         probe.fluidTicks.addContainer(new net.minecraft.world.level.ChunkPos(0,0),new LevelChunkTicks<>());
-        if(container.placeLiquid(probe,origin,state,Fluids.WATER.getSource(false))){
+        if(container.placeLiquid(probe,origin,state,Fluids.WATER.getSource())){
           if(!probe.fluidTicks.hasScheduledTick(origin,Fluids.WATER))throw new AssertionError("placeLiquid without its tick "+state);
           waterlogs.append(String.format(Locale.ROOT,"%04x%04x",id,Block.getId(probe.cell(origin))));waterlogging++;
         }

@@ -123,11 +123,6 @@ pub trait Environment {
     fn light(&self, p: [i32; 3]) -> Option<(u8, u8)>;
     /// The biome registry id (`Level.getBiome`), None where unknown.
     fn biome(&self, p: [i32; 3]) -> Option<u16>;
-    /// The biome of the block's quart (`getNoiseBiomeAtPosition`), which environment
-    /// attributes go by.
-    fn quart_biome(&self, p: [i32; 3]) -> Option<u16> {
-        self.biome(p)
-    }
     /// Rain at a body's feet and at height `top` (`isInRain`); None: the
     /// world has no rain reader (nothing is rained on).
     fn rain(&self, _position: [f64; 3], _top: f64) -> Option<bool> {
@@ -189,11 +184,9 @@ impl Environment for Unknown {
 
 /// A section owner's own store, as `Valimc.World.Blocks.light/2` and
 /// `biome/3` read it (`region_light`, `region_biome`): light where its light
-/// knows the chunk, the biome of the fuzzed zoom's quart where the store
-/// holds it.
+/// knows the chunk, the biome where the store holds it.
 pub struct Store<'a> {
     pub store: &'a ColumnStore,
-    pub zoom_seed: i64,
     /// The plains' registry id, a column without biomes'.
     pub plains: u16,
 }
@@ -204,13 +197,7 @@ impl Environment for Store<'_> {
     }
 
     fn biome(&self, p: [i32; 3]) -> Option<u16> {
-        let quart = crate::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
-        self.store.noise_biome(quart, self.plains)
-    }
-
-    fn quart_biome(&self, p: [i32; 3]) -> Option<u16> {
-        self.store
-            .noise_biome((p[0] >> 2, p[1] >> 2, p[2] >> 2), self.plains)
+        self.store.biome((p[0], p[1], p[2]), self.plains)
     }
 
     fn find(
@@ -704,7 +691,7 @@ impl<'a> Level<'a> {
     ) -> T {
         let block = position.map(|v| v.floor() as i32);
         which(&self.attributes)
-            .at(|| self.environment.quart_biome(block))
+            .at(|| self.environment.biome(block))
             .clone()
     }
 
@@ -860,7 +847,7 @@ pub fn temperature(climate: &Climate, p: [i32; 3], sea_level: i32) -> f32 {
 
 /// `Valimc.World.RainQuery.sample/3` over a column reader (`column(x, z)`:
 /// its MOTION_BLOCKING height and lowest sky source) and a biome reader
-/// (the zoomed quart's biome id), both None where unavailable: `Some(rain)`,
+/// (a block's biome id), both None where unavailable: `Some(rain)`,
 /// None where the column cannot be read or the observation is invalid.
 pub fn rain_at(
     climates: &[Climate],

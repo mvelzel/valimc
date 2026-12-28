@@ -149,7 +149,9 @@ public class NoiseOracle {
       var shape = new JsonArray();
       for (int n : new int[] {sx, sy, sz, min[0], min[1], min[2], step[0], step[1], step[2]}) shape.add(n);
       var vals = new JsonArray();
-      for (int i = 0; i < volume.size(); i++) vals.add(String.format("%08x", Float.floatToRawIntBits(buffer.get(i))));
+      // Y fastest, then X, then Z.
+      for (int z = 0; z < volume.sizeZ(); z++) for (int x = 0; x < volume.sizeX(); x++) for (int y = 0; y < volume.sizeY(); y++)
+        vals.add(String.format("%08x", Float.floatToRawIntBits(buffer.get(volume.indexUnchecked(x, y, z)))));
       values += volume.size();
       var row = new JsonObject();
       row.add("volume", shape);

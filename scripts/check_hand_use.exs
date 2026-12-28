@@ -10,7 +10,7 @@ alias Valimc.Protocol.{ItemStack, ItemTypes, PotionContents}
 
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
-true = raw["version"] == "26.3"
+true = raw["version"] == Valimc.Data.Version.minecraft()
 
 stack = fn
   nil ->

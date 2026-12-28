@@ -1,7 +1,7 @@
-//! Network encodings for chunk data (26.3 `LevelChunkSection.write`).
+//! Network encodings for chunk data (`LevelChunkSection.write`).
 
 use crate::flags::{AIR, BlockFlags, FLUID};
-use crate::section::{Biomes, Storage, VOLUME, widen};
+use crate::section::{Storage, VOLUME, widen};
 
 pub fn varint(out: &mut Vec<u8>, value: u32) {
     let mut v = value;
@@ -46,14 +46,14 @@ fn ceil_log2(n: usize) -> u32 {
 #[derive(Clone, Copy)]
 pub enum SectionBiomes<'a> {
     Uniform(u32),
-    Stored(&'a Biomes),
+    Stored(&'a Storage),
 }
 
 /// Encode one section: block count, fluid count, block states and biomes.
 ///
 /// The palette lists states in order of first appearance; 1 state is a single-value
 /// container, up to 8 bits is indexed (at least 4) and wider uses `global_bits`.
-/// Biomes are a single value, 1–3-bit indexed, or `biome_bits` global ids.
+/// Biomes are the same but indexed at any bits from 1 on, or `biome_bits` global ids.
 pub fn encode_section(
     out: &mut Vec<u8>,
     storage: &Storage,
@@ -79,20 +79,16 @@ pub fn encode_section(
 
 /// About the most bytes `encode_section` writes: exact but for palette
 /// entries no cell uses.
-pub fn section_size(storage: &Storage, biomes: Option<&Biomes>) -> usize {
+pub fn section_size(storage: &Storage, biomes: Option<&Storage>) -> usize {
     let longs = |bits: u32| VOLUME.div_ceil((64 / bits) as usize) * 8;
-    let blocks = match storage {
+    let size = |storage: &Storage, least: u32| match storage {
         Storage::Single(_) => 8,
         Storage::Packed { palette, .. } | Storage::Indexed { palette, .. } => {
-            8 + palette.len() * 3 + longs(ceil_log2(palette.len()).max(4))
+            8 + palette.len() * 3 + longs(ceil_log2(palette.len()).max(least))
         }
         Storage::Dense(_) => 8 + longs(16),
     };
-    blocks
-        + match biomes {
-            Some(Biomes::Cells(_)) => 40,
-            _ => 4,
-        }
+    size(storage, 4) + biomes.map_or(4, |biomes| size(biomes, 1))
 }
 
 fn push_counts(out: &mut Vec<u8>, non_air: u16, fluids: u16) {
@@ -100,35 +96,83 @@ fn push_counts(out: &mut Vec<u8>, non_air: u16, fluids: u16) {
     out.extend_from_slice(&fluids.to_be_bytes());
 }
 
+/// Of each stored index its slot in the palette sent, in order of first
+/// appearance, whether a cell has it, and that palette.
+struct Live {
+    slots: [u8; 256],
+    seen: [bool; 256],
+    palette: Vec<u16>,
+}
+
+impl Live {
+    fn of(stored: &[u16], cells: &[u8; VOLUME]) -> Live {
+        let mut slots = [0u8; 256];
+        let mut seen = [false; 256];
+        let mut unseen = stored.len();
+        let mut palette: Vec<u16> = Vec::with_capacity(stored.len());
+        for &cell in cells.iter() {
+            if seen[cell as usize] {
+                continue;
+            }
+            seen[cell as usize] = true;
+            let state = stored[cell as usize];
+            // Two stored entries may hold one state.
+            let slot = palette.iter().position(|&s| s == state);
+            let slot = slot.unwrap_or_else(|| {
+                palette.push(state);
+                palette.len() - 1
+            });
+            slots[cell as usize] = slot as u8;
+            unseen -= 1;
+            if unseen == 0 {
+                break;
+            }
+        }
+        Live {
+            slots,
+            seen,
+            palette,
+        }
+    }
+
+    /// The container of `cells`, of at least `least` bits each.
+    fn write(&self, out: &mut Vec<u8>, stored: &[u16], cells: &[u8; VOLUME], least: u32) {
+        if self.palette.len() == 1 {
+            out.push(0);
+            varint(out, self.palette[0] as u32);
+            return;
+        }
+        let bits = ceil_log2(self.palette.len()).max(least);
+        out.push(bits as u8);
+        varint(out, self.palette.len() as u32);
+        for state in &self.palette {
+            varint(out, *state as u32);
+        }
+        let in_order = (0..stored.len()).all(|i| !self.seen[i] || self.slots[i] as usize == i);
+        let mapped;
+        let cells = if in_order {
+            cells
+        } else {
+            mapped = cells.map(|cell| self.slots[cell as usize]);
+            &mapped
+        };
+        match bits {
+            4 => pack_bytes::<4>(out, cells),
+            5 => pack_bytes::<5>(out, cells),
+            6 => pack_bytes::<6>(out, cells),
+            7 => pack_bytes::<7>(out, cells),
+            8 => pack_bytes::<8>(out, cells),
+            _ => pack_longs(out, cells.iter().map(|c| *c as u64), bits),
+        }
+    }
+}
+
 /// An indexed section: its live palette has at most 256 states, so it never
 /// needs global ids.
 fn encode_indexed(out: &mut Vec<u8>, stored: &[u16], cells: &[u8; VOLUME], flags: &BlockFlags) {
-    // Of each stored index its slot in the palette sent, in order of first
-    // appearance.
-    let mut slots = [0u8; 256];
-    let mut seen = [false; 256];
-    let mut unseen = stored.len();
-    let mut palette: Vec<u16> = Vec::with_capacity(stored.len());
-    for &cell in cells.iter() {
-        if seen[cell as usize] {
-            continue;
-        }
-        seen[cell as usize] = true;
-        let state = stored[cell as usize];
-        // Two stored entries may hold one state.
-        let slot = palette.iter().position(|&s| s == state);
-        let slot = slot.unwrap_or_else(|| {
-            palette.push(state);
-            palette.len() - 1
-        });
-        slots[cell as usize] = slot as u8;
-        unseen -= 1;
-        if unseen == 0 {
-            break;
-        }
-    }
+    let live = Live::of(stored, cells);
     let (mut air, mut fluids) = (0, 0);
-    for (i, state) in stored.iter().enumerate().filter(|(i, _)| seen[*i]) {
+    for (i, state) in stored.iter().enumerate().filter(|(i, _)| live.seen[*i]) {
         let f = flags.get(*state);
         if f & (AIR | FLUID) != 0 {
             let n = count(cells, i as u8);
@@ -137,32 +181,7 @@ fn encode_indexed(out: &mut Vec<u8>, stored: &[u16], cells: &[u8; VOLUME], flags
         }
     }
     push_counts(out, VOLUME as u16 - air, fluids);
-    if palette.len() == 1 {
-        out.push(0);
-        varint(out, palette[0] as u32);
-        return;
-    }
-    let bits = ceil_log2(palette.len()).max(4);
-    out.push(bits as u8);
-    varint(out, palette.len() as u32);
-    for state in &palette {
-        varint(out, *state as u32);
-    }
-    let in_order = (0..stored.len()).all(|i| !seen[i] || slots[i] as usize == i);
-    let mapped;
-    let cells = if in_order {
-        cells
-    } else {
-        mapped = cells.map(|cell| slots[cell as usize]);
-        &mapped
-    };
-    match bits {
-        4 => pack_bytes::<4>(out, cells),
-        5 => pack_bytes::<5>(out, cells),
-        6 => pack_bytes::<6>(out, cells),
-        7 => pack_bytes::<7>(out, cells),
-        _ => pack_bytes::<8>(out, cells),
-    }
+    live.write(out, stored, cells, 4);
 }
 
 /// How many cells are `value`, in runs whose counts fit a lane.
@@ -241,41 +260,26 @@ fn encode_dense(out: &mut Vec<u8>, cells: &[u16; VOLUME], flags: &BlockFlags, gl
 }
 
 pub fn encode_biomes(out: &mut Vec<u8>, biomes: SectionBiomes, biome_bits: u32) {
-    let cells = match biomes {
+    match biomes {
         SectionBiomes::Uniform(biome) => {
             out.push(0);
             varint(out, biome);
-            return;
         }
-        SectionBiomes::Stored(Biomes::Single(biome)) => {
+        SectionBiomes::Stored(Storage::Single(biome)) => {
             out.push(0);
             varint(out, *biome as u32);
-            return;
         }
-        SectionBiomes::Stored(Biomes::Cells(cells)) => cells,
-    };
-    let mut palette: Vec<u16> = Vec::new();
-    let slots: Vec<u64> = cells
-        .iter()
-        .map(|biome| match palette.iter().position(|b| b == biome) {
-            Some(slot) => slot as u64,
-            None => {
-                palette.push(*biome);
-                (palette.len() - 1) as u64
-            }
-        })
-        .collect();
-    let bits = ceil_log2(palette.len());
-    if bits <= 3 {
-        out.push(bits as u8);
-        varint(out, palette.len() as u32);
-        for biome in &palette {
-            varint(out, *biome as u32);
+        SectionBiomes::Stored(Storage::Packed { palette, cells }) => {
+            let cells = widen(cells);
+            Live::of(palette, &cells).write(out, palette, &cells, 1);
         }
-        pack_longs(out, slots.into_iter(), bits);
-    } else {
-        out.push(biome_bits as u8);
-        pack_longs(out, cells.iter().map(|b| *b as u64), biome_bits);
+        SectionBiomes::Stored(Storage::Indexed { palette, cells }) => {
+            Live::of(palette, cells).write(out, palette, cells, 1);
+        }
+        SectionBiomes::Stored(Storage::Dense(cells)) => {
+            out.push(biome_bits as u8);
+            pack_longs(out, cells.iter().map(|b| *b as u64), biome_bits);
+        }
     }
 }
 
@@ -400,35 +404,32 @@ mod tests {
     }
 
     #[test]
-    fn stored_biomes_use_small_palettes_then_global_ids() {
+    fn stored_biomes_use_palettes_then_global_ids() {
         let flags = BlockFlags::new(vec![AIR, 0]).unwrap();
-        let mut two = Box::new([5u16; 64]);
-        two[1] = 9;
-        let mut out = Vec::new();
-        let biomes = Biomes::Cells(two);
-        encode_section(
-            &mut out,
-            &Storage::Single(0),
-            &flags,
-            SectionBiomes::Stored(&biomes),
-            15,
-            7,
-        );
-        // After counts and the single-state blocks: 1 bit, palette [5, 9], one long
-        // with only cell 1 set.
-        assert_eq!(out[6..], [1, 2, 5, 9, 0, 0, 0, 0, 0, 0, 0, 2]);
-        let many = Biomes::Cells(Box::new(std::array::from_fn(|i| (i % 10) as u16)));
-        let mut out = Vec::new();
-        encode_section(
-            &mut out,
-            &Storage::Single(0),
-            &flags,
-            SectionBiomes::Stored(&many),
-            15,
-            7,
-        );
-        // Ten biomes need 4 bits: global ids at 7 bits, 9 per long, 8 longs.
-        assert_eq!(out[6..].len(), 1 + 8 * 8);
-        assert_eq!(out[6], 7);
+        let encoded = |biomes: &Storage| {
+            let mut out = Vec::new();
+            let blocks = Storage::Single(0);
+            let biomes = SectionBiomes::Stored(biomes);
+            encode_section(&mut out, &blocks, &flags, biomes, 15, 13);
+            // After counts and the single-state blocks.
+            out.split_off(6)
+        };
+        let mut two = Storage::Single(5);
+        two.set(1, 9);
+        // One bit: palette [5, 9], and 64 longs with only cell 1 set.
+        let out = encoded(&two);
+        assert_eq!(out[..12], [1, 2, 5, 9, 0, 0, 0, 0, 0, 0, 0, 2]);
+        assert_eq!(out.len(), 4 + 64 * 8);
+        let mut some = Storage::Single(0);
+        for i in 0..5 {
+            some.set(i, i as u16);
+        }
+        // Three bits, 21 to a long.
+        assert_eq!(encoded(&some).len(), 2 + 5 + 196 * 8);
+        assert_eq!(encoded(&some)[..2], [3, 5]);
+        let many = Storage::Dense(Box::new(std::array::from_fn(|i| i as u16)));
+        // Past 256 of them: global ids at 13 bits, four to a long.
+        let out = encoded(&many);
+        assert_eq!((out[0], out.len()), (13, 1 + 1024 * 8));
     }
 }

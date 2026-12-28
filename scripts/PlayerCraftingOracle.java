@@ -11,7 +11,7 @@ public class PlayerCraftingOracle {
   // Actual menu/ResultSlot behavior, with world construction, networking and stats controlled.
   static class MenuWorld extends net.minecraft.server.level.ServerLevel {
     RecipeManager recipes;
-    MenuWorld() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    MenuWorld() { super(null,null,null,null,null,null, List.of(),false); }
     public RecipeManager recipeAccess() { return recipes; }
     public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS; }
   }

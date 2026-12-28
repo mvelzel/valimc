@@ -3,8 +3,6 @@ defmodule Valimc.Data.EffectTypes do
   use Valimc.Data.Facts, "protocol/status_effects.json"
   @names List.to_tuple(@facts["effects"])
   @ids @facts["effects"] |> Enum.with_index() |> Map.new()
-  unless tuple_size(@names) == 40 and map_size(@ids) == 40,
-    do: raise("Wrong native effect identities")
 
   def count, do: tuple_size(@names)
   def valid_id?(id), do: is_integer(id) and id >= 0 and id < tuple_size(@names)

@@ -15,7 +15,8 @@ Valimc.Entity.MobFacts.install!()
 end_stone = Valimc.Data.Blocks.default_state("end_stone")
 
 true =
-  raw["version"] == "26.3" and raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 defmodule DragonActorCheck do
   def equal(a, b, label) when is_tuple(b), do: equal(a, Tuple.to_list(b), label)

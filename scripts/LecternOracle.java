@@ -33,7 +33,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Lecterns (VMC-032c6c), from pinned 26.3. `cases OUT`:
+ * Lecterns (VMC-032c6c), from the pinned version. `cases OUT`:
  *
  * - `uses`: a real `LecternBlock`'s `useItemOn` then, for a main-hand
  *   `TRY_WITH_EMPTY_HAND`, `useWithoutItem`, over lecterns with and without a
@@ -55,7 +55,7 @@ public class LecternOracle {
   static class World extends ServerLevel {
     Map<BlockPos,BlockState> states; Map<BlockPos,BlockEntity> entities; RegistryAccess access;
     List<JsonArray> events;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos pos){return states.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     public BlockEntity getBlockEntity(BlockPos pos){return entities.get(pos);}
     public boolean isClientSide(){return false;}
@@ -108,8 +108,8 @@ public class LecternOracle {
     var lookup=MiningToolOracle.initialize();
     access=NetworkRegistries.load(lookup);
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);unsafe=(sun.misc.Unsafe)f.get(null);
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);
-    out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);
     cases(out);
     Files.writeString(Path.of(args[1]),new GsonBuilder().setPrettyPrinting().create().toJson(out)+"\n");
   }

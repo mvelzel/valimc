@@ -46,7 +46,6 @@ pub struct LevelEnv {
     pub border: Option<[f64; 4]>,
     pub knots: HashMap<[i32; 3], i32>,
     pub wet: bool,
-    pub zoom_seed: i64,
     /// An oracle scene's light (no region): full sky light above each
     /// column's top block (`tops`: `{x, z} => y`), none below.
     pub tops: Option<HashMap<(i32, i32), i32>>,
@@ -170,7 +169,7 @@ impl LevelEnv {
     /// From `%{time, day, difficulty, darken, bright, thundering, attributes,
     /// halloween, mob_griefing, mob_drops, entity_drops, universal_anger,
     /// forgive_dead_players, block_drops, tnt_explodes,
-    /// goals, min_y, max_y, sea_level, border, knots, wet, zoom_seed}`.
+    /// goals, min_y, max_y, sea_level, border, knots, wet}`.
     pub fn decode(term: Term) -> NifResult<LevelEnv> {
         let v = mob_term::decode(term)?;
         let m = map_of(&v)?;
@@ -250,7 +249,6 @@ impl LevelEnv {
             border,
             knots,
             wet: flag(m, "wet"),
-            zoom_seed: int(m, "zoom_seed")?,
             tops: match m.get_atom("tops").filter(|t| !t.is_nil()) {
                 None => None,
                 Some(t) => {
@@ -367,7 +365,6 @@ pub struct SectionEnv<'a> {
     pub around: &'a [WorldSection],
     pub view: &'a physics_nif::View<physics_nif::SnapshotArc>,
     pub facts: &'a MobFacts,
-    pub zoom_seed: i64,
     pub wet: bool,
     pub sea_level: i32,
     pub plains: u16,
@@ -412,9 +409,8 @@ impl SectionEnv<'_> {
         rows: &valimc_core::physics::source::Rows<physics_nif::SnapshotArc>,
         p: [i32; 3],
     ) -> Option<u16> {
-        let (qx, qy, qz) = valimc_core::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
-        let s = rows.snapshot((qx >> 2, qz >> 2))?;
-        Some(s.biome((qx, qy, qz)).unwrap_or(self.plains))
+        let s = rows.snapshot((p[0] >> 4, p[2] >> 4))?;
+        Some(s.biome((p[0], p[1], p[2])).unwrap_or(self.plains))
     }
 }
 
@@ -483,18 +479,9 @@ impl Environment for SectionEnv<'_> {
     }
 
     fn biome(&self, p: [i32; 3]) -> Option<u16> {
-        let quart = valimc_core::worldgen::surface::zoom(self.zoom_seed, p[0], p[1], p[2]);
         let at = |region: &Region| {
             let store = region.store.lock().ok()?;
-            store.noise_biome(quart, self.plains)
-        };
-        at(self.region?).or_else(|| at(self.beyond((quart.0 >> 2, quart.2 >> 2))?))
-    }
-
-    fn quart_biome(&self, p: [i32; 3]) -> Option<u16> {
-        let at = |region: &Region| {
-            let store = region.store.lock().ok()?;
-            store.noise_biome((p[0] >> 2, p[1] >> 2, p[2] >> 2), self.plains)
+            store.biome((p[0], p[1], p[2]), self.plains)
         };
         at(self.region?).or_else(|| at(self.beyond((p[0] >> 4, p[2] >> 4))?))
     }

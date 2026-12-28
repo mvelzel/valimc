@@ -52,7 +52,7 @@ import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickPriority;
 
 /**
- * Redstone power and its components (VMC-047a, VMC-048a), from pinned 26.3. Three modes:
+ * Redstone power and its components (VMC-047a, VMC-048a), from the pinned version. Three modes:
  *
  * - `facts OUT`: what the components are. `components`: per block that reacts to or gives power
  *   (by class: levers, buttons, pressure plates, redstone torches, lamps, doors, trapdoors, fence
@@ -104,7 +104,7 @@ public class RedstoneOracle {
     Map<BlockPos,BlockEntity> entities;
     /** Facts: an analog output read from the state alone, at the origin; any other read throws. */
     BlockState strict;int outputUpdates;
-    private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private Probe(){super(null,null,null,null,null,null, List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){
       if(strict!=null){if(!pos.equals(BlockPos.ZERO))throw new Contextual();return strict;}
@@ -454,6 +454,11 @@ public class RedstoneOracle {
     return type.attributes().applyModifier(EnvironmentAttributes.SKY_LIGHT_LEVEL,EnvironmentAttributes.SKY_LIGHT_LEVEL.defaultValue());
   }
 
+  /** A sound of a block's sound set (data since 26.4), by its name. */
+  static net.minecraft.sounds.SoundEvent event(String name){
+    return BuiltInRegistries.SOUND_EVENT.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace(name)).orElseThrow();
+  }
+
   /** The sounds other blocks' ticks and reactions play in the block rules (VMC-031d). */
   static JsonArray plays()throws Exception{
     var out=new JsonArray();
@@ -463,8 +468,8 @@ public class RedstoneOracle {
         net.minecraft.sounds.SoundEvents.SPONGE_ABSORB,
         net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_DOWN,net.minecraft.sounds.SoundEvents.BIG_DRIPLEAF_TILT_UP,
         net.minecraft.sounds.SoundEvents.SCULK_CLICKING,net.minecraft.sounds.SoundEvents.SCULK_CLICKING_STOP,net.minecraft.sounds.SoundEvents.SCULK_CATALYST_BLOOM,
-        net.minecraft.sounds.SoundEvents.SCULK_BLOCK_SPREAD,net.minecraft.sounds.SoundEvents.SCULK_SENSOR_PLACE,net.minecraft.sounds.SoundEvents.SCULK_SHRIEKER_PLACE,
-        net.minecraft.sounds.SoundEvents.RESIN_PLACE,net.minecraft.sounds.SoundEvents.COMPOSTER_READY,net.minecraft.sounds.SoundEvents.WET_SPONGE_DRIES))out.add(sound(s));
+        net.minecraft.sounds.SoundEvents.SCULK_BLOCK_SPREAD,event("block.sculk_sensor.place"),event("block.sculk_shrieker.place"),
+        event("block.resin.place"),net.minecraft.sounds.SoundEvents.COMPOSTER_READY,net.minecraft.sounds.SoundEvents.WET_SPONGE_DRIES))out.add(sound(s));
     return out;
   }
 

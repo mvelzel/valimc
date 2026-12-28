@@ -1,7 +1,7 @@
 defmodule Valimc.Blocks.Brewing do
   @moduledoc """
   The brewing stand (VMC-034o): it brews by the `minecraft:brewing` recipes in
-  use (`Valimc.Menus.Recipes`) and burns 26.3's fuels
+  use (`Valimc.Menus.Recipes`) and burns vanilla's fuels
   (`priv/crafting/brewing.json`, `BrewingOracle facts`). `tick/2` is
   `BrewingStandBlockEntity.serverTick` as a pure step over the five slots (three
   bottles, the ingredient, the fuel) and the stand's times.

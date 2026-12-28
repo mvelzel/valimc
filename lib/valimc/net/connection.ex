@@ -101,10 +101,11 @@ defmodule Valimc.Net.Connection do
        encryption_requested: Valimc.config(:encrypt_login) or Valimc.config(:online_mode),
        online_mode: Valimc.config(:online_mode),
        login_name: nil,
-       key_challenge: nil,
-       key_pair: nil,
-       key_public: nil,
-       key_job: nil,
+       # The key exchange the client was offered, then the keys both sides have
+       # and the profile the session service answered.
+       key_exchange: nil,
+       keys: nil,
+       profile: nil,
        auth_job: nil,
        player: nil,
        client_tick: %ClientTick{},
@@ -237,7 +238,7 @@ defmodule Valimc.Net.Connection do
   def handle_info(message, state), do: Valimc.Net.Messages.dispatch(message, state)
 
   @doc false
-  def consume(%{step: step} = state, _) when step in [:key_job, :auth_job],
+  def consume(%{step: :auth_job} = state, _),
     do: {:noreply, %{state | active: false}}
 
   def consume(state, 0) do
@@ -322,7 +323,7 @@ defmodule Valimc.Net.Connection do
       do: server_closed(state),
       else: :gen_tcp.close(state.socket)
 
-    stop_login_jobs(state)
+    stop_login_job(state)
 
     case state do
       # The session at its owner saves and leaves before the connection ends.
@@ -359,13 +360,7 @@ defmodule Valimc.Net.Connection do
     {:disconnect, _reason, _state} -> :ok
   end
 
-  defp stop_login_jobs(state) do
-    if state.key_job do
-      Process.cancel_timer(state.key_job.timer)
-      Process.demonitor(state.key_job.monitor, [:flush])
-      Valimc.Net.LoginJobs.cancel(state.key_job)
-    end
-
+  defp stop_login_job(state) do
     if state.auth_job do
       Process.cancel_timer(state.auth_job.timer)
       Process.demonitor(state.auth_job.monitor, [:flush])

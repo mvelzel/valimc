@@ -45,7 +45,7 @@ public class BrushOracle {
 
   static class Probe extends ServerLevel {
     Map<BlockPos, BlockState> blocks; WorldBorder border; long time; Long due; BrushableBlockEntity entity; RandomSource rng; JsonObject seen;
-    private Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private Probe() { super(null, null, null, null, null, null, List.of(), false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public BlockEntity getBlockEntity(BlockPos p) { return p.equals(AT) ? entity : null; }

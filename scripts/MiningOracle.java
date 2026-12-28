@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class MiningOracle {
   private static class ProbeLevel extends ServerLevel {
     int crack,calls;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0,null,false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, null,false);}
     public void destroyBlockProgress(int id,BlockPos pos,int stage){crack=stage;calls++;}
   }
   private static class Probe extends ServerPlayer {

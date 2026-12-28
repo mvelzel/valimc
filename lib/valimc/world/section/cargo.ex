@@ -174,10 +174,7 @@ defmodule Valimc.World.Section.Cargo do
   end
 
   defp biome(state, {x, _, z} = cell) do
-    if route_of(state, {x, 0, z}) == state.key do
-      {zoom_seed, _} = Valimc.Worldgen.Generator.client_info()
-      Blocks.biome(state.blocks, zoom_seed, cell)
-    end
+    if route_of(state, {x, 0, z}) == state.key, do: Blocks.biome(state.blocks, cell)
   end
 
   defp change(state, {key, id}, change) do

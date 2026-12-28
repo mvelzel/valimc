@@ -228,7 +228,7 @@ public class VehicleOracle {
   world.chunk=(BoatOracle.Chunk)unsafe.allocateInstance(BoatOracle.Chunk.class);world.chunk.sections=new net.minecraft.world.level.chunk.LevelChunkSection[]{(BoatOracle.Section)unsafe.allocateInstance(BoatOracle.Section.class)};
   BoatOracle.field(Level.class,"random").set(world,RandomSource.create(0));
   dismount=LivingEntity.class.getDeclaredMethod("dismountVehicle",Entity.class);dismount.setAccessible(true);
-  var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+  var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);
   var seats=seats();var exits=exits();carts(seats,exits);
   out.add("seats",seats);out.add("exits",exits);out.add("moves",moves());
   Files.writeString(Path.of(args[0]),new Gson().toJson(out));

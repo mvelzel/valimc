@@ -48,7 +48,7 @@ public class StatusDamageOracle {
       if((fixture==0||fixture==5)&&rejected)throw new AssertionError("Unexpected baseline immunity");
       if(rejected&&fixture==1)fire.add(key.identifier().getPath());var row=new JsonObject();row.addProperty("source",key.identifier().getPath());row.addProperty("effect",fixture==0?-1:BuiltInRegistries.MOB_EFFECT.getId(effect.value()));row.addProperty("ticks",ticks);row.addProperty("amplifier",amplifier);row.addProperty("rejected",rejected);rows.add(row);
     }
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("data_version",5023);facts.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");facts.add("fire_resistance_sources",fire);
+    var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.addProperty("data_version",Pin.DATA_VERSION);facts.addProperty("server_sha1",Pin.SERVER_SHA1);facts.add("fire_resistance_sources",fire);
     Files.writeString(Path.of(args[0]),new Gson().toJson(facts)+"\n");Files.writeString(Path.of(args[1]),new Gson().toJson(rows));
     System.out.println("PASS: "+rows.size()+" native map-presence/status rejection gates across all51 stock sources before downstream hurt work. Zero/finite/infinite durations, amplifier255 and unrelated effect included. Mode/base/enchantment immunity, health/wear and status clock excluded.");
   }

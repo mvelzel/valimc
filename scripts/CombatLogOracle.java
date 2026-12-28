@@ -26,7 +26,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class CombatLogOracle {
   static class World extends ServerLevel {
     BlockState state;
-    World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos p){return state;}
   }
   static class Body extends Player {
@@ -89,7 +89,7 @@ public class CombatLogOracle {
       }
       out.add(hurts);
     }
-    var root=new JsonObject();root.addProperty("version","26.3");root.add("scenes",out);
+    var root=new JsonObject();root.addProperty("version",Pin.VERSION);root.add("scenes",out);
     Files.writeString(Path.of(args[0]),new Gson().toJson(root));
     System.out.println("PASS: "+messages+" death messages of the actual CombatTracker, "+keys.size()+" different: "+keys);
   }

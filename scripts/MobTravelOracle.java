@@ -49,7 +49,7 @@ public class MobTravelOracle {
     Server server;
     public net.minecraft.server.MinecraftServer getServer() { return server; }
     Map<BlockPos, BlockState> blocks; List<Entity> entities; GameRules rules; DamageSources sources; WorldBorder border;
-    private Probe() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    private Probe() { super(null,null,null,null,null,null, List.of(),false); }
     public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public BlockGetter getChunkForCollisions(int x, int z) { return this; }
@@ -299,8 +299,8 @@ public class MobTravelOracle {
     // Two zombies overlapping push each other apart.
     cases.add(run("push", floor(63, 4, stone), List.of(new Start(new Vec3(.5, 64, .5), 0, null, 0),
       new Start(new Vec3(.7, 64, .6), 0, null, 0)), 30));
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), JSON.toJson(out));
     System.out.println("PASS: " + cases.size() + " vanilla zombie traces (fall, walk, step, jump, wall, water, lava, fire, ladder, cobweb, honey, bubbles, slime, push).");
   }

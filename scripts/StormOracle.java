@@ -40,7 +40,7 @@ import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTicks;
 
 /**
- * Storms (VMC-039d), from pinned 26.3. Two modes:
+ * Storms (VMC-039d), from the pinned version. Two modes:
  *
  * - `scenes OUT [SCENES [SEED]]`: what the weather does to the ground, over FireOracle's probe level
  *   (its scheduled ticks, biomes and lighting at the end of a tick, block light spread as
@@ -138,7 +138,7 @@ public class StormOracle {
 
     static class Pois extends PoiManager {
       Map<Long,List<PoiRecord>> rods;
-      Pois(){super(null,null,null,false,null,null,null);}
+      Pois(){super(null,null,null,false,null,null);}
       @Override public Stream<PoiRecord> getInChunk(Predicate<Holder<PoiType>> filter,ChunkPos chunk,PoiManager.Occupancy occupancy){
         return rods.getOrDefault(chunk.pack(),List.of()).stream().filter(r->filter.test(r.getPoiType()));
       }
@@ -233,7 +233,7 @@ public class StormOracle {
   static EnvironmentAttributeSystem attributes(Probe probe){
     var burnout=EnvironmentAttributes.INCREASED_FIRE_BURNOUT;var biomes=probe.biomes;
     return EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).addPositionalLayer(burnout,
-      (base,pos,weights)->biomes.getNoiseBiomeAtPosition(pos.x,pos.y,pos.z).value().getAttributes().applyModifier(burnout,base)).build();
+      (base,pos,weights)->biomes.getBiome(net.minecraft.core.BlockPos.containing(pos.x,pos.y,pos.z)).value().getAttributes().applyModifier(burnout,base)).build();
   }
 
   static void scenes(String out,int count,long seed)throws Exception{
@@ -383,7 +383,7 @@ public class StormOracle {
     probe.dimension=Level.OVERWORLD;probe.raining=true;probe.thundering=true;
     probe.type=FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(ResourceKey.create(Registries.DIMENSION_TYPE,Identifier.parse("minecraft:overworld"))).value();
     probe.attributes=EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).build();
-    Holder<PoiType> rodType=BuiltInRegistries.POINT_OF_INTEREST_TYPE.getOrThrow(PoiTypes.LIGHTNING_ROD);
+    Holder<PoiType> rodType=PoiTypes.LIGHTNING_ROD;
     var cases=new JsonArray();int bolts=0,traps=0,toRod=0,toEntity=0,dry=0;
     for(int n=0;n<count;n++){
       long levelSeed=random.nextLong();while(RandomSource.create(levelSeed).nextInt(100000)!=0)levelSeed=random.nextLong();

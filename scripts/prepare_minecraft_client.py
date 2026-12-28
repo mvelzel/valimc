@@ -29,7 +29,7 @@ release = dict(re.findall(r'^([A-Z_]+)="([^"]*)"$', (runtime / "release").read_t
 version = release["JAVA_VERSION"]
 full_version = release.get("JAVA_RUNTIME_VERSION", version)
 if int(version.split(".")[0]) < 25:
-    raise SystemExit("Minecraft 26.3 requires Java 25+")
+    raise SystemExit("Minecraft requires Java 25+")
 quote = lambda value: json.dumps(str(value), ensure_ascii=False)
 library = (ROOT / ".local/sdl-mouse-build/libSDL3.dylib").resolve()
 if not library.is_file() or b"ValiMC internal-pointer backend" not in library.read_bytes():

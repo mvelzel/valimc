@@ -1,5 +1,5 @@
 defmodule Valimc.Data.ComponentTypes do
-  @moduledoc "Pure compiled index of every pinned 26.3 component type, independent of value codecs."
+  @moduledoc "Pure compiled index of every pinned component type, independent of value codecs."
   use Valimc.Data.Facts, "protocol/component_types.json"
   @by_name @facts["components"]
   @by_id Map.new(@by_name, fn {name, id} -> {id, name} end)

@@ -26,7 +26,7 @@ public class BundleOracle {
 
   static class BundleWorld extends net.minecraft.server.level.ServerLevel {
     List<String> sounds;
-    private BundleWorld() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    private BundleWorld() { super(null,null,null,null,null,null, List.of(),false); }
     public RandomSource getRandom() { return RandomSource.create(0L); }
     public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS; }
     public void playSound(Entity except,BlockPos pos,SoundEvent sound,SoundSource source,float volume,float pitch) {
@@ -165,7 +165,7 @@ public class BundleOracle {
             for(int button:new int[]{0,1})click(cases,slotProfile,cursorProfile,slot,selections,button);
     var uses=new JsonArray();
     for(int profile=1;profile<=6;profile++)for(int[] selections:selectionSets)use(uses,profile,selections);
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("protocol",777);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("protocol",Pin.PROTOCOL);
     out.add("cases",cases);out.add("uses",uses);
     Files.writeString(Path.of(args[0]),new GsonBuilder().serializeNulls().create().toJson(out));
     System.out.println("PASS: "+cases.size()+" bundle clicks through ChestMenu.clicked and "+uses.size()+" whole bundle uses");

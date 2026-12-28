@@ -63,7 +63,7 @@ public class DensityOracle {
         for (var holder : registryFunctions) {
           functions.put(holder.key().identifier().toString(), new DensityFunctions.HolderHolder(holder));
         }
-        var state = RandomState.create(noises, seed, settings);
+        var state = RandomState.createForTesting(noises, seed, settings);
         int minY = settings.noiseSettings().minY(), height = settings.noiseSettings().height();
         for (var entry : functions.entrySet()) {
           var sampler = state.getSampler(entry.getValue());
@@ -118,7 +118,9 @@ public class DensityOracle {
         var volume = new DensityVolume(op[0], op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8]);
         var buffer = DensityBuffer.createUnpooled(volume.size());
         sampler.sampleVolume(context, buffer, volume);
-        for (int i = 0; i < volume.size(); i++) result.add(bits(buffer.get(i)));
+        // Y fastest, then X, then Z.
+        for (int z = 0; z < volume.sizeZ(); z++) for (int x = 0; x < volume.sizeX(); x++) for (int y = 0; y < volume.sizeY(); y++)
+          result.add(bits(buffer.get(volume.indexUnchecked(x, y, z))));
         values += volume.size();
       }
       results.add(result);

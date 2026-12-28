@@ -42,8 +42,8 @@ public class EffectMetadata {
       effects.add(row);
     }
     var out = new JsonObject();
-    out.addProperty("version", "26.3"); out.addProperty("data_version", 5023);
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    out.addProperty("version", Pin.VERSION); out.addProperty("data_version", Pin.DATA_VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     out.add("effects", effects);
     Files.writeString(Path.of(args[0]), new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(out) + "\n");
   }

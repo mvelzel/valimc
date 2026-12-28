@@ -26,7 +26,7 @@ public class ServerMovementOracle {
   }
   private static class FixtureLevel extends ServerLevel {
     boolean oldClear; List<VoxelShape> supplied,used; AABB query;
-    private FixtureLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private FixtureLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public TickRateManager tickRateManager(){return new FrozenTicks();}
     public boolean noCollision(Entity entity,AABB box){return oldClear;}
     public Iterable<VoxelShape> getPreMoveCollisions(Entity entity,AABB box,Vec3 previousBottom){

@@ -93,7 +93,7 @@ public class PlayerStepOracle {
         server.move(MoverType.PLAYER, delta);
         server.absSnapTo(target.x, target.y, target.z, in.yaw, in.pitch);
         server.setOnGroundWithMovement(ground, client.horizontalCollision, delta);
-        server.doCheckFallDamage(delta.x, delta.y, delta.z, ground);
+        server.updateFallDistanceAndCheckFallDamageForClientControlledEntity(delta, ground);
         if (delta.y > 0) server.resetFallDistance();
         row.add("moved", level.out);
       }

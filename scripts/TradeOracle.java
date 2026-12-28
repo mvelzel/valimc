@@ -62,7 +62,7 @@ public class TradeOracle {
     BlockPos destination;
     int nextMap;
     Map<MapId, MapItemSavedData> maps;
-    private ProbeLevel() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private ProbeLevel() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public MinecraftServer getServer() { return server; }
     @Override public RegistryAccess registryAccess() { return access; }
     @Override public FeatureFlagSet enabledFeatures() { return FeatureFlags.DEFAULT_FLAGS; }
@@ -75,7 +75,7 @@ public class TradeOracle {
       // Claiming a structure at the merchant finds none.
       return new net.minecraft.world.level.StructureManager(this, null, null) {
         @Override public net.minecraft.world.level.levelgen.structure.StructureStart getStructureAt(BlockPos pos, HolderSet<Structure> structures) {
-          return net.minecraft.world.level.levelgen.structure.StructureStart.INVALID_START;
+          return null;
         }
       };
     }
@@ -135,8 +135,8 @@ public class TradeOracle {
 
   static JsonObject facts(RegistryAccess access, com.mojang.serialization.DynamicOps<JsonElement> ops) {
     var out = new JsonObject();
-    out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     var trades = new JsonObject();
     var tradeRegistry = access.lookupOrThrow(Registries.VILLAGER_TRADE);
     tradeRegistry.listElements().sorted(Comparator.comparing(h -> name(h)))
@@ -182,7 +182,7 @@ public class TradeOracle {
     out.add("tags", tags);
     var dyes = new JsonArray();
     for (var dye : DyeColor.VALUES) {
-      var d = new JsonArray(); d.add(dye.getSerializedName()); d.add(dye.getTextureDiffuseColor()); dyes.add(d);
+      var d = new JsonArray(); d.add(dye.getSerializedName()); d.add(net.minecraft.util.CommonColors.TEXTURE_TINT_COLORS.pick(dye)); dyes.add(d);
     }
     out.add("dyes", dyes);
     return out;

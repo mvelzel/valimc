@@ -108,8 +108,8 @@ results =
 File.write!(
   output,
   JSON.encode!(%{
-    version: "26.3",
-    protocol: 777,
+    version: Valimc.Data.Version.minecraft(),
+    protocol: Valimc.protocol_version(),
     subscribed: subscribed,
     workload: "single-owner idle-view component; accelerated 40 checks/viewer, three samples",
     limits:

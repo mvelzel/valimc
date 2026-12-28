@@ -139,7 +139,6 @@ defmodule Valimc.Native do
   def counted_chunks(_regions, _class), do: :erlang.nif_error(:nif_not_loaded)
 
   def dump_column(_region, _cx, _cz, _default_biome), do: :erlang.nif_error(:nif_not_loaded)
-  def biome_zoom(_zoom_seed, _x, _y, _z), do: :erlang.nif_error(:nif_not_loaded)
 
   ## Published chunk snapshots (VMC-077p)
 
@@ -153,7 +152,7 @@ defmodule Valimc.Native do
     do: :erlang.nif_error(:nif_not_loaded)
 
   def snapshot_column(_snapshot, _x, _z), do: :erlang.nif_error(:nif_not_loaded)
-  def snapshot_biome(_snapshot, _qx, _qy, _qz), do: :erlang.nif_error(:nif_not_loaded)
+  def snapshot_biome(_snapshot, _x, _y, _z), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_find(_snapshot, _states), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_highest_filled(_snapshot, _below), do: :erlang.nif_error(:nif_not_loaded)
   def snapshot_revisions(_snapshot), do: :erlang.nif_error(:nif_not_loaded)
@@ -166,7 +165,7 @@ defmodule Valimc.Native do
 
   def region_light(_region, _positions), do: :erlang.nif_error(:nif_not_loaded)
 
-  def region_biome(_region, _zoom_seed, _position, _default_biome),
+  def region_biome(_region, _position, _default_biome),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def fill_biomes(_region, _chunks, _box, _biome, _filter, _default),

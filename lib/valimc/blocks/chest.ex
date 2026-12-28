@@ -7,18 +7,37 @@ defmodule Valimc.Blocks.Chest do
   the same block. Copper chests weather in `Valimc.Blocks.CopperChest`.
   """
   use Valimc.Blocks.Behaviour
-  use Valimc.Data.Facts, "protocol/chest_states.json"
+  alias Valimc.Data.Blocks
 
-  @single MapSet.new(@facts["single_states"])
-  @ordinary MapSet.new(@facts["states"], & &1["state"])
-  @states Map.new(@facts["states"], &{&1["state"], &1})
+  @names ["chest", "trapped_chest"] ++
+           for(
+             wax <- ["", "waxed_"],
+             age <- ["", "exposed_", "weathered_", "oxidized_"],
+             do: "#{wax}#{age}copper_chest"
+           )
+  # Each state with its block, facing and which part of a chest it is.
+  @states for name <- @names,
+              state <- Blocks.states(name),
+              properties = Map.new(Blocks.properties(state)),
+              into: %{},
+              do:
+                {state,
+                 %{
+                   "block" => name,
+                   "facing" => properties["facing"],
+                   "part" => properties["type"],
+                   "waterlogged" => properties["waterlogged"] == "true"
+                 }}
+  @ordinary MapSet.new(Map.keys(@states))
+  @single for {state, %{"part" => "single"}} <- @states, into: MapSet.new(), do: state
   @steps %{"north" => {0, -1}, "east" => {1, 0}, "south" => {0, 1}, "west" => {-1, 0}}
   @clockwise %{"north" => "east", "east" => "south", "south" => "west", "west" => "north"}
   @counter Map.new(@clockwise, fn {a, b} -> {b, a} end)
 
-  @trapped MapSet.new(
-             for %{"block" => "trapped_chest", "state" => state} <- @facts["states"], do: state
-           )
+  @trapped MapSet.new(Blocks.states("trapped_chest"))
+
+  @doc "Every state of a chest: its block, its facing and which part of a chest it is."
+  def states, do: @states
 
   @doc "Whether a block state is a trapped chest."
   def trapped?(block), do: MapSet.member?(@trapped, block)

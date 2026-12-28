@@ -13,8 +13,7 @@ defmodule Valimc.Protocol.Registries do
                into: MapSet.new(),
                do: Valimc.Data.EffectTypes.name(id)
 
-  @fluids {"minecraft:empty", "minecraft:flowing_water", "minecraft:water",
-           "minecraft:flowing_lava", "minecraft:lava"}
+  @fluids {"minecraft:empty", "minecraft:water", "minecraft:lava"}
 
   @doc "Whether `id` (`namespace:path`) names an entry of `registry`."
   def entry?("minecraft:block", "minecraft:" <> name), do: Valimc.Data.Blocks.id(name) != nil

@@ -38,7 +38,7 @@ defmodule Valimc.Blocks.Frogspawn do
 
   defp holds?(block) do
     {fluids, blocks} = holding()
-    Valimc.Blocks.Fluids.of(block) in fluids or Blocks.block_id(block) in blocks
+    Valimc.Blocks.Fluids.source(block) in fluids or Blocks.block_id(block) in blocks
   end
 
   defp tadpole({x, y, z}, random) do

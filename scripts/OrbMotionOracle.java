@@ -23,7 +23,7 @@ public class OrbMotionOracle {
       });
   }
   static class World extends ServerLevel {
-    private World() { super(null,null,null,null,null,null,false,0L,List.of(),false); }
+    private World() { super(null,null,null,null,null,null, List.of(),false); }
     public int getNextEntityId() { return 1; }
     // Spawn escape is excluded: every launch position is clear.
     public boolean noCollision(AABB box) { return true; }
@@ -61,8 +61,8 @@ public class OrbMotionOracle {
         row.add("draws",JSON.toJsonTree(draws)); row.add("position_bits",bits(orb.position()));
         row.add("velocity_bits",bits(orb.getDeltaMovement())); launches.add(row);
       }
-    var output=new JsonObject(); output.addProperty("version","26.3");
-    output.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var output=new JsonObject(); output.addProperty("version",Pin.VERSION);
+    output.addProperty("server_sha1",Pin.SERVER_SHA1);
     output.add("launches",launches);
     Files.writeString(Path.of(args[0]),JSON.toJson(output));
     System.out.println("PASS: "+launches.size()+" native XP launches; spawn escape excluded.");

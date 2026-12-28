@@ -1,4 +1,4 @@
-# Everything 26.3 has against the checklist (VMC-030, `ChecklistOracle`).
+# Everything vanilla has against the checklist (VMC-030, `ChecklistOracle`).
 #
 # `scripts/checklist.json` holds what was judged by hand and
 # `scripts/checklist_methods.json` which stages run which of Mojang's methods

@@ -20,7 +20,7 @@ public class FluidTravelOracle {
   private static final Field POSITION=field(Entity.class,"position");
   private static Field field(Class<?> c,String name){try{var f=c.getDeclaredField(name);f.setAccessible(true);return f;}catch(Exception e){throw new RuntimeException(e);}}
   private static class ProbeLevel extends ServerLevel {
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public FluidState getFluidState(BlockPos pos){return Fluids.EMPTY.defaultFluidState();}
   }
   private static class ProbePlayer extends Player {

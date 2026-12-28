@@ -9,7 +9,7 @@ into place and never change after, so a running stage cannot see another build's
 classes; the twelve most recently used are kept, and any used in the last hours, which
 a long run may still read.
 """
-import hashlib, json, os, pathlib, shutil, subprocess, sys, time, uuid
+import hashlib, json, os, pathlib, re, shutil, subprocess, sys, time, uuid
 from heavy import main_checkout
 from java_runtime import java_home as find_java_home
 from pinned import VERSION
@@ -75,8 +75,19 @@ def link_jar():
             pass
 
 
+def check_pin():
+    """The oracles' constants (`Pin.java`) name the version the server is built for."""
+    source = (root / 'scripts/Pin.java').read_text()
+    pin = {name: value.strip('"') for name, value in re.findall(r'(\w+) = ("[^"]*"|\d+)', source)}
+    version = json.loads((root / 'priv/version.json').read_text())
+    if pin != {'VERSION': version['minecraft'], 'DATA_VERSION': str(version['data_version']),
+               'PROTOCOL': str(version['protocol']), 'SERVER_SHA1': version['server_sha1']}:
+        raise SystemExit('scripts/Pin.java and priv/version.json name different versions')
+
+
 def compile_tools(java_home=None, identity=None):
     """Compile every oracle once per source tree; returns the java executable and classpath."""
+    check_pin()
     java_home = java_home or find_java_home()
     link_jar()
     identity = identity or runtime(java_home)
@@ -90,8 +101,10 @@ def compile_tools(java_home=None, identity=None):
         temporary = builds / f'.tmp-{uuid.uuid4().hex}'
         temporary.mkdir(parents=True)
         result = subprocess.run([java_home + '/bin/javac', '-nowarn', '-cp', classpath(), '-d', str(temporary),
-                                 *map(str, sources)])
+                                 *map(str, sources)], stderr=subprocess.PIPE, text=True)
         if result.returncode:
+            # It warns of every use of `sun.misc.Unsafe`, which only matters beside an error.
+            print(result.stderr, file=sys.stderr)
             shutil.rmtree(temporary, ignore_errors=True)
             raise SystemExit(result.returncode)
         (temporary / '.complete').touch()

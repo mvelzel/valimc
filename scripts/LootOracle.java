@@ -227,7 +227,7 @@ public class LootOracle {
       return true;
     }
     @Override public net.minecraft.world.item.crafting.RecipeManager recipeAccess() { return recipes; }
-    private ProbeLevel() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    private ProbeLevel() { super(null, null, null, null, null, null, List.of(), false); }
     @Override public MinecraftServer getServer() { return server; }
     @Override public RegistryAccess registryAccess() { return access; }
     @Override public FeatureFlagSet enabledFeatures() { return FeatureFlags.DEFAULT_FLAGS; }
@@ -238,7 +238,7 @@ public class LootOracle {
       // Claiming a structure at the loot origin finds none.
       return new net.minecraft.world.level.StructureManager(this, null, null) {
         @Override public net.minecraft.world.level.levelgen.structure.StructureStart getStructureAt(BlockPos pos, HolderSet<Structure> structures) {
-          return net.minecraft.world.level.levelgen.structure.StructureStart.INVALID_START;
+          return null;
         }
       };
     }
@@ -407,11 +407,11 @@ public class LootOracle {
   static JsonObject experience(HolderLookup.Provider lookup, ProbeLevel level) throws Exception {
     var silk = enchantedStack(Items.DIAMOND_PICKAXE, lookup.lookupOrThrow(Registries.ENCHANTMENT), Enchantments.SILK_TOUCH, 1, false);
     var spawn = net.minecraft.world.level.block.state.BlockBehaviour.class.getDeclaredMethod("spawnAfterBreak",
-        net.minecraft.world.level.block.state.BlockState.class, ServerLevel.class, BlockPos.class, ItemStack.class, boolean.class);
+        net.minecraft.world.level.block.state.BlockState.class, ServerLevel.class, BlockPos.class, ItemStack.class, boolean.class, net.minecraft.world.entity.Entity.class);
     spawn.setAccessible(true);
     var xpRange = net.minecraft.world.level.block.DropExperienceBlock.class.getDeclaredField("xpRange");
     xpRange.setAccessible(true);
-    var catalystRange = net.minecraft.world.level.block.SculkCatalystBlock.class.getDeclaredField("xpRange");
+    var catalystRange = net.minecraft.world.level.block.DropExperienceEntityBlock.class.getDeclaredField("xpRange");
     catalystRange.setAccessible(true);
     var out = new JsonObject();
     for (var block : BuiltInRegistries.BLOCK) {
@@ -419,7 +419,7 @@ public class LootOracle {
       boolean silkCancels = true;
       net.minecraft.util.valueproviders.IntProvider range = null;
       if (block instanceof net.minecraft.world.level.block.DropExperienceBlock) range = (net.minecraft.util.valueproviders.IntProvider) xpRange.get(block);
-      else if (block instanceof net.minecraft.world.level.block.SculkCatalystBlock) range = (net.minecraft.util.valueproviders.IntProvider) catalystRange.get(block);
+      else if (block instanceof net.minecraft.world.level.block.DropExperienceEntityBlock) range = (net.minecraft.util.valueproviders.IntProvider) catalystRange.get(block);
       if (range != null) terms = List.<int[]>of(new int[] {range.minInclusive(), range.maxInclusive()});
       else if (block instanceof net.minecraft.world.level.block.RedStoneOreBlock) terms = List.<int[]>of(new int[] {1, 5});
       else if (block instanceof net.minecraft.world.level.block.SculkSensorBlock || block instanceof net.minecraft.world.level.block.SculkShriekerBlock) terms = List.<int[]>of(new int[] {5, 5});
@@ -436,7 +436,7 @@ public class LootOracle {
         var tool = i % 4 == 3 ? silk : new ItemStack(Items.DIAMOND_PICKAXE);
         level.random = RandomSource.create(i);
         level.orbs = new ArrayList<>();
-        spawn.invoke(block, block.defaultBlockState(), level, BlockPos.ZERO, tool, true);
+        spawn.invoke(block, block.defaultBlockState(), level, BlockPos.ZERO, tool, true, null);
         var replay = RandomSource.create(i);
         int expected = 0;
         // A constant term draws nothing.

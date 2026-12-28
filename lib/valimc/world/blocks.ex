@@ -308,14 +308,13 @@ defmodule Valimc.World.Blocks do
   end
 
   @doc """
-  The biome identifier at a block as vanilla's `Level.getBiome` reads it (the
-  fuzzed zoom with the world's hashed seed), or nil when the quart it picks lies
+  The biome identifier at a block as vanilla's `Level.getBiome` reads it, or nil
   outside the region.
   """
-  def biome(%__MODULE__{} = blocks, zoom_seed, {x, y, z}) do
+  def biome(%__MODULE__{} = blocks, position) do
     plains = Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")
 
-    case Native.region_biome(blocks.ref, zoom_seed, {x, y, z}, plains) do
+    case Native.region_biome(blocks.ref, position, plains) do
       {:ok, nil} -> nil
       {:ok, id} -> Data.registry_name("minecraft:worldgen/biome", id)
       {:error, _} -> nil

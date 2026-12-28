@@ -346,6 +346,7 @@ public class RegistryPack {
     return set.unwrapKey().<JsonElement>map(tag -> new JsonPrimitive(tag.location().toString())).orElseGet(() -> { var names = new JsonArray(); set.forEach(h -> names.add(h.getRegisteredName())); return names; });
   }
   /** A sound by its name, one written in the element with its range. */
+  static String sound(java.util.Optional<Holder<SoundEvent>> h) { return h.map(RegistryPack::sound).orElse(null); }
   static String sound(Holder<SoundEvent> h) {
     var s = h.value(); return s.location() + (h.unwrapKey().isEmpty() && s.fixedRange().isPresent() ? " " + s.fixedRange().get() : "");
   }

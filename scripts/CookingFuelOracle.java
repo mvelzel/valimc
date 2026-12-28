@@ -30,7 +30,7 @@ public class CookingFuelOracle {
   }
   private static class World extends ServerLevel {
     Server server;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public MinecraftServer getServer(){return server;}
     public RandomSource getRandom(){return server.random;}
     public FeatureFlagSet enabledFeatures(){return FeatureFlags.DEFAULT_FLAGS;}
@@ -73,10 +73,33 @@ public class CookingFuelOracle {
         }
       }
     }
-    var out=new JsonObject(); out.addProperty("version","26.3"); out.addProperty("data_version",5023);
-    out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out=new JsonObject(); out.addProperty("version",Pin.VERSION); out.addProperty("data_version",Pin.DATA_VERSION);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);
     out.addProperty("fuel_items",fuels); out.add("items",items); out.add("callbacks",callbacks);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
+    Files.writeString(Path.of(args[1]),new Gson().toJson(facts(callbacks,items.size())));
     System.out.println("PASS: "+items.size()+" stock items, "+fuels+" cooking-fuel declarations, "+callbacks.size()+" actual burn/speed callbacks; no live cooking claim.");
+  }
+  /** What each item burns for in a furnace, a smoker and a blast furnace, as an index into the distinct answers. */
+  static JsonObject facts(JsonArray callbacks, int items) {
+    var kinds=List.of("minecraft:furnace","minecraft:smoker","minecraft:blast_furnace");
+    var burns=new JsonArray[items][3];
+    for(var entry:callbacks) {
+      var row=entry.getAsJsonObject(); if(row.get("removed").getAsBoolean())continue;
+      var answer=new JsonArray(); answer.add(row.get("burn")); answer.add(row.get("speed"));
+      int item=row.get("item").getAsInt(), kind=kinds.indexOf(row.get("block").getAsString());
+      if(burns[item][kind]!=null&&!burns[item][kind].equals(answer))throw new AssertionError("A furnace's state changes its fuel");
+      burns[item][kind]=answer;
+    }
+    var profiles=new ArrayList<JsonArray>(); var indices=new JsonArray();
+    for(var burn:burns) {
+      var profile=new JsonArray(); for(var answer:burn)profile.add(answer);
+      int index=profiles.indexOf(profile); if(index<0){index=profiles.size();profiles.add(profile);}
+      indices.add(index);
+    }
+    var out=new JsonObject(); out.addProperty("version",Pin.VERSION); out.addProperty("data_version",Pin.DATA_VERSION);
+    out.addProperty("server_sha1",Pin.SERVER_SHA1);
+    var distinct=new JsonArray(); profiles.forEach(distinct::add); out.add("profiles",distinct); out.add("items",indices);
+    return out;
   }
 }

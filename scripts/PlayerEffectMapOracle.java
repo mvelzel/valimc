@@ -16,7 +16,7 @@ public class PlayerEffectMapOracle {
     private Body(){super(EntityTypes.ARMOR_STAND,null);}
     public HumanoidArm getMainArm(){return HumanoidArm.RIGHT;}
     public ServerLevel level(){return world;}
-    public boolean canBeAffected(MobEffectInstance effect){return true;}
+    
     public boolean isDeadOrDying(){return false;}
     void advance(){tickCount++;tickEffects();}
     void event(String kind,MobEffectInstance effect,boolean reset){var row=new JsonArray();row.add(kind);row.add(BuiltInRegistries.MOB_EFFECT.getId(effect.getEffect().value()));row.add(reset);
@@ -65,7 +65,7 @@ public class PlayerEffectMapOracle {
       }
       rows.add(ops);
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("traces",rows);
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("traces",rows);
     Files.writeString(Path.of(args[0]),new Gson().toJson(out));
     System.out.println("PASS: "+rows.size()+" native LivingEntity map traces, refresh/expiry/removal and exact promotion/600-tick callbacks. Inert Fire Resistance/Water Breathing; application eligibility, actions, attributes, persistence and client excluded.");
   }

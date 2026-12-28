@@ -1,7 +1,7 @@
 {
-  "version": "26.3",
-  "data_version": 5023,
-  "server_sha1": "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c",
+  "version": "26.4.1",
+  "data_version": 5141,
+  "server_sha1": "20079a472e74225dc17f924ae69eb7710b372f58",
   "effects": [
     {
       "name": "minecraft:speed",
@@ -437,7 +437,7 @@
       ],
       "sound_on_added": [
         "minecraft:event.mob_effect.bad_omen",
-        1910
+        1353
       ]
     },
     {
@@ -482,7 +482,7 @@
       ],
       "sound_on_added": [
         "minecraft:event.mob_effect.trial_omen",
-        1911
+        1354
       ]
     },
     {
@@ -499,7 +499,7 @@
       ],
       "sound_on_added": [
         "minecraft:event.mob_effect.raid_omen",
-        1912
+        1355
       ]
     },
     {
@@ -508,7 +508,7 @@
       "color": 12438015,
       "instantaneous": false,
       "particle": "minecraft:small_gust",
-      "particle_id": 32,
+      "particle_id": 33,
       "blend": [
         0,
         0,
@@ -522,7 +522,7 @@
       "color": 7891290,
       "instantaneous": false,
       "particle": "minecraft:item_cobweb",
-      "particle_id": 63,
+      "particle_id": 64,
       "blend": [
         0,
         0,
@@ -536,7 +536,7 @@
       "color": 10092451,
       "instantaneous": false,
       "particle": "minecraft:item_slime",
-      "particle_id": 62,
+      "particle_id": 63,
       "blend": [
         0,
         0,
@@ -550,7 +550,7 @@
       "color": 9214860,
       "instantaneous": false,
       "particle": "minecraft:infested",
-      "particle_id": 40,
+      "particle_id": 41,
       "blend": [
         0,
         0,
@@ -571,6 +571,23 @@
         0
       ],
       "sound_on_added": null
+    },
+    {
+      "name": "minecraft:freezing",
+      "category": "harmful",
+      "color": 10415854,
+      "instantaneous": false,
+      "particle": "minecraft:freezing",
+      "particle_id": 31,
+      "blend": [
+        0,
+        0,
+        0
+      ],
+      "sound_on_added": [
+        "minecraft:event.mob_effect.freezing",
+        1416
+      ]
     }
   ]
 }

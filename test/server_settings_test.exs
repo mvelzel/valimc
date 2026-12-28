@@ -24,7 +24,11 @@ defmodule Valimc.ServerSettingsTest do
   end
 
   defp status(client) do
-    Client.send_raw(client, Wire.frame(0, [Wire.varint(777), Wire.string("h"), <<1::16, 1>>]))
+    Client.send_raw(
+      client,
+      Wire.frame(0, [Wire.varint(Valimc.protocol_version()), Wire.string("h"), <<1::16, 1>>])
+    )
+
     Client.send_raw(client, Wire.frame(0, <<>>))
     {0, body, _} = Client.read(client)
     {json, <<>>} = Wire.take_string(body)
@@ -78,7 +82,12 @@ defmodule Valimc.ServerSettingsTest do
 
     Application.put_env(:valimc, :enable_status, false)
     client = Client.connect()
-    Client.send_raw(client, Wire.frame(0, [Wire.varint(777), Wire.string("h"), <<1::16, 1>>]))
+
+    Client.send_raw(
+      client,
+      Wire.frame(0, [Wire.varint(Valimc.protocol_version()), Wire.string("h"), <<1::16, 1>>])
+    )
+
     assert {:error, :closed} = :gen_tcp.recv(client.socket, 0, 5000)
   end
 

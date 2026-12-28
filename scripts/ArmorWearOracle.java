@@ -34,7 +34,7 @@ public class ArmorWearOracle {
   }
   static class World extends ServerLevel {
     Server server;RandomSource random;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public MinecraftServer getServer(){return server;}
     public RandomSource getRandom(){return random;}
   }

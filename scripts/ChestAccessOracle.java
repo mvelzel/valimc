@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 public class ChestAccessOracle {
   static class World extends ServerLevel {
     ChestBlockEntity chest; boolean present; Map<BlockPos,BlockState> blocks; Map<BlockPos,ChestBlockEntity> entities;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockEntity getBlockEntity(BlockPos pos){return entities!=null?entities.get(pos):present?chest:null;}
     public BlockState getBlockState(BlockPos pos){return blocks.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
   }
@@ -25,8 +25,8 @@ public class ChestAccessOracle {
   public static void main(String[] args)throws Exception {
     MiningToolOracle.initialize();
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var u=(sun.misc.Unsafe)f.get(null);
-    var facts=new JsonObject();facts.addProperty("version","26.3");facts.addProperty("protocol",777);
-    facts.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var facts=new JsonObject();facts.addProperty("version",Pin.VERSION);facts.addProperty("protocol",Pin.PROTOCOL);
+    facts.addProperty("server_sha1",Pin.SERVER_SHA1);
     var states=new JsonArray();var single=new JsonArray();
     // The chest, the trapped chest and the eight copper chests (VMC-032c4, VMC-032c7), in registry order.
     var chests=new ArrayList<Block>();

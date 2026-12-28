@@ -88,7 +88,7 @@ public final class LeadOracle {
     var level = AnimalOracle.farm(AnimalOracle.boot());
     var cases = new JsonArray();
     scenes(level, cases);
-    var out = new JsonObject(); out.addProperty("version", "26.3"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION); out.add("cases", cases);
     for (var other : List.of("breeding", "spawns", "drops")) out.add(other, new JsonArray());
     java.nio.file.Files.writeString(java.nio.file.Path.of(args[0]), new GsonBuilder().disableHtmlEscaping().serializeNulls().create().toJson(out));
     System.out.println("PASS: " + cases.size() + " vanilla scenes of leads from mob to mob.");

@@ -753,7 +753,7 @@ pub fn generate(
     if list.is_empty() {
         return out;
     }
-    let probability = *probability.at(|| Some(world.level.noise_biome(source)));
+    let probability = *probability.at(|| Some(world.level.biome(source)));
     while random.next_float() < probability {
         let pack = out.len();
         let Some(spawner) = pick(list, total, random) else {

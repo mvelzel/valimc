@@ -11,6 +11,7 @@ defmodule Valimc.Net.LoginFlow do
     Wire
   }
 
+  alias Valimc.Net.LoginJobs
   alias Valimc.Session.Replication
   alias Valimc.Player.ItemUse
   alias Valimc.Player.Vitals
@@ -22,14 +23,47 @@ defmodule Valimc.Net.LoginFlow do
 
   alias Valimc.World.TickClock
 
+  # Flags of what a login turns on: `apply_options` and the end of `login_finished`.
+  @encryption 1
+  @compression 2
+
+  @doc "Name this run of the server, as every client is told; call once at application start."
+  def init!, do: :persistent_term.put(__MODULE__, Valimc.Data.UUID.random())
+
+  @doc "Ask the session service whether the client is who it says; the connection waits."
+  def authenticate(state) do
+    token = make_ref()
+
+    address =
+      if Valimc.config(:prevent_proxy_connections),
+        do: Valimc.Admin.Login.address(state.socket)
+
+    case LoginJobs.session(self(), token, state.login_name, state.keys.digest, address) do
+      {:ok, job} ->
+        timeout = max(job.deadline - System.monotonic_time(:millisecond), 0)
+        timer = Process.send_after(self(), {:session_deadline, token}, timeout)
+        LoginJobs.activate(job)
+        %{state | step: :auth_job, auth_job: Map.put(job, :timer, timer)}
+
+      _ ->
+        reject(state, "Authentication busy; please retry")
+    end
+  end
+
+  @doc "Have the client encrypt from its answer on."
+  def apply_encryption(state) do
+    send_packets(state, [Packets.packet("apply_options", <<@encryption>>, :login)])
+    %{state | step: :options}
+  end
+
+  # The threshold is named before the login ends and counts from the client's
+  # acknowledgement on.
   def finish_login(state) do
     threshold = Valimc.config(:compression_threshold)
 
     if threshold != nil,
       do:
-        send_packets(state, [Packets.packet("login_compression", Wire.varint(threshold), :login)])
-
-    state = %{state | threshold: threshold, step: :ack}
+        send_packets(state, [Packets.packet("setup_compression", Wire.varint(threshold), :login)])
 
     send_packets(state, [
       Packets.packet(
@@ -38,13 +72,14 @@ defmodule Valimc.Net.LoginFlow do
           state.player.uuid,
           Wire.string(state.player.name),
           Packets.properties(state.player.properties),
-          :crypto.strong_rand_bytes(16)
+          :persistent_term.get(__MODULE__),
+          if(threshold != nil, do: @compression, else: 0)
         ],
         :login
       )
     ])
 
-    state
+    %{state | step: :ack}
   end
 
   # `PlayerList.placeNewPlayer`'s duplicate check (VMC-010e): a session of the

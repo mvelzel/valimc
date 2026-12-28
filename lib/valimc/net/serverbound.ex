@@ -10,7 +10,7 @@ defmodule Valimc.Net.Serverbound do
   alias Valimc.Net.{LoginFlow, Welcome}
 
   import Valimc.Protocol.Codec,
-    only: [send_packets: 2, reject: 2]
+    only: [send_packets: 2, crypt_bytes: 3, reject: 2]
 
   def handle_packet(%{phase: :handshake} = state, 0, payload) do
     {version, payload} = Wire.take_varint(payload)
@@ -69,59 +69,63 @@ defmodule Valimc.Net.Serverbound do
       do: reject(state, "Invalid player name")
 
     if state.encryption_requested do
-      pair = Valimc.Net.LoginKeys.pair()
-      challenge = Encryption.challenge()
-      send_packets(state, [Encryption.hello(pair, challenge, state.online_mode)])
-
-      %{
-        state
-        | step: :key,
-          login_name: name,
-          key_pair: pair,
-          key_public: pair.encoded,
-          key_challenge: challenge
-      }
+      exchange = Encryption.offer(state.online_mode)
+      send_packets(state, [Encryption.key_packet(exchange)])
+      %{state | step: :key, login_name: name, key_exchange: exchange}
     else
       LoginFlow.start_player_login(state, name)
     end
   end
 
   def handle_packet(%{phase: :login, step: :key} = state, 1, payload) do
-    if byte_size(payload) > 266, do: reject(state, "Invalid login encryption response")
-    token = make_ref()
+    case Encryption.accept(state.key_exchange, state.login_name, payload) do
+      {:ok, keys} ->
+        state = %{state | key_exchange: nil, keys: keys}
 
-    case Valimc.Net.LoginJobs.key_exchange(
-           self(),
-           token,
-           state.key_pair,
-           state.key_challenge,
-           payload
-         ) do
-      {:ok, job} ->
-        timeout = max(job.deadline - System.monotonic_time(:millisecond), 0)
-        job = Map.put(job, :timer, Process.send_after(self(), {:key_deadline, token}, timeout))
-        Valimc.Net.LoginJobs.activate(job)
-
-        %{state | step: :key_job, key_job: job, key_pair: nil, key_challenge: nil}
+        if state.online_mode,
+          do: LoginFlow.authenticate(state),
+          else: LoginFlow.apply_encryption(state)
 
       _ ->
-        reject(state, "Server busy; please retry")
+        reject(state, "Invalid login encryption response")
     end
   end
 
-  def handle_packet(%{phase: :login, step: :ack} = state, 3, <<>>), do: Welcome.greet(state)
+  # From here on the client encrypts, and reads only what is encrypted.
+  def handle_packet(%{phase: :login, step: :options} = state, 5, <<>>) do
+    cipher = Encryption.new(state.keys)
+
+    LoginFlow.start_player_login(
+      %{
+        state
+        | cipher: cipher,
+          keys: nil,
+          profile: nil,
+          buffer: crypt_bytes(cipher, :decrypt, state.buffer)
+      },
+      state.login_name,
+      state.profile
+    )
+  end
+
+  # Both sides compress from here on.
+  def handle_packet(%{phase: :login, step: :ack} = state, 3, <<>>),
+    do: Welcome.greet(%{state | threshold: Valimc.config(:compression_threshold)})
 
   def handle_packet(%{phase: :configuration} = state, id, payload) do
     case {Data.name(:configuration, :serverbound, id), state.step} do
       {"select_known_packs", :known_packs} ->
         {count, payload} = Wire.take_varint(payload)
-        if count != 1, do: reject(state, "The vanilla 26.3 core data pack is required")
+
+        if count != 1,
+          do: reject(state, "The vanilla #{Valimc.version()} core data pack is required")
+
         {namespace, payload} = Wire.take_string(payload)
         {pack_id, payload} = Wire.take_string(payload)
         {version, <<>>} = Wire.take_string(payload)
 
         if {namespace, pack_id, version} != {"minecraft", "core", Valimc.version()},
-          do: reject(state, "The vanilla 26.3 core data pack is required")
+          do: reject(state, "The vanilla #{Valimc.version()} core data pack is required")
 
         send_packets(state, Packets.configuration())
         Welcome.next(state)

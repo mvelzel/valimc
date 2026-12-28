@@ -3,8 +3,9 @@ raw = JSON.decode!(File.read!(path))
 alias Valimc.Blocks.CookingBlocks
 
 true =
-  raw["version"] == "26.3" and raw["data_version"] == 5023 and
-    raw["server_sha1"] == "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
+  raw["version"] == Valimc.Data.Version.minecraft() and
+    raw["data_version"] == Valimc.Data.Version.data_version() and
+    raw["server_sha1"] == Valimc.Data.Version.server_sha1()
 
 true = length(raw["cases"]) == 864 and length(raw["states"]) == 24
 kinds = {:furnace, :smoker, :blast_furnace}

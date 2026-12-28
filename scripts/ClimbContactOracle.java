@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class ClimbContactOracle {
   private static class ProbeLevel extends ServerLevel {
     BlockState below;Set<BlockPos> queries=new HashSet<>();
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public BlockState getBlockState(BlockPos p){queries.add(p.immutable());return below;}
   }
   private static class Probe extends Player {

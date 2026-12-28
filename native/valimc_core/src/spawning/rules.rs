@@ -456,7 +456,7 @@ impl World<'_> {
         if surface
             && p[1] > 50
             && p[1] < 70
-            && random.next_float() < *self.slime_chance.at(|| Some(self.level.noise_biome(p)))
+            && random.next_float() < *self.slime_chance.at(|| Some(self.level.biome(p)))
             && self.raw(p, self.darken) <= random.next_int_bounded(8)
         {
             return self.mob_rule(kind, p, Why::Natural);

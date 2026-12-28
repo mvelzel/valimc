@@ -37,7 +37,7 @@ public class CookingTickOracle {
   }
   static class World extends ServerLevel {
     Server server; RecipeManager manager; BlockState state; List<ItemStack> drops;
-    private World(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private World(){super(null,null,null,null,null,null, List.of(),false);}
     public MinecraftServer getServer(){return server;}
     public RandomSource getRandom(){return server.random;}
     public FeatureFlagSet enabledFeatures(){return FeatureFlags.DEFAULT_FLAGS;}
@@ -97,6 +97,6 @@ public class CookingTickOracle {
         }
       }
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual native furnace serverTick boundary transitions; no durable runtime claim.");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual native furnace serverTick boundary transitions; no durable runtime claim.");
   }
 }

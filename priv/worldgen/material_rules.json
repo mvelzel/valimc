@@ -544,7 +544,11 @@
         "then_run": "minecraft:overworld/surface",
         "type": "minecraft:condition"
       },
-      "minecraft:overworld/underground"
+      "minecraft:overworld/underground",
+      {
+        "result_state": "minecraft:stone",
+        "type": "minecraft:block"
+      }
     ],
     "type": "minecraft:sequence"
   },
@@ -642,6 +646,14 @@
               "type": "minecraft:biome"
             },
             "then_run": "minecraft:overworld/biome_surface/sulfur_caves",
+            "type": "minecraft:condition"
+          },
+          {
+            "if_true": {
+              "biome_is": "minecraft:ice_caves",
+              "type": "minecraft:biome"
+            },
+            "then_run": "minecraft:overworld/biome_surface/ice_caves",
             "type": "minecraft:condition"
           },
           {
@@ -803,6 +815,16 @@
           "type": "minecraft:block"
         },
         "type": "minecraft:condition"
+      }
+    ],
+    "type": "minecraft:sequence"
+  },
+  "minecraft:overworld/biome_surface/ice_caves": {
+    "sequence": [
+      "minecraft:overworld/ice_cave_bands",
+      {
+        "result_state": "minecraft:stone",
+        "type": "minecraft:block"
       }
     ],
     "type": "minecraft:sequence"
@@ -1058,6 +1080,81 @@
       {
         "result_state": "minecraft:gravel",
         "type": "minecraft:block"
+      }
+    ],
+    "type": "minecraft:sequence"
+  },
+  "minecraft:overworld/ice_cave_bands": {
+    "sequence": [
+      {
+        "if_true": {
+          "noise": "minecraft:ice_cave_gradient",
+          "min_threshold": -0.6000000238418579,
+          "max_threshold": -0.5,
+          "is_3d": true,
+          "type": "minecraft:noise_threshold"
+        },
+        "then_run": {
+          "result_state": "minecraft:calcite",
+          "type": "minecraft:block"
+        },
+        "type": "minecraft:condition"
+      },
+      {
+        "if_true": {
+          "noise": "minecraft:ice_cave_gradient",
+          "min_threshold": -0.5,
+          "max_threshold": 0.20000000298023224,
+          "is_3d": true,
+          "type": "minecraft:noise_threshold"
+        },
+        "then_run": {
+          "result_state": "minecraft:packed_ice",
+          "type": "minecraft:block"
+        },
+        "type": "minecraft:condition"
+      },
+      {
+        "if_true": {
+          "noise": "minecraft:ice_cave_gradient",
+          "min_threshold": 0.20000000298023224,
+          "max_threshold": 0.30000001192092896,
+          "is_3d": true,
+          "type": "minecraft:noise_threshold"
+        },
+        "then_run": {
+          "result_state": "minecraft:calcite",
+          "type": "minecraft:block"
+        },
+        "type": "minecraft:condition"
+      },
+      {
+        "if_true": {
+          "noise": "minecraft:ice_cave_gradient",
+          "min_threshold": 0.30000001192092896,
+          "max_threshold": 0.5,
+          "is_3d": true,
+          "type": "minecraft:noise_threshold"
+        },
+        "then_run": {
+          "result_state": "minecraft:packed_ice",
+          "type": "minecraft:block"
+        },
+        "type": "minecraft:condition"
+      },
+      {
+        "if_true": {
+          "noise": "minecraft:ice_cave_gradient",
+          "min_threshold": 0.5,
+          "max_threshold": 0.699999988079071,
+          "is_3d": true,
+          "type": "minecraft:noise_threshold"
+        },
+        "then_run": {
+          "result_state": "minecraft:calcite",
+          "type": "minecraft:block"
+        },
+        "type": "minecraft:condition"
       }
     ],
     "type": "minecraft:sequence"
@@ -1778,6 +1875,14 @@
           },
           {
             "if_true": {
+              "biome_is": "minecraft:ice_caves",
+              "type": "minecraft:biome"
+            },
+            "then_run": "minecraft:overworld/biome_surface/ice_caves",
+            "type": "minecraft:condition"
+          },
+          {
+            "if_true": {
               "biome_is": "minecraft:mangrove_swamp",
               "type": "minecraft:biome"
             },
@@ -1965,6 +2070,14 @@
       },
       {
         "if_true": {
+          "biome_is": "minecraft:ice_caves",
+          "type": "minecraft:biome"
+        },
+        "then_run": "minecraft:overworld/ice_cave_bands",
+        "type": "minecraft:condition"
+      },
+      {
+        "if_true": {
           "random_name": "minecraft:deepslate",
           "true_at_and_below": {
             "absolute": 0
@@ -1990,7 +2103,11 @@
       "minecraft:overworld/copper_ore_vein",
       "minecraft:overworld/iron_ore_vein",
       "minecraft:overworld/surface",
-      "minecraft:overworld/underground"
+      "minecraft:overworld/underground",
+      {
+        "result_state": "minecraft:stone",
+        "type": "minecraft:block"
+      }
     ],
     "type": "minecraft:sequence"
   },
@@ -1999,7 +2116,11 @@
       "minecraft:overworld/copper_ore_vein",
       "minecraft:overworld/iron_ore_vein",
       "minecraft:overworld/surface",
-      "minecraft:overworld/underground"
+      "minecraft:overworld/underground",
+      {
+        "result_state": "minecraft:stone",
+        "type": "minecraft:block"
+      }
     ],
     "type": "minecraft:sequence"
   }

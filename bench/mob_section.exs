@@ -214,7 +214,6 @@ level = fn t ->
     border: nil,
     knots: [],
     wet: false,
-    zoom_seed: 0,
     dimension: :overworld,
     ears: [{player.x, player.y, player.z}]
   }

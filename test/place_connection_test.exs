@@ -98,7 +98,7 @@ defmodule Valimc.PlaceConnectionTest do
     # Readers of the published chunk (rain) see the new biome too.
     snapshot = Valimc.World.View.row(Valimc.World.View.new(), {0, 0})
 
-    assert Valimc.Native.snapshot_biome(snapshot, 0, 16, 0) ==
+    assert Valimc.Native.snapshot_biome(snapshot, 0, 64, 0) ==
              Valimc.Protocol.Data.registry_id("minecraft:worldgen/biome", "minecraft:desert")
 
     client =

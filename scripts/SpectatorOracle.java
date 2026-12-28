@@ -45,7 +45,7 @@ public class SpectatorOracle {
 
   static class World extends ServerLevel {
     BlockState state, around; BlockEntity entity; Entity target; WorldBorder border;
-    World() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    World() { super(null, null, null, null, null, null, List.of(), false); }
     public net.minecraft.server.MinecraftServer getServer() { return server; }
     public BlockState getBlockState(BlockPos p) { return p.equals(BlockPos.ZERO) ? state : around; }
     public BlockEntity getBlockEntity(BlockPos p) { return p.equals(BlockPos.ZERO) ? entity : null; }
@@ -261,7 +261,7 @@ public class SpectatorOracle {
     server.processor = new PacketProcessor(Thread.currentThread());
     var entities = entities();
     var out = new JsonObject();
-    out.addProperty("version", "26.3");
+    out.addProperty("version", Pin.VERSION);
     out.add("uses", uses());
     out.add("clicks", clicks(entities, new Random(20261224L)));
     out.add("seen", seen());

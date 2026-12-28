@@ -85,9 +85,9 @@ pub trait World: BlockAccess {
     fn moving(&mut self, _pos: [i32; 3]) -> Option<crate::piston::Moving> {
         None
     }
-    /// The biome of a quart, `default` where its column holds none, `None`
+    /// The biome of a block, `default` where its column holds none, `None`
     /// where the owner holds no column.
-    fn noise_biome(&self, _quart: (i32, i32, i32), default: u16) -> Option<u16> {
+    fn biome(&self, _pos: [i32; 3], default: u16) -> Option<u16> {
         Some(default)
     }
     /// The MOTION_BLOCKING height of a column (one above its highest cell

@@ -1,7 +1,7 @@
 defmodule Valimc.Protocol.ComponentSchemas do
   @moduledoc """
   The schema of each item component type that `ComponentSchema` reads and
-  writes (VMC-004b4), transcribed from pinned 26.3's `DataComponents` codecs.
+  writes (VMC-004b4), transcribed from the pinned version's `DataComponents` codecs.
   Components with hand-written codecs (`ItemStack`'s older entries) are not
   listed here.
   """
@@ -220,7 +220,7 @@ defmodule Valimc.Protocol.ComponentSchemas do
                 [
                   {"consume_seconds", @non_negative_float, Float32.round(1.6)},
                   {"animation", {:enum, "item_use_animation"}, "eat"},
-                  {"sound", @sound, "minecraft:entity.generic.eat"},
+                  {"sound", {:optional, @sound}},
                   {"has_consume_particles", :bool, true},
                   {"on_consume_effects", {:list, @consume_effect, :infinity}, []}
                 ]},
@@ -230,7 +230,7 @@ defmodule Valimc.Protocol.ComponentSchemas do
                {:record,
                 [
                   {"slot", {:enum, "equipment_slot"}},
-                  {"equip_sound", @sound, "minecraft:item.armor.equip_generic"},
+                  {"equip_sound", {:optional, @sound}},
                   {"asset_id", {:optional, {:resource_key, "minecraft:equipment_asset"}}},
                   {"camera_overlay", {:optional, :identifier}},
                   {"allowed_entities", {:optional, {:holder_set, "minecraft:entity_type"}}},
@@ -239,7 +239,7 @@ defmodule Valimc.Protocol.ComponentSchemas do
                   {"damage_on_hurt", :bool, true},
                   {"equip_on_interact", :bool, false},
                   {"can_be_sheared", :bool, false},
-                  {"shearing_sound", @sound, "minecraft:item.shears.snip"}
+                  {"shearing_sound", {:optional, @sound}}
                 ]},
              "minecraft:tool" =>
                {:record,
@@ -366,6 +366,8 @@ defmodule Valimc.Protocol.ComponentSchemas do
                    {"seed", :long, 0}
                  ]}},
              "minecraft:debug_stick_state" => {:nbt, :block_properties},
+             "minecraft:dispense_behavior" =>
+               {:nbt, {:resource_key, "minecraft:dispense_behavior"}},
              "minecraft:recipes" =>
                {:nbt, {:list, {:resource_key, "minecraft:recipe"}, :infinity}},
              "minecraft:can_place_on" => {:compact_list, @block_predicate},

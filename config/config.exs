@@ -55,7 +55,7 @@ config :valimc,
   hardcore: false,
   generator_settings: nil,
   generate_structures: true,
-  motd: "ValiMC · Elixir/OTP · 26.3 development server",
+  motd: "ValiMC · Elixir/OTP development server",
   max_packet_bytes: 2_097_152,
   # What may wait for a connection at two looks in a row (`Player.Backlog`).
   max_mailbox: 4096,
@@ -88,7 +88,7 @@ config :valimc,
   # Command operators (VMC-053): player names, or :all on a local test server.
   operators: [],
   operator_level: 4,
-  # VMC-010a: the whitelist switches (vanilla's `white-list`, which 26.3
+  # VMC-010a: the whitelist switches (vanilla's `white-list`, which vanilla
   # defaults to true, and `enforce-whitelist`) and `accepts-transfers`.
   white_list: false,
   enforce_whitelist: false,
@@ -150,9 +150,7 @@ config :valimc,
   discovery_service: Valimc.Net.Auth.DiscoveryFetch,
   authentication_workers: 32,
   authentication_timeout_ms: 5000,
-  crypto_workers: 32,
-  key_exchange_timeout_ms: 5000,
-  # How long a login waits for a free key-exchange or authentication slot.
+  # How long a login waits for a free authentication slot.
   admission_call_ms: 1000,
   max_write_batch_bytes: 4_194_304,
   login_timeout_ms: 15_000,

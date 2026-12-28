@@ -37,7 +37,7 @@ import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTicks;
 
 /**
- * What grows, weathers, decays and falls in the wild (VMC-031d), from pinned 26.3, over
+ * What grows, weathers, decays and falls in the wild (VMC-031d), from the pinned version, over
  * StormOracle's probe level (its scheduled ticks, biomes and block light), whose sky light spreads
  * under roofs as `SkyLightEngine` spreads it. The kinds of scene, across chunk and section lines:
  * woods whose logs are cut, copper of every shape beside redstone (bulbs, heads and big dripleaves
@@ -368,7 +368,7 @@ public class WildOracle {
               var heart=new net.minecraft.world.level.block.entity.CreakingHeartBlockEntity(pos,there);
               if(what.equals("resin")){
                 var clump=(Optional<?>)resin.invoke(heart,probe);
-                clump.ifPresent(at->probe.playSound(null,(BlockPos)at,net.minecraft.sounds.SoundEvents.RESIN_PLACE,SoundSource.BLOCKS,1.0F,1.0F));
+                clump.ifPresent(at->probe.playSound(null,(BlockPos)at,RedstoneOracle.event("block.resin.place"),SoundSource.BLOCKS,1.0F,1.0F));
                 tally.merge("resin",clump.isPresent()?1:0,Integer::sum);
               }else{
                 if(action.get(4).getAsInt()==1)heart.setCreakingInfo(new UUID(1,2));

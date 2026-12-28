@@ -1,31 +1,23 @@
 defmodule Valimc.Blocks.CookingBlocks do
-  @moduledoc "Pinned furnace-family kinds, facing-preserving light states and empty placement."
+  @moduledoc "The furnaces' kinds, light states that keep their facing, and placement by yaw."
   alias Valimc.Blocks.ChestPlacement
-  use Valimc.Data.Facts, "physics/cooking_blocks.json"
-  @kinds {:furnace, :smoker, :blast_furnace}
-  @states Map.new(@facts["states"], fn row -> {row["state"], elem(@kinds, row["kind"])} end)
-  @lit Map.new(@facts["states"], fn row ->
-         pair =
-           Map.new(
-             Enum.filter(@facts["states"], fn other ->
-               other["kind"] == row["kind"] and other["facing"] == row["facing"]
-             end),
-             &{&1["lit"], &1["state"]}
-           )
+  alias Valimc.Data.Blocks
 
-         {row["state"], pair}
-       end)
-  @placements @facts["placements"]
-              |> Enum.map(fn table ->
-                Map.new(table, fn {heading, state} -> {String.to_integer(heading), state} end)
-              end)
-              |> List.to_tuple()
-  unless map_size(@states) == 24 and tuple_size(@placements) == 3 and
-           Enum.all?(Tuple.to_list(@placements), fn table ->
-             Enum.sort(Map.keys(table)) == [2, 3, 4, 5] and
-               Enum.all?(table, fn {_, state} -> Map.has_key?(@states, state) end)
-           end),
-         do: raise("Wrong native cooking-block facts")
+  @headings %{2 => "north", 3 => "south", 4 => "west", 5 => "east"}
+  @kinds [:furnace, :smoker, :blast_furnace]
+  @cells for kind <- @kinds,
+             {heading, facing} <- @headings,
+             do:
+               {kind, heading,
+                Map.new([true, false], fn lit ->
+                  {lit, Blocks.state("#{kind}", %{"facing" => facing, "lit" => "#{lit}"})}
+                end)}
+  @states for {kind, _, pair} <- @cells, {_, state} <- pair, into: %{}, do: {state, kind}
+  @lit for {_, _, pair} <- @cells, {_, state} <- pair, into: %{}, do: {state, pair}
+  @placements Map.new(@cells, fn {kind, heading, pair} -> {{kind, heading}, pair[false]} end)
+
+  @doc "Every state of a furnace, with its kind."
+  def states, do: @states
 
   def kind(state), do: Map.get(@states, state)
 
@@ -38,17 +30,9 @@ defmodule Valimc.Blocks.CookingBlocks do
 
   def lit(_, _), do: {:error, :invalid_cooking_state}
 
-  def placement(kind, yaw) when kind in [:furnace, :smoker, :blast_furnace] do
-    with {:ok, heading} <- ChestPlacement.horizontal(yaw) do
-      index =
-        case kind do
-          :furnace -> 0
-          :smoker -> 1
-          :blast_furnace -> 2
-        end
-
-      {:ok, Map.fetch!(elem(@placements, index), heading)}
-    else
+  def placement(kind, yaw) when kind in @kinds do
+    case ChestPlacement.horizontal(yaw) do
+      {:ok, heading} -> {:ok, Map.fetch!(@placements, {kind, heading})}
       _ -> {:error, :invalid_cooking_yaw}
     end
   end

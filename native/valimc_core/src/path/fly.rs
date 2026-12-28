@@ -14,7 +14,7 @@ pub(super) fn path_type(s: &Search, x: i32, y: i32, z: i32) -> u8 {
         kind = match below {
             FIRE | LAVA => FIRE,
             DAMAGING => DAMAGING,
-            COCOA => COCOA,
+            AVOID_IN_AIR => AVOID_IN_AIR,
             FENCE => {
                 if [x, y - 1, z] != s.mob_block {
                     FENCE

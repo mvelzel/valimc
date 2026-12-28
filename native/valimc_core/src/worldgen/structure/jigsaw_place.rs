@@ -7,7 +7,7 @@ use super::super::blocks::{BlockSet, Heightmap};
 use super::super::template::{
     BoundingBox as TemplateBox, Mirror, PlaceAt, PlaceSettings, Processor, Rotation,
 };
-use super::jigsaw::{Element, Projection};
+use super::jigsaw::{Element, ElementKind, Projection};
 use super::piece::{Piece, PieceKind};
 use super::place::Ctx;
 
@@ -45,9 +45,9 @@ fn place(
     rotation: Rotation,
     how: How,
 ) -> Result<bool, String> {
-    match element {
-        Element::Empty => Ok(true),
-        Element::List { elements, .. } => {
+    match &element.kind {
+        ElementKind::Empty => Ok(true),
+        ElementKind::List(elements) => {
             for e in elements {
                 if !place(e, c, position, rotation, how)? {
                     return Ok(false);
@@ -55,7 +55,7 @@ fn place(
             }
             Ok(true)
         }
-        Element::Feature { feature, .. } => {
+        ElementKind::Feature(feature) => {
             let d = c.placer.decoration;
             let placed = d
                 .placed
@@ -64,12 +64,10 @@ fn place(
                 .ok_or_else(|| format!("placed feature {feature} is not available"))?;
             placed.place(d, c.region, c.random, position, false)
         }
-        Element::Single {
+        ElementKind::Single {
             location,
-            projection,
             legacy,
             processors,
-            ..
         } => {
             let templates = c.placer.templates.ok_or("no structure templates")?;
             let template = templates.template(location)?;
@@ -92,7 +90,7 @@ fn place(
                 list.push(Processor::JigsawReplacement);
             }
             list.extend(templates.processor_list(processors, table)?);
-            if *projection == Projection::TerrainMatching {
+            if element.projection == Projection::TerrainMatching {
                 list.push(Processor::Gravity {
                     heightmap: Heightmap::WorldSurfaceWg,
                     offset: -1,

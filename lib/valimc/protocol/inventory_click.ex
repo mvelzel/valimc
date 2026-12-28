@@ -1,5 +1,5 @@
 defmodule Valimc.Protocol.InventoryClick do
-  @moduledoc "Bounded 26.3 click input. Prediction hashes describe observations, never owned items."
+  @moduledoc "Bounded click input. Prediction hashes describe observations, never owned items."
   alias Valimc.Protocol.{ItemTypes, Wire}
   defstruct [:container, :state_id, :slot, :button, :action, :predicted_slots, :predicted_cursor]
 

@@ -49,7 +49,7 @@ public class RedstoneWireOracle {
   static class Probe extends ServerLevel {
     Map<BlockPos,BlockState> cells;Server server;RandomSource random;LevelTicks<Block> blockTicks;
     JsonArray writes,breaks,ticks;
-    private Probe(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private Probe(){super(null,null,null,null,null,null, List.of(),false);}
     BlockState cell(BlockPos pos){return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public BlockState getBlockState(BlockPos pos){return cell(pos);}
     @Override public FluidState getFluidState(BlockPos pos){return cell(pos).getFluidState();}

@@ -1,7 +1,6 @@
 [input] = System.argv()
 raw = JSON.decode!(File.read!(input))
-facts = JSON.decode!(File.read!("priv/protocol/chest_states.json"))
-block = hd(facts["single_states"])
+block = Valimc.Data.Blocks.default_state("chest")
 
 for [above, blocked, provider] <- raw["covers"] do
   true = Valimc.Menus.MenuAccess.obstructed?(above, false) == blocked

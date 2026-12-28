@@ -28,6 +28,7 @@ defmodule Valimc.Protocol.RegistryFormats do
                  cow_sound_variant painting_variant sulfur_cube_archetype damage_type
                  banner_pattern enchantment jukebox_song instrument test_environment test_instance
                  decorated_pot_pattern world_clock timeline dimension_type dialog block_transformer
+                 dispense_behavior block_sound_set
                  worldgen/block_state_provider worldgen/biome) ++
                 Map.keys(@sounds) ++ Map.keys(@models)
   @selected ~w(minecraft:wolf_variant minecraft:pig_variant minecraft:frog_variant
@@ -141,7 +142,7 @@ defmodule Valimc.Protocol.RegistryFormats do
     list(json, fn entry ->
       object(entry, [
         {"block_state_provider", :required, &Blocks.provider/1},
-        {"sound", {:default, {:string, "minecraft:intentionally_empty"}}, &sound/1},
+        {"sound", :optional, &sound/1},
         {"particle", {:default, {:string, "none"}}, &one_of(&1, ~w(none scrape wax_on wax_off))},
         {"disallowed_faces", {:default, {:list, {:end, []}}},
          &list(&1, fn face -> one_of(face, ~w(down up north south west east)) end)},
@@ -155,6 +156,60 @@ defmodule Valimc.Protocol.RegistryFormats do
         {"item_damage_per_use", {:default, {:int, 0}}, &natural/1}
       ])
     end)
+  end
+
+  # `DispenseBehavior.LIST_CODEC`
+  @dispensed ~w(brush_armadillo charge_respawn_anchor convert_to_mud drop_item empty_bucket equip
+                equip_chest equip_sulfur_cube fill_bottle fill_bucket grow_plant ignite
+                insert_into_container place_armor_stand place_block place_boat place_minecart
+                shear spawn_golem_from_carved_pumpkin spawn_mob spawn_tnt
+                spawn_wither_from_wither_skeleton_skull)
+  defp element("dispense_behavior", json) do
+    list(json, fn behaviour ->
+      case type(behaviour) do
+        "shoot_projectile" ->
+          fields =
+            take(behaviour, [
+              {"offset", :required, &vector/1},
+              {"scale", :required, &double/1},
+              {"uncertainty", :required, &float_in(&1, 0.0, 128.0)},
+              {"power", :required, &float_in(&1, 0.0, 128.0)},
+              {"sound", :optional,
+               &object(&1, [
+                 {"sound", :required, fn sound -> sound(sound) end},
+                 {"volume", :required, fn volume -> float_provider(volume) end},
+                 {"pitch", :required, fn pitch -> float_provider(pitch) end}
+               ])}
+            ])
+
+          typed("shoot_projectile", fields)
+
+        "transform_block" ->
+          read =
+            &holder(&1, "minecraft:block_transformer", fn own ->
+              element("block_transformer", own)
+            end)
+
+          typed("transform_block", take(behaviour, [{"transformer", :required, read}]))
+
+        plain when plain in @dispensed ->
+          typed(plain, %{})
+
+        other ->
+          refuse("Unknown registry key in minecraft:dispense_behavior_type: minecraft:#{other}")
+      end
+    end)
+  end
+
+  # `BlockSoundSet`
+  defp element("block_sound_set", json) do
+    sounds =
+      for kind <- ~w(break step place hit fall), do: {kind <> "_sound", :optional, &sound/1}
+
+    object(json, [
+      {"volume", {:default, float(1.0)}, &float_in(&1, 1.0e-5, 10.0)},
+      {"pitch", {:default, float(1.0)}, &float_in(&1, 1.0e-5, 2.0)} | sounds
+    ])
   end
 
   # ## Animals
@@ -236,8 +291,8 @@ defmodule Valimc.Protocol.RegistryFormats do
        )},
       {"sound_settings", :required,
        &object(&1, [
-         {"hit_sound", :required, fn id -> sound(id) end},
-         {"push_sound", :required, fn id -> sound(id) end},
+         {"hit_sound", :optional, fn id -> sound(id) end},
+         {"push_sound", :optional, fn id -> sound(id) end},
          {"push_sound_impulse_threshold", :required, fn n -> float(n) end},
          {"push_sound_cooldown", :required, fn n -> float(n) end}
        ])}
@@ -426,7 +481,7 @@ defmodule Valimc.Protocol.RegistryFormats do
   # ## Parts
 
   defp sounds(json, names),
-    do: object(json, for(name <- names, do: {name <> "_sound", :required, &sound/1}))
+    do: object(json, for(name <- names, do: {name <> "_sound", :optional, &sound/1}))
 
   # `AttributeEntry`: the attribute beside its modifier's fields.
   defp modifier(json) do

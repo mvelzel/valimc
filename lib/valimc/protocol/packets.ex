@@ -1,5 +1,5 @@
 defmodule Valimc.Protocol.Packets do
-  @moduledoc "Minecraft 26.3 clientbound packet payloads. All integers are network endian."
+  @moduledoc "Minecraft clientbound packet payloads. All integers are network endian."
   alias Valimc.Data.{NBT, Registries}
   alias Valimc.Protocol.{Data, ItemStack, RegistryFormats, Wire}
   alias Valimc.Protocol.DamageTypes

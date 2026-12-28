@@ -176,8 +176,8 @@ public class NaturalSpawnOracle {
     states.addProperty("bits", hexBits.toString());
 
     var root = new JsonObject();
-    root.addProperty("version", "26.3");
-    root.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    root.addProperty("version", Pin.VERSION);
+    root.addProperty("server_sha1", Pin.SERVER_SHA1);
     root.addProperty("state_count", n);
     root.add("types", JSON.toJsonTree(types));
     root.add("states", states);
@@ -372,7 +372,7 @@ public class NaturalSpawnOracle {
     public StructureStart getStructureAt(BlockPos p, Structure s) {
       for (var start : scene.structureStarts())
         if (start.getStructure() == s && Scene.reaches(start, p.getX() >> 4, p.getZ() >> 4) && start.getBoundingBox().isInside(p)) return start;
-      return StructureStart.INVALID_START;
+      return null;
     }
     public RegistryAccess registryAccess() { return registries; }
   }
@@ -390,7 +390,7 @@ public class NaturalSpawnOracle {
     boolean generation; RandomSource finalizeRandom; Holder<Biome> biome; Holder<DimensionType> dimensionType;
     ResourceKey<Level> dimensionKey; Structures structures; Cache cache;
     int ids;
-    Probe() { super(null, null, null, null, null, null, false, 0L, List.of(), false); }
+    Probe() { super(null, null, null, null, null, null, List.of(), false); }
     public BlockState getBlockState(BlockPos p) { return scene.state(p.getX(), p.getY(), p.getZ()); }
     public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
     public BlockGetter getChunkForCollisions(int x, int z) { return this; }
@@ -936,8 +936,8 @@ public class NaturalSpawnOracle {
     cases.add(despawn());
     cases.add(sky());
     var root = new JsonObject();
-    root.addProperty("version", "26.3");
-    root.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    root.addProperty("version", Pin.VERSION);
+    root.addProperty("server_sha1", Pin.SERVER_SHA1);
     root.add("cases", cases);
     Files.writeString(out, JSON.toJson(root));
     System.out.println("PASS: " + cases.size() + " natural spawning cases (spawn ticks, chunk generation, despawn, sky).");

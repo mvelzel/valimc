@@ -125,7 +125,7 @@ public class HostileOracle {
       if (state.isAir()) return false;
       var fluid = getFluidState(pos);
       levelEvent(2001, pos, net.minecraft.world.level.block.Block.getId(state));
-      if (drop) state.spawnAfterBreak(this, pos, ItemStack.EMPTY, true);
+      if (drop) state.spawnAfterBreak(this, pos, ItemStack.EMPTY, true, null);
       setBlock(pos, fluid.createLegacyBlock(), 3, limit);
       return true;
     }
@@ -282,8 +282,8 @@ public class HostileOracle {
     drowned(level, cases, floor);
     jockeys(level, cases, floor);
     spears(level, cases);
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     return out;
   }
 
@@ -758,8 +758,8 @@ public class HostileOracle {
   }
 
   static JsonObject facts(Level level, HolderLookup.Provider lookup, net.minecraft.server.packs.resources.ResourceManager resources) throws Exception {
-    var out = new JsonObject(); out.addProperty("version", "26.3");
-    out.addProperty("server_sha1", "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
+    out.addProperty("server_sha1", Pin.SERVER_SHA1);
     // `Mob.getEquipmentForSlot` by slot and armour material (0 leather .. 5 diamond).
     var armour = new JsonObject();
     for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
@@ -798,10 +798,10 @@ public class HostileOracle {
       var row = new JsonArray(); row.add(e.slot().getName());
       if (e.allowedEntities().isEmpty()) row.add(JsonNull.INSTANCE);
       else { var t = new JsonArray(); e.allowedEntities().get().forEach(h -> t.add(id(h))); row.add(t); }
-      row.add(e.equipSound().value().location().toString());
+      row.add(e.equipSound().orElseThrow().value().location().toString());
       // Whether a hand puts it on a mob, and the sound of shears taking it off.
       row.add(e.equipOnInteract());
-      row.add(e.canBeSheared() ? new JsonPrimitive(e.shearingSound().value().location().toString()) : JsonNull.INSTANCE);
+      row.add(e.canBeSheared() ? new JsonPrimitive(e.shearingSound().orElseThrow().value().location().toString()) : JsonNull.INSTANCE);
       equippable.add(id.toString(), row);
     });
     out.add("equippable", equippable);
@@ -1087,7 +1087,7 @@ public class HostileOracle {
         cases.add(spawn(level, type, settings.get(i % settings.size()), reason, false, 70, biome,
             picker.nextLong(), picker.nextLong(), lookup));
       }
-    var out = new JsonObject(); out.addProperty("version", "26.3"); out.add("cases", cases);
+    var out = new JsonObject(); out.addProperty("version", Pin.VERSION); out.add("cases", cases);
     return out;
   }
 

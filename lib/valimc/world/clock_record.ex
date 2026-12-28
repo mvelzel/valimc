@@ -5,7 +5,7 @@ defmodule Valimc.World.ClockRecord do
   Clocks are kept by name: which there are is up to the world's packs (VMC-008c3), and
   `known/1` leaves those that are there.
   """
-  alias Valimc.Data.{Registries, Tags}
+  alias Valimc.Data.{Registries, Tags, Version}
   alias Valimc.World.{Border, ClockState, Difficulty, Weather}
   # The clocks of versions 4 and 5, which wrote no names.
   @named_before ~w(minecraft:overworld minecraft:the_end)
@@ -79,7 +79,7 @@ defmodule Valimc.World.ClockRecord do
 
       body =
         IO.iodata_to_binary([
-          <<"VMCLOCK", 6, 5023::32, data.game_time::signed-64,
+          <<"VMCLOCK", 6, Version.data_version()::32, data.game_time::signed-64,
             if(data.advance_time, do: 1, else: 0), map_size(data.clocks)::16>>,
           entries,
           weather_bytes(data.weather),
@@ -102,7 +102,7 @@ defmodule Valimc.World.ClockRecord do
     body_size = byte_size(bytes) - 32
     <<body::binary-size(^body_size), checksum::binary-size(32)>> = bytes
     true = checksum == :crypto.hash(:sha256, body)
-    <<"VMCLOCK", version, 5023::32, time::signed-64, advance, entries::binary>> = body
+    <<"VMCLOCK", version, _data_version::32, time::signed-64, advance, entries::binary>> = body
     true = version in [4, 5, 6]
     true = advance in [0, 1]
     {names, entries} = named(version, entries)

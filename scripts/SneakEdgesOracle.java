@@ -14,7 +14,7 @@ import net.minecraft.world.phys.*;
 public class SneakEdgesOracle {
   private static class ProbeLevel extends ServerLevel {
     List<AABB> supports;List<AABB> queries;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public boolean noCollision(Entity entity,AABB box){queries.add(box);return supports.stream().noneMatch(box::intersects);}
   }
   private static class Probe extends Player {

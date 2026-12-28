@@ -479,10 +479,10 @@ pub fn static_type(level: &Level, paths: &crate::path::PathFacts, pos: [i32; 3])
         types::OPEN | types::WATER | types::LAVA | types::WALKABLE => types::OPEN,
         types::FIRE => types::FIRE,
         types::DAMAGING => types::DAMAGING,
-        types::STICKY_HONEY => types::STICKY_HONEY,
+        types::STICKY => types::STICKY,
         types::POWDER_SNOW => types::ON_TOP_OF_POWDER_SNOW,
         types::DAMAGE_CAUTIOUS => types::DAMAGE_CAUTIOUS,
-        types::TRAPDOOR => types::ON_TOP_OF_TRAPDOOR,
+        types::DROP_DOWN => types::ON_TOP_OF_DROP_DOWN,
         _ => neighbours(level, paths, pos),
     }
 }

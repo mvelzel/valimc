@@ -513,6 +513,7 @@ impl BlockAccess for Live<'_> {
     }
 
     fn schedule_fluid_tick(&mut self, pos: [i32; 3], fluid: u8, delay: i32) {
+        let fluid = super::fluid::registry_id(fluid);
         if self.held.contains(&(pos, fluid)) {
             return;
         }
@@ -656,9 +657,9 @@ impl World for Live<'_> {
         }
     }
 
-    fn noise_biome(&self, quart: (i32, i32, i32), default: u16) -> Option<u16> {
-        self.store((quart.0 >> 2, quart.2 >> 2))?
-            .noise_biome(quart, default)
+    fn biome(&self, pos: [i32; 3], default: u16) -> Option<u16> {
+        self.store((pos[0] >> 4, pos[2] >> 4))?
+            .biome((pos[0], pos[1], pos[2]), default)
     }
 
     fn motion_blocking(&mut self, x: i32, z: i32, table: &BlockTable) -> i32 {
@@ -900,7 +901,7 @@ pub fn run_ticking(
                 kind,
                 retry,
                 secondary,
-            } => match engine.empty_bucket(pos, kind, retry, secondary) {
+            } => match engine.empty_bucket(pos, super::fluid::source_kind(kind), retry, secondary) {
                 Emptied::Failed => 0,
                 Emptied::Placed => 1,
                 Emptied::Evaporated => 2,

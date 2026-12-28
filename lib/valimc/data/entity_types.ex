@@ -1,6 +1,6 @@
 defmodule Valimc.Data.EntityTypes do
   @moduledoc """
-  Every 26.3 entity type's facts and the entity data fields, from one generated
+  Every entity type's facts and the entity data fields, from one generated
   table (`priv/registry/entity_facts.json`, `EntityOracle facts`, VMC-043a):
   registry id, category, size and eye height, default attributes (living
   types), fire immunity, loot table, spawn placement and heightmap, whether it

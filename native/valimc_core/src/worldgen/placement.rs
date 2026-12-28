@@ -316,13 +316,13 @@ impl Modifier {
                 let height = y_size.sample(random);
                 let width = xz_size.sample(random);
                 let length = xz_size.sample(random);
-                for x in 0..=width {
-                    for y in 0..=height {
-                        for z in 0..=length {
+                for x in 0..width {
+                    for y in 0..height {
+                        for z in 0..length {
                             let (x_edge, y_edge, z_edge) = (
-                                x == 0 || x == width,
-                                y == 0 || y == height,
-                                z == 0 || z == length,
+                                x == 0 || x == width - 1,
+                                y == 0 || y == height - 1,
+                                z == 0 || z == length - 1,
                             );
                             // Two coordinates on their edges make an edge of the cuboid.
                             let corner =

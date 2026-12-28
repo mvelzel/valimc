@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 public class PlayerVoidOracle {
   private static class ProbeLevel extends ServerLevel {
     int minimum;
-    private ProbeLevel(){super(null,null,null,null,null,null,false,0L,List.of(),false);}
+    private ProbeLevel(){super(null,null,null,null,null,null, List.of(),false);}
     public int getMinY(){return minimum;}
   }
   private static class Probe extends Player {

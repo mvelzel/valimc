@@ -149,7 +149,7 @@ defmodule Valimc.AbusiveClientTest do
     client = Client.connect()
 
     Client.send_packet(client, :handshake, "intention", [
-      Wire.varint(777),
+      Wire.varint(Valimc.protocol_version()),
       Wire.string("localhost"),
       <<25565::16, 1>>
     ])

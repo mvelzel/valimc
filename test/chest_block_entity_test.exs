@@ -1,8 +1,7 @@
 defmodule Valimc.Protocol.ChestBlockEntityTest do
   use ExUnit.Case, async: true
   alias Valimc.Blocks.ChestBlockEntity
-  @facts JSON.decode!(File.read!("priv/protocol/chest_states.json"))
-  @single hd(@facts["single_states"])
+  @single Valimc.Data.Blocks.default_state("chest")
 
   test "invalid height/border and excess chunk entries cannot produce unbounded packets" do
     for position <- [{0, -65, 0}, {0, 320, 0}, {30_000_000, 64, 0}, {0, 64, -30_000_000}],

@@ -24,6 +24,6 @@ public class CookingPlacementOracle {
         var row=new JsonObject();row.addProperty("kind",kind);row.addProperty("heading",horizontal.get3DDataValue());row.addProperty("face",face.get3DDataValue());row.addProperty("secondary",secondary);row.addProperty("target",Block.getId(target));row.addProperty("result",Block.getId(result));cases.add(row);
       }
     }
-    var out=new JsonObject();out.addProperty("version","26.3");out.addProperty("data_version",5023);out.addProperty("server_sha1","33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c");out.add("cases",cases);out.add("states",states);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual native processing-block placement candidates and "+states.size()+" state properties; no placement admission/lifecycle/loot claim.");
+    var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);out.addProperty("server_sha1",Pin.SERVER_SHA1);out.add("cases",cases);out.add("states",states);Files.writeString(Path.of(args[0]),new Gson().toJson(out));System.out.println("PASS: "+cases.size()+" actual native processing-block placement candidates and "+states.size()+" state properties; no placement admission/lifecycle/loot claim.");
   }
 }

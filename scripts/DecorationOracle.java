@@ -212,17 +212,6 @@ public class DecorationOracle {
     var holder = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(SETTINGS);
     var settings = holder.value();
     SEA_LEVEL = settings.seaLevel();
-    var doFill = NoiseBasedChunkGenerator.class.getDeclaredMethod("doFill", NoiseChunk.class, ChunkAccess.class);
-    doFill.setAccessible(true);
-    var buildSurface = NoiseBasedChunkGenerator.class.getDeclaredMethod("buildSurface", ChunkAccess.class, NoiseChunk.class,
-        RandomState.class, BiomeManager.class, Set.class, MaterialRule.class);
-    buildSurface.setAccessible(true);
-    var generateCarvers = NoiseBasedChunkGenerator.class.getDeclaredMethod("generateCarvers", ChunkAccess.class, Blender.class,
-        NoiseChunk.class, RandomState.class, BiomeManager.class, net.minecraft.server.level.WorldGenRegion.class, MaterialRule.class);
-    generateCarvers.setAccessible(true);
-    var createFluidPicker = NoiseBasedChunkGenerator.class.getDeclaredMethod("createFluidPicker", NoiseGeneratorSettings.class);
-    createFluidPicker.setAccessible(true);
-    var picker = (Aquifer.FluidPicker) createFluidPicker.invoke(null, settings);
     var heights = LevelHeightAccessor.create(MIN_Y, HEIGHT);
     // Vanilla's feature order, from the preset's biomes in parameter order.
     var steps = FeatureSorter.buildFeaturesPerStep(List.copyOf(biomeSource(biomeLookup).possibleBiomes()),
@@ -252,13 +241,11 @@ public class DecorationOracle {
     }
 
     if (live) {
-      live(Path.of(args[0]), factory, registries, lookup, noises, biomeLookup, holder, settings, doFill, buildSurface,
-          generateCarvers, picker, heights, steps, included, includedJson);
+      live(Path.of(args[0]), factory, registries, lookup, noises, biomeLookup, holder, settings, heights, steps, included, includedJson);
       return;
     }
     if (bench) {
-      bench(Path.of(args[0]), factory, registries, lookup, noises, biomeLookup, holder, settings, doFill, buildSurface, generateCarvers,
-          picker, heights, steps, included, includedJson);
+      bench(Path.of(args[0]), factory, registries, lookup, noises, biomeLookup, holder, settings, heights, steps, included, includedJson);
       return;
     }
     var gen = new Random(20261020L);
@@ -267,10 +254,10 @@ public class DecorationOracle {
     long blocks = 0;
     int features = 0;
     for (long seed : seeds) {
-      var state = RandomState.create(noises, seed, settings);
+      var state = RandomState.createForTesting(noises, seed, settings);
       BiomeSource biomeSource = biomeSource(biomeLookup);
       var generator = new NoiseBasedChunkGenerator(biomeSource, holder);
-      var terrain = new Terrain(factory, seed, state, settings, picker, generator, heights, biomeLookup, doFill, buildSurface, generateCarvers);
+      var terrain = new Terrain(factory, seed, state, settings, generator, heights, biomeLookup);
       var centres = new ArrayList<>(DIMENSION.equals("end")
           // The main island: its spikes (all ten over four areas on the first seed) and the
           // arrival platform's chunk.
@@ -370,11 +357,10 @@ public class DecorationOracle {
    */
   static void bench(Path out, net.minecraft.world.level.chunk.PalettedContainerFactory factory, net.minecraft.core.RegistryAccess registries,
       HolderGetter.Provider lookup, HolderGetter<net.minecraft.world.level.levelgen.synth.NormalNoise> noises, HolderGetter<Biome> biomeLookup,
-      Holder<NoiseGeneratorSettings> holder, NoiseGeneratorSettings settings, Method doFill, Method buildSurface, Method generateCarvers,
-      Aquifer.FluidPicker picker, LevelHeightAccessor heights, List<FeatureSorter.StepFeatureData> steps,
+      Holder<NoiseGeneratorSettings> holder, NoiseGeneratorSettings settings, LevelHeightAccessor heights, List<FeatureSorter.StepFeatureData> steps,
       List<Map<Integer, PlacedFeature>> included, JsonArray includedJson) throws Exception {
     long seed = 20261020L;
-    var state = RandomState.create(noises, seed, settings);
+    var state = RandomState.createForTesting(noises, seed, settings);
     BiomeSource biomeSource = biomeSource(biomeLookup);
     var generator = new NoiseBasedChunkGenerator(biomeSource, holder);
     int x0 = BENCH_ORIGIN.get(DIMENSION).x(), z0 = BENCH_ORIGIN.get(DIMENSION).z();
@@ -383,20 +369,15 @@ public class DecorationOracle {
       var biomeCache = new HashMap<ChunkPos, Holder<Biome>[]>();
       Function<ChunkPos, Holder<Biome>[]> biomesOf = p -> biomeCache.computeIfAbsent(p,
           q -> TerrainOracle.chunkBiomes(state, DIMENSION, biomeLookup, q, MIN_Y, HEIGHT));
-      var biomeManager = new BiomeManager((qx, qy, qz) -> biomeAt(biomesOf, qx, qy, qz), BiomeManager.obfuscateSeed(seed));
+      var noiseBiomes = TerrainOracle.resolver(biomesOf, MIN_Y, HEIGHT);
+      var ground = new TerrainOracle.Steps(generator, state, heights);
       var chunks = new LinkedHashMap<ChunkPos, ProtoChunk>();
-      var noise = settings.noiseSettings().clampToHeightAccessor(heights);
       for (int z = z0 - 1; z <= z0 + 8; z++) {
         for (int x = x0 - 1; x <= x0 + 8; x++) {
           var pos = new ChunkPos(x, z);
           var chunk = new ProtoChunk(pos, UpgradeData.EMPTY, heights, factory, null);
-          var volume = new DensityVolume(16, noise.height(), 16, pos.getMinBlockX(), noise.minY(), pos.getMinBlockZ());
-          try (var noiseChunk = new NoiseChunk(state, null, settings, picker, Blender.empty(), volume)) {
-            doFill.invoke(generator, noiseChunk, chunk);
-            buildSurface.invoke(generator, chunk, noiseChunk, state, biomeManager, null, settings.materialRule().value());
-            generateCarvers.invoke(generator, chunk, Blender.empty(), noiseChunk, state, biomeManager, null, settings.materialRule().value());
-          }
-          chunk.fillBiomesFromNoise((qx, qy, qz) -> biomeAt(biomesOf, qx, qy, qz));
+          ground.biomes(chunk, noiseBiomes);
+          ground.terrain(chunk, null);
           Heightmap.primeHeightmaps(chunk, EnumSet.of(Heightmap.Types.MOTION_BLOCKING,
               Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.WORLD_SURFACE));
           chunk.setPersistedStatus(ChunkStatus.TERRAIN);
@@ -445,8 +426,7 @@ public class DecorationOracle {
    */
   static void live(Path out, net.minecraft.world.level.chunk.PalettedContainerFactory factory, net.minecraft.core.RegistryAccess registries,
       HolderGetter.Provider lookup, HolderGetter<net.minecraft.world.level.levelgen.synth.NormalNoise> noises, HolderGetter<Biome> biomeLookup,
-      Holder<NoiseGeneratorSettings> holder, NoiseGeneratorSettings settings, Method doFill, Method buildSurface, Method generateCarvers,
-      Aquifer.FluidPicker picker, LevelHeightAccessor heights, List<FeatureSorter.StepFeatureData> steps,
+      Holder<NoiseGeneratorSettings> holder, NoiseGeneratorSettings settings, LevelHeightAccessor heights, List<FeatureSorter.StepFeatureData> steps,
       List<Map<Integer, PlacedFeature>> included, JsonArray includedJson) throws Exception {
     // World presets (VMC-028b): noise settings, and a fixed biome or the overworld preset.
     record Case(long seed, List<ChunkPos> regions, String noise, String fixed) {}
@@ -461,8 +441,6 @@ public class DecorationOracle {
     if (!DIMENSION.equals("overworld"))
       cases = cases.subList(0, 3).stream().map(c -> new Case(c.seed(), c.regions(), SETTINGS.identifier().getPath(), null)).toList();
     if (LIVE_ONE) cases = cases.subList(0, 1);
-    var createFluidPicker = NoiseBasedChunkGenerator.class.getDeclaredMethod("createFluidPicker", NoiseGeneratorSettings.class);
-    createFluidPicker.setAccessible(true);
     var rows = new JsonArray();
     long blocks = 0;
     int entities = 0;
@@ -470,8 +448,7 @@ public class DecorationOracle {
       var caseHolder = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(net.minecraft.resources.ResourceKey.create(
           Registries.NOISE_SETTINGS, net.minecraft.resources.Identifier.withDefaultNamespace(c.noise())));
       var caseSettings = caseHolder.value();
-      var casePicker = (Aquifer.FluidPicker) createFluidPicker.invoke(null, caseSettings);
-      var state = RandomState.create(noises, c.seed(), caseSettings);
+      var state = RandomState.createForTesting(noises, c.seed(), caseSettings);
       Holder<Biome> fixed = c.fixed() == null ? null : biomeLookup.getOrThrow(net.minecraft.resources.ResourceKey.create(
           Registries.BIOME, net.minecraft.resources.Identifier.withDefaultNamespace(c.fixed())));
       // Otherwise the selected dimension's biome source (VMC-026b: the Nether's and the End's live too).
@@ -490,8 +467,7 @@ public class DecorationOracle {
         }
       }
       var generator = new NoiseBasedChunkGenerator(biomeSource, caseHolder);
-      var terrain = new Terrain(factory, c.seed(), state, caseSettings, casePicker, generator, heights, biomeLookup,
-          doFill, buildSurface, generateCarvers, fixed);
+      var terrain = new Terrain(factory, c.seed(), state, caseSettings, generator, heights, biomeLookup, fixed);
       var area = new LinkedHashSet<ChunkPos>();
       for (var r : c.regions()) area.addAll(around(r, 2));
       var chunks = terrain.build(area);
@@ -671,12 +647,12 @@ public class DecorationOracle {
 
   /** One seed's terrain for decoration areas, as TerrainOracle builds it. */
   record Terrain(net.minecraft.world.level.chunk.PalettedContainerFactory factory, long seed, RandomState state,
-      NoiseGeneratorSettings settings, Aquifer.FluidPicker picker, NoiseBasedChunkGenerator generator, LevelHeightAccessor heights,
-      HolderGetter<Biome> biomeLookup, Method doFill, Method buildSurface, Method generateCarvers, Holder<Biome> fixed) {
+      NoiseGeneratorSettings settings, NoiseBasedChunkGenerator generator, LevelHeightAccessor heights,
+      HolderGetter<Biome> biomeLookup, Holder<Biome> fixed) {
     Terrain(net.minecraft.world.level.chunk.PalettedContainerFactory factory, long seed, RandomState state,
-        NoiseGeneratorSettings settings, Aquifer.FluidPicker picker, NoiseBasedChunkGenerator generator, LevelHeightAccessor heights,
-        HolderGetter<Biome> biomeLookup, Method doFill, Method buildSurface, Method generateCarvers) {
-      this(factory, seed, state, settings, picker, generator, heights, biomeLookup, doFill, buildSurface, generateCarvers, null);
+        NoiseGeneratorSettings settings, NoiseBasedChunkGenerator generator, LevelHeightAccessor heights,
+        HolderGetter<Biome> biomeLookup) {
+      this(factory, seed, state, settings, generator, heights, biomeLookup, null);
     }
 
     /** The (2r + 1)² chunks around `centre` at status `terrain`, Z outer and X inner. */
@@ -708,21 +684,13 @@ public class DecorationOracle {
       Function<ChunkPos, Holder<Biome>[]> biomesOf = fixed != null
           ? p -> { Holder<Biome>[] all = new Holder[HEIGHT * 4]; Arrays.fill(all, fixed); return all; }
           : p -> biomeCache.computeIfAbsent(p, q -> TerrainOracle.chunkBiomes(state, DIMENSION, biomeLookup, q, MIN_Y, HEIGHT));
-      var biomeManager = new BiomeManager((qx, qy, qz) -> biomeAt(biomesOf, qx, qy, qz), BiomeManager.obfuscateSeed(seed));
+      var noiseBiomes = TerrainOracle.resolver(biomesOf, MIN_Y, HEIGHT);
+      var steps = new TerrainOracle.Steps(generator, state, heights);
       var chunks = new LinkedHashMap<ChunkPos, ProtoChunk>();
-      // The noise fills the generator's bounds within the chunk's (the Nether's and the End's
-      // lower 128 of 256 blocks), as `doFill` clamps them.
-      var noise = settings.noiseSettings().clampToHeightAccessor(heights);
       for (var pos : positions) {
         var chunk = new ProtoChunk(pos, UpgradeData.EMPTY, heights, factory, null);
-        var volume = new DensityVolume(16, noise.height(), 16, pos.getMinBlockX(), noise.minY(), pos.getMinBlockZ());
-        try (var noiseChunk = new NoiseChunk(state, beards.apply(pos), settings, picker, Blender.empty(), volume)) {
-          doFill.invoke(generator, noiseChunk, chunk);
-          buildSurface.invoke(generator, chunk, noiseChunk, state, biomeManager, null, settings.materialRule().value());
-          generateCarvers.invoke(generator, chunk, Blender.empty(), noiseChunk, state, biomeManager, null,
-              settings.materialRule().value());
-        }
-        chunk.fillBiomesFromNoise((qx, qy, qz) -> biomeAt(biomesOf, qx, qy, qz));
+        steps.biomes(chunk, noiseBiomes);
+        steps.terrain(chunk, beards.apply(pos));
         Heightmap.primeHeightmaps(chunk, EnumSet.of(Heightmap.Types.MOTION_BLOCKING,
             Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.WORLD_SURFACE));
         chunk.setPersistedStatus(ChunkStatus.TERRAIN);
@@ -809,7 +777,7 @@ public class DecorationOracle {
         if (accept.test(new ChunkPos(cx, cz))) return new ChunkPos(cx, cz);
         continue;
       }
-      int y = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, heights, state);
+      int y = generator.getFirstFreeHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, heights, state);
       if (resolver.getNoiseBiome(qx, net.minecraft.core.QuartPos.fromBlock(y), qz).is(key) && accept.test(new ChunkPos(cx, cz))) {
         return new ChunkPos(cx, cz);
       }
@@ -974,7 +942,8 @@ public class DecorationOracle {
             case "getGameTime" -> 0L;
             default -> throw new UnsupportedOperationException("LevelData." + method.getName());
           });
-      this.biomeManager = new BiomeManager(this, BiomeManager.obfuscateSeed(seed));
+      this.biomeManager = new BiomeManager(biomeSource.createResolver(state.createClimateSampler(
+          net.minecraft.world.level.levelgen.densityfunction.SamplerContext.builder().build())), BiomeManager.obfuscateSeed(seed));
     }
 
     int distance(int chunkX, int chunkZ) {
@@ -1076,11 +1045,7 @@ public class DecorationOracle {
     @Override public net.minecraft.world.entity.player.Player getNearestPlayer(double x, double y, double z, double maxDist,
         java.util.function.Predicate<net.minecraft.world.entity.Entity> predicate) { return null; }
     @Override public int getSkyDarken() { return 0; }
-    @Override public BiomeManager getBiomeManager() { return biomeManager; }
-    @Override public Holder<Biome> getUncachedNoiseBiome(int quartX, int quartY, int quartZ) {
-      return biomeSource.createResolver(state.createClimateSampler(
-          net.minecraft.world.level.levelgen.densityfunction.SamplerContext.builder().build())).getNoiseBiome(quartX, quartY, quartZ);
-    }
+    @Override public Holder<Biome> getUncachedBiome(int x, int y, int z) { return biomeManager.getBiome(x, y, z); }
     @Override public net.minecraft.world.level.lighting.LevelLightEngine getLightEngine() { return lightEngine; }
     @Override public boolean destroyBlock(BlockPos pos, boolean dropResources, net.minecraft.world.entity.Entity breaker, int updateLimit) {
       var blockState = getBlockState(pos);
