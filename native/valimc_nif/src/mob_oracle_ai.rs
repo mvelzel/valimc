@@ -172,7 +172,7 @@ fn mob_oracle_ai_spawn<'a>(
     }
     let reason = mob.body.mob.finalize.take().ok_or_else(bad)?;
     let effects = think::on_turn(&ctx, &mut mob, &mut level, |t, kind| {
-        *t.sensing = Sensing::new(Vec::new(), Vec::new(), sensed);
+        *t.sensing = Sensing::new(Default::default(), Vec::new(), sensed);
         t.pack = before.map(|_| 1);
         kind.finalize(t, &reason);
         std::mem::take(&mut t.effects)
@@ -283,7 +283,7 @@ fn mob_oracle_ai_breed<'a>(
         uuid: partner.uuid,
     };
     let effects = think::on_turn(&ctx, &mut mob, &mut level, |t, kind| {
-        *t.sensing = Sensing::new(Vec::new(), Vec::new(), vec![sensed]);
+        *t.sensing = Sensing::new(Default::default(), Vec::new(), vec![sensed]);
         if let Some(seen) = t.sensing.entity(&partner_ref).map(Seen::of) {
             kind.breed(t, None, &seen);
         }

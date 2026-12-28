@@ -127,10 +127,18 @@ defmodule Valimc.World.Section.Shots do
     {projectiles, state} = Enum.map_reduce(projectiles, state, &enchanted/2)
     {projectiles, state} = Pearls.leave(state, projectiles)
     {projectiles, state} = travel(state, projectiles)
-    targets = projectile_targets(state)
-    part_targets = projectile_targets(state, :shots) ++ Hangings.targets(state, projectiles)
+
+    # An arrow in the ground meets nobody, and needs its owner when it falls.
+    {targets, part_targets, projectiles} =
+      if clouds == [] and Enum.all?(projectiles, &stuck?/1) do
+        {[], [], projectiles}
+      else
+        targets = projectile_targets(state)
+        parts = projectile_targets(state, :shots) ++ Hangings.targets(state, projectiles)
+        {targets, parts, Enum.map(projectiles, &owned(&1, targets, state))}
+      end
+
     living = living_targets(targets)
-    projectiles = Enum.map(projectiles, &owned(&1, targets, state))
     state = Enum.reduce(Enum.sort(clouds), state, &tick_cloud(&2, &1, living))
 
     steps =
@@ -212,6 +220,11 @@ defmodule Valimc.World.Section.Shots do
 
     Plans.route_bodies(state, Enum.reverse(moves))
   end
+
+  defp stuck?({_, %{body: %{type: type, data: %{in_ground: true}}}}),
+    do: type in ["minecraft:arrow", "minecraft:spectral_arrow"]
+
+  defp stuck?(_projectile), do: false
 
   # Whom a uuid from a save or a command names, once they are near, in the
   # group or a player anywhere.

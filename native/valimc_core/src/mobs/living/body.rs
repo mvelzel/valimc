@@ -148,6 +148,27 @@ fn flag(data: &super::super::model::FamilyData, key: &str) -> bool {
 /// `Body.values/1` of a mob: every modelled entity data field in index
 /// order.
 pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
+    let mut out = Vec::with_capacity(24);
+    each_value(rules, ty, body, |value| {
+        out.push(value);
+        true
+    });
+    out
+}
+
+/// Whether `values` would give `known`, without a list of them.
+pub fn has_values(rules: &Rules, ty: Type, body: &Body, known: &[DataValue]) -> bool {
+    let mut known = known.iter();
+    each_value(rules, ty, body, |value| known.next() == Some(&value)) && known.next().is_none()
+}
+
+/// Hands each of `values` to `take` until that says no: whether it took all.
+fn each_value(
+    rules: &Rules,
+    ty: Type,
+    body: &Body,
+    mut take: impl FnMut(DataValue) -> bool,
+) -> bool {
     let mob = &body.mob;
     let living = &mob.living;
     let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(body);
@@ -200,8 +221,7 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
     let mob_flags =
         mob.no_ai as i64 + if mob.left_handed { 2 } else { 0 } + if aggressive { 4 } else { 0 };
     let atom = Atom::from_static;
-    let mut out = Vec::with_capacity(24);
-    out.extend([
+    let common = [
         (
             atom("shared_flags"),
             Value::Int(fire + sprinting + swimming + invisible + glowing),
@@ -245,13 +265,12 @@ pub fn values(rules: &Rules, ty: Type, body: &Body) -> Vec<DataValue> {
             Value::bool(false),
         ),
         (atom("sleeping_pos"), sleeping, NIL),
-    ]);
+    ];
     let family = rules.family(ty);
-    if family.mob() {
-        out.push((atom("mob_flags"), Value::Int(mob_flags), Value::Int(0)));
-    }
-    out.extend(family.values(body));
-    out
+    let flags = (atom("mob_flags"), Value::Int(mob_flags), Value::Int(0));
+    common.into_iter().all(&mut take)
+        && (!family.mob() || take(flags))
+        && family.values(body).into_iter().all(take)
 }
 
 /// `Living.Effects.particles/1`: each active effect with visible particles

@@ -176,6 +176,9 @@ defmodule Valimc.World.RegionData do
     {:mounted, false},
     # Its minecarts whose next tick would do nothing (`Section.Vehicles`).
     {:resting_carts, %{}},
+    # How often its mobs were given its vehicles since those all rest, up to 2,
+    # with the vehicles and the mobs there were.
+    {:mounts_known, nil},
     # The cushions the mobs' section was last given (`Section.Riding.sync/3`).
     {:cushions_seen, %{}},
     # The group's native mob world (VMC-081d, `Native.mob_world_set/2`): its
@@ -3505,12 +3508,16 @@ defmodule Valimc.World.RegionData do
     if Tickets.simulating?(state.tickets), do: remember_masks(state), else: state
   end
 
-  @doc "Whether `block_ticks/2` would do anything."
-  def blocks_due?(%{rule_backlog: [_ | _]}, _tick), do: true
+  @doc """
+  Whether `block_ticks/2` would do anything, `siblings` what the section is
+  handed of its group's others.
+  """
+  def blocks_due?(%{rule_backlog: [_ | _]}, _tick, _siblings), do: true
 
-  def blocks_due?(state, tick) do
+  def blocks_due?(state, tick, siblings) do
     Tickets.simulating?(state.tickets) and
-      (map_size(state.post) > 0 or state.dispense_backlog != [] or
+      ((map_size(state.post) > 0 and post_asks(state, siblings) != state.post_waits) or
+         state.dispense_backlog != [] or
          state.containers !== state.containers_seen or
          state.frames_seen !== state.entities.store.spatial.frames or
          ScheduledTicks.due?(state.scheduled_ticks, tick, state.tickets.simulated))
@@ -3756,11 +3763,7 @@ defmodule Valimc.World.RegionData do
   defp post_process(%{post: post} = state) when map_size(post) == 0, do: state
 
   defp post_process(state) do
-    # What decides which chunks are ready: while it is what it was as none
-    # was, none is (those at the edge of the world so far wait for long).
-    asked =
-      {state.post, state.tickets.simulated, state.generation.absent,
-       for(key <- Valimc.World.LightHalo.neighbours(state.key), do: absent_beside(state, key))}
+    asked = post_asks(state, state.siblings)
 
     ready =
       if asked == state.post_waits,
@@ -3810,6 +3813,15 @@ defmodule Valimc.World.RegionData do
     end
   end
 
+  # What decides which chunks are ready: while it is what it was as none was,
+  # none is (those at the edge of the world so far wait for long).
+  defp post_asks(state, siblings) do
+    around = Valimc.World.LightHalo.neighbours(state.key)
+
+    {state.post, state.tickets.simulated, state.generation.absent,
+     for(key <- around, do: absent_beside(siblings, key))}
+  end
+
   # Whether `chunk`'s eight neighbours are generated in this section or a
   # sibling section of the group.
   defp neighbours_present?(state, {cx, cz}) do
@@ -3818,14 +3830,14 @@ defmodule Valimc.World.RegionData do
 
       cond do
         key == state.key -> not RegionGeneration.absent?(state.generation, chunk)
-        absent = absent_beside(state, key) -> not MapSet.member?(absent, chunk)
+        absent = absent_beside(state.siblings, key) -> not MapSet.member?(absent, chunk)
         true -> false
       end
     end)
   end
 
-  defp absent_beside(state, key) do
-    case state.siblings do
+  defp absent_beside(siblings, key) do
+    case siblings do
       %{^key => %{absent_set: absent}} -> absent
       _ -> nil
     end

@@ -99,7 +99,7 @@ impl rustler::Resource for MobWorldRes {}
 #[derive(Default)]
 pub(crate) struct WorldState {
     pub(crate) level: Option<LevelEnv>,
-    pub(crate) players: Vec<SensedPlayer>,
+    pub(crate) players: Arc<[SensedPlayer]>,
     /// The players' standing boxes, which push the mobs they touch.
     pub(crate) pushers: Arc<[Pusher]>,
     pub(crate) sections: Arc<[WorldSection]>,
@@ -242,7 +242,7 @@ fn mob_world_set<'a>(
         inner.teams = teams;
     }
     if let Some(players) = players {
-        inner.players = players;
+        inner.players = players.into();
     }
     if changed {
         inner.pushers = pushers(&inner.players, inner.teams.as_deref());
@@ -892,7 +892,7 @@ fn scene_raid<'a>(
 struct Around {
     owner: LocalPid,
     level: LevelEnv,
-    players: Vec<SensedPlayer>,
+    players: Arc<[SensedPlayer]>,
     pushers: Arc<[Pusher]>,
     sections: Arc<[WorldSection]>,
     loot: Option<Arc<valimc_core::loot::Loot>>,
@@ -954,7 +954,7 @@ impl Around {
             owner: env.pid(),
             level: LevelEnv::decode(level)?,
             pushers: pushers(&players, teams.as_deref()),
-            players,
+            players: players.into(),
             sections: Arc::default(),
             loot: None,
             raids,
@@ -1010,6 +1010,8 @@ pub(crate) struct Turned {
     cues: Vec<u8>,
     visited: Vec<Visited>,
     crammed: Vec<([u8; 16], usize)>,
+    /// The POI tickets its villagers hold now; None where none took a turn.
+    claims: Option<Vec<Claim>>,
 }
 
 struct Change {
@@ -1051,7 +1053,8 @@ impl Turned {
             .collect();
         let moved = crate::bytes(env, self.moved);
         let cues = crate::bytes(env, self.cues);
-        Ok((self.random, moved, changes, cues, visited, crammed).encode(env))
+        let did = (moved, changes, cues, visited, crammed, self.claims);
+        Ok((self.random, did).encode(env))
     }
 }
 
@@ -1409,7 +1412,7 @@ fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResu
     let mut level = parts.env.level(blocks, &section_env, rules.facts, random)?;
     parts.moving.give(&mut level);
     level.boats = std::mem::take(&mut extras.boats);
-    level.packs = packs.clone();
+    level.packs = packs;
     level.raids = raids;
     level.teams = teams;
     level.loot = parts.loot.as_deref();
@@ -1442,13 +1445,10 @@ fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResu
         (cell(p[0]), cell(p[2])) == key
     });
     let random = level.random.seed as i64;
-    if let (Some(world), false) = (group, level.packs.is_empty()) {
-        // Its own packs: those of sections ticking beside it are theirs.
-        let after = std::mem::take(&mut level.packs);
-        let own = after.into_iter().filter(|(n, g)| packs.get(n) != Some(g));
-        let mut w = world.inner.lock().map_err(|_| bad())?;
-        w.packs.extend(own);
-        spawn_group::forget(&mut w.packs);
+    // Its own packs: those of sections ticking beside it are theirs.
+    let packs = std::mem::take(&mut level.packs);
+    if let Some(world) = group.filter(|_| packs.changed()) {
+        world.inner.lock().map_err(|_| bad())?.packs.learn(packs);
     }
     inner.section.raid_notes.append(&mut level.raid_notes);
     if let Some(tick) = tick {
@@ -1487,12 +1487,15 @@ fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResu
         &parts.env.dimension,
     );
     let noted = !claims.is_empty() || !held.1.is_empty();
+    let tickets = |(p, n): (&[i32; 3], &i32)| ((p[0], p[1], p[2]), *n);
+    let ours = claims.iter().map(tickets).collect();
     *res.notes.lock().map_err(|_| bad())? = ms::Notes { claims, held };
     res.noted.store(noted, Ordering::Release);
     let crammed = crammed.into_iter().map(|(p, n)| (uuids[p], n)).collect();
     Ok(Turned {
         random,
         crammed,
+        claims: Some(ours),
         ..out
     })
 }
@@ -2130,18 +2133,3 @@ fn mob_section_dragon_crystal<'a>(
 
 /// A POI ticket count: `{{x, y, z}, n}`.
 type Claim = ((i32, i32, i32), i32);
-
-/// The POI tickets the section's villagers hold as of its last tick
-/// (`Pois.store_claims/2` of its native mobs): `[{{x, y, z}, n}]`.
-#[rustler::nif]
-fn mob_section_claims(res: ResourceArc<MobSectionRes>) -> NifResult<Vec<Claim>> {
-    if !res.noted.load(Ordering::Acquire) {
-        return Ok(Vec::new());
-    }
-    let notes = res.notes.lock().map_err(|_| bad())?;
-    Ok(notes
-        .claims
-        .iter()
-        .map(|(p, n)| ((p[0], p[1], p[2]), *n))
-        .collect())
-}

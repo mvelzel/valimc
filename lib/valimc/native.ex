@@ -352,7 +352,6 @@ defmodule Valimc.Native do
   def mob_section_school(_section, _id, _leader, _school), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_body(_section, _id), do: :erlang.nif_error(:nif_not_loaded)
   def mobs_contacts(_sections), do: :erlang.nif_error(:nif_not_loaded)
-  def mob_section_claims(_section), do: :erlang.nif_error(:nif_not_loaded)
 
   def mob_sections_track(_calls, _ids), do: :erlang.nif_error(:nif_not_loaded)
   def mob_sections_track_dirty(_calls, _ids), do: :erlang.nif_error(:nif_not_loaded)

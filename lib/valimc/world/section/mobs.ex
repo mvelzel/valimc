@@ -121,7 +121,7 @@ defmodule Valimc.World.Section.Mobs do
     for {player, afoot} <- crammed, do: send(self(), {:player, player, {:crammed, afoot}})
     {ticked, steps} = Store.native_tick(store, moved, changes)
     state = Enum.reduce(visited, put_in(state.entities.store, ticked), &visited/2)
-    state = %{state | ai_random: random, mob_events: [], mob_located: nil} |> claimed()
+    state = %{state | ai_random: random, mob_events: [], mob_located: nil} |> claimed(did.claims)
 
     # Most ticks of most sections only move their mobs.
     if steps == [] and state.golem_chests == %{},
@@ -131,15 +131,12 @@ defmodule Valimc.World.Section.Mobs do
 
   # The tickets the section's villagers hold, as this tick left them (the same
   # term while unchanged, so its siblings' peers stay as they are).
-  defp claimed(%{poi_claims: held} = state) do
-    case Native.mob_section_claims(state.entities.store.native.ref) do
-      [] when held == %{} ->
-        state
+  defp claimed(state, nil), do: state
+  defp claimed(%{poi_claims: held} = state, []) when held == %{}, do: state
 
-      claims ->
-        claims = Map.new(claims)
-        if claims == held, do: state, else: %{state | poi_claims: claims}
-    end
+  defp claimed(%{poi_claims: held} = state, claims) do
+    claims = Map.new(claims)
+    if claims == held, do: state, else: %{state | poi_claims: claims}
   end
 
   # What the mobs of `steps` did besides moving, `store` as before their turns.

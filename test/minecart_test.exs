@@ -371,6 +371,21 @@ defmodule Valimc.MinecartTest do
     until(ctx, 10, fn -> entry(ctx.owner).entity.y < y end)
   end
 
+  test "a minecart that comes by resting ones still takes a cow", ctx do
+    track(ctx, -4, 12, %{8 => rail("activator_rail")})
+    set(ctx.owner, [{{ctx.x + 8, @y - 1, ctx.z}, Blocks.default_state("redstone_block")}])
+    put(ctx, "minecraft:chest_minecart", -4)
+    until(ctx, 40, fn -> Valimc.TestRegion.section(ctx.owner).resting_carts != %{} end)
+    # Until its mobs are no longer told of the vehicles that rest.
+    step(ctx, 5)
+    assert {2, _, _} = Valimc.TestRegion.section(ctx.owner).mounts_known
+    # A tick ends within its reach of the cow.
+    cow(ctx, 2.4)
+    put(ctx, "minecraft:minecart", 1, &%{&1 | velocity: {0.38, 0.0, 0.0}}, @other)
+    until(ctx, 30, fn -> riding(ctx.owner) == entry(ctx.owner, @other).entity.entity_id end)
+    until(ctx, 60, fn -> riding(ctx.owner) == nil end)
+  end
+
   test "a furnace minecart takes coal, pushes another along and runs out", ctx do
     track(ctx, -4, 30)
     put(ctx, "minecraft:furnace_minecart", 0)

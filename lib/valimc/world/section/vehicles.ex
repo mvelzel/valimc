@@ -27,16 +27,47 @@ defmodule Valimc.World.Section.Vehicles do
     if map_size(state.entities.store.spatial.vehicles) == 0 or write_busy(state) != nil do
       Riding.sync(state)
     else
-      state = fallen_out(state)
-      {state, boats, carts} = ticking(state)
-      {state, in_boats} = Boats.tick(state, boats)
-      {state, in_carts} = Carts.tick(state, carts)
-
-      {mobs, taken} =
-        Enum.split_with(in_carts, fn {id, _} -> mob?(state.entities.store.entries[id].body) end)
-
-      state |> CarriedBoats.settle(taken) |> Riding.sync(in_boats ++ mobs)
+      state |> fallen_out() |> ticking() |> move()
     end
+  end
+
+  # Those that rest carry nobody. Once the mobs' section has been given them so
+  # twice (`riding::Trail` keeps two ticks) it knows all there is to know until
+  # a vehicle or a mob comes or goes.
+  defp move({state, [], []}) do
+    %{vehicles: vehicles, cushions: cushions} = spatial = state.entities.store.spatial
+
+    if map_size(state.resting_carts) == map_size(vehicles) and cushions == %{} do
+      mobs = Spatial.of_kind(spatial, :mob)
+
+      case state.mounts_known do
+        {2, was, there} when was === vehicles and there === mobs ->
+          state
+
+        {1, was, there} when was === vehicles and there === mobs ->
+          %{Riding.sync(state) | mounts_known: {2, vehicles, mobs}}
+
+        _ ->
+          %{Riding.sync(state) | mounts_known: {1, vehicles, mobs}}
+      end
+    else
+      board(state, [], [])
+    end
+  end
+
+  defp move({state, boats, carts}) do
+    {state, in_boats} = Boats.tick(state, boats)
+    {state, in_carts} = Carts.tick(state, carts)
+    board(state, in_boats, in_carts)
+  end
+
+  defp board(state, in_boats, in_carts) do
+    {mobs, taken} =
+      Enum.split_with(in_carts, fn {id, _} -> mob?(state.entities.store.entries[id].body) end)
+
+    %{state | mounts_known: nil}
+    |> CarriedBoats.settle(taken)
+    |> Riding.sync(in_boats ++ mobs)
   end
 
   # `Entity.checkBelowWorld`: gone, with what it carried.
@@ -95,13 +126,11 @@ defmodule Valimc.World.Section.Vehicles do
     %{state | resting_carts: Map.merge(state.resting_carts, resting)}
   end
 
-  defp rests?(%{resting_carts: none}, _vehicle) when none == %{}, do: false
-
-  defp rests?(state, {id, %{entity: e, body: body}}) do
+  defp rests?(state, id, %{entity: e, body: body}, apart, border) do
     case state.resting_carts do
-      %{^id => {^body, at, chunks, read, border}} ->
-        at == {e.x, e.y, e.z} and Enum.map(chunks, &published(state, &1)) == read and
-          border(state) == border and alone?(state, id, at, chunks)
+      %{^id => {^body, at, chunks, read, ^border}} ->
+        at == {e.x, e.y, e.z} and apart[id] == at and
+          Enum.map(chunks, &published(state, &1)) == read and alone?(state, id, at, chunks)
 
       _ ->
         false
@@ -133,18 +162,38 @@ defmodule Valimc.World.Section.Vehicles do
   defp held(%{entities: %{store: store}}), do: store
 
   # What is kept of those of `vehicles` that rest on.
+  defp resting(%{resting_carts: none}, _vehicles) when none == %{}, do: none
+
   defp resting(state, vehicles) do
-    case Enum.filter(vehicles, &rests?(state, &1)) do
-      [] ->
+    apart = Rules.once(:vehicles_apart, fn -> apart(state) end)
+    border = border(state)
+
+    case for {id, entry} <- vehicles, not rests?(state, id, entry, apart, border), do: id do
+      [] when map_size(state.resting_carts) == length(vehicles) ->
+        state.resting_carts
+
+      _ when vehicles == [] ->
         %{}
 
-      still ->
-        refs = for {_, %{native: %{ref: ref}}} <- near_stores(state), do: ref
-        places = for {_, %{entity: e}} <- still, do: {e.x, e.y, e.z}
-        beside = Native.mob_sections_beside(refs, places, @alone)
-        ids = for {{id, _}, false} <- Enum.zip(still, beside), do: id
-        Map.take(state.resting_carts, ids)
+      woken ->
+        state.resting_carts |> Map.take(Enum.map(vehicles, &elem(&1, 0))) |> Map.drop(woken)
     end
+  end
+
+  # The vehicles of the group no mob is near, each with its place.
+  defp apart(state) do
+    group = for {key, %{entities: store}} <- state.siblings, key != state.key, do: store
+    stores = [state.entities.store | group]
+    refs = for %{native: %{ref: ref}} <- stores, do: ref
+
+    vehicles =
+      for %{spatial: %{vehicles: vehicles}, entries: entries} <- stores,
+          {id, _} <- vehicles,
+          %{entity: e} <- [entries[id]],
+          do: {id, {e.x, e.y, e.z}}
+
+    beside = Native.mob_sections_beside(refs, Enum.map(vehicles, &elem(&1, 1)), @alone)
+    for {{id, at}, false} <- Enum.zip(vehicles, beside), into: %{}, do: {id, at}
   end
 
   # Whether neither a player nor anything else but a mob is near.

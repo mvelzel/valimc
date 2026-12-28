@@ -260,7 +260,7 @@ fn mob_oracle_body_turn<'a>(
     );
     level.border = border;
     let ran = think::on_turn(&ctx, &mut slot.mob, &mut level, |t, kind| {
-        *t.sensing = Sensing::new(players, items, Vec::new());
+        *t.sensing = Sensing::new(players.into(), items, Vec::new());
         if let Some(inflate) = inflate {
             t.mind.own.family = Some(Box::new(PuffCounters {
                 inflate,

@@ -173,7 +173,7 @@ pub fn nearest_living(t: &mut Turn) {
     let mine = t.uuid;
     let pos = t.pos();
     let mut living: Vec<(f64, Ref)> = Vec::new();
-    for p in &t.sensing.players {
+    for p in &*t.sensing.players {
         let e = Entity::<Extra>::Player(p);
         if p.uuid != mine && p.alive && sensing::intersects(&e.bounding_box(), &b) {
             living.push((sensing::distance_sq(pos, p.position), e.reference()));

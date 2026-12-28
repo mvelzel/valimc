@@ -424,7 +424,7 @@ impl<'t, 'w> Turn<'t, 'w> {
     /// What the pack it spawns in shares so far; None: it spawns alone.
     pub fn group(&mut self) -> Option<&mut super::spawn_group::Group> {
         let pack = self.pack?;
-        Some(self.level.packs.entry(pack).or_default())
+        Some(self.level.packs.group(pack))
     }
 
     /// Runs `f` on its vehicle's turn while it steers a mob vehicle (its

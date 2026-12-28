@@ -18,6 +18,7 @@ use super::level::{Difficulty, Level};
 use crate::physics::Aabb;
 use crate::physics::cells::CellMap;
 use grid::Grid;
+use std::sync::Arc;
 
 pub type Uuid = [u8; 16];
 
@@ -469,7 +470,7 @@ impl<X, S> Conditions<'_, X, S> {
 /// The entities a section's mobs sense in one tick.
 #[derive(Debug, Default)]
 pub struct Sensing<X = ()> {
-    pub players: Vec<SensedPlayer>,
+    pub players: Arc<[SensedPlayer]>,
     pub items: Vec<SensedItem>,
     /// In section order, as sensed now.
     mobs: Vec<SensedMob<X>>,
@@ -484,7 +485,7 @@ pub struct Sensing<X = ()> {
 impl<X> Sensing<X> {
     /// The tick's sensing (`AI.prepare/2`): `mobs` in section order.
     pub fn new(
-        players: Vec<SensedPlayer>,
+        players: Arc<[SensedPlayer]>,
         items: Vec<SensedItem>,
         mobs: Vec<SensedMob<X>>,
     ) -> Sensing<X> {

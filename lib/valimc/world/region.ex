@@ -2405,7 +2405,7 @@ defmodule Valimc.World.Region do
 
       state =
         Enum.reduce(keys, state, fn key, acc ->
-          if RegionData.blocks_due?(acc.sections[key].resource, tick),
+          if RegionData.blocks_due?(acc.sections[key].resource, tick, acc.peers),
             do: within(acc, key, &RegionData.block_ticks(&1, tick)),
             else: acc
         end)

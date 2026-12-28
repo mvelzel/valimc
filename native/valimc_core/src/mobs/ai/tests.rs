@@ -598,7 +598,7 @@ fn navigation_detects_a_stuck_mob() {
 #[test]
 fn goals_look_at_and_attack_a_player() {
     let s = scene();
-    let mut sensing = Sensing::new(vec![player(9, [1.5, 64.0, 0.5])], vec![], vec![]);
+    let mut sensing = Sensing::new([player(9, [1.5, 64.0, 0.5])].into(), vec![], vec![]);
     let mut m = mob(5, [0.5, 64.0, 0.5]);
     let mut look = LookAtPlayer::new(8.0, 1.0, false, None);
     let used = run(&s, &mut m, &mut sensing, 0, |t| {
@@ -691,7 +691,7 @@ fn a_piglin_holding_a_spear_holds_a_non_melee_weapon() {
         let mut m = mob(1, [0.5, 64.0, 0.5]);
         m.body.entity_type = kind.into();
         m.body.mob.equipment.set(Slot::Mainhand, Some(stack));
-        let mut sensing = Sensing::new(vec![], vec![], vec![]);
+        let mut sensing = Sensing::new(Arc::default(), vec![], vec![]);
         run(&s, &mut m, &mut sensing, 0, |t| non_melee(t))
     };
     // `Piglin.canUseNonMeleeWeapon`: a weapon with the kinetic component.

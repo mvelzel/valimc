@@ -21,6 +21,7 @@ use crate::mobs::term::{Atom, Value};
 use crate::mobs::water::dolphin::MAX_AIR;
 use crate::mobs::water::fish::{self, School};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The types whose packs finish as a group.
 pub const TYPES: [&str; 26] = [
@@ -75,17 +76,44 @@ pub struct Group {
     pub effect: Option<Option<i32>>,
 }
 
-/// Packs by the number their spawn gave them.
-pub type Packs = HashMap<i64, Group>;
+/// Packs by the number their spawn gave them: what the group knew of them, and
+/// those a section's turns changed.
+#[derive(Clone, Default)]
+pub struct Packs {
+    known: Arc<HashMap<i64, Group>>,
+    own: HashMap<i64, Group>,
+}
 
 /// The most packs remembered: one whose members wait longer for their first
 /// tick than this many later packs begins anew.
 const REMEMBERED: usize = 512;
 
-/// Forgets the packs once they are more than are worth keeping.
-pub fn forget(packs: &mut Packs) {
-    if packs.len() > REMEMBERED {
-        packs.clear();
+impl Packs {
+    /// What pack `number` shares so far, to change.
+    pub fn group(&mut self, number: i64) -> &mut Group {
+        let known = &self.known;
+        let group = self.own.entry(number);
+        group.or_insert_with(|| known.get(&number).cloned().unwrap_or_default())
+    }
+
+    pub fn changed(&self) -> bool {
+        !self.own.is_empty()
+    }
+
+    /// Learns what `turns`, begun with these packs, changed of theirs: one only
+    /// looked at may have changed beside it. Forgets all once they are more than
+    /// are worth keeping.
+    pub fn learn(&mut self, turns: Packs) {
+        let Packs { known: before, own } = turns;
+        let changed = own.into_iter().filter(|(n, g)| before.get(n) != Some(g));
+        let changed: Vec<_> = changed.collect();
+        // Given up first, so that alone these need no copy.
+        drop(before);
+        let known = Arc::make_mut(&mut self.known);
+        known.extend(changed);
+        if known.len() > REMEMBERED {
+            known.clear();
+        }
     }
 }
 
@@ -303,5 +331,28 @@ fn tropical(
         g.leader = Some(t.uuid);
         g.count = 1;
         g.variant = t.mob.body.data.get("variant").and_then(Value::as_int);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pack_only_looked_at_keeps_what_changed_beside_it() {
+        let mut group = Packs::default();
+        let mut first = group.clone();
+        first.group(1).count = 1;
+        group.learn(first);
+
+        // Two sections begin with the same packs.
+        let (mut a, mut b) = (group.clone(), group.clone());
+        a.group(1).count = 2;
+        assert_eq!(b.group(1).count, 1);
+        b.group(2).count = 5;
+        group.learn(a);
+        group.learn(b);
+        assert_eq!(group.group(1).count, 2);
+        assert_eq!(group.group(2).count, 5);
     }
 }

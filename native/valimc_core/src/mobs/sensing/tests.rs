@@ -8,6 +8,7 @@ use crate::mobs::level::tests::{STONE, physics, scene};
 use crate::mobs::random::LegacyRandom;
 use crate::physics::source::States;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 const ZOMBIE: u16 = 1;
 const COW: u16 = 0;
@@ -311,7 +312,7 @@ fn nearest_takes_the_first_closest_that_passes() {
         player(2, [-1.5, 64.0, 0.5]),
         player(3, [0.5, 64.0, 2.5]),
     ];
-    let sensing: Sensing = Sensing::new(players, vec![], vec![]);
+    let sensing: Sensing = Sensing::new(players.into(), vec![], vec![]);
     let mut seer = me([0.5, 64.0, 0.5]);
     let mut c = Conditions::new(false);
     c.sight = false;
@@ -351,8 +352,8 @@ fn grid_queries_equal_linear_ones_after_resensing() {
             m
         })
         .collect();
-    let mut indexed = Sensing::new(vec![], vec![], mobs.clone());
-    let mut linear = Sensing::new(vec![], vec![], mobs.clone());
+    let mut indexed = Sensing::new(Arc::default(), vec![], mobs.clone());
+    let mut linear = Sensing::new(Arc::default(), vec![], mobs.clone());
     linear.grid = None;
     assert!(indexed.grid.is_some());
     let only_cows = |t: u16| t == COW;
@@ -384,7 +385,7 @@ fn grid_queries_equal_linear_ones_after_resensing() {
     let mut seer = me([0.0, 64.0, 0.0]);
     let mut c = Conditions::new(false);
     c.sight = false;
-    let alive: Sensing = Sensing::new(vec![], vec![], mobs);
+    let alive: Sensing = Sensing::new(Arc::default(), vec![], mobs);
     let near = nearest_mob(
         &level,
         &alive,

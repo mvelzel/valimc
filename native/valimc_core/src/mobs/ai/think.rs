@@ -44,7 +44,7 @@ use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{Kind as RefKind, Ref, SensedMob, Sensing, Uuid};
 use crate::mobs::vitals;
 use crate::path::{Evaluator, PathFacts};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 /// What the AI part of a tick reads beside the level and the sensing: the
 /// living rules (their `families` the registry), the families and the
@@ -164,7 +164,7 @@ pub fn ensure_in<'w>(ctx: &Ctx<'w>, mob: &mut NativeMob, level: Option<&mut Leve
     if let (Some(family), Some(level)) = (family, level) {
         let ai = facts.ai.mob(ty.id).unwrap_or(&BLANK);
         let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-        let mut sensing = Sensing::new(Vec::new(), Vec::new(), Vec::new());
+        let mut sensing = Sensing::new(Arc::default(), Vec::new(), Vec::new());
         let mut t = Turn::new(
             mob,
             0,
@@ -198,7 +198,7 @@ pub fn on_turn<'w, R>(
     let kind = ctx.kinds.kind(ty.id)?;
     let ai = ctx.rules.facts.ai.mob(ty.id).unwrap_or(&BLANK);
     let dims = living_body::dimensions(ctx.rules, ty, &mob.body);
-    let mut sensing = Sensing::new(Vec::new(), Vec::new(), Vec::new());
+    let mut sensing = Sensing::new(Arc::default(), Vec::new(), Vec::new());
     let mut t = Turn::new(
         mob,
         0,
@@ -1517,7 +1517,7 @@ impl<'s, 'w> SectionAi<'s, 'w> {
     pub fn begin<'m>(
         ctx: Ctx<'w>,
         level: &'s mut Level<'w>,
-        players: Vec<crate::mobs::sensing::SensedPlayer>,
+        players: Arc<[crate::mobs::sensing::SensedPlayer]>,
         items: Vec<crate::mobs::sensing::SensedItem>,
         mobs: impl IntoIterator<Item = (i32, &'m mut NativeMob)>,
         guest: &dyn Fn(i32) -> bool,

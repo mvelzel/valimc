@@ -259,7 +259,7 @@ pub fn shows(rules: &Rules, ty: Type, mob: &NativeMob, shown: &living_body::Show
             .eq(body.mob.riding.passengers.iter().map(|p| p.id))
         && (shown.attributes.same(&body.mob.attributes) || shown.attributes == body.mob.attributes)
         && (shown.equipment.same(&body.mob.equipment) || shown.equipment == body.mob.equipment)
-        && shown.values == living_body::values(rules, ty, body)
+        && living_body::has_values(rules, ty, body, &shown.values)
 }
 
 #[cfg(test)]
