@@ -330,57 +330,87 @@ defmodule Valimc.World.Section.Rules do
   @doc """
   What redstone sees of the section's entities and the players standing in
   it: their boxes and kinds, in that order. Spectators are not among the
-  targets. `chunks`: `:all`, or the chunks an entity's cells must reach to be seen.
+  targets.
   """
-  def contact_entities(state, chunks \\ :all) do
-    players =
-      for %{box: {x0, y0, z0, x1, y1, z1}} <- standing(state, state.key),
-          box = {{x0, y0, z0}, {x1, y1, z1}, :living},
-          reaches?(box, chunks),
-          do: box
-
-    store = state.entities.store
-
+  def contact_entities(state) do
     # What hangs or stands still never enters a block (VMC-051c).
     passing =
-      if chunks == :all do
-        for {_, entry} <- store.entries,
-            not Store.native_entry?(entry),
-            not (entry.kind == :object and Body.still?(entry.body.type)),
-            do: entry
-      else
-        # An entity reaches a chunk beside its own at most.
-        around =
-          once(:around_contacts, fn ->
-            for {_, chunks} <- once(:contact_chunks, fn -> group_contact_chunks(state) end),
-                chunks != :all,
-                {cx, cz} <- chunks,
-                dx <- -1..1,
-                dz <- -1..1,
-                into: %{},
-                do: {{cx + dx, cz + dz}, true}
-          end)
+      for {_, entry} <- state.entities.store.entries,
+          not Store.native_entry?(entry),
+          not (entry.kind == :object and Body.still?(entry.body.type)),
+          do: entry
 
-        for id <- Valimc.Entity.Spatial.loose(store.spatial, &is_map_key(around, &1)),
-            do: Map.fetch!(store.entries, id)
+    contact_boxes(state, passing) ++ contact_mobs(state, state.key, :before)
+  end
+
+  @doc """
+  Those of `contact_entities/1` whose cells reach a chunk that holds a contact
+  block, in this section or one beside it: only they can touch one.
+  """
+  def contacting(state) do
+    %{entries: entries} = store = state.entities.store
+    passing = for id <- loose_contacts(state, store), do: Map.fetch!(entries, id)
+
+    boxes =
+      with [_ | _] = boxes <- contact_boxes(state, passing),
+           chunks when chunks != :all <- contact_chunks(state) do
+        chunks = MapSet.new(chunks)
+        Enum.filter(boxes, &reaches?(&1, chunks))
       end
 
-    others =
-      for entry <- passing,
-          box = Redstone.entity_box(entry),
-          reaches?(box, chunks),
-          do: box
+    boxes ++ contact_mobs(state, state.key, :after)
+  end
+
+  @doc """
+  Whether `contacting/1` of the section `key`, which holds `store`, may find
+  anybody, asked of any section of the group.
+  """
+  def contacting?(state, key, store) do
+    standing(state, key) != [] or store.spatial.vehicles != %{} or
+      contact_mobs(state, key, :after) != [] or loose_contacts(state, store) != []
+  end
+
+  # What moves in `store` in a chunk an entity can touch a contact block from:
+  # it reaches a chunk beside its own at most.
+  defp loose_contacts(state, store) do
+    around =
+      once(:around_contacts, fn ->
+        by_section = once(:contact_chunks, fn -> group_contact_chunks(state) end)
+
+        if Enum.any?(by_section, fn {_, chunks} -> chunks == :all end),
+          do: :all,
+          else:
+            for(
+              {_, chunks} <- by_section,
+              {cx, cz} <- chunks,
+              dx <- -1..1,
+              dz <- -1..1,
+              into: %{},
+              do: {{cx + dx, cz + dz}, true}
+            )
+      end)
+
+    near? = if around == :all, do: fn _ -> true end, else: &is_map_key(around, &1)
+    Valimc.Entity.Spatial.loose(store.spatial, near?)
+  end
+
+  defp contact_boxes(state, passing) do
+    players =
+      for %{box: {x0, y0, z0, x1, y1, z1}} <- standing(state, state.key),
+          do: {{x0, y0, z0}, {x1, y1, z1}, :living}
 
     # Minecarts press detector rails too, and say what they carry (VMC-046b2).
-    carts = for box <- Carts.contacts(state, :own), reaches?(box, chunks), do: box
+    carts = Carts.contacts(state, :own)
+    players ++ carts ++ for(entry <- passing, box = Redstone.entity_box(entry), do: box)
+  end
 
-    natives =
-      case once(:contact_mobs, fn -> group_contact_mobs(state) end)[state.key] do
-        {n, packed} when n > 0 -> [{:packed, n, packed}]
-        _ -> []
-      end
-
-    players ++ carts ++ others ++ natives
+  # Asked once before the group's mobs move, for the ticks of blocks, and once
+  # after.
+  defp contact_mobs(state, key, moved) do
+    case once({:contact_mobs, moved}, fn -> group_contact_mobs(state) end)[key] do
+      {n, packed} when n > 0 -> [{:packed, n, packed}]
+      _ -> []
+    end
   end
 
   # The native mobs of the group's sections that touch a contact block, packed
@@ -422,8 +452,6 @@ defmodule Valimc.World.Section.Rules do
 
   # Whether the cells a box touches (less 1e-5 each way, as the contacts
   # read them) reach one of `chunks`.
-  defp reaches?(_box, :all), do: true
-
   defp reaches?({{x0, _, z0}, {x1, _, z1}, _}, chunks) do
     chunk = fn v -> Bitwise.bsr(floor(v), 4) end
     {cx0, cx1} = {chunk.(x0 + 1.0e-5), chunk.(x1 - 1.0e-5)}
@@ -986,11 +1014,9 @@ defmodule Valimc.World.Section.Rules do
         do: {key, peer}
   end
 
-  @doc """
-  The chunks of this section and those beside it that hold a block an entity
-  standing in it reaches, or `:all` where that is not counted.
-  """
-  def contact_chunks(state) do
+  # The chunks of this section and those beside it that hold a block an entity
+  # standing in it reaches, or `:all` where that is not counted.
+  defp contact_chunks(state) do
     by_section = once(:contact_chunks, fn -> group_contact_chunks(state) end)
 
     if by_section == %{} do

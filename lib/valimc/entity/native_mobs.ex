@@ -47,13 +47,19 @@ defmodule Valimc.Entity.NativeMobs do
     do: Native.dispatch(:mob_section_insert, length(entries), [ref, entries, written])
 
   @doc """
-  One pass over the native mobs' trackers (`Native.mob_section_track/6`,
-  `Valimc.Entity.Tracking`): `{frame, sheets}`; `again` asks for every chunk's
-  sheet.
+  One pass over the trackers of the native mobs of several sections, some
+  `mobs` together (`Native.mob_sections_track/2`, `Valimc.Entity.Tracking`):
+  `[{frame, sheets}]`. `calls`: `[{native, mask, fresh, run, again}]`, `again`
+  asking for every chunk's sheet.
   """
-  def track(%__MODULE__{ref: ref}, mask, fresh, run, packet_ids, again) do
-    new = {System.unique_integer([:positive, :monotonic]), again}
-    Native.mob_section_track(ref, mask, fresh, run, packet_ids, new)
+  def track([], _mobs, _packet_ids), do: []
+
+  def track(calls, mobs, packet_ids) do
+    calls =
+      for {%__MODULE__{ref: ref}, mask, fresh, run, again} <- calls,
+          do: {ref, mask, fresh, run, {System.unique_integer([:positive, :monotonic]), again}}
+
+    Native.dispatch(:mob_sections_track, mobs, [calls, packet_ids])
   end
 
   @doc "The section's simulated chunks `chunks` as the tick's 64-bit mask."

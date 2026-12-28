@@ -3738,19 +3738,13 @@ defmodule Valimc.World.RegionData do
   as a run with no work is.
   """
   def redstone_contacts(state) do
-    case Rules.contact_chunks(state) do
+    case Rules.contacting(state) do
       [] ->
         state
 
-      chunks ->
-        case Rules.contact_entities(state, if(chunks == :all, do: :all, else: MapSet.new(chunks))) do
-          [] ->
-            state
-
-          entities ->
-            input = %{actions: [:contacts], redstone: Rules.redstone_context(state, [], entities)}
-            elem(Rules.rule_run(state, input), 0)
-        end
+      entities ->
+        input = %{actions: [:contacts], redstone: Rules.redstone_context(state, [], entities)}
+        elem(Rules.rule_run(state, input), 0)
     end
   end
 
@@ -4673,6 +4667,17 @@ defmodule Valimc.World.RegionData do
   player's view).
   """
   def track_entities(state) do
+    case track(state) do
+      {state, nil} -> state
+      {state, pass} -> tracked(state, pass, [pass] |> Tracking.follow() |> hd())
+    end
+  end
+
+  @doc """
+  The first part of `track_entities/1`: `{state, pass}`, for `Tracking.follow/1`
+  and then `tracked/3`, or `{state, nil}` where nothing is left to do.
+  """
+  def track(state) do
     store = state.entities.store
 
     simulated =
@@ -4691,7 +4696,7 @@ defmodule Valimc.World.RegionData do
           {:rebased, tracking} -> %{state | entities: %{state.entities | tracking: tracking}}
         end
 
-      if state.waypoints == %{}, do: state, else: Waypoints.publish(state)
+      {if(state.waypoints == %{}, do: state, else: Waypoints.publish(state)), nil}
     else
       native = store.native
 
@@ -4700,26 +4705,27 @@ defmodule Valimc.World.RegionData do
           do: mask(state, :simulated),
           else: 0
 
-      {tracking, publication} =
-        Tracking.pass(
-          tracking,
-          store.views,
-          players,
-          store.ledger.outgoing,
-          state.game_tick,
+      {tracking, pass} =
+        Tracking.begin(tracking, store.views, players, store.ledger.outgoing, state.game_tick,
           simulated: simulated,
           native: native,
           mask: mask
         )
 
-      :ok = Publication.publish(state.publication, state.epoch, tracking.tick, publication)
-
-      Waypoints.publish(%{
-        state
-        | entities: %{state.entities | tracking: tracking},
-          player_frame: %{}
-      })
+      {%{state | entities: %{state.entities | tracking: tracking}}, pass}
     end
+  end
+
+  @doc "The end of `track_entities/1`: the section publishes what `pass` found."
+  def tracked(state, pass, followed) do
+    {tracking, publication} = Tracking.finish(state.entities.tracking, pass, followed)
+    :ok = Publication.publish(state.publication, state.epoch, tracking.tick, publication)
+
+    Waypoints.publish(%{
+      state
+      | entities: %{state.entities | tracking: tracking},
+        player_frame: %{}
+    })
   end
 
   # Players' drops become entities here; a record that cannot (it left the

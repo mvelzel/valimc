@@ -10,7 +10,7 @@ defmodule Valimc.Entity.Tracking do
   store, and a tracker must never go back to what clients already passed.
 
   A native mob's tracker lives on its section's slot (`valimc_core::tracker`,
-  `Native.mob_section_track/6`); this module keeps its Elixir half (`natives`:
+  `Native.mob_sections_track/2`); this module keeps its Elixir half (`natives`:
   the last entity event and data shown). Every other entity's is a
   `Valimc.Entity.Tracker`. The section also writes where its mobs are and what
   an observer spawns each with, a sheet a chunk (`sheets`,
@@ -73,7 +73,15 @@ defmodule Valimc.Entity.Tracking do
   frame.
   """
   def pass(tracking, views, players, outgoing, tick, opts \\ []) do
-    {player_views, player_frame} = players
+    {tracking, pass} = begin(tracking, views, players, outgoing, tick, opts)
+    finish(tracking, pass, [pass] |> follow() |> hd())
+  end
+
+  @doc """
+  The first part of `pass/6`: `{tracking, pass}`. `follow/1` runs the trackers of
+  the native mobs of several passes at once, and `finish/3` ends one.
+  """
+  def begin(tracking, views, players, outgoing, tick, opts) do
     native = Keyword.get(opts, :native)
     {changed, removed} = diff(tracking.last, views)
     {tracking, refresh} = sync(tracking, views, changed, removed, outgoing)
@@ -91,24 +99,66 @@ defmodule Valimc.Entity.Tracking do
           {tracking, frame, respawned, run, mask}
       end
 
-    {tracking, native_frame, sheets} =
-      if native != nil and (mask != 0 or changed != [] or removed != []),
-        do: follow(tracking, native, mask, run),
-        else: {tracking, [], []}
+    # Without any sheet of the section's mobs here (a tracking that starts over)
+    # it gives them all.
+    call =
+      if native != nil and (mask != 0 or changed != [] or removed != []) do
+        fresh = tracking.fresh |> Enum.reverse() |> IO.iodata_to_binary()
+        {native, mask, fresh, run, tracking.sheets == %{}}
+      end
 
-    {tracking, chunks, seen} = refresh(tracking, views, refresh ++ respawned, native != nil)
+    {tracking,
+     %{
+       views: views,
+       players: players,
+       changed: changed,
+       removed: removed,
+       refresh: refresh ++ respawned,
+       frame: frame,
+       native: native != nil,
+       mobs: map_size(tracking.natives),
+       call: call
+     }}
+  end
+
+  @doc "What the sections of `passes` (`begin/6`) say of their own mobs' trackers, in order."
+  def follow(passes) do
+    waiting = for %{call: call} = pass when call != nil <- passes, do: pass
+    mobs = Enum.sum_by(waiting, & &1.mobs)
+    followed = NativeMobs.track(Enum.map(waiting, & &1.call), mobs, packet_ids_cached())
+    followed(passes, followed)
+  end
+
+  defp followed([%{call: nil} | passes], followed), do: [nil | followed(passes, followed)]
+  defp followed([_ | passes], [one | followed]), do: [one | followed(passes, followed)]
+  defp followed([], []), do: []
+
+  @doc "The end of `pass/6`: what `begin/6` and `follow/1` left to do."
+  def finish(tracking, pass, followed) do
+    %{views: views, players: {player_views, player_frame}, changed: changed} = pass
+
+    {tracking, native_frame, sheets} =
+      case followed do
+        nil ->
+          {tracking, [], []}
+
+        {frame, sheets} ->
+          {%{tracking | sheets: sheets(tracking, sheets), fresh: []}, frame, sheets}
+      end
+
+    {tracking, chunks, seen} = refresh(tracking, views, pass.refresh, pass.native)
     {tracking, chunks, seen} = refresh_players(tracking, player_views, chunks, seen)
 
     # A body's entity events are its tracker's, not its readers'.
     sources =
-      Enum.map(changed, &{&1, quiet(views[&1])}) ++ Enum.map(removed, &{&1, nil})
+      Enum.map(changed, &{&1, quiet(views[&1])}) ++ Enum.map(pass.removed, &{&1, nil})
 
     publication = %{
       views: seen,
       rows: rows(tracking, chunks),
       sources: sources,
       sheets: sheets,
-      frame: IO.iodata_to_binary([frame, native_frame | encode_frame(player_frame)])
+      frame: IO.iodata_to_binary([pass.frame, native_frame | encode_frame(player_frame)])
     }
 
     {%{tracking | last: views}, publication}
@@ -410,21 +460,11 @@ defmodule Valimc.Entity.Tracking do
     end)
   end
 
-  # The section's own pass over its mobs. Without any sheet of it here (a
-  # tracking that starts over) it gives them all.
-  defp follow(tracking, native, mask, run) do
-    fresh = tracking.fresh |> Enum.reverse() |> IO.iodata_to_binary()
-
-    {frame, changed} =
-      NativeMobs.track(native, mask, fresh, run, packet_ids_cached(), tracking.sheets == %{})
-
-    sheets =
-      Enum.reduce(changed, tracking.sheets, fn
-        {chunk, <<>>, _}, sheets -> Map.delete(sheets, chunk)
-        {chunk, sheet, _}, sheets -> Map.put(sheets, chunk, sheet)
-      end)
-
-    {%{tracking | sheets: sheets, fresh: []}, frame, changed}
+  defp sheets(tracking, changed) do
+    Enum.reduce(changed, tracking.sheets, fn
+      {chunk, <<>>, _}, sheets -> Map.delete(sheets, chunk)
+      {chunk, sheet, _}, sheets -> Map.put(sheets, chunk, sheet)
+    end)
   end
 
   defp packet_ids_cached do

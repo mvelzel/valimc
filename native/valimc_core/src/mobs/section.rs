@@ -447,6 +447,12 @@ impl MobSection {
         self.slots.iter().map(|(&id, s)| (id, &**s))
     }
 
+    /// The mobs in id order, to follow: nothing else of them may change, for it
+    /// is not noted.
+    pub fn tracked(&mut self) -> impl Iterator<Item = (i32, &mut Slot)> {
+        self.slots.iter_mut().map(|(&id, s)| (id, &mut **s))
+    }
+
     /// The mobs in id order that `keep` admits, to change.
     pub fn mobs_mut<'s>(
         &'s mut self,
@@ -925,6 +931,11 @@ impl MobSection {
         out.sort_unstable();
         out.dedup();
         out
+    }
+
+    /// The chunks its mobs stand in.
+    pub fn chunks(&self) -> impl Iterator<Item = (i32, i32)> {
+        self.chunks.keys().copied()
     }
 
     /// Whether a mob stands less than `reach` from `at` along each axis.

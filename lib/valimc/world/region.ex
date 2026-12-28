@@ -45,6 +45,7 @@ defmodule Valimc.World.Region do
     GameEvents,
     Hearts,
     GameTick,
+    GroupHeap,
     Listening,
     MobTurns,
     Outbox,
@@ -60,7 +61,7 @@ defmodule Valimc.World.Region do
   }
 
   alias Valimc.World.Section.Rules
-  alias Valimc.Entity.Store
+  alias Valimc.Entity.{Store, Tracking}
   alias Valimc.Storage.Log
   alias Valimc.Player.Host
 
@@ -1140,31 +1141,20 @@ defmodule Valimc.World.Region do
     {:ok, new_state(dimension, key), {:continue, {:load, key, token}}}
   end
 
-  # A group hosting players allocates tens of megabytes a tick while its
-  # live state stays small: a large young heap makes its collections rare,
-  # and each copies only what is live (VMC-081b). Groups without players keep
-  # the VM's default, so idle groups reserve nothing. The binaries it holds
-  # count against a limit of their own, which the published views of thousands
-  # of chunks pass at once, and then every collection is a full one (VMC-057b).
-  defp heap(%{players: players, large_heap: large} = state) do
-    wanted = players != %{} and Valimc.config(:region_min_heap_words) != nil
+  defp heap(%{players: players, heap_limit: limit} = state) do
+    words = if players != %{}, do: Valimc.config(:region_min_heap_words)
 
-    if wanted == large do
-      state
-    else
-      {:min_heap_size, default} = :erlang.system_info(:min_heap_size)
-      words = if wanted, do: Valimc.config(:region_min_heap_words), else: default
-      Process.flag(:min_heap_size, words)
-      {:min_bin_vheap_size, default} = :erlang.system_info(:min_bin_vheap_size)
-      Process.flag(:min_bin_vheap_size, if(wanted, do: words, else: default))
-      %{state | large_heap: wanted}
+    case GroupHeap.follow(limit, words) do
+      ^limit -> state
+      limit -> %{state | heap_limit: limit}
     end
   end
 
   defp new_state(dimension, anchor) do
     %{
       dimension: dimension,
-      large_heap: false,
+      # What `GroupHeap.follow/2` gave last.
+      heap_limit: false,
       sections: %{},
       epochs: %{},
       owners: %{},
@@ -2516,20 +2506,40 @@ defmodule Valimc.World.Region do
   # Where every entity is now, its section's or another's.
   defp contacts(state, steps) do
     moved = for {key, step} <- steps, step != :idle, do: key
-    near = if moved == [], do: [], else: Rules.contact_sections(enter(state, hd(moved)))
+    first = if moved != [], do: enter(state, hd(moved))
+    near = if first, do: Rules.contact_sections(first), else: []
 
-    for key <- moved, near == :all or key in near, reduce: state do
-      acc -> within(acc, key, &RegionData.redstone_contacts/1)
+    # Most have nobody who may touch a block.
+    for key <- moved, near == :all or MapSet.member?(near, key), reduce: state do
+      acc ->
+        if Rules.contacting?(first, key, acc.sections[key].resource.entities.store),
+          do: within(acc, key, &RegionData.redstone_contacts/1),
+          else: acc
     end
   end
 
-  # What a section tracks and publishes touches nothing another reads.
+  # What a section tracks and publishes touches nothing another reads. The
+  # trackers of all their native mobs run in one call.
   defp track(state, keys) do
-    Enum.reduce(keys, state, fn key, acc ->
-      %{^key => section} = acc.sections
-      resource = RegionData.track_entities(section.resource)
-      %{acc | sections: %{acc.sections | key => %{section | resource: resource}}}
-    end)
+    {passes, sections} =
+      Enum.flat_map_reduce(keys, state.sections, fn key, sections ->
+        %{^key => section} = sections
+        {resource, pass} = RegionData.track(section.resource)
+
+        {if(pass, do: [{key, pass}], else: []),
+         %{sections | key => %{section | resource: resource}}}
+      end)
+
+    followed = Tracking.follow(Enum.map(passes, &elem(&1, 1)))
+
+    sections =
+      for {{key, pass}, followed} <- Enum.zip(passes, followed), reduce: sections do
+        %{^key => section} = sections ->
+          resource = RegionData.tracked(section.resource, pass, followed)
+          %{sections | key => %{section | resource: resource}}
+      end
+
+    %{state | sections: sections}
   end
 
   # Each phase takes every section before the next begins, as vanilla's level

@@ -1,6 +1,6 @@
 //! The trackers of a section's native mobs (VMC-081i): each mob's
 //! `valimc_core::tracker::Tracker` lives on its slot, and one call per
-//! section tick writes the packets of every tracked mob into one frame
+//! tick writes the packets of every tracked mob of a section into one frame
 //! (`valimc_core::tracker`'s entries), which observers forward as it is.
 //!
 //! The owner (`Valimc.Entity.Tracking`) decides each tracker's life: it
@@ -10,9 +10,13 @@
 //! in a simulated chunk (`mask`) or is named; the others cost nothing.
 
 use crate::mob_section::{self as ms, MobSectionRes};
+use crate::share::{Helpers, share};
 use rustler::{Atom, Binary, Env, NifResult, ResourceArc, Term};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, PoisonError};
+use valimc_core::mobs::combat::Rules;
 use valimc_core::mobs::model::Body;
+use valimc_core::mobs::section::MobSection;
 use valimc_core::tracker::{self, Followed, PacketIds, Seen, Tracker};
 
 mod atoms {
@@ -30,7 +34,11 @@ fn f64_at(b: &[u8], at: usize) -> f64 {
 /// A chunk's `{chunk, sheet, sights}` as its owner publishes them.
 type Sheet<'a> = ((i32, i32), Binary<'a>, Binary<'a>);
 
-/// One pass over a section's native mobs: `{frame, sheets}`.
+/// What a pass over one section's mobs gives: the frame and the chunks'
+/// sheets.
+type Passed = (Vec<u8>, Vec<((i32, i32), Vec<u8>, Vec<u8>)>);
+
+/// One section of a pass, `{section, mask, fresh, run, {incarnation, again}}`:
 ///
 /// - `mask`: the section's simulated chunks (`NativeMobs.simulated_mask/2`),
 ///   or `:all`; 0 between ticks, where no tracker ticks.
@@ -39,29 +47,88 @@ type Sheet<'a> = ((i32, i32), Binary<'a>, Binary<'a>);
 ///   angle bytes sent).
 /// - `run`: `[{id, events, changes}]`, the mobs whose view changed, with
 ///   their new entity events and data changes as frame entries.
-/// - `ids`: the packet ids (`valimc_core::tracker::PacketIds`, in order).
 /// - `incarnation`: the number of a tracker started here, for a slot that had
 ///   none (its owner did not see it come back); `again`: whether every chunk's
 ///   sheet is wanted, not the changed ones alone.
-///
-/// `sheets` holds `{chunk, sheet, sights}` of each chunk where something an
+type Call<'a> = (
+    ResourceArc<MobSectionRes>,
+    Term<'a>,
+    Binary<'a>,
+    Vec<(i32, Binary<'a>, Binary<'a>)>,
+    (i64, bool),
+);
+
+/// A `Call` as any thread reads it.
+struct Pass<'a> {
+    mask: Option<u64>,
+    fresh: &'a [[u8; 64]],
+    named: HashMap<i32, (&'a [u8], &'a [u8])>,
+    incarnation: i64,
+    again: bool,
+}
+
+impl<'a> Pass<'a> {
+    fn of((_, mask, fresh, run, (incarnation, again)): &'a Call) -> NifResult<Pass<'a>> {
+        let mask = match mask.decode::<u64>() {
+            Ok(m) => Some(m),
+            Err(_) if mask.decode::<Atom>().is_ok_and(|a| a == atoms::all()) => None,
+            Err(_) => return Err(bad()),
+        };
+        let (fresh, []) = fresh.as_slice().as_chunks::<64>() else {
+            return Err(bad());
+        };
+        let run = run.iter();
+        Ok(Pass {
+            mask,
+            fresh,
+            named: run
+                .map(|(id, events, changes)| (*id, (events.as_slice(), changes.as_slice())))
+                .collect(),
+            incarnation: *incarnation,
+            again: *again,
+        })
+    }
+
+    fn simulated(&self, (sx, sz): (i32, i32), chunk: (i32, i32)) -> bool {
+        self.mask.is_none_or(|mask| {
+            let (lx, lz) = (chunk.0 - sx * 8, chunk.1 - sz * 8);
+            (0..8).contains(&lx) && (0..8).contains(&lz) && mask >> (lz * 8 + lx) & 1 == 1
+        })
+    }
+}
+
+/// The mobs worth another thread.
+const TRACKED: usize = 1000;
+
+/// One pass over the native mobs of a group's sections: `[{frame, sheets}]`,
+/// `sheets` with `{chunk, sheet, sights}` of each chunk where something an
 /// observer reads changed (`Followed::sheet`, `Followed::sight`), both empty
-/// for one none of its mobs stands in now.
+/// for one none of its mobs stands in now. `ids`: the packet ids
+/// (`valimc_core::tracker::PacketIds`, in order). Where that is much to do
+/// several threads share the sections.
 #[rustler::nif]
-fn mob_section_track<'a>(
+fn mob_sections_track<'a>(
     env: Env<'a>,
-    res: ResourceArc<MobSectionRes>,
-    mask: Term<'a>,
-    fresh: Binary<'a>,
-    run: Vec<(i32, Binary<'a>, Binary<'a>)>,
+    calls: Vec<Call<'a>>,
     ids: (u16, u16, u16, u16, u16, u16, u16),
-    (incarnation, again): (i64, bool),
-) -> NifResult<(Binary<'a>, Vec<Sheet<'a>>)> {
-    let mask: Option<u64> = match mask.decode::<u64>() {
-        Ok(m) => Some(m),
-        Err(_) if mask.decode::<Atom>().is_ok_and(|a| a == atoms::all()) => None,
-        Err(_) => return Err(bad()),
-    };
+) -> NifResult<Vec<(Binary<'a>, Vec<Sheet<'a>>)>> {
+    track(env, &calls, ids)
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn mob_sections_track_dirty<'a>(
+    env: Env<'a>,
+    calls: Vec<Call<'a>>,
+    ids: (u16, u16, u16, u16, u16, u16, u16),
+) -> NifResult<Vec<(Binary<'a>, Vec<Sheet<'a>>)>> {
+    track(env, &calls, ids)
+}
+
+fn track<'a>(
+    env: Env<'a>,
+    calls: &[Call],
+    ids: (u16, u16, u16, u16, u16, u16, u16),
+) -> NifResult<Vec<(Binary<'a>, Vec<Sheet<'a>>)>> {
     let ids = PacketIds {
         add_entity: ids.0,
         motion: ids.1,
@@ -72,15 +139,40 @@ fn mob_section_track<'a>(
         rotate_head: ids.6,
     };
     let rules = ms::rules()?;
-    let mut inner = ms::owned(env, &res)?;
-    let section = &mut inner.section;
-    let (sx, sz) = section.section;
+    let guards = calls.iter().map(|call| ms::owned(env, &call.0));
+    let mut guards = guards.collect::<NifResult<Vec<_>>>()?;
+    let passes = calls.iter().map(Pass::of).collect::<NifResult<Vec<_>>>()?;
+    let mobs: usize = guards.iter().map(|g| g.section.len()).sum();
+    let sections: Vec<Mutex<&mut MobSection>> = guards
+        .iter_mut()
+        .map(|g| Mutex::new(&mut g.section))
+        .collect();
+    let helpers = Helpers::ask((mobs / TRACKED).min(calls.len().saturating_sub(1)));
+    let done = share(helpers.0, sections.len(), |next| {
+        let work = |i: usize| {
+            let mut section = sections[i].lock().unwrap_or_else(PoisonError::into_inner);
+            (i, follow(&rules, &mut section, &ids, &passes[i]))
+        };
+        std::iter::from_fn(next).map(work).collect::<Vec<_>>()
+    });
+    drop(helpers);
+    let mut done = done.concat();
+    done.sort_unstable_by_key(|(i, _)| *i);
+    let bytes = |b| crate::bytes(env, b);
+    let sheets = |all: Vec<_>| {
+        let all = all.into_iter();
+        all.map(|(chunk, sheet, sights)| (chunk, bytes(sheet), bytes(sights)))
+            .collect()
+    };
+    Ok(done
+        .into_iter()
+        .map(|(_, (frame, all))| (bytes(frame), sheets(all)))
+        .collect())
+}
 
-    let (entries, rest) = fresh.as_chunks::<64>();
-    if !rest.is_empty() {
-        return Err(bad());
-    }
-    for e in entries {
+fn follow(rules: &Rules, section: &mut MobSection, ids: &PacketIds, pass: &Pass) -> Passed {
+    let at = section.section;
+    for e in pass.fresh {
         let id = i32::from_be_bytes(e[0..4].try_into().unwrap());
         let Some(slot) = section.peek_kept(id) else {
             continue;
@@ -107,23 +199,9 @@ fn mob_section_track<'a>(
         }));
     }
 
-    let named: HashMap<i32, (&[u8], &[u8])> = run
-        .iter()
-        .map(|(id, events, changes)| (*id, (events.as_slice(), changes.as_slice())))
-        .collect();
-    let simulated = |chunk: (i32, i32)| match mask {
-        None => true,
-        Some(mask) => {
-            let (lx, lz) = (chunk.0 - sx * 8, chunk.1 - sz * 8);
-            (0..8).contains(&lx) && (0..8).contains(&lz) && mask >> (lz * 8 + lx) & 1 == 1
-        }
-    };
-
     let mut frame = Vec::new();
     let mut chunks: BTreeMap<(i32, i32), (Vec<u8>, Vec<u8>)> = BTreeMap::new();
-    let all: Vec<i32> = section.ids().collect();
-    for id in all {
-        let slot = section.peek_kept(id).ok_or_else(bad)?;
+    for (id, slot) in section.tracked() {
         let b = &slot.mob.body;
         let Some(ty) = rules.of(&b.entity_type) else {
             continue;
@@ -146,20 +224,20 @@ fn mob_section_track<'a>(
                     tracker,
                     seen: now,
                     data: 0,
-                    incarnation,
+                    incarnation: pass.incarnation,
                     generation: slot.mob.hops,
                 })
             });
             f.seen = now;
             f.generation = slot.mob.hops;
             f.data = rules.family(ty).spawn_data(b);
-            let named = named.get(&id);
+            let named = pass.named.get(&id);
             if let Some((events, _)) = named {
                 frame.extend_from_slice(events);
             }
-            if named.is_some() || simulated(slot.chunk) {
+            if named.is_some() || pass.simulated(at, slot.chunk) {
                 let changes = named.map_or(&[][..], |n| n.1);
-                f.tracker.tick(id, &now, changes, &ids, &mut frame);
+                f.tracker.tick(id, &now, changes, ids, &mut frame);
             }
         }
         if let Some(f) = &slot.tracker {
@@ -171,21 +249,16 @@ fn mob_section_track<'a>(
         }
     }
 
-    let mut sheets: Vec<Sheet> = Vec::new();
-    for chunk in section.sheets.keys() {
-        if !chunks.contains_key(chunk) {
-            let none = || crate::bytes(env, Vec::new());
-            sheets.push((*chunk, none(), none()));
-        }
-    }
+    let gone = section.sheets.keys().filter(|c| !chunks.contains_key(c));
+    let mut sheets: Vec<_> = gone.map(|&c| (c, Vec::new(), Vec::new())).collect();
     for (chunk, now) in &chunks {
-        if again || section.sheets.get(chunk) != Some(now) {
+        if pass.again || section.sheets.get(chunk) != Some(now) {
             let (sheet, sights) = now.clone();
-            sheets.push((*chunk, crate::bytes(env, sheet), crate::bytes(env, sights)));
+            sheets.push((*chunk, sheet, sights));
         }
     }
     section.sheets = chunks;
-    Ok((crate::bytes(env, frame), sheets))
+    (frame, sheets)
 }
 
 fn seen(position: [f64; 3], body: &Body, precise: bool) -> Seen {

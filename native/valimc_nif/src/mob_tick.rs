@@ -1974,10 +1974,11 @@ fn mobs_contacts<'a>(
             let (mut n, mut out) = (0, Vec::new());
             if let Some(mobs) = mobs.as_ref().filter(|_| !stores.is_empty()) {
                 let inner = ms::read(mobs)?;
-                let slots = inner.section.slots().map(|(_, slot)| slot).filter(|slot| {
-                    let [x, _, z] = contact_at(slot).map(|v| v.floor() as i32 >> 4);
-                    near.as_ref().is_none_or(|near| near.contains(&(x, z)))
-                });
+                let section = &inner.section;
+                let held = section.chunks();
+                let held = held.filter(|c| near.as_ref().is_none_or(|near| near.contains(c)));
+                let ids = section.in_chunks(held).into_iter();
+                let slots = ids.filter_map(|id| section.get(id));
                 for b in slots.filter_map(|slot| contact_box(&rules, slot)) {
                     if touches(&stores, size, &b) {
                         b.iter().for_each(|v| out.extend(v.to_be_bytes()));

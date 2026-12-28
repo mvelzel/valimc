@@ -73,6 +73,8 @@ defmodule Valimc.Native do
     # Per simulated chunk: its categories' starts and packs, with the
     # despawn checks over resident inputs (`World.Spawning`, VMC-081g2).
     mob_world_spawn: {2_000, :mob_world_spawn_dirty},
+    # Per mob: its tracker and its entry in its chunk's sheet (VMC-100).
+    mob_sections_track: {600, :mob_sections_track_dirty},
     # Per node a path search may visit (VMC-041b): its
     # neighbours' path types over the mob's box, each a few block reads; a
     # zombie's search that visits all 560 took at most 0.86 ms.
@@ -350,8 +352,8 @@ defmodule Valimc.Native do
   def mobs_contacts(_sections), do: :erlang.nif_error(:nif_not_loaded)
   def mob_section_claims(_section), do: :erlang.nif_error(:nif_not_loaded)
 
-  def mob_section_track(_section, _mask, _fresh, _run, _ids, _new),
-    do: :erlang.nif_error(:nif_not_loaded)
+  def mob_sections_track(_calls, _ids), do: :erlang.nif_error(:nif_not_loaded)
+  def mob_sections_track_dirty(_calls, _ids), do: :erlang.nif_error(:nif_not_loaded)
 
   def tracker_parity(_tracked, _ids, _states, _changes),
     do: :erlang.nif_error(:nif_not_loaded)
