@@ -31,15 +31,18 @@ defmodule Valimc.Worldgen.Frontier do
     # chunk => %{status, cell, used}
     chunks: %{},
     # Goals: each requester's wants (`chunk => urgent?`), who wants each
-    # chunk, the wanted chunks given up, players' foci, and the goals ordered
-    # (`{rank, z, x, chunk}`) with each goal's rank.
+    # chunk, the wanted chunks given up, players' foci (by holder, and filed by
+    # where they are), who moved since the goals were scored (`holder => its
+    # focus then`), and the goals ordered (`{rank, z, x, chunk}`) with each
+    # goal's rank.
     wants: %{},
     index: %{},
     given_up: MapSet.new(),
     focus: %{},
+    foci: %{},
+    moved: %{},
     goals: :gb_sets.new(),
     ranks: %{},
-    rescore: false,
     # Dependencies: decoration numbers, what each waits for, the needed ones
     # that can start, the terrain needed ones lack (`chunk => how many`),
     # goals that are final, goals made alone, and the decorated chunks in

@@ -42,6 +42,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use valimc_core::ColumnStore;
 use valimc_core::cell_count::CONTACT;
+use valimc_core::hash::{CellMap, CellSet};
 use valimc_core::mobs::ai::brain::Reaction;
 use valimc_core::mobs::ai::pois::Claims;
 use valimc_core::mobs::ai::think::{self, SectionAi};
@@ -1879,16 +1880,21 @@ fn mob_section_age_tick<'a>(
     Ok(out.encode(env))
 }
 
+/// Where redstone's entity contacts see a mob: one whose move out waits is
+/// where its store still holds it.
+fn contact_at(slot: &valimc_core::mobs::section::Slot) -> [f64; 3] {
+    match (&slot.before, slot.start) {
+        (Some(before), _) if slot.pending => before.0.position,
+        (_, Some(start)) if slot.pending => start,
+        _ => slot.mob.position,
+    }
+}
+
 /// A mob's box as redstone's entity contacts see it (`Redstone.entity_box/1`):
 /// its type's where its store holds it; none for a marker.
 fn contact_box(rules: &Rules, slot: &valimc_core::mobs::section::Slot) -> Option<[f64; 6]> {
     let ty = rules.of(&slot.mob.body.entity_type)?;
-    // A mob whose move out waits is where its store still holds it.
-    let [x, y, z] = match (&slot.before, slot.start) {
-        (Some(before), _) if slot.pending => before.0.position,
-        (_, Some(start)) if slot.pending => start,
-        _ => slot.mob.position,
-    };
+    let [x, y, z] = contact_at(slot);
     // `isIgnoringBlockTriggers` of a marker.
     if valimc_core::mobs::ambient::armor_stand::marker(&slot.mob.body) {
         return None;
@@ -1901,7 +1907,7 @@ fn contact_box(rules: &Rules, slot: &valimc_core::mobs::section::Slot) -> Option
 /// Whether a box's cells, less 1e-5 each way, hold a contact block
 /// (`cell_count::CONTACT`) of one of `stores`, or are of one that does not
 /// count them.
-fn touches(stores: &HashMap<(i32, i32), &ColumnStore>, size: i32, b: &[f64; 6]) -> bool {
+fn touches(stores: &CellMap<(i32, i32), &ColumnStore>, size: i32, b: &[f64; 6]) -> bool {
     let lo = |v: f64| (v + 1.0e-5).floor() as i32;
     let hi = |v: f64| (v - 1.0e-5).floor() as i32;
     let (xs, ys, zs) = (
@@ -1918,6 +1924,19 @@ fn touches(stores: &HashMap<(i32, i32), &ColumnStore>, size: i32, b: &[f64; 6]) 
             })
         })
     })
+}
+
+/// The chunks a mob may touch a contact block of `stores` from: those that hold
+/// one and those within two of them, for no mob is wider than four chunks. None
+/// where a store does not count them.
+fn near_contacts(stores: &CellMap<(i32, i32), &ColumnStore>) -> Option<CellSet<(i32, i32)>> {
+    let mut near = CellSet::default();
+    for store in stores.values() {
+        for (x, z) in store.chunks_with(CONTACT)? {
+            near.extend((-2..=2).flat_map(|dx| (-2..=2).map(move |dz| (x + dx, z + dz))));
+        }
+    }
+    Some(near)
 }
 
 /// The mobs of a group's sections (`{its mobs | nil, its region}`) as
@@ -1940,7 +1959,7 @@ fn mobs_contacts<'a>(
         })
         .collect::<NifResult<Vec<_>>>()?;
     let size = guards.first().map_or(1, |g| g.chunk_size);
-    let stores: HashMap<(i32, i32), &ColumnStore> = guards
+    let stores: CellMap<(i32, i32), &ColumnStore> = guards
         .iter()
         .filter(|g| g.cells.may_hold(CONTACT))
         .map(|g| {
@@ -1948,14 +1967,18 @@ fn mobs_contacts<'a>(
             ((x.div_euclid(size), z.div_euclid(size)), &**g)
         })
         .collect();
+    let near = near_contacts(&stores);
     sections
         .iter()
         .map(|(mobs, _)| {
             let (mut n, mut out) = (0, Vec::new());
             if let Some(mobs) = mobs.as_ref().filter(|_| !stores.is_empty()) {
                 let inner = ms::read(mobs)?;
-                let boxes = inner.section.slots();
-                for b in boxes.filter_map(|(_, slot)| contact_box(&rules, slot)) {
+                let slots = inner.section.slots().map(|(_, slot)| slot).filter(|slot| {
+                    let [x, _, z] = contact_at(slot).map(|v| v.floor() as i32 >> 4);
+                    near.as_ref().is_none_or(|near| near.contains(&(x, z)))
+                });
+                for b in slots.filter_map(|slot| contact_box(&rules, slot)) {
                     if touches(&stores, size, &b) {
                         b.iter().for_each(|v| out.extend(v.to_be_bytes()));
                         out.push(1);

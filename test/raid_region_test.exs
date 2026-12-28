@@ -278,7 +278,7 @@ defmodule Valimc.RaidRegionTest do
              loaded[record.id]
   end
 
-  # The group commits every 50 ms; this waits for a commit after now and
+  # Groups commit every 50 ms in tests; this waits for a commit after now and
   # for its frames to be durable.
   defp committed(ctx) do
     seq = section(ctx).storage.seq
@@ -371,16 +371,16 @@ defmodule Valimc.RaidRegionTest do
     {rx, rz} = ctx.key
     assert_reach(ctx)
 
-    # Loads merge groups: a neighbour, a section within three, one beyond
-    # the raid's reach joined by a bridge, and a diagonal neighbour.
-    for key <- [{rx + 1, rz}, {rx + 6, rz}, {rx + 3, rz}, {rx - 1, rz - 1}] do
+    # Loads merge groups: a neighbour, one beyond the raid's reach, the
+    # sections that join it, and a diagonal neighbour.
+    for key <- [{rx + 1, rz}, {rx + 4, rz}, {rx + 3, rz}, {rx + 2, rz}, {rx - 1, rz - 1}] do
       {:ok, _} = Valimc.TestWorld.owner(key)
       assert_reach(ctx)
     end
 
-    # The regionizer splits only pieces more than three sections apart; a
+    # The regionizer splits only pieces that are not beside each other; a
     # piece beyond the raid's reach leaves, and the reach stays.
-    {:ok, _, [_]} = Region.split(group(ctx), :overworld, [{rx + 6, rz}])
+    {:ok, _, [_]} = Region.split(group(ctx), :overworld, [{rx + 4, rz}])
     assert_reach(ctx)
   end
 

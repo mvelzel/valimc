@@ -554,9 +554,12 @@ defmodule Valimc.World.Section.Rules do
   # comparator then.
   defp open_read_loot(state) do
     sections = [{state.key, state} | neighbours(state)]
+    reading = for {_, %{comparators: read}} <- sections, read != %{}, do: read
+    if reading == [], do: state, else: open_read_loot(state, sections, reading)
+  end
 
-    for {_, %{comparators: comparators}} <- sections,
-        comparators != %{},
+  defp open_read_loot(state, sections, reading) do
+    for comparators <- reading,
         {position, _} <- comparators,
         at <- read_cells(state, position),
         key = Grid.region_key(Grid.chunk_key(elem(at, 0), elem(at, 2))),

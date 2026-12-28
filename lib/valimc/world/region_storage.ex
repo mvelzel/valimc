@@ -26,7 +26,7 @@ defmodule Valimc.World.RegionStorage do
   | `:game_tick` | the region's game tick when the frame was cut |
 
   The owner adopts every change in memory at once and replies at once (D2).
-  Every 50 ms (`@commit_ms`; less often in a group whose commits take more
+  Every half second (`@commit_ms`; less often in a group whose commits take more
   than a twentieth of its time) the changes since the last frame are one frame:
   cells and columns as they were made, every other part as the records that
   changed (`diff_parts/2`, VMC-081h). The parts that change every tick say
@@ -48,7 +48,9 @@ defmodule Valimc.World.RegionStorage do
   durable together. A section moves to another group only once its frames
   are durable (VMC-077y), so they never wait on two stripes.
 
-  Item motion (position, velocity) goes into a frame at most once a second.
+  Motion (an item's or a mob's position, velocity and mind) goes into a frame
+  at most every thirty seconds: written each second, the mobs around twenty
+  standing players were most of what the server wrote.
   Counters that move every tick (an item's age and delays, a furnace's
   remaining burn and progress, a hopper's cooldown) stay out of frames unless they cross zero; a
   checkpoint saves them, at the latest five minutes after they moved, like
@@ -72,13 +74,17 @@ defmodule Valimc.World.RegionStorage do
   alias Valimc.World.{BlockEntities, Blocks, Containers, ScheduledTicks}
   alias Valimc.Entity.{NativeMobs, Store}
 
-  @commit_ms 50
-  @checkpoint_bytes 1024 * 1024
-  @checkpoint_frames 1200
+  # Each commit is a flush of the disk per group, whatever it holds: at twenty a
+  # second they, not the records, were most of what the server wrote.
+  @commit_ms 500
+  # A checkpoint rewrites the whole file, a megabyte or two: rarer than the
+  # autosave only where much changes.
+  @checkpoint_bytes 4 * 1024 * 1024
+  @checkpoint_frames 6000
   # Vanilla autosaves every 6000 ticks.
   @autosave_ms 300_000
-  # Item motion is written at most this often, like the item checkpoints before.
-  @motion_ms 1000
+  # Vanilla keeps motion for its autosave; a crash here loses less.
+  @motion_ms 30_000
   # The parts compared whole with what was last committed (the ledger is the
   # store's); the store's entities and the ticks are journaled.
   @compared [

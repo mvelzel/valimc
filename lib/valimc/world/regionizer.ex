@@ -1,13 +1,14 @@
 defmodule Valimc.World.Regionizer do
   @moduledoc """
   Which sections share a group process (VMC-077j2): one regionizer per
-  dimension applies Folia's rule at section size 8 × 8 (Folia's grid
-  exponent 3, create radius 1, merge radius 1). A loaded section joins every
-  group that has a loaded section within #{3} sections of it, so separate
-  groups keep their loaded chunks at least 25 chunks apart and nothing that
-  can interact ever sits in two groups. A group whose sections fall into
-  pieces farther apart than that splits once at least 1/6 of the sections it
-  had at its last recalculation have unloaded (Folia's dead-section ratio).
+  dimension applies Folia's rule at section size 8 × 8. A loaded section joins
+  every group that has a loaded section beside it, so separate groups keep
+  their loaded chunks at least nine chunks apart: 129 blocks, which is more
+  than any mob, raid, spawn or block reaches (VMC-100). Folia keeps three
+  sections between them, but the farther groups keep apart, the more players
+  end up in one, and one group ticks on one core. A group whose sections fall
+  into pieces farther apart than that splits once at least 1/6 of the sections
+  it had at its last recalculation have unloaded (Folia's dead-section ratio).
 
   The regionizer only decides; groups move sections with `Region.hand_over/3`
   and `Region.split/3`, each at its own tick boundary (a group finishes the
@@ -24,7 +25,7 @@ defmodule Valimc.World.Regionizer do
   require Logger
   alias Valimc.World.Region
 
-  @reach 3
+  @reach 1
   @dead_ratio 6
 
   def start_link(dimension),

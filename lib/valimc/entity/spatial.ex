@@ -3,6 +3,9 @@ defmodule Valimc.Entity.Spatial do
   Owner-local chunk membership and exact solid boxes; queries fetch live
   store entries.
 
+  `chunks` holds the ids by kind, then chunk: most sections hold no orb and no
+  object, and what looks for them each tick asks once and not chunk by chunk.
+
   Resting items (VMC-081l): `awake` holds, per chunk, the items that are
   not resting. A view change of an item wakes it, whatever changed, and only
   `rest/5` takes one out, so a store path that forgets resting can only
@@ -62,7 +65,7 @@ defmodule Valimc.Entity.Spatial do
       if before == after_key do
         index.chunks
       else
-        index.chunks |> delete(before, id) |> insert(after_key, id)
+        index.chunks |> unfile(before, id) |> file(after_key, id)
       end
 
     index = unrest(index, id)
@@ -218,10 +221,7 @@ defmodule Valimc.Entity.Spatial do
 
   @doc "How many items the index holds."
   def item_count(index) do
-    Enum.reduce(index.chunks, 0, fn
-      {{_, :item}, ids}, n -> n + MapSet.size(ids)
-      _, n -> n
-    end)
+    Enum.reduce(of_kind(index, :item), 0, fn {_, ids}, n -> n + MapSet.size(ids) end)
   end
 
   @doc """
@@ -272,12 +272,12 @@ defmodule Valimc.Entity.Spatial do
 
   @doc "The awake items in `chunks`, ids only."
   def awake(index, chunks),
-    do: for(ids <- members(index.awake, chunks, & &1), id <- ids, do: id)
+    do: for(ids <- members(index.awake, chunks), id <- ids, do: id)
 
   @doc "The ids that tick outside Rust, each with its chunk: awake items, orbs and objects."
   def awake_or_moving(index) do
     for({chunk, ids} <- index.awake, do: {ids, chunk}) ++
-      for {{chunk, kind}, ids} when kind in [:object, :orb] <- index.chunks, do: {ids, chunk}
+      for kind <- [:object, :orb], {chunk, ids} <- of_kind(index, kind), do: {ids, chunk}
   end
 
   @doc """
@@ -285,7 +285,8 @@ defmodule Valimc.Entity.Spatial do
   section holds is mostly in a few chunks, or is mobs.
   """
   def loose(index, near?) do
-    for {{chunk, kind}, ids} when kind in [:item, :orb, :object] <- index.chunks,
+    for kind <- [:item, :orb, :object],
+        {chunk, ids} <- of_kind(index, kind),
         near?.(chunk),
         id <- ids,
         do: id
@@ -293,7 +294,7 @@ defmodule Valimc.Entity.Spatial do
 
   @doc "The ids of the objects, still ones among them, chunk by chunk."
   def objects(index) do
-    for {{_, kind}, ids} when kind in [:object, :still] <- index.chunks, id <- ids, do: id
+    for kind <- [:object, :still], {_, ids} <- of_kind(index, kind), id <- ids, do: id
   end
 
   @doc "Whether `id` is an awake item of `chunk`."
@@ -428,9 +429,21 @@ defmodule Valimc.Entity.Spatial do
 
   def has_type?(index, type), do: Map.has_key?(index.types, type)
 
-  defp insert(chunks, nil, _id), do: chunks
+  defp file(chunks, nil, _id), do: chunks
+
+  defp file(chunks, {chunk, kind}, id),
+    do: Map.put(chunks, kind, insert(Map.get(chunks, kind, %{}), chunk, id))
+
+  defp unfile(chunks, nil, _id), do: chunks
+
+  defp unfile(chunks, {chunk, kind}, id) do
+    case delete(Map.fetch!(chunks, kind), chunk, id) do
+      none when none == %{} -> Map.delete(chunks, kind)
+      left -> Map.put(chunks, kind, left)
+    end
+  end
+
   defp insert(chunks, key, id), do: Map.update(chunks, key, MapSet.new([id]), &MapSet.put(&1, id))
-  defp delete(chunks, nil, _id), do: chunks
 
   defp delete(chunks, key, id) do
     case MapSet.delete(Map.fetch!(chunks, key), id) do
@@ -440,41 +453,33 @@ defmodule Valimc.Entity.Spatial do
   end
 
   @doc "The ids of the entities of `kind` in `chunk`."
-  def ids(%{chunks: chunks}, chunk, kind), do: Map.get(chunks, {chunk, kind}, [])
+  def ids(index, chunk, kind), do: Map.get(of_kind(index, kind), chunk, [])
+
+  @doc "The ids of the entities of `kind` by chunk, for those that have any."
+  def of_kind(%{chunks: chunks}, kind), do: Map.get(chunks, kind, %{})
 
   def in_chunks(index, entries, chunks, kind) do
-    for ids <- members(index.chunks, chunks, &{&1, kind}),
+    for ids <- members(of_kind(index, kind), chunks),
         id <- ids,
         do: {id, Map.fetch!(entries, id)}
   end
 
   def count_in_chunks(index, chunks, kind) do
-    index.chunks
-    |> members(chunks, &{&1, kind})
+    index
+    |> of_kind(kind)
+    |> members(chunks)
     |> Enum.reduce(0, fn ids, n -> n + MapSet.size(ids) end)
   end
 
-  # The id sets `index` holds for `chunks`, by the key `key` makes of a chunk.
-  # A section simulates up to 64 chunks and mostly has entities in a few: the
-  # smaller side is walked.
-  defp members(index, _chunks, _key) when map_size(index) == 0, do: []
+  # The id sets of `chunks`. A section simulates up to 64 chunks and mostly has
+  # entities in a few: the smaller side is walked.
+  defp members(by_chunk, _chunks) when by_chunk == %{}, do: []
 
-  defp members(index, %MapSet{} = chunks, key) do
-    if map_size(index) < MapSet.size(chunks) do
-      for {at, ids} <- index, chunk = chunk(at), key.(chunk) == at, chunk in chunks, do: ids
-    else
-      listed(index, chunks, key)
-    end
+  defp members(by_chunk, chunks) do
+    if is_struct(chunks, MapSet) and map_size(by_chunk) < MapSet.size(chunks),
+      do: for({chunk, ids} <- by_chunk, chunk in chunks, do: ids),
+      else: for(chunk <- chunks, ids = by_chunk[chunk], do: ids)
   end
-
-  defp members(index, chunks, key), do: listed(index, chunks, key)
-
-  defp listed(index, chunks, key) do
-    for chunk <- chunks, ids = Map.get(index, key.(chunk)), do: ids
-  end
-
-  defp chunk({{_, _} = chunk, _kind}), do: chunk
-  defp chunk(chunk), do: chunk
 
   def colliders(index, entries, area) do
     for {id, box} <- index.solids,

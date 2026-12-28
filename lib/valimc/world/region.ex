@@ -65,7 +65,7 @@ defmodule Valimc.World.Region do
   alias Valimc.Player.Host
 
   # The commit timer cuts every section once in this many (`handle_info(:commit, _)`).
-  @sweep_commits 20
+  @sweep_commits 2
   # Cutting frames takes at most one part in so many of a group's time: a group whose
   # commits take long cuts them less often than every `commit_ms`.
   @commit_share 20
@@ -1757,6 +1757,7 @@ defmodule Valimc.World.Region do
       _ ->
         Map.put(peers, key, %{
           blocks: resource.blocks,
+          publication: resource.publication,
           absent_set: absent,
           absent: MapSet.to_list(absent),
           busy: busy,
@@ -2600,10 +2601,7 @@ defmodule Valimc.World.Region do
         store = resource.entities.store
         active = resource.tickets.simulated
 
-        mobs =
-          Enum.reduce(active, 0, fn chunk, n ->
-            n + MapSet.size(Map.get(store.spatial.chunks, {chunk, :mob}, MapSet.new()))
-          end)
+        mobs = Valimc.Entity.Store.count_in_chunks(store, active, :mob)
 
         %{
           acc

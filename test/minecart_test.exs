@@ -267,8 +267,8 @@ defmodule Valimc.MinecartTest do
     assert none == %{} and powered?(ctx.owner, {ctx.x + 3, @y, ctx.z})
   end
 
-  test "a detector rail over the section's border feels a minecart at once", ctx do
-    {rx, rz} = ctx.key
+  # The section east of this one, in the same group: its owner and where it begins.
+  defp east(%{key: {rx, rz}} = ctx) do
     east = {rx + 1, rz}
 
     TestScope.isolate(east,
@@ -279,8 +279,12 @@ defmodule Valimc.MinecartTest do
 
     {:ok, {other, _}} = Valimc.TestWorld.owner(east)
     on_exit(fn -> TestScope.kill(other) end)
-    # The regionizer may have joined them already.
-    {:ok, _} = Region.hand_over(other, elem(ctx.owner, 0))
+    # The regionizer may join them first, and the group left without sections stop.
+    try do
+      {:ok, _} = Region.hand_over(other, elem(ctx.owner, 0))
+    catch
+      :exit, {reason, _} when reason in [:noproc, :normal] -> :ok
+    end
 
     Valimc.TestWait.until(fn ->
       match?({pid, _, _} when pid == elem(ctx.owner, 0), Valimc.TestWorld.lookup(east))
@@ -288,7 +292,11 @@ defmodule Valimc.MinecartTest do
 
     {:ok, beyond} = Valimc.TestWorld.owner(east)
     :ok = TestScope.simulate(beyond, east)
-    border = (rx + 1) * 128
+    {beyond, (rx + 1) * 128}
+  end
+
+  test "a detector rail over the section's border feels a minecart at once", ctx do
+    {beyond, border} = east(ctx)
     rail = {border, @y, ctx.z}
 
     for {owner, xs} <- [{ctx.owner, (border - 3)..(border - 1)}, {beyond, border..(border + 2)}] do
@@ -328,6 +336,28 @@ defmodule Valimc.MinecartTest do
     :ok = Region.drop_items(ctx.owner, [Store.body_record(stand, @cow, {x + 0.2, @y * 1.0, z})])
     step(ctx, 10)
     assert entry(ctx.owner).entity.x < x - 0.05
+  end
+
+  test "a minecart rests beside a border until something comes near beyond it", ctx do
+    {beyond, border} = east(ctx)
+
+    for {owner, xs} <- [{ctx.owner, (border - 6)..(border - 1)}, {beyond, border..(border + 6)}],
+        {y, state} <- [{@y - 1, stone()}, {@y, Blocks.state("rail", %{"shape" => "east_west"})}] do
+      set(owner, for(x <- xs, do: {{x, y, ctx.z}, state}))
+    end
+
+    {:ok, body} = Body.new("minecraft:minecart")
+    at = {border - 0.25, @y * 1.0, ctx.z + 0.5}
+    :ok = Region.place_vehicle(ctx.owner, Store.body_record(body, @cart, at))
+    until(ctx, 40, fn -> Valimc.TestRegion.section(ctx.owner).resting_carts != %{} end)
+    step(ctx, 5)
+    before = entry(ctx.owner).entity.x
+    {:ok, stand} = Body.new("minecraft:armor_stand")
+    # A stand pushes what is within 0.45 blocks of it.
+    at = {border + 0.1, @y * 1.0, ctx.z + 0.5}
+    :ok = Region.drop_items(beyond, [Store.body_record(stand, @cow, at)])
+    step(ctx, 10)
+    assert entry(ctx.owner).entity.x < before - 0.05
   end
 
   test "a resting minecart falls once what it stands on goes", ctx do

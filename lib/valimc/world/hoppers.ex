@@ -30,7 +30,7 @@ defmodule Valimc.World.Hoppers do
   (`carts`, `[{ref, position}]`, themselves in `vehicles`), the game tick, the hoppers that tick
   (in simulated chunks) and when each last ticked. A target outside the
   group is unreadable: regions keep loaded chunks of different groups at
-  least 25 chunks apart (`Regionizer`), so nothing a hopper reaches lies in
+  least nine chunks apart (`Regionizer`), so nothing a hopper reaches lies in
   another group.
   """
   use Valimc.Data.Tags

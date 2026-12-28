@@ -206,6 +206,8 @@ defmodule Valimc.Net.Connection do
        # have handled (`Valimc.Net.Link.forward_input/3`, VMC-057a).
        inputs: 0,
        inputs_handled: 0,
+       # Those that wait for the group (`Valimc.Player.Inputs`).
+       input_queue: Valimc.Player.Inputs.new(),
        # The session's side: microseconds its packets used of the group's time
        # beyond their share, and the mark that waits for it.
        input_spent: 0,

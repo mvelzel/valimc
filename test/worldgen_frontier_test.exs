@@ -8,7 +8,7 @@ defmodule Valimc.WorldgenFrontierTest do
   """
   use ExUnit.Case, async: true
   alias Valimc.Worldgen.Frontier
-  alias Valimc.Worldgen.Frontier.{Dependencies, Memory}
+  alias Valimc.Worldgen.Frontier.{Dependencies, Goals, Memory}
 
   # Stand-in cells, made in order of `used`: eviction only tells cells in
   # memory from spilled ones.
@@ -167,5 +167,47 @@ defmodule Valimc.WorldgenFrontierTest do
     assert Map.has_key?(f.deps, {1, 0})
     {jobs, _} = Frontier.next(f, 20)
     assert jobs != [] and Enum.all?(jobs, &(&1.kind == :terrain))
+  end
+
+  # Exact for a goal some player is near; every other goal comes after those.
+  test "players' moves rank the goals near a player as ranking every goal would" do
+    :rand.seed(:exsss, {1, 2, 3})
+    at = fn -> {:rand.uniform(160) - 80, :rand.uniform(160) - 80} end
+    heading = fn -> Enum.random([nil, {1.0, 0.0}, {0.0, -1.0}, {0.6, 0.8}]) end
+    focus = fn f, player -> Frontier.focus(f, player, at.(), heading.()) end
+
+    wanted = for x <- -80..80//3, z <- -80..80//3, into: %{}, do: {{x, z}, rem(x + z, 50) == 0}
+    f = Enum.reduce(1..40, %Frontier{kind: :noise}, &focus.(&2, &1))
+    f = f |> Frontier.want(:section, wanted) |> Goals.rescore()
+
+    for round <- 1..60, reduce: f do
+      f ->
+        player = Enum.random(1..40)
+
+        moved =
+          case rem(round, 6) do
+            0 -> Frontier.focus(f, player, nil, nil)
+            1 -> f |> focus.(player) |> focus.(player) |> focus.(41 + round)
+            _ -> focus.(f, player)
+          end
+
+        ranked = Goals.rescore(moved)
+        players = Map.values(moved.focus)
+
+        for {c, rank} <- ranked.ranks do
+          best = players |> Enum.map(&Frontier.score(c, &1)) |> Enum.min()
+
+          cond do
+            wanted[c] -> assert rank == -1
+            best <= 32 * 32 -> assert rank == best
+            true -> assert rank > 32 * 32
+          end
+        end
+
+        assert :gb_sets.to_list(ranked.goals) ==
+                 Enum.sort(for {{x, z} = c, r} <- ranked.ranks, do: {r, z, x, c})
+
+        ranked
+    end
   end
 end

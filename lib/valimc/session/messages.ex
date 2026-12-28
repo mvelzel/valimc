@@ -23,7 +23,7 @@ defmodule Valimc.Session.Messages do
 
   alias Valimc.Menus.Inventory
   alias Valimc.Data.{Latency, Metrics}
-  alias Valimc.Player.Input
+  alias Valimc.Player.{Input, Inputs}
   alias Valimc.World
   alias Valimc.World.TickClock
 
@@ -333,14 +333,12 @@ defmodule Valimc.Session.Messages do
   # order between the group's ticks, as vanilla's server thread runs queued
   # packet tasks between ticks. The time they take is the player's to spend:
   # see `info({:input_mark, _}, _)`.
-  def info({:inputs, inputs}, state) do
-    started = System.monotonic_time(:microsecond)
+  def info({:inputs, inputs}, state),
+    do: run_inputs(state, Inputs.take(state.input_queue, inputs))
 
-    with {:noreply, state} <- inputs(state, inputs) do
-      spent = System.monotonic_time(:microsecond) - started
-      {:noreply, %{state | input_spent: min(state.input_spent + spent, @input_debt)}}
-    end
-  end
+  # What was left of those after one that did something to others: anything
+  # the client sent since comes after it.
+  def info({:inputs_left, inputs}, state), do: run_inputs(state, inputs)
 
   # The connection sends no more input than fits its window until this mark
   # returns (`Valimc.Net.Link`, VMC-057a). A player whose input has used up
@@ -444,6 +442,15 @@ defmodule Valimc.Session.Messages do
     {:noreply, state}
   end
 
+  defp run_inputs(state, inputs) do
+    started = System.monotonic_time(:microsecond)
+
+    with {:noreply, state} <- inputs(state, inputs) do
+      spent = System.monotonic_time(:microsecond) - started
+      {:noreply, %{state | input_spent: min(state.input_spent + spent, @input_debt)}}
+    end
+  end
+
   # A packet that ends the session leaves what those before it did. What one
   # did to players acts before the next is read.
   defp inputs(state, []), do: {:noreply, state}
@@ -452,7 +459,7 @@ defmodule Valimc.Session.Messages do
     with {:noreply, state} <-
            guard(state, fn -> {:noreply, Valimc.Session.Play.handle(state, id, payload)} end) do
       if rest != [] and
-           Valimc.Player.Host.after_effects(state.player.uuid, {:inputs, rest}) == :ok,
+           Valimc.Player.Host.after_effects(state.player.uuid, {:inputs_left, rest}) == :ok,
          do: {:noreply, state},
          else: inputs(state, rest)
     end

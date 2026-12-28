@@ -46,6 +46,7 @@ defmodule Valimc.Application do
     Valimc.Commands.init!()
     Valimc.Data.Metrics.init!()
     Valimc.Data.Latency.init!()
+    Valimc.Player.Inputs.init!()
     Valimc.Data.LogLimit.init!()
     Valimc.Data.ProfileTicks.init!()
     Valimc.Entity.Ids.init!()

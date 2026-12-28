@@ -80,6 +80,8 @@ defmodule Valimc.TestClient do
     client
   end
 
+  def read(%{kept: [{id, body} | kept]} = client), do: {id, body, %{client | kept: kept}}
+
   def read(client) do
     case Wire.next_frame(client.buffer, 2_097_152, client.threshold) do
       {:ok, id, body, rest} ->
@@ -361,11 +363,16 @@ defmodule Valimc.TestClient do
   end
 
   # View distance 2, the vanilla minimum the test server allows: 7×7 chunks.
-  # A stream that stalls for 45 seconds says what it waits for.
-  def load_world(client, expected \\ 49, count \\ 0, deadline \\ nil)
-  def load_world(client, expected, expected, _deadline), do: client
+  # A stream that stalls for 45 seconds says what it waits for. On a busy host
+  # others show before the last chunk: those packets are read after it, as
+  # when the chunks come at once.
+  @others ["add_entity", "set_entity_data"]
+  def load_world(client, expected \\ 49, count \\ 0, deadline \\ nil, kept \\ [])
 
-  def load_world(client, expected, count, deadline) do
+  def load_world(client, expected, expected, _deadline, kept),
+    do: Map.put(client, :kept, Enum.reverse(kept))
+
+  def load_world(client, expected, count, deadline, kept) do
     now = System.monotonic_time(:millisecond)
     deadline = deadline || now + 45_000
 
@@ -377,7 +384,8 @@ defmodule Valimc.TestClient do
     client = auto_reply(client, :play, name, body)
     if name == "disconnect", do: raise("disconnected while the world loads: #{inspect(body)}")
     count = count + if(name == "level_chunk_with_light", do: 1, else: 0)
-    load_world(client, expected, count, deadline)
+    kept = if name in @others and count > 0, do: [{id, body} | kept], else: kept
+    load_world(client, expected, count, deadline, kept)
   end
 end
 

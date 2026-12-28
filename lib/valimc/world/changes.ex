@@ -2,7 +2,7 @@ defmodule Valimc.World.Changes do
   @moduledoc """
   Where a group's blocks changed since its players last ticked, for the
   players it hosts (VMC-057b): the pose of one who stands there is sampled
-  again. Groups keep 25 chunks apart, so what changes beside a player changes
+  again. Groups keep nine chunks apart, so what changes beside a player changes
   in its own.
   """
   import Bitwise

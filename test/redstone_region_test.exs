@@ -151,6 +151,55 @@ defmodule Valimc.RedstoneRegionTest do
     assert props(plate)["powered"] == "true"
   end
 
+  # `Native.mobs_contacts/1` against the boxes and cells worked out here.
+  test "the mobs found on contact blocks are those whose boxes meet one", ctx do
+    # A plate beside a chunk's border, one in the middle of the next chunk.
+    plates = [{ctx.x + 47, 64, ctx.z + 40}, {ctx.x + 56, 64, ctx.z + 40}]
+    plate = BlockRegistry.default_state("stone_pressure_plate")
+    set(ctx.owner, Map.new(plates, &{&1, plate}))
+
+    records =
+      for {type, i} <- Enum.with_index(["minecraft:chicken", "minecraft:ravager"]),
+          {dx, j} <- Enum.with_index([-40, -9, -1.2, -0.7, 0.1, 0.5, 1.4, 9.6, 30]),
+          {dy, k} <- Enum.with_index([-3.0, 0.0, 1.0]) do
+        {:ok, body} = Valimc.Entity.Body.new(type)
+        body = %{body | mob: %{body.mob | no_ai: true}}
+        uuid = <<i::8, j::8, k::112>>
+        at = {ctx.x + 48.0 + dx, 64.0 + dy, ctx.z + 40.5}
+        Valimc.Entity.Store.body_record(body, uuid, at)
+      end
+
+    :ok = Region.drop_items(ctx.owner, records)
+    section = Valimc.TestRegion.section(ctx.owner)
+    entries = Map.values(section.entities.store.entries)
+    assert Enum.all?(entries, &Valimc.Entity.Store.native_entry?/1)
+
+    cells = fn low, high -> floor(low + 1.0e-5)..floor(high - 1.0e-5)//1 end
+
+    met =
+      for entry <- entries,
+          {{x0, y0, z0}, {x1, y1, z1}, :living} = Valimc.Blocks.Redstone.entity_box(entry),
+          Enum.any?(plates, fn {x, y, z} ->
+            x in cells.(x0, x1) and y in cells.(y0, y1) and z in cells.(z0, z1)
+          end),
+          do: [x0, y0, z0, x1, y1, z1]
+
+    assert length(met) in 5..(length(entries) - 5)
+    call = [{section.entities.store.native.ref, section.blocks.ref}]
+    assert [{count, packed}] = Valimc.Native.mobs_contacts(call)
+
+    found =
+      for <<x0::float, y0::float, z0::float, x1::float, y1::float, z1::float, 1 <- packed>>,
+        do: [x0, y0, z0, x1, y1, z1]
+
+    assert count == length(met)
+    assert_in_delta 0.0, distance(Enum.sort(found), Enum.sort(met)), 1.0e-6
+  end
+
+  defp distance(a, b) do
+    Enum.zip_reduce(Enum.concat(a), Enum.concat(b), 0.0, fn x, y, d -> max(d, abs(x - y)) end)
+  end
+
   test "a daylight detector reads the sky every twentieth tick; an adventurer cannot invert it",
        ctx do
     {x, y, z} = detector = {ctx.x + 60, 64, ctx.z + 60}

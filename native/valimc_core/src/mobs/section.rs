@@ -10,7 +10,7 @@
 //!
 //! Records at a cut follow `RegionStorage`'s rules: a record is written when
 //! it differs (by Elixir's `==`) from the one the last frame wrote, and may
-//! wait for the motion pass (at most a second) when only its travel fields
+//! wait for the motion pass (at most thirty seconds) when only its travel fields
 //! (`RegionStorage.travelled/1`: position, velocity, rotation, ground, the
 //! mob's motion and mind) or its tick counters (an age, an egg timer, hurt,
 //! fire and effect ticks, without crossing zero) changed, as an item's motion

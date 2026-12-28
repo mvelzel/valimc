@@ -1980,7 +1980,7 @@ defmodule Valimc.World.Section.Mobs do
     else
       _ ->
         items =
-          for {{_, :item}, ids} <- store.spatial.chunks,
+          for {_, ids} <- Valimc.Entity.Spatial.of_kind(store.spatial, :item),
               id <- ids,
               %{kind: :item, entity: e, stack: stack} = entry <- [store.entries[id]] do
             motion = Map.get(entry, :motion)

@@ -8,7 +8,7 @@ defmodule Valimc.World.Listening do
 
   A group runs this over all its sections, so sensors, shriekers and catalysts
   work across their borders. Nothing is heard past the group's edge, where no
-  listener can be: groups keep at least 25 chunks between their loaded ones.
+  listener can be: groups keep at least eight chunks between their loaded ones.
 
   Shriekers are the group's too, since a warning counts for every player near
   (`Valimc.Player.Warnings`). `ops` are the group's own ways into a section:

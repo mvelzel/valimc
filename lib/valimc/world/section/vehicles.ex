@@ -115,23 +115,31 @@ defmodule Valimc.World.Section.Vehicles do
 
   # The blocks of a chunk of the group as they were last published.
   defp published(state, chunk) do
-    if Grid.region_key(chunk) == state.key do
-      case Items.chunk_publication(state, chunk) do
-        :absent -> nil
-        handle -> handle
-      end
+    with %{publication: _} = section <- holder(state, chunk),
+         :absent <- Items.chunk_publication(section, chunk),
+         do: nil
+  end
+
+  # What of the group holds a chunk: this section, or what it knows of another.
+  defp holder(state, chunk) do
+    case Grid.region_key(chunk) do
+      key when key == state.key -> state
+      key -> state.siblings[key]
     end
   end
+
+  defp held(%{entities: %Store{} = store}), do: store
+  defp held(%{entities: %{store: store}}), do: store
 
   defp alone?(state, id, {x, y, z}, chunks) do
     near? = fn {ox, oy, oz} ->
       abs(ox - x) < @alone and abs(oy - y) < @alone and abs(oz - z) < @alone
     end
 
-    store = state.entities.store
-
     not Enum.any?(state.player_bodies, &near?.(&1.position)) and
       not Enum.any?(chunks, fn chunk ->
+        store = held(holder(state, chunk))
+
         Enum.any?([:mob, :object], fn kind ->
           Enum.any?(Spatial.ids(store.spatial, chunk, kind), fn other ->
             %{entity: e} = store.entries[other]

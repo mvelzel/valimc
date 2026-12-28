@@ -1,7 +1,7 @@
 defmodule Valimc.RegionizerTest do
   @moduledoc """
-  The regionizer (VMC-077j2): loaded sections within three sections of each
-  other share a group process, farther ones do not, and a group splits once
+  The regionizer (VMC-077j2): loaded sections beside each other share
+  a group process, others do not, and a group splits once
   enough of its sections unloaded and the rest fell apart.
   """
   use ExUnit.Case, async: true
@@ -45,28 +45,28 @@ defmodule Valimc.RegionizerTest do
   defp same(_, nil, _), do: false
   defp same(a, b, equal), do: a == b == equal
 
-  test "sections within three of each other share a group; farther ones do not", ctx do
+  test "sections beside each other share a group; farther ones do not", ctx do
     {:ok, _} = Valimc.TestWorld.owner(at(ctx.origin, 0))
+    {:ok, _} = Valimc.TestWorld.owner(at(ctx.origin, 1))
     {:ok, _} = Valimc.TestWorld.owner(at(ctx.origin, 3))
-    {:ok, _} = Valimc.TestWorld.owner(at(ctx.origin, 8))
     :ok = Regionizer.settle(:overworld)
-    assert same_group?(at(ctx.origin, 0), at(ctx.origin, 3))
-    assert separate?(at(ctx.origin, 0), at(ctx.origin, 8))
+    assert same_group?(at(ctx.origin, 0), at(ctx.origin, 1))
+    assert separate?(at(ctx.origin, 0), at(ctx.origin, 3))
 
     # A section between them brings both groups into one; their state comes along.
     stone = BlockRegistry.default_state("stone")
-    {x, z} = at(ctx.origin, 8)
+    {x, z} = at(ctx.origin, 3)
     position = {x * 128 + 3, 70, z * 128 + 3}
-    {:ok, owner} = Valimc.TestWorld.owner(at(ctx.origin, 8))
+    {:ok, owner} = Valimc.TestWorld.owner(at(ctx.origin, 3))
     {:ok, observed} = Region.observe_blocks(owner, [position])
     {:ok, _} = Region.set_blocks(owner, observed.fence, %{position => stone})
-    # Section 5 brings two groups into the largest, one after the other.
-    {:ok, _} = Valimc.TestWorld.owner(at(ctx.origin, 5))
+    # Section 2 brings two groups into the largest, one after the other.
+    {:ok, _} = Valimc.TestWorld.owner(at(ctx.origin, 2))
     :ok = Regionizer.settle(:overworld)
-    assert same_group?(at(ctx.origin, 0), at(ctx.origin, 8))
+    assert same_group?(at(ctx.origin, 0), at(ctx.origin, 3))
 
     assert Region.sections(group(at(ctx.origin, 0))) ==
-             Enum.sort(for dx <- [0, 3, 5, 8], do: at(ctx.origin, dx))
+             Enum.sort(for dx <- [0, 1, 2, 3], do: at(ctx.origin, dx))
 
     assert Valimc.TestBlocks.get(position) == stone
 
@@ -81,8 +81,8 @@ defmodule Valimc.RegionizerTest do
       region_unload_delay_ms: 0
     )
 
-    ends = [at(ctx.origin, 0), at(ctx.origin, 6)]
-    bridge = at(ctx.origin, 3)
+    ends = [at(ctx.origin, 0), at(ctx.origin, 2)]
+    bridge = at(ctx.origin, 1)
 
     # The ends stay wanted; the bridge until the group has formed.
     for key <- ends do
@@ -119,8 +119,8 @@ defmodule Valimc.RegionizerTest do
       region_unload_delay_ms: 0
     )
 
-    kept = for dx <- [0, 1, 2, 8], do: at(ctx.origin, dx)
-    [bridge, far] = [at(ctx.origin, 5), at(ctx.origin, 9)]
+    kept = for dx <- [0, 1, 2, 4], do: at(ctx.origin, dx)
+    [bridge, far] = [at(ctx.origin, 3), at(ctx.origin, 5)]
 
     for key <- kept ++ [bridge, far] do
       {:ok, owner} = Valimc.TestWorld.owner(key)
@@ -155,7 +155,7 @@ defmodule Valimc.RegionizerTest do
     end
 
     :ok = Regionizer.settle(:overworld)
-    assert separate?(at(ctx.origin, 0), at(ctx.origin, 8))
+    assert separate?(at(ctx.origin, 0), at(ctx.origin, 4))
     assert same_group?(at(ctx.origin, 0), at(ctx.origin, 2))
 
     # Every group the regionizer knows holds exactly what it says, nothing
@@ -179,8 +179,8 @@ defmodule Valimc.RegionizerTest do
       region_unload_delay_ms: 0
     )
 
-    ends = [at(ctx.origin, 0), at(ctx.origin, 6)]
-    bridge = at(ctx.origin, 3)
+    ends = [at(ctx.origin, 0), at(ctx.origin, 2)]
+    bridge = at(ctx.origin, 1)
 
     for key <- ends do
       {:ok, owner} = Valimc.TestWorld.owner(key)

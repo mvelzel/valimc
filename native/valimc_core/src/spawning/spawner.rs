@@ -110,7 +110,13 @@ struct Area {
     players: Vec<(usize, [f64; 2])>,
     /// The chunks someone stands in within eight chunks of one.
     stands: Vec<(i32, i32)>,
+    /// The crowds with a player within `FAR` of the area, by index.
+    crowds: Vec<usize>,
 }
+
+/// The farthest a player still makes a difference, in blocks: no category
+/// despawns farther out.
+const FAR: f64 = 128.0;
 
 impl Nearby {
     pub fn new(players: &[Player]) -> Nearby {
@@ -155,28 +161,48 @@ impl Nearby {
                 }
             })
             .collect();
+        for (i, crowd) in nearby.crowds.iter().enumerate() {
+            let chunk = |v: f64| v.floor() as i32 >> 4;
+            let (low, high) = (
+                crowd.low.map(|v| chunk(v - FAR)),
+                crowd.high.map(|v| chunk(v + FAR)),
+            );
+            for key in areas([low[0], low[2]], [high[0], high[2]]) {
+                nearby.areas.entry(key).or_default().crowds.push(i);
+            }
+        }
         nearby
     }
 
     /// The squared distance from `p` to the nearest player that is not a
-    /// spectator: a tick asks this for each try of each chunk.
+    /// spectator, infinite where all are farther than `FAR`: a tick asks this
+    /// for each try of each chunk.
     pub fn nearest(&self, p: [f64; 3]) -> Option<f64> {
+        if self.crowds.is_empty() {
+            return None;
+        }
+        let area = [p[0], p[2]].map(|v| v.floor() as i32 >> 7);
+        let Some(area) = self.areas.get(&(area[0], area[1])) else {
+            return Some(f64::INFINITY);
+        };
+        let crowds = || area.crowds.iter().map(|&i| &self.crowds[i]);
         // The likeliest cube first, so that most others are skipped unread.
-        let likely = self
-            .crowds
-            .iter()
-            .min_by(|a, b| a.at_least(p).total_cmp(&b.at_least(p)))?;
+        let likely = crowds().min_by(|a, b| a.at_least(p).total_cmp(&b.at_least(p)));
         let within = |crowd: &Crowd, best: f64| {
             let distances = crowd.players.iter().map(|&at| distance_sqr(at, p));
             distances.fold(best, |best, d| if d < best { d } else { best })
         };
-        let mut best = within(likely, f64::INFINITY);
-        for crowd in &self.crowds {
+        let mut best = likely.map_or(f64::INFINITY, |crowd| within(crowd, f64::INFINITY));
+        for crowd in crowds() {
             if crowd.at_least(p) < best {
                 best = within(crowd, best);
             }
         }
-        Some(best)
+        Some(if best > FAR * FAR {
+            f64::INFINITY
+        } else {
+            best
+        })
     }
 
     /// `near`.
@@ -899,7 +925,8 @@ mod tests {
                 let seen = players.iter().filter(|p| !p.spectator);
                 let all = seen
                     .map(|player| distance_sqr(player.pos, p))
-                    .min_by(f64::total_cmp);
+                    .min_by(f64::total_cmp)
+                    .map(|d| if d > FAR * FAR { f64::INFINITY } else { d });
                 assert_eq!(nearby.nearest(p), all);
             }
         }

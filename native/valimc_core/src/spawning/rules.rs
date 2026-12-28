@@ -602,7 +602,8 @@ impl World<'_> {
         .unwrap_or(false)
     }
 
-    /// The nearest player that is not a spectator, with its squared distance.
+    /// The squared distance to the nearest player that is not a spectator, as
+    /// `Nearby::nearest` tells it.
     pub fn nearest(&self, p: [f64; 3]) -> Option<f64> {
         self.nearby.nearest(p)
     }

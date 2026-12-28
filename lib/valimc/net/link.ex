@@ -9,7 +9,8 @@ defmodule Valimc.Net.Link do
 
   The connection stays the player's address. Play packets other than its own
   (keepalive, chunk acknowledgements, client information) go to the owner as
-  `{:player, uuid, {:inputs, [{id, payload}]}}`; every message that is not the
+  `{:player, uuid, {:inputs, [{id, payload}]}}`, one such message at a time
+  (`Valimc.Player.Inputs`); every message that is not the
   connection's own goes there too. The owner sends back
   `{:player_out, items}`: frames to write and view changes (the player's
   pose and teleport state, a view reset on respawn or travel), in order.
@@ -28,6 +29,7 @@ defmodule Valimc.Net.Link do
   alias Valimc.World.Outbox
   alias Valimc.World.ChestLidReplication
   alias Valimc.Entity.Observer
+  alias Valimc.Player.Inputs
 
   # What only the connection keeps; the session keeps the rest.
   @link_keys [
@@ -87,7 +89,15 @@ defmodule Valimc.Net.Link do
   @rows_age 5
   @input_mark 32
   @input_window 64
-  @shared_keys [:socket, :connection, :phase, :threshold, :teleport_pending, :chat_visibility]
+  @shared_keys [
+    :input_queue,
+    :socket,
+    :connection,
+    :phase,
+    :threshold,
+    :teleport_pending,
+    :chat_visibility
+  ]
   @player_keys [:pid, :uuid, :name, :entity_id, :x, :y, :z, :yaw, :pitch, :dimension]
 
   # Region events (`Valimc.World.publish/2`) a session acts on too.
@@ -306,7 +316,15 @@ defmodule Valimc.Net.Link do
   def flush_inputs(state) do
     case Process.delete(@batch) do
       nil -> :ok
-      inputs -> send(state.owner, {:player, state.player.uuid, {:inputs, Enum.reverse(inputs)}})
+      inputs -> add_inputs(state, Enum.reverse(inputs))
+    end
+  end
+
+  # One such message waits at the owner at a time; the rest is held for it.
+  defp add_inputs(state, inputs) do
+    case Inputs.add(state.input_queue, state.inputs, inputs) do
+      {:send, inputs} -> send(state.owner, {:player, state.player.uuid, {:inputs, inputs}})
+      :held -> :ok
     end
   end
 

@@ -57,7 +57,7 @@ defmodule Valimc.Player.Host do
   alias Valimc.Data.Grid
   require Logger
   alias Valimc.Player.State, as: PlayerState
-  alias Valimc.Player.{Advancements, Noise, PlayerList, Statistics, Storage}
+  alias Valimc.Player.{Advancements, Inputs, Noise, PlayerList, Statistics, Storage}
   alias Valimc.Protocol.Codec
   alias Valimc.World.{GameEvents, Outbox, PlayerTracker}
 
@@ -616,6 +616,7 @@ defmodule Valimc.Player.Host do
   # takes it once it is durable.
   defp leave(state, uuid, session, reply, final) do
     Valimc.World.Waypoints.drop(session.connection)
+    Inputs.forget(session.input_queue)
 
     storage =
       with true <- final,

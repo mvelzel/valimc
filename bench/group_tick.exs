@@ -7,7 +7,8 @@
 #   MIX_ENV=bench mix run --no-start bench/group_tick.exs WORLD [TICKS]
 #
 # `CALLS=1` samples the group's stack instead: the time in each function;
-# `CALLS=memory` weighs a sample by how much the group's heap grew.
+# `CALLS=memory` weighs a sample by how much the group's heap grew,
+# `CALLS=reductions` by the work of the VM; `SAMPLES=FILE` keeps the samples.
 # `LOOK=FILE` first hands the group's state to the function FILE evaluates to.
 Code.require_file("test/support/client.ex")
 Code.require_file("stack_sampler.exs", __DIR__)
@@ -137,14 +138,27 @@ if look = System.get_env("LOOK") do
 end
 
 if System.get_env("CALLS") do
-  memory = System.get_env("CALLS") == "memory"
-  by = if memory, do: :garbage_collection_info, else: :status
+  by =
+    case System.get_env("CALLS") do
+      "memory" -> :garbage_collection_info
+      "reductions" -> :reductions
+      _ -> :status
+    end
+
   run = fn -> Bench.GroupTick.ticks(owner, ticks) end
   {samples, stacks} = Bench.StackSampler.during(elem(owner, 0), by, run)
   ms = Enum.sum(samples) / length(samples) / 1000
   :io.format("tick ~.2f ms, ~p samples~n", [ms, length(stacks)])
   weight = Bench.StackSampler.weight(stacks) / ticks
-  {of, unit} = if memory, do: {weight / 1024, "KiB"}, else: {weight / 1.0e6, "ms"}
+
+  {of, unit} =
+    case by do
+      :garbage_collection_info -> {weight / 1024, "KiB"}
+      :reductions -> {weight / 1.0e3, "k reductions"}
+      :status -> {weight / 1.0e6, "ms"}
+    end
+
+  if path = System.get_env("SAMPLES"), do: File.write!(path, :erlang.term_to_binary(stacks))
   rows = String.to_integer(System.get_env("ROWS", "90"))
   Bench.StackSampler.print(stacks, of, unit, rows)
 else

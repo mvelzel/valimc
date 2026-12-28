@@ -21,7 +21,7 @@ config :valimc,
   # A region without tickets and work in flight saves and unloads after this long.
   region_unload_delay_ms: 10_000,
   # A group cuts its sections' changes into one log record this often (VMC-077f/j).
-  region_commit_ms: 50,
+  region_commit_ms: 500,
   # Proto chunks a dimension's generation keeps in memory (VMC-077q, about
   # 200 KB each in the overworld); past it, untouched terrain is dropped and
   # other proto chunks spill to a scratch file.

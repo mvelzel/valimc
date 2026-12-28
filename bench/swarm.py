@@ -25,6 +25,8 @@ in `bench/results/swarm/`, so `again` needs nothing else. Nothing here names a w
 """
 import argparse, ctypes, datetime, gzip, hashlib, json, os, pathlib, platform, re, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
 
+import rusage
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESULTS = ROOT / 'bench/results/swarm'
 TARGET = ROOT / 'native/target/swarm'
@@ -291,9 +293,11 @@ class Rcon:
 
 
 def used(pid):
-    """CPU seconds and MiB in memory of a process and all below it."""
-    mine = processes(pid).values()
-    return sum(row[1] for row in mine), sum(row[2] for row in mine) / 1024
+    """CPU seconds, MiB in memory and millions of instructions (on a Mac) of a process and all below it."""
+    mine = processes(pid)
+    instructions = sum((rusage.used(each) or (0, 0))[0] for each in mine)
+    memory = sum(rusage.footprint(each) or row[2] for each, row in mine.items())
+    return sum(row[1] for row in mine.values()), memory / 1024, instructions
 
 
 def host_seconds():
@@ -469,6 +473,8 @@ def play(work, kind, target, options):
                 # What ran beside the measurement and took its processors.
                 'cores_used_by_others': round((others - ours) / wall, 2),
                 'memory_mib': round(end[1][1]),
+                # Unlike time they do not depend on which cores the server got, or their clock.
+                'instructions_per_s_m': round((end[1][2] - begin[1][2]) / wall),
                 'said': samples,
             },
             'load_average': os.getloadavg(),
@@ -602,13 +608,14 @@ def keeps_up(whole):
 
 
 def curve(rows):
-    print(f"\n{'':22}{'players':>8}{'twenty ticks':>14}{'answer p50/p99':>18}{'cores':>7}{'MiB':>7}")
+    print(f"\n{'':22}{'players':>8}{'twenty ticks':>14}{'answer p50/p99':>18}{'cores':>7}{'G instr/s':>11}{'MiB':>7}")
     for whole in rows:
         clients, server = whole['result']['clients'], whole['result']['server']
         answer, second = clients['answer'] or {}, clients['twenty_ticks'] or {}
         print(f"{whole['target']['kind'] + ' ' + whole['workload']['name']:22}{whole['workload']['players']:>8}"
               f"{second.get('p50_ms', 0):>11.0f} ms{answer.get('p50_ms', 0):>10.0f} / {answer.get('p99_ms', 0):<5.0f}"
-              f"{server['cores_used']:>7}{server['memory_mib']:>7}{'' if keeps_up(whole) else '  behind'}")
+              f"{server['cores_used']:>7}{server.get('instructions_per_s_m', 0) / 1000:>11.1f}"
+              f"{server['memory_mib']:>7}{'' if keeps_up(whole) else '  behind'}")
 
 
 def show(path):
@@ -622,7 +629,8 @@ def show(path):
                        ('swing seen by others', 'swing_seen'), ('ping', 'ping'), ('twenty ticks', 'twenty_ticks')]:
         print(f'  {label:26} {times(key)} ms (p50 / p99 / max)')
     print(f"  cores {server['cores_used']} (clients {server['cores_used_by_clients']}, "
-          f"others {server.get('cores_used_by_others', '?')}), {server['memory_mib']} MiB, "
+          f"others {server.get('cores_used_by_others', '?')}), "
+          f"{server.get('instructions_per_s_m', 0) / 1000:.1f} G instructions a second, {server['memory_mib']} MiB, "
           f"{clients['bytes'] / 1e6:.0f} MB received, {clients['corrections']} corrections, {clients['deaths']} deaths, "
           f"{clients['held_share']:.1%} of the time without terrain, {clients['late_client_ticks']} late client ticks")
     if partial := clients.get('partial_views'):

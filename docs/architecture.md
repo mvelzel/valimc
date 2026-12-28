@@ -52,9 +52,10 @@ implements, and the kernel reads the world through `Physics.Cells`, which
 | Log and checkpoints | Log stripes (`Storage.Log`) and checkpoint tasks |
 | Profiling | One bounded observer behind a local LiveView endpoint ([profiling](profiling.md)) |
 
-Ingress is bounded by `active: :once`, a window of packets waiting at the group, rate
-windows, frame caps per phase, a heap limit and a look at every connection's mailbox twice
-a second (`Player.Backlog`); an overloaded connection is shut down and still saves. Caps live in
+Ingress is bounded by `active: :once`, a window of packets waiting at the group (in one
+message a player, which takes along what came since: `Player.Inputs`), rate windows,
+frame caps per phase, a heap limit and a look at every connection's mailbox twice a second
+(`Player.Backlog`); an overloaded connection is shut down and still saves. Caps live in
 `config/config.exs`. Supervision is five domain supervisors under a `rest_for_one`
 root: infrastructure, storage, world, players, network.
 
@@ -101,8 +102,8 @@ A group that crashes takes its sections down and disconnects its players; sectio
 again from the log.
 
 The regionizer applies Folia's rule at section size: a loaded section joins every group
-with a loaded section within three sections, so separate groups keep their loaded chunks
-at least 25 chunks apart. It only decides; groups move sections at tick boundaries, one
+with a loaded section beside it, so separate groups keep their loaded chunks at least
+nine chunks (129 blocks) apart, farther than anything in one reaches. It only decides; groups move sections at tick boundaries, one
 change at a time, and a group retires only when the regionizer's record of it is empty.
 
 Sections and players move between groups in one transfer: adopt, held, release. The
@@ -120,7 +121,7 @@ the group that received it.
   observations for placement, mining and commands carry section revisions.
 - **One log.** Every owner commits to one striped write-ahead log (`Storage.Log`), a group
   all its sections and players as one record. Owners adopt, publish and answer at once
-  and cut a frame every 50 ms, holding only the records that changed, named as they
+  and cut a frame every half second, holding only the records that changed, named as they
   change. A crash loses at most the last frames, never half of an interaction.
 - **Checkpoints.** A task folds a section's frames into its file and tells the log what
   is covered. The simulation never waits for the disk; a load reads the checkpoint and
@@ -135,7 +136,7 @@ the group that received it.
   clears its intent only on that durable receipt. Never fabricate recovery evidence or
   roll back one side.
 
-Mob and item motion reaches a frame at most once a second; tick counters go with
+Mob and item motion reaches a frame at most every thirty seconds; tick counters go with
 checkpoints, at the latest after five minutes. Entity records carry a uuid, never a
 network id. A player's file is the checkpoint of its own keyed records (`Player.State`).
 Worlds stored before the shared log are refused with an error. Vanilla worlds are
@@ -213,8 +214,8 @@ chunks its tickets want. The scheduler owns every chunk's status, its proto chun
 native cell and the structure starts, and starts jobs in the order of
 `Worldgen.Frontier`: urgent chunks, then the nearest to a player and ahead of them.
 Terrain holds its chunk, a decoration its 3×3; conflicting decorations run one after
-the other. Full chunks reach a group in deliveries with credit (at most two
-unacknowledged), and the scheduler forgets a chunk once its frame is durable. Until then
+the other. Full chunks reach a group in deliveries with credit (one
+unacknowledged at a time), and the scheduler forgets a chunk once its frame is durable. Until then
 it reads as absent.
 
 Proto chunks are not durable: a graceful stop snapshots them, a crash generates again.
