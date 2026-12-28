@@ -383,4 +383,23 @@ defmodule Valimc.PlayerLandingConnectionTest do
         "dirt" and state(pid).player.y == 64.0
     end)
   end
+
+  test "brittle ice cracks under a player that stands on it, and breaks", ctx do
+    {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
+    ice = &Valimc.Data.Blocks.state("brittle_ice", %{"age" => &1})
+    :ok = Valimc.TestBlocks.set({x, 63, z}, ice.("0"))
+    seed(ctx, y: 64.0)
+    {client, pid} = login(ctx)
+
+    stood = fn states ->
+      wait(fn ->
+        move(client, pid, 64.0, 1)
+        Valimc.TestBlocks.get({x, 63, z}) in states
+      end)
+    end
+
+    stood.([ice.("1")])
+    # It melts away in the end, with what a broken block tells.
+    stood.([0])
+  end
 end
