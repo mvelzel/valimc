@@ -106,6 +106,7 @@ defmodule Valimc.Application do
         # Region topic => subscribed connections (duplicate keys).
         {Registry, keys: :duplicate, name: Valimc.VisibilityRegistry},
         {Valimc.World.Directory, []},
+        Valimc.World.LoadTurns,
         # One generation scheduler per generated dimension (VMC-077n), stopped
         # after the regions that persist its chunks.
         {Registry, keys: :unique, name: Valimc.Worldgen.Schedulers},

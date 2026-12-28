@@ -46,6 +46,7 @@ defmodule Valimc.World.Region do
     Hearts,
     GameTick,
     GroupHeap,
+    LoadTurns,
     Listening,
     MobTurns,
     Outbox,
@@ -1142,7 +1143,7 @@ defmodule Valimc.World.Region do
   end
 
   defp heap(%{players: players, heap_limit: limit} = state) do
-    words = if players != %{}, do: Valimc.config(:region_min_heap_words)
+    words = GroupHeap.words(map_size(players), Valimc.config(:region_min_heap_words))
 
     case GroupHeap.follow(limit, words) do
       ^limit -> state
@@ -1227,7 +1228,8 @@ defmodule Valimc.World.Region do
 
   defp owner_continue({:load, key, token}, state) do
     started = System.monotonic_time(:microsecond)
-    resource = state.dimension |> RegionData.load(key) |> Valimc.World.LightHalo.hello()
+    resource = LoadTurns.take(fn -> RegionData.load(state.dimension, key) end)
+    resource = Valimc.World.LightHalo.hello(resource)
     Valimc.Data.Metrics.add(:region_loads)
 
     Valimc.Data.Metrics.add(

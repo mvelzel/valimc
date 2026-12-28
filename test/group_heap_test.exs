@@ -53,11 +53,23 @@ defmodule Valimc.GroupHeapTest do
 
     Task.async(fn ->
       before = sizes.()
-      assert GroupHeap.follow(false, @words) == @words
-      assert sizes.()[:min_heap_size] >= @words
-      assert GroupHeap.follow(@words, nil) == false
+      last = GroupHeap.follow(false, @words)
+      assert sizes.()[:min_heap_size] in @words..(2 * @words)
+      last = GroupHeap.follow(last, 4 * @words)
+      assert sizes.()[:min_heap_size] >= 4 * @words
+      assert GroupHeap.follow(last, nil) == false
       assert Enum.sort(sizes.()) == Enum.sort(before)
     end)
     |> Task.await()
+  end
+
+  test "each player has its share of the heap, up to a most" do
+    assert GroupHeap.words(0, 8_000_000) == nil
+    assert GroupHeap.words(3, nil) == nil
+
+    assert for(n <- [1, 2, 3, 4, 5, 200], do: GroupHeap.words(n, 8_000_000)) ==
+             for(n <- [1, 2, 4, 4, 8, 8], do: n * 1_000_000)
+
+    assert GroupHeap.words(200, 6_000_000) == 6_000_000
   end
 end
