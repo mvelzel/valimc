@@ -79,6 +79,7 @@ mod raid_world;
 mod redstone_parity;
 mod region;
 mod rules;
+mod share;
 mod snapshot;
 mod spawn;
 mod spawn_world;

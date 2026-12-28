@@ -10,40 +10,15 @@
 
 use crate::mob_section::MobSectionRes;
 use crate::mob_tick::{MobWorldRes, Turned, Turns};
+use crate::share::Helpers;
 use rustler::{Env, NifResult, ResourceArc, Term};
 use std::collections::BinaryHeap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
 /// The mobs whose turns are worth another thread: some 10 µs each, and a
 /// thread costs about 30.
 const WORTH: usize = 12;
-
-/// The threads that help now, over all groups.
-static HELPING: AtomicUsize = AtomicUsize::new(0);
-
-/// Threads that may help, given back as this drops.
-struct Helpers(usize);
-
-impl Helpers {
-    /// As many of `wanted` as the machine has cores left for, half of all at
-    /// most: more hardly make the longest chain shorter, and take the cores of
-    /// all else.
-    fn ask(wanted: usize) -> Helpers {
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let wanted = wanted.min(cores / 2);
-        let free = |helping: usize| wanted.min((cores - 1).saturating_sub(helping));
-        let before = HELPING.update(Ordering::AcqRel, Ordering::Acquire, |n| n + free(n));
-        Helpers(free(before))
-    }
-}
-
-impl Drop for Helpers {
-    fn drop(&mut self) {
-        HELPING.fetch_sub(self.0, Ordering::AcqRel);
-    }
-}
 
 /// Whether the turns of two sections may touch the same mobs.
 fn close(a: (i32, i32), b: (i32, i32)) -> bool {
@@ -216,6 +191,7 @@ fn mob_sections_tick<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn order(threads: usize) -> Vec<usize> {
         let mut sections: Vec<_> = (0..12)
@@ -268,14 +244,5 @@ mod tests {
             }));
             assert_eq!(last.into_inner(), 1);
         }
-    }
-
-    #[test]
-    fn no_more_threads_help_than_there_are_cores() {
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let (a, b) = (Helpers::ask(1000), Helpers::ask(1000));
-        assert!(a.0 + b.0 < cores);
-        drop((a, b));
-        assert_eq!(Helpers::ask(1).0, 1.min(cores / 2));
     }
 }

@@ -99,6 +99,9 @@ defmodule Valimc.NaturalSpawningTest do
       rest: fn -> [] end,
       game_time: tick
     }
+    |> Map.merge(
+      for(shared when shared != nil <- [Process.get(:shared)], into: %{}, do: {:shared, shared})
+    )
   end
 
   # A tick's plan, applied in the owners.
@@ -160,6 +163,47 @@ defmodule Valimc.NaturalSpawningTest do
     assert Enum.all?(mobs(owner), fn {_, {mx, my, mz}} ->
              (mx - x) ** 2 + (my - y) ** 2 + (mz - z) ** 2 > 576
            end)
+  end
+
+  test "the caps hold too where several threads try the chunks", %{
+    owners: [{a_key, a}, {b_key, b}]
+  } do
+    {ax, ay, az} = centre(a_key, 64, 64)
+    {bx, by, bz} = centre(b_key, 64, 64)
+    players = [{ax, ay, az, false, false}, {bx, by, bz, false, false}]
+    Process.put(:shared, 1)
+    run([a, b], players, 400)
+    assert monsters_near(mobs(a), {ax, ay, az}) in 66..77
+    assert monsters_near(mobs(b), {bx, by, bz}) in 66..77
+
+    # No two of what spawned stand in one another.
+    boxes =
+      for owner <- [a, b],
+          {_, %{kind: :mob, body: body, entity: e}} <-
+            Valimc.TestRegion.section(owner).entities.store.entries,
+          Body.riding(body) == {[], nil},
+          do: Body.box(body, {e.x, e.y, e.z})
+
+    assert length(boxes) > 100
+
+    for {box, i} <- Enum.with_index(boxes),
+        other <- Enum.drop(boxes, i + 1),
+        do: refute(Valimc.Data.Box.intersects?(box, other))
+  end
+
+  test "the threads that try the chunks make no difference", %{owners: [{key, owner} | _]} do
+    {x, y, z} = centre(key, 64, 64)
+    Process.put(:shared, 1)
+    group = group([owner], [{x, y, z, false, false}], @night, Spawning.new(), 1)
+
+    places = fn {_, plan, _} ->
+      for {key, {records, _, _}} <- plan, r <- records, do: {key, r.type, r.x, r.y, r.z}
+    end
+
+    ticks = fn -> for n <- 1..60, do: places.(Spawning.plan(put_in(group.spawning.random, n))) end
+    first = ticks.()
+    assert List.flatten(first) != []
+    assert first == ticks.()
   end
 
   test "at noon nothing spawns on a lit sky platform, only in its shadow", %{

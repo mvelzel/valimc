@@ -892,6 +892,15 @@ impl MobSection {
         &self.census
     }
 
+    /// How many mobs the next census counts again.
+    pub fn changed(&self) -> usize {
+        if self.census.stale {
+            self.slots.len()
+        } else {
+            self.census.dirty.len()
+        }
+    }
+
     /// The most noted ids the census keeps before it forgets them for a
     /// rebuild (a section whose spawning does not run keeps none).
     fn note_limit(&self) -> usize {

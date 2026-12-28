@@ -19,11 +19,12 @@
 use crate::mob_section::{self as ms, MobSectionRes};
 use crate::mob_tick::{MobWorldRes, WorldState};
 use crate::region::Region;
+use crate::share::{Helpers, share};
 use crate::spawn::{self, Environment, Out, SPAWN};
 use rustler::{Atom, Env, NifMap, NifResult, ResourceArc, Term};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashSet};
-use std::sync::{MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use valimc_core::column::{Column, ColumnStore, HEIGHT, MIN_Y};
 use valimc_core::flags::BlockFlags;
 use valimc_core::hash::CellMap;
@@ -43,7 +44,7 @@ use valimc_core::spawning::facts::{Category, Facts};
 use valimc_core::spawning::level::{Level, WORLD_SURFACE};
 use valimc_core::spawning::reinforce;
 use valimc_core::spawning::rules::{Player, World, overlaps};
-use valimc_core::spawning::spawner::{self, Charges, Despawn, Drawn, SpawnState, Tick};
+use valimc_core::spawning::spawner::{self, Charges, Despawn, Drawn, SpawnState, Spawned, Tick};
 use valimc_core::spawning::structures::{Area, Areas, Kept};
 use valimc_core::spawning::trial_spawner;
 use valimc_core::worldgen::random::Random;
@@ -264,15 +265,34 @@ pub(crate) type Lock<'r> = OnceCell<MutexGuard<'r, ColumnStore>>;
 /// same column, a pack the ones beside it.
 pub(crate) struct Stores<'g, 'r> {
     index: CellMap<(i32, i32), usize>,
-    regions: Vec<&'r Region>,
     absent: Vec<u64>,
-    locks: &'g [Lock<'r>],
+    blocks: Blocks<'g, 'r>,
     flags: &'g BlockFlags,
     zoom_seed: i64,
     plains: u16,
     last: Cell<Option<((i32, i32), usize)>>,
     column: Cell<Option<Chunk<'g>>>,
     biome: Cell<Option<([i32; 3], u16)>>,
+}
+
+/// The stores of a group's sections, in their order.
+enum Blocks<'g, 'r> {
+    /// Each locked when it is first read.
+    Lazy(Vec<&'r Region>, &'g [Lock<'r>]),
+    /// Locked by who lends them.
+    Lent(Vec<&'g ColumnStore>),
+}
+
+impl<'g> Blocks<'g, '_> {
+    fn of(&self, i: usize) -> &'g ColumnStore {
+        match self {
+            Blocks::Lazy(regions, locks) => locks[i].get_or_init(|| {
+                let store = regions[i].store.lock();
+                store.unwrap_or_else(PoisonError::into_inner)
+            }),
+            Blocks::Lent(stores) => stores[i],
+        }
+    }
 }
 
 impl<'g, 'r> Stores<'g, 'r> {
@@ -285,15 +305,34 @@ impl<'g, 'r> Stores<'g, 'r> {
         zoom_seed: i64,
         plains: u16,
     ) -> Self {
+        let regions = sections.iter().map(|(_, s)| &*s.region).collect();
+        let chunks = sections.iter().map(|(k, s)| (*k, s.absent));
+        Stores::over(
+            chunks,
+            Blocks::Lazy(regions, locks),
+            flags,
+            zoom_seed,
+            plains,
+        )
+    }
+
+    /// `blocks`, the stores of sections with `chunks`, each its key and the
+    /// chunks it lacks.
+    fn over(
+        chunks: impl Iterator<Item = ((i32, i32), u64)> + Clone,
+        blocks: Blocks<'g, 'r>,
+        flags: &'g BlockFlags,
+        zoom_seed: i64,
+        plains: u16,
+    ) -> Self {
         Stores {
-            index: sections
-                .iter()
+            index: chunks
+                .clone()
                 .enumerate()
-                .map(|(i, (k, _))| (*k, i))
+                .map(|(i, (k, _))| (k, i))
                 .collect(),
-            regions: sections.iter().map(|(_, s)| &*s.region).collect(),
-            absent: sections.iter().map(|(_, s)| s.absent).collect(),
-            locks,
+            absent: chunks.map(|(_, absent)| absent).collect(),
+            blocks,
             flags,
             zoom_seed,
             plains,
@@ -338,9 +377,7 @@ impl<'g, 'r> Stores<'g, 'r> {
         if self.absent[i] & bit(at) != 0 {
             return None;
         }
-        let region = self.regions[i];
-        let store: &'g ColumnStore = self.locks[i]
-            .get_or_init(|| region.store.lock().unwrap_or_else(PoisonError::into_inner));
+        let store = self.blocks.of(i);
         let c = Chunk {
             at,
             store,
@@ -441,6 +478,8 @@ struct Request {
     /// The spawner minecarts in simulated chunks, by their cell, each with
     /// its running countdown (`delay`).
     carts: Vec<PushedSpawner>,
+    /// From this many chunks on, several threads try them.
+    shared: usize,
 }
 
 /// The tick's spawns, the mobs it discards and those whose idle time
@@ -534,6 +573,101 @@ fn reach(rules: &Rules) -> f64 {
 /// A player as its owner sends it: `{x, y, z, spectator, creative}`.
 type PlayerTerm = (f64, f64, f64, bool, bool);
 
+/// The changed mobs worth another thread.
+const COUNTED: usize = 1000;
+
+/// Counts what changed in the sections, on several threads where that is much:
+/// the mobs that call others, in order, by their section's place.
+fn censuses(
+    rules: &Rules,
+    facts: &Facts,
+    guards: &mut [Option<MutexGuard<ms::Inner>>],
+) -> Vec<(usize, Vec<i32>)> {
+    let sections: Vec<_> = guards
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(at, guard)| Some((at, Mutex::new(&mut guard.as_mut()?.section))))
+        .collect();
+    let changed = |s: &Mutex<&mut MobSection>| s.lock().map_or(0, |s| s.changed());
+    let changed: usize = sections.iter().map(|(_, s)| changed(s)).sum();
+    let helpers = Helpers::ask(changed / COUNTED);
+    let calling = share(helpers.0, sections.len(), |next| {
+        let mut all = Vec::new();
+        while let Some(i) = next() {
+            let (at, section) = &sections[i];
+            let calling = RefCell::new(Vec::new());
+            let mut section = section.lock().unwrap_or_else(PoisonError::into_inner);
+            section.census(|id, slot, before| {
+                if !slot.mob.body.mob.calls.is_empty() {
+                    calling.borrow_mut().push(id);
+                }
+                count(rules, facts, slot, before)
+            });
+            let mut calling = calling.into_inner();
+            if !calling.is_empty() {
+                calling.sort_unstable();
+                all.push((*at, calling));
+            }
+        }
+        all
+    });
+    let mut calling = calling.concat();
+    calling.sort_unstable();
+    calling
+}
+
+/// What the tries of a tick read of a section, on any thread.
+struct Part<'a> {
+    key: (i32, i32),
+    simulated: u64,
+    absent: u64,
+    bodies: &'a [Aabb],
+    areas: &'a Areas,
+    mobs: Option<&'a MobSection>,
+}
+
+/// Whether `b` overlaps one of the bodies `parts` keep: the owners' living
+/// entities and the native mobs.
+fn meets(parts: &[Part], level: &Stores, b: &Aabb) -> bool {
+    let rules = ms::rules().ok();
+    let r = rules.as_ref().map_or(0.0, |rules| reach(rules));
+    let [x0, _, z0, x1, _, z1] = b.to_array();
+    let chunk = |x: f64, z: f64| ((x.floor() as i32) >> 4, (z.floor() as i32) >> 4);
+    let (c0, c1) = (chunk(x0 - r, z0 - r), chunk(x1 + r, z1 + r));
+    let (k0, k1) = (key_of(c0), key_of(c1));
+    for kx in k0.0..=k1.0 {
+        for kz in k0.1..=k1.1 {
+            let Some(i) = level.index.get(&(kx, kz)).copied() else {
+                continue;
+            };
+            if parts[i].bodies.iter().any(|o| overlaps(b, o)) {
+                return true;
+            }
+            let (Some(section), Some(rules)) = (parts[i].mobs, &rules) else {
+                continue;
+            };
+            let chunks = (c0.0..=c1.0).flat_map(|cx| (c0.1..=c1.1).map(move |cz| (cx, cz)));
+            for id in section.in_chunks(chunks.filter(|&c| key_of(c) == (kx, kz))) {
+                let Some(slot) = section.get(id) else {
+                    continue;
+                };
+                let kind = section.census_read().get(id).map(|c| c.kind as usize);
+                let Some(ty) = kind.and_then(|k| rules.facts.entities.types.get(k)) else {
+                    continue;
+                };
+                let [x, y, z] = slot.mob.position;
+                let half = ty.width / 2.0;
+                let (low, high) = ([x - half, y, z - half], [x + half, y + ty.height, z + half]);
+                let body = [low[0], low[1], low[2], high[0], high[1], high[2]];
+                if overlaps(b, &Aabb::from_array(body)) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// `run` over the group's resident inputs as a spawn reads them: the facts,
 /// the sections, their native mobs, the level and the world made of them, and
 /// the zombies that call others. A call `run` leaves waits for the next.
@@ -545,7 +679,7 @@ fn resident<T>(
     run: impl FnOnce(
         &'static Facts,
         &[((i32, i32), &Section)],
-        &[Option<MutexGuard<ms::Inner>>],
+        &[Part],
         &Stores,
         &World,
         &mut After,
@@ -576,41 +710,23 @@ fn resident<T>(
     // hurt mob was changed, so the census meets it.
     let mut calls: Vec<Caller> = Vec::new();
     if let Some(rules) = &rules {
-        for (at, guard) in guards.iter_mut().enumerate() {
-            let Some(guard) = guard else { continue };
-            let calling = RefCell::new(Vec::new());
-            guard.section.census(|id, slot, before| {
-                if !slot.mob.body.mob.calls.is_empty() {
-                    calling.borrow_mut().push(id);
-                }
-                count(rules, facts, slot, before)
-            });
-            let mut calling = calling.into_inner();
-            calling.sort_unstable();
-            calls.extend(
-                calling
-                    .into_iter()
-                    .filter_map(|id| Caller::take(rules, &mut guard.section, at, id)),
-            );
+        for (at, calling) in censuses(rules, facts, &mut guards) {
+            let Some(guard) = guards[at].as_mut() else {
+                continue;
+            };
+            let section = &mut guard.section;
+            let calling = calling.into_iter();
+            calls.extend(calling.filter_map(|id| Caller::take(rules, section, at, id)));
         }
     }
     let locks: Vec<Lock> = sections.iter().map(|_| OnceCell::new()).collect();
-    let level = Stores {
-        index: sections
-            .iter()
-            .enumerate()
-            .map(|(i, (k, _))| (*k, i))
-            .collect(),
-        regions: sections.iter().map(|(_, s)| &*s.region).collect(),
-        absent: sections.iter().map(|(_, s)| s.absent).collect(),
-        locks: &locks,
+    let level = Stores::of(
+        &sections,
+        &locks,
         flags,
-        zoom_seed: environment.zoom_seed,
-        plains: facts.plains,
-        last: Cell::new(None),
-        column: Cell::new(None),
-        biome: Cell::new(None),
-    };
+        environment.zoom_seed,
+        facts.plains,
+    );
     let players: Vec<Player> = players
         .iter()
         .map(|&(x, y, z, spectator, creative)| Player {
@@ -626,61 +742,19 @@ fn resident<T>(
             Aabb::from_array([x - 0.3, y, z - 0.3, x + 0.3, y + 1.8, z + 0.3])
         })
         .collect();
-    // The bodies kept here: the owners' living entities, the native mobs.
-    let resident_bodies = |b: &Aabb| -> bool {
-        let r = rules.as_ref().map_or(0.0, reach);
-        let [x0, _, z0, x1, _, z1] = b.to_array();
-        let c0 = (
-            ((x0 - r).floor() as i32) >> 4,
-            ((z0 - r).floor() as i32) >> 4,
-        );
-        let c1 = (
-            ((x1 + r).floor() as i32) >> 4,
-            ((z1 + r).floor() as i32) >> 4,
-        );
-        let (k0, k1) = (key_of(c0), key_of(c1));
-        for kx in k0.0..=k1.0 {
-            for kz in k0.1..=k1.1 {
-                let Some(i) = level.index.get(&(kx, kz)).copied() else {
-                    continue;
-                };
-                if sections[i].1.bodies.iter().any(|o| overlaps(b, o)) {
-                    return true;
-                }
-                let (Some(guard), Some(rules)) = (&guards[i], &rules) else {
-                    continue;
-                };
-                let section = &guard.section;
-                let chunks = (c0.0..=c1.0).flat_map(|cx| (c0.1..=c1.1).map(move |cz| (cx, cz)));
-                for id in section.in_chunks(chunks.filter(|&c| key_of(c) == (kx, kz))) {
-                    let Some(slot) = section.get(id) else {
-                        continue;
-                    };
-                    let Some(ty) = section
-                        .census_read()
-                        .get(id)
-                        .and_then(|c| rules.facts.entities.types.get(c.kind as usize))
-                    else {
-                        continue;
-                    };
-                    let [x, y, z] = slot.mob.position;
-                    let half = ty.width / 2.0;
-                    let body = Aabb::from_array([
-                        x - half,
-                        y,
-                        z - half,
-                        x + half,
-                        y + ty.height,
-                        z + half,
-                    ]);
-                    if overlaps(b, &body) {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
-    };
+    let parts: Vec<Part> = sections
+        .iter()
+        .zip(&guards)
+        .map(|((key, s), guard)| Part {
+            key: *key,
+            simulated: s.simulated,
+            absent: s.absent,
+            bodies: &s.bodies,
+            areas: &s.areas,
+            mobs: guard.as_ref().map(|g| &g.section),
+        })
+        .collect();
+    let resident_bodies = |b: &Aabb| meets(&parts, &level, b);
     let world = spawn::world(
         &level,
         environment,
@@ -692,7 +766,7 @@ fn resident<T>(
         calls,
         met: Vec::new(),
     };
-    let result = run(facts, &sections, &guards, &level, &world, &mut after);
+    let result = run(facts, &sections, &parts, &level, &world, &mut after);
     for caller in after.calls {
         if let Some(guard) = guards[caller.section].as_mut() {
             caller.settle(&mut guard.section);
@@ -714,17 +788,155 @@ fn natural(env: Env, world: &MobWorldRes, request: Request) -> Result<Natural, S
         world,
         &request.environment,
         &request.players,
-        |facts, sections, guards, level, world, after| {
-            spawns(&request, facts, sections, guards, level, world, after)
+        |facts, sections, parts, level, world, after| {
+            spawns(&request, facts, sections, parts, level, world, after)
         },
     )
+}
+
+/// The charges of the mobs `parts` keep.
+fn charges(parts: &[Part], level: &Stores, world: &World) -> Charges {
+    let charged = &world.facts.charged;
+    let mut out = Charges::new();
+    for section in parts.iter().filter_map(|p| p.mobs) {
+        let mut ids: Vec<(i32, u16)> = section
+            .census_read()
+            .entries()
+            .filter(|(_, c)| c.category.is_some() && charged.contains(&c.kind))
+            .map(|(id, c)| (id, c.kind))
+            .collect();
+        ids.sort_unstable();
+        for (id, kind) in ids {
+            let Some(slot) = section.get(id) else {
+                continue;
+            };
+            let at = slot.mob.position.map(|v| v.floor() as i32);
+            if !level.holds((at[0] >> 4, at[2] >> 4)) {
+                continue;
+            }
+            if let Some(&(_, c)) = world.mobs(at).costs.get(&kind)
+                && c != 0.0
+            {
+                out.push((at, c));
+            }
+        }
+    }
+    out
+}
+
+/// Whether the entities of chunk `c` tick.
+fn ticking(parts: &[Part], level: &Stores, world: &World, c: (i32, i32)) -> bool {
+    let simulated = level.section(key_of(c));
+    let [x, z] = [c.0 * 16, c.1 * 16].map(f64::from);
+    simulated.is_some_and(|i| parts[i].simulated & !parts[i].absent & bit(c) != 0)
+        && world.within_border(x, z)
+        && world.within_border(x + 15.0, z + 15.0)
+}
+
+/// The chunks a thread tries at a time, some 100 µs.
+const RUN: usize = 256;
+
+/// The chunks worth another thread.
+const WORTH: usize = 1024;
+
+/// What one try spawned: the chunk and the category it tried, and its packs.
+type Tried = ((i32, i32), Category, Vec<Spawned>);
+
+/// The tries of many chunks, on several threads: each run of chunks has a
+/// random of its own and sees the counts and bodies the tick started with, and
+/// what they spawn is let in one after another, as the caps and the bodies
+/// then allow. A tick spawns few, so hardly any is turned away.
+struct Tries<'a> {
+    request: &'a Request,
+    parts: &'a [Part<'a>],
+    stores: Vec<&'a ColumnStore>,
+    flags: &'a BlockFlags,
+    world: spawn::Shared,
+    /// `SpawnState::resident`'s.
+    counts: (i32, [i32; 8], Vec<[i32; 8]>),
+    categories: &'a [Category],
+}
+
+impl Tries<'_> {
+    fn run(&self, chunks: &[(i32, i32)], tick: &mut Tick) -> Result<(), String> {
+        let runs: Vec<_> = chunks
+            .chunks(RUN)
+            .map(|run| (run, tick.random.next_long()))
+            .collect();
+        let made: Vec<OnceLock<Vec<Tried>>> = runs.iter().map(|_| OnceLock::new()).collect();
+        let helpers = Helpers::ask(chunks.len() / WORTH);
+        let failed = share(helpers.0, runs.len(), |next| {
+            self.work(next, |i| runs[i], |i, tried| drop(made[i].set(tried)))
+        });
+        drop(helpers);
+        failed.into_iter().collect::<Result<(), String>>()?;
+        for (chunk, category, spawned) in
+            made.into_iter().filter_map(OnceLock::into_inner).flatten()
+        {
+            tick.admit(chunk, category, spawned);
+        }
+        Ok(())
+    }
+
+    /// One thread's: the runs `next` gives, each what `run` says, to `done`.
+    fn work<'c>(
+        &self,
+        next: &dyn Fn() -> Option<usize>,
+        run: impl Fn(usize) -> (&'c [(i32, i32)], i64),
+        done: impl Fn(usize, Vec<Tried>),
+    ) -> Result<(), String> {
+        let env = &self.request.environment;
+        let level = Stores::over(
+            self.parts.iter().map(|p| (p.key, p.absent)),
+            Blocks::Lent(self.stores.clone()),
+            self.flags,
+            env.zoom_seed,
+            self.world.plains(),
+        );
+        let bodies = |b: &Aabb| meets(self.parts, &level, b);
+        let world = self.world.world(&level, env, Some(&bodies))?;
+        let load = || charges(self.parts, &level, &world);
+        let ticking = |c: (i32, i32)| ticking(self.parts, &level, &world, c);
+        let areas = SectionAreas {
+            level: &level,
+            parts: self.parts,
+        };
+        let before = world.bodies.borrow().len();
+        while let Some(i) = next() {
+            let (chunks, seed) = run(i);
+            let (spawnable, counts, local) = self.counts.clone();
+            let mut tick = Tick {
+                world: &world,
+                state: SpawnState::resident(spawnable, counts, local, &load),
+                random: Random::legacy(seed),
+                spawned: Vec::new(),
+                ticking: &ticking,
+                respawn: self.request.respawn.map(|(x, y, z)| [x, y, z]),
+                caps: true,
+                structures: &areas,
+            };
+            let mut finalize = Random::legacy(tick.random.next_long());
+            let mut tried = Vec::new();
+            for &chunk in chunks.iter().filter(|&&c| ticking(c)) {
+                for &category in self.categories {
+                    tick.chunk(chunk, &[category], &mut Drawn(&mut finalize));
+                    if !tick.spawned.is_empty() {
+                        tried.push((chunk, category, std::mem::take(&mut tick.spawned)));
+                    }
+                }
+            }
+            world.bodies.borrow_mut().truncate(before);
+            done(i, tried);
+        }
+        Ok(())
+    }
 }
 
 fn spawns(
     request: &Request,
     facts: &'static Facts,
     sections: &[((i32, i32), &Section)],
-    guards: &[Option<MutexGuard<ms::Inner>>],
+    parts: &[Part],
     level: &Stores,
     world: &World,
     after: &mut After,
@@ -754,7 +966,6 @@ fn spawns(
             called.push((caller.kind, (x, y, z), (of, target.uuid.to_vec())));
         }
     }
-    let block = |p: (f64, f64, f64)| [p.0.floor() as i32, p.1.floor() as i32, p.2.floor() as i32];
     // `createState`: the categories' counts and each player's local
     // counts; the charges when a spawn needs them.
     let mut counts = [0i32; 8];
@@ -769,58 +980,18 @@ fn spawns(
             }
         }
     };
-    for guard in guards.iter().flatten() {
-        for (chunk, n) in guard.section.census_read().by_chunk() {
+    for section in parts.iter().filter_map(|p| p.mobs) {
+        for (chunk, n) in section.census_read().by_chunk() {
             if level.holds(chunk) {
                 add(chunk, n);
             }
         }
     }
-    let charges = || -> Charges {
-        let charged = &facts.charged;
-        let mut out = Charges::new();
-        let mut charge = |kind: u16, at: [i32; 3]| {
-            if !charged.contains(&kind) || !level.holds((at[0] >> 4, at[2] >> 4)) {
-                return;
-            }
-            if let Some(&(_, c)) = world.mobs(at).costs.get(&kind)
-                && c != 0.0
-            {
-                out.push((at, c));
-            }
-        };
-        for guard in guards.iter().flatten() {
-            let section = &guard.section;
-            let mut ids: Vec<(i32, u16)> = section
-                .census_read()
-                .entries()
-                .filter(|(_, c)| c.category.is_some() && charged.contains(&c.kind))
-                .map(|(id, c)| (id, c.kind))
-                .collect();
-            ids.sort_unstable();
-            for (id, kind) in ids {
-                if let Some(slot) = section.get(id) {
-                    let [x, y, z] = slot.mob.position;
-                    charge(kind, block((x, y, z)));
-                }
-            }
-        }
-        out
-    };
-    let state = SpawnState::resident(spawner::spawnable_chunks(world), counts, local, &charges);
+    let load = || charges(parts, level, world);
+    let state = SpawnState::resident(spawner::spawnable_chunks(world), counts, local, &load);
     let categories = spawner::categories(world, &state, request.enemies, request.persistent);
-    let simulated = |c: (i32, i32)| {
-        level
-            .section(key_of(c))
-            .is_some_and(|i| sections[i].1.simulated & bit(c) != 0)
-            && level.holds(c)
-    };
-    let ticking = |c: (i32, i32)| {
-        simulated(c)
-            && world.within_border((c.0 * 16) as f64, (c.1 * 16) as f64)
-            && world.within_border((c.0 * 16 + 15) as f64, (c.1 * 16 + 15) as f64)
-    };
-    let areas = SectionAreas { level, sections };
+    let ticking = |c: (i32, i32)| ticking(parts, level, world, c);
+    let areas = SectionAreas { level, parts };
     let mut tick = Tick {
         world,
         state,
@@ -846,10 +1017,23 @@ fn spawns(
     spawner::shuffle(&mut chunks, &mut tick.random);
     let mut finalize = Random::legacy_at(request.finalize);
     if request.spawn_mobs && !categories.is_empty() {
-        for chunk in chunks {
-            if ticking(chunk) {
-                tick.chunk(chunk, &categories, &mut Drawn(&mut finalize));
+        if chunks.len() < request.shared {
+            for chunk in chunks {
+                if ticking(chunk) {
+                    tick.chunk(chunk, &categories, &mut Drawn(&mut finalize));
+                }
             }
+        } else {
+            let tries = Tries {
+                request,
+                parts,
+                stores: (0..parts.len()).map(|i| level.blocks.of(i)).collect(),
+                flags: level.flags,
+                world: spawn::Shared::of(world),
+                counts: (tick.state.spawnable, tick.state.counts, tick.state.local()),
+                categories: &categories,
+            };
+            tries.run(&chunks, &mut tick)?;
         }
     }
     // `checkDespawn`, after the spawning as vanilla's entity tick: the
@@ -867,11 +1051,10 @@ fn spawns(
             }
         };
     let clamp = |v: i64| v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    for (at, ((key, s), guard)) in sections.iter().zip(guards).enumerate() {
-        let Some(guard) = guard else {
+    for (at, ((key, s), part)) in sections.iter().zip(parts).enumerate() {
+        let Some(section) = part.mobs else {
             continue;
         };
-        let section = &guard.section;
         let census = section.census_read();
         // In id order, those whose chunk simulates.
         for (id, slot) in section.slots() {
@@ -943,15 +1126,12 @@ fn spawns(
                 mobs.push((kind, World::body(t, x, y, z)));
             }
         };
-        for ((key, _), guard) in sections.iter().zip(guards) {
-            let Some(guard) = guard else {
-                continue;
-            };
-            for (id, slot) in guard.section.slots() {
-                let Some(c) = guard.section.census_read().get(id) else {
+        for (key, section) in parts.iter().filter_map(|p| Some((p.key, p.mobs?))) {
+            for (id, slot) in section.slots() {
+                let Some(c) = section.census_read().get(id) else {
                     continue;
                 };
-                if !gone.contains(&(*key, id as u32)) {
+                if !gone.contains(&(key, id as u32)) {
                     let [x, y, z] = slot.mob.position;
                     push(c.kind, (x, y, z));
                 }
@@ -1086,14 +1266,14 @@ impl Caller {
 /// The kept starts of the group's sections, each chunk's in its section.
 struct SectionAreas<'a, 'g, 'r> {
     level: &'a Stores<'g, 'r>,
-    sections: &'a [((i32, i32), &'a Section)],
+    parts: &'a [Part<'a>],
 }
 
 impl Kept for SectionAreas<'_, '_, '_> {
     fn kept(&self, chunk: (i32, i32)) -> &[Area] {
         self.level
             .section(key_of(chunk))
-            .and_then(|i| self.sections[i].1.areas.get(&chunk))
+            .and_then(|i| self.parts[i].areas.get(&chunk))
             .map_or(&[], Vec::as_slice)
     }
 }

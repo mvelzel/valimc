@@ -209,12 +209,16 @@ defmodule Valimc.World.Spawning do
     {zoom, Valimc.World.Spec.current().seed}
   end
 
+  # From this many chunks on it is worth it that several threads try them.
+  @shared 2048
+
   @doc """
   One tick of spawning and despawning for a group: `group` holds its
   MobWorld (`world`), its `sections` (`%{key => resource}`), `players`
   (`{x, y, z, spectator, creative}`), its `spawning` state and the tick's
   `environment`. Its sections' inputs stay resident in the world
-  (`Valimc.World.SpawnInputs`, VMC-081g2). Returns `{spawning, %{key =>
+  (`Valimc.World.SpawnInputs`, VMC-081g2). In a wide group several threads
+  try its chunks, `shared` the fewest for which they do. Returns `{spawning, %{key =>
   {records, discards, events}}, carts}`, the events the level events
   of the section's spawners, and `carts` the spawner minecarts whose countdown
   moved, `{key, id, delay, restarted}`.
@@ -240,7 +244,8 @@ defmodule Valimc.World.Spawning do
       finalize: group.spawning.mobs,
       spawners: GameRules.get(:spawner_blocks_work),
       spawner_state: spawner_state(),
-      carts: for({_, _, spawner} <- carts, do: spawner)
+      carts: for({_, _, spawner} <- carts, do: spawner),
+      shared: Map.get(group, :shared, @shared)
     }
 
     {:ok, {spawned, discarded, {random, finalize}, ticked, carted, called}} =

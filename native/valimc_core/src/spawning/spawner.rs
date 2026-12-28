@@ -9,6 +9,7 @@ use super::rules::{Player, World, distance_sqr};
 use crate::attribute::Attribute;
 use crate::column::MIN_Y;
 use crate::hash::CellMap;
+use crate::physics::Aabb;
 use crate::worldgen::providers::IntProvider;
 use crate::worldgen::random::Random;
 
@@ -324,6 +325,11 @@ impl<'l> SpawnState<'l> {
         }
     }
 
+    /// Each player's local counts.
+    pub fn local(&self) -> Vec<[i32; 8]> {
+        self.local.clone()
+    }
+
     /// `canSpawnForCategoryGlobal`.
     pub fn global(&self, world: &World, category: Category) -> bool {
         let max = world.facts.category(category).max * self.spawnable / 289;
@@ -331,7 +337,7 @@ impl<'l> SpawnState<'l> {
     }
 
     /// `canSpawnForCategoryLocal`.
-    pub fn local(&self, world: &World, category: Category, chunk: (i32, i32)) -> bool {
+    pub fn room(&self, world: &World, category: Category, chunk: (i32, i32)) -> bool {
         let max = world.facts.category(category).max;
         // Where every player has all it may, no distance is worth measuring.
         self.least[category.index()] < max
@@ -463,9 +469,46 @@ impl<'w> Tick<'w, '_> {
         finalize: &mut dyn Finalize,
     ) {
         for &category in categories {
-            if !self.caps || self.state.local(self.world, category, chunk) {
+            if !self.caps || self.state.room(self.world, category, chunk) {
                 self.category_for_chunk(category, chunk, finalize);
             }
+        }
+    }
+
+    /// Lets in what a try of `category` in `chunk` elsewhere spawned, before
+    /// it knew of what has been let in here: nothing where the caps are full
+    /// by now, and none that no longer has room or budget.
+    pub fn admit(&mut self, chunk: (i32, i32), category: Category, spawned: Vec<Spawned>) {
+        let world = self.world;
+        if self.caps && !self.state.room(world, category, chunk) {
+            return;
+        }
+        // Each pack's place there and here.
+        let mut packs: Vec<(usize, usize)> = Vec::new();
+        for spawn in spawned {
+            let Some(kind) = world.facts.kind(spawn.kind) else {
+                continue;
+            };
+            let block = spawn.pos.map(|v| v.floor() as i32);
+            let body = World::body(kind, spawn.pos[0], spawn.pos[1], spawn.pos[2]);
+            let (allowed, charge) = self.state.potential(world, spawn.kind, block);
+            let apart = |o: &Aabb| !super::rules::overlaps(&body, o);
+            if !allowed || !world.bodies.borrow().iter().all(apart) {
+                continue;
+            }
+            let pack = spawn.pack.map(|of| {
+                let known = packs.iter().find(|p| p.0 == of);
+                known.copied().unwrap_or_else(|| {
+                    packs.push((of, self.spawned.len()));
+                    (of, self.spawned.len())
+                })
+            });
+            self.spawned.push(Spawned {
+                pack: pack.map(|p| p.1),
+                ..spawn
+            });
+            self.state.after(world, kind, block, charge);
+            world.bodies.borrow_mut().push(body);
         }
     }
 

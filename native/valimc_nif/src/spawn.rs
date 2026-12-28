@@ -10,7 +10,7 @@ use crate::installed::Cell;
 use crate::region::Region;
 use rustler::{NifMap, NifResult, NifUntaggedEnum, ResourceArc};
 use std::collections::HashSet;
-use std::sync::MutexGuard;
+use std::sync::{Arc, MutexGuard};
 use valimc_core::attribute::Attribute;
 use valimc_core::column::ColumnStore;
 use valimc_core::physics::Aabb;
@@ -18,7 +18,7 @@ use valimc_core::spawning::facts::Facts;
 use valimc_core::spawning::level::{Level, Live};
 use valimc_core::spawning::patrol;
 use valimc_core::spawning::rules::{Player, World};
-use valimc_core::spawning::spawner::{self, Spawned};
+use valimc_core::spawning::spawner::{self, Nearby, Spawned};
 use valimc_core::spawning::structures::{Area, Areas};
 use valimc_core::worldgen::random::Random;
 
@@ -122,6 +122,52 @@ pub(crate) fn world<'a>(
     bodies: Vec<Aabb>,
     resident: Option<&'a dyn Fn(&Aabb) -> bool>,
 ) -> Result<World<'a>, String> {
+    let nearby = Arc::new(Nearby::new(&players));
+    world_near(level, env, (players, nearby), bodies, resident)
+}
+
+/// What the worlds of several threads have in common.
+pub(crate) struct Shared {
+    players: Vec<Player>,
+    nearby: Arc<Nearby>,
+    bodies: Vec<Aabb>,
+    plains: u16,
+}
+
+impl Shared {
+    pub(crate) fn of(world: &World) -> Shared {
+        Shared {
+            players: world.players.clone(),
+            nearby: world.nearby.clone(),
+            bodies: world.bodies.borrow().clone(),
+            plains: world.facts.plains,
+        }
+    }
+
+    pub(crate) fn plains(&self) -> u16 {
+        self.plains
+    }
+
+    /// A thread's own world over `level`.
+    pub(crate) fn world<'a>(
+        &self,
+        level: &'a dyn Level,
+        env: &Environment,
+        resident: Option<&'a dyn Fn(&Aabb) -> bool>,
+    ) -> Result<World<'a>, String> {
+        let players = (self.players.clone(), self.nearby.clone());
+        world_near(level, env, players, self.bodies.clone(), resident)
+    }
+}
+
+/// `world` of players whose surroundings are known.
+fn world_near<'a>(
+    level: &'a dyn Level,
+    env: &Environment,
+    (players, nearby): (Vec<Player>, Arc<Nearby>),
+    bodies: Vec<Aabb>,
+    resident: Option<&'a dyn Fn(&Aabb) -> bool>,
+) -> Result<World<'a>, String> {
     let facts = SPAWN.get().ok_or("spawn facts not installed")?;
     let states = crate::facts::STATES
         .get()
@@ -148,7 +194,7 @@ pub(crate) fn world<'a>(
         seed: env.seed,
         slime_chance: env.slime_chance.attribute(),
         border: [env.border.0, env.border.1, env.border.2, env.border.3],
-        nearby: valimc_core::spawning::spawner::Nearby::new(&players),
+        nearby,
         players,
         bodies: std::cell::RefCell::new(bodies),
         resident,
