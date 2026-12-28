@@ -8,7 +8,9 @@ defmodule Valimc.Data.ElementFacts do
   wrote it, a pack's made of its form (`Valimc.Protocol.RegistryFormats`) the way that
   oracle makes it. `Valimc.Data.TagFacts` does what tags decide after it.
   """
-  alias Valimc.Data.{Float32, Registries, TagFacts, Tags}
+  alias Valimc.Data.{BuiltinRegistries, Float32, Registries, TagFacts, Tags}
+
+  @sound_set "minecraft:block_sound_set"
 
   @doc "The files that hold such rows."
   def files,
@@ -156,7 +158,29 @@ defmodule Valimc.Data.ElementFacts do
         &archetype/2
       )
 
-    %{facts | "sulfur_cube_archetypes" => cubes}
+    sets = Registries.elements(tags, @sound_set)
+
+    types =
+      for [_, _, wood, _, _, liquid, crystal, _, name] = type <- facts["step_sounds"]["types"] do
+        case sets do
+          %{^name => %{facts: set}} ->
+            [volume, pitch] = for key <- ~w(volume pitch), do: float_bits(set[key])
+
+            [step, fall, place] =
+              for kind <- ~w(step fall place), do: number(set[kind <> "_sound"], tags)
+
+            [volume, pitch, wood, step, fall, liquid, crystal, place, name]
+
+          _ ->
+            type
+        end
+      end
+
+    %{
+      facts
+      | "sulfur_cube_archetypes" => cubes,
+        "step_sounds" => %{facts["step_sounds"] | "types" => types}
+    }
   end
 
   # What an enchantment goes on and costs, and what goes with it.
@@ -308,6 +332,19 @@ defmodule Valimc.Data.ElementFacts do
     else
       facts
     end
+  end
+
+  defp float_bits(value) do
+    <<bits::32>> = <<value::float-32>>
+    bits
+  end
+
+  # A sound's id, or the number of one a pack wrote.
+  defp number(nil, _tags), do: nil
+
+  defp number(sound, tags) do
+    name = Registries.sound(sound)
+    BuiltinRegistries.id("minecraft:sound_event", name) || Registries.own_sounds(tags)[name]
   end
 
   defp map(facts, key, tags, registry, row) do

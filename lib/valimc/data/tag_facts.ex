@@ -219,12 +219,15 @@ defmodule Valimc.Data.TagFacts do
           do: <<put(elem(old_flags, state), 16, state in jumped)>>
 
     crystal = MapSet.new(Tags.ids(tags, "block", "crystal_sound_blocks"))
+    wooden = members(tags, "block_sound_set", "minecraft:sounds_wooden")
     sounds = List.to_tuple(facts["step_sounds"]["types"])
 
     {rows, blocks} =
       facts["step_sounds"]["blocks"]
       |> Enum.with_index(fn row, block ->
-        List.replace_at(elem(sounds, row), 6, block in crystal)
+        sound = elem(sounds, row)
+        sound = List.replace_at(sound, 2, List.last(sound) in wooden)
+        List.replace_at(sound, 6, block in crystal)
       end)
       |> index()
 
@@ -536,22 +539,17 @@ defmodule Valimc.Data.TagFacts do
 
   @classes TagClasses.files()
   def patch(file, facts, tags) when file in @classes do
-    # In the order of the registry: none, flowing water, water, flowing lava, lava.
+    # A fluid's kind is its id: none, water, lava.
     fluids =
-      raw("registry/block_facts.json")["columns"]["fluid"]
-      |> expand()
-      |> Tuple.to_list()
-      |> Enum.map(fn
-        %{"kind" => 0} -> 0
-        %{"kind" => kind, "source" => source} -> 2 * kind - if(source, do: 0, else: 1)
-      end)
+      for fluid <- Tuple.to_list(expand(raw("registry/block_facts.json")["columns"]["fluid"])),
+          do: fluid["kind"]
 
     TagClasses.patch(file, facts, tags, raw("physics/tag_classes.json"), List.to_tuple(fluids))
   end
 
   # What only elements decide.
   def patch(file, facts, _tags)
-      when file in ~w(physics/block_transformers.json physics/jukebox_songs.json registry/combat_facts.json
+      when file in ~w(physics/block_transformers.json physics/dispensers.json physics/jukebox_songs.json registry/combat_facts.json
                       registry/biome_attributes.json registry/enchantments.json registry/environment.json
                       registry/hanging_facts.json worldgen/biomes.json),
       do: facts
