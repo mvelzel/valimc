@@ -40,7 +40,7 @@ use valimc_core::mobs::sensing::{Kind as RefKind, Ref};
 use valimc_core::physics::Aabb;
 use valimc_core::spawning::block_spawner;
 use valimc_core::spawning::census::Counted;
-use valimc_core::spawning::facts::{Category, Facts};
+use valimc_core::spawning::facts::{Category, Facts, TypeFacts};
 use valimc_core::spawning::level::{Level, WORLD_SURFACE};
 use valimc_core::spawning::reinforce;
 use valimc_core::spawning::rules::{Player, World, overlaps};
@@ -932,6 +932,99 @@ impl Tries<'_> {
     }
 }
 
+/// What `checkDespawn` does to a mob, or what it asks where a draw decides.
+#[derive(Clone)]
+enum Leaving {
+    Is(Despawn),
+    Drawn(&'static TypeFacts, [f64; 3], spawner::Stay),
+}
+
+/// The sections whose mobs one thread looks at as fast as another starts.
+const WATCHED: usize = 40;
+
+/// The mobs whose `checkDespawn` does something or needs a draw, by the place
+/// of their section. Most need neither, so several threads look at them all.
+fn leaving(
+    facts: &'static Facts,
+    sections: &[((i32, i32), &Section)],
+    parts: &[Part],
+    watch: &spawner::Watch,
+) -> Vec<(usize, Vec<(i32, Leaving)>)> {
+    // A section itself holds what only the owner reads.
+    let simulated: Vec<u64> = sections.iter().map(|(_, s)| s.simulated).collect();
+    let helpers = Helpers::ask((parts.len() / WATCHED).saturating_sub(1));
+    let found = share(helpers.0, parts.len(), |next| {
+        let mut found = Vec::new();
+        while let Some(at) = next() {
+            let Some(section) = parts[at].mobs else {
+                continue;
+            };
+            let leaving = section_leaving(facts, section, (parts[at].key, simulated[at]), watch);
+            if !leaving.is_empty() {
+                found.push((at, leaving));
+            }
+        }
+        found
+    });
+    let mut found = found.concat();
+    found.sort_unstable_by_key(|(at, _)| *at);
+    found
+}
+
+/// Those of one section, in id order, whose chunk simulates.
+fn section_leaving(
+    facts: &'static Facts,
+    section: &MobSection,
+    (key, simulated): ((i32, i32), u64),
+    watch: &spawner::Watch,
+) -> Vec<(i32, Leaving)> {
+    let clamp = |v: i64| v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+    let census = section.census_read();
+    let mut found = Vec::new();
+    for (id, slot) in section.slots() {
+        if key_of(slot.chunk) != key || simulated & bit(slot.chunk) == 0 {
+            continue;
+        }
+        let Some(c) = census.get(id) else {
+            continue;
+        };
+        let Some(kind) = facts.kind(c.kind) else {
+            continue;
+        };
+        if !valimc_core::mobs::living::mob::alive(&slot.mob.body.mob) {
+            continue;
+        }
+        let (idle, lived) = section.counters(slot);
+        // A tame cat and an ocelot that trusts someone never leave
+        // (their `removeWhenFarAway`), however old.
+        let lived = if settled(slot) { 0 } else { lived };
+        let flag = |key| {
+            let value = slot.mob.body.data.get(key);
+            value.and_then(valimc_core::mobs::term::Value::as_bool) == Some(true)
+        };
+        let stay = spawner::Stay {
+            persistent: c.persistent,
+            idle: clamp(idle),
+            lived: clamp(lived),
+            patrolling: flag("patrolling"),
+            jockey: flag("jockey"),
+        };
+        let mut asked = false;
+        let drawn = || {
+            asked = true;
+            false
+        };
+        let pos = slot.mob.position;
+        let does = spawner::despawn(watch, kind, pos, stay, drawn);
+        if asked {
+            found.push((id, Leaving::Drawn(kind, pos, stay)));
+        } else if does == Despawn::Discard || does == Despawn::Reset && stay.idle > 0 {
+            found.push((id, Leaving::Is(does)));
+        }
+    }
+    found
+}
+
 fn spawns(
     request: &Request,
     facts: &'static Facts,
@@ -1036,58 +1129,23 @@ fn spawns(
             tries.run(&chunks, &mut tick)?;
         }
     }
-    // `checkDespawn`, after the spawning as vanilla's entity tick: the
-    // owners' mobs, then the native ones, section by section in id order.
+    // `checkDespawn`, after the spawning as vanilla's entity tick: section by
+    // section in id order.
     let mut discarded = Vec::new();
-    let mut check =
-        |(at, key): (usize, (i32, i32)), id: u32, kind: u16, pos: [f64; 3], stay: spawner::Stay| {
-            let Some(kind) = facts.kind(kind) else {
-                return;
+    for (at, leaving) in leaving(facts, sections, parts, &world.watch()) {
+        for (id, met) in leaving {
+            let met = match met {
+                Leaving::Is(met) => met,
+                Leaving::Drawn(kind, pos, stay) => {
+                    let drawn = || finalize.next_int_bounded(800) == 0;
+                    spawner::despawn(&world.watch(), kind, pos, stay, drawn)
+                }
             };
-            match spawner::despawn(world, kind, pos, stay, &mut finalize) {
-                Despawn::Discard => discarded.push((key, id)),
-                Despawn::Reset if stay.idle > 0 => after.met.push((at, id as i32)),
-                _ => {}
+            match met {
+                Despawn::Discard => discarded.push((sections[at].0, id as u32)),
+                Despawn::Reset => after.met.push((at, id)),
+                Despawn::Keep => {}
             }
-        };
-    let clamp = |v: i64| v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    for (at, ((key, s), part)) in sections.iter().zip(parts).enumerate() {
-        let Some(section) = part.mobs else {
-            continue;
-        };
-        let census = section.census_read();
-        // In id order, those whose chunk simulates.
-        for (id, slot) in section.slots() {
-            if key_of(slot.chunk) != *key || s.simulated & bit(slot.chunk) == 0 {
-                continue;
-            }
-            let Some(c) = census.get(id) else {
-                continue;
-            };
-            if !valimc_core::mobs::living::mob::alive(&slot.mob.body.mob) {
-                continue;
-            }
-            let (idle, lived) = section.counters(slot);
-            // A tame cat and an ocelot that trusts someone never leave
-            // (their `removeWhenFarAway`), however old.
-            let lived = if settled(slot) { 0 } else { lived };
-            let flag = |key| {
-                let value = slot.mob.body.data.get(key);
-                value.and_then(valimc_core::mobs::term::Value::as_bool) == Some(true)
-            };
-            check(
-                (at, *key),
-                id as u32,
-                c.kind,
-                slot.mob.position,
-                spawner::Stay {
-                    persistent: c.persistent,
-                    idle: clamp(idle),
-                    lived: clamp(lived),
-                    patrolling: flag("patrolling"),
-                    jockey: flag("jockey"),
-                },
-            );
         }
     }
     let mut random = tick.random;

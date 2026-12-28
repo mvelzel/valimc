@@ -602,6 +602,14 @@ impl World<'_> {
         .unwrap_or(false)
     }
 
+    pub fn watch(&self) -> super::spawner::Watch<'_> {
+        super::spawner::Watch {
+            facts: self.facts,
+            difficulty: self.difficulty,
+            nearby: &self.nearby,
+        }
+    }
+
     /// The squared distance to the nearest player that is not a spectator, as
     /// `Nearby::nearest` tells it.
     pub fn nearest(&self, p: [f64; 3]) -> Option<f64> {

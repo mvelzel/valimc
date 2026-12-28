@@ -452,6 +452,11 @@ defmodule Valimc.Entity.Spatial do
     end
   end
 
+  @doc "Whether the index holds no entity that is not a mob."
+  def only_mobs?(%{chunks: chunks}) when map_size(chunks) == 0, do: true
+  def only_mobs?(%{chunks: %{mob: _} = chunks}), do: map_size(chunks) == 1
+  def only_mobs?(_index), do: false
+
   @doc "The ids of the entities of `kind` in `chunk`."
   def ids(index, chunk, kind), do: Map.get(of_kind(index, kind), chunk, [])
 

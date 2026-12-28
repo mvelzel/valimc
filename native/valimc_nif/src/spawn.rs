@@ -396,7 +396,7 @@ pub(crate) mod parity {
             let mut random = Random::legacy(0);
             Ok(
                 match spawner::despawn(
-                    &world,
+                    &world.watch(),
                     kind,
                     [0.5 + distance, 64.0, 0.5],
                     spawner::Stay {
@@ -404,7 +404,7 @@ pub(crate) mod parity {
                         idle: 100,
                         ..Default::default()
                     },
-                    &mut random,
+                    || random.next_int_bounded(800) == 0,
                 ) {
                     Despawn::Discard => (true, 100),
                     Despawn::Reset => (false, 0),

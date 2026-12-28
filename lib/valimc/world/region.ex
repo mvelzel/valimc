@@ -60,7 +60,7 @@ defmodule Valimc.World.Region do
     Vaults
   }
 
-  alias Valimc.World.Section.Rules
+  alias Valimc.World.Section.{Fleet, Rules}
   alias Valimc.Entity.{NativeMobs, Store, Tracking}
   alias Valimc.Storage.Log
   alias Valimc.Player.Host
@@ -1165,7 +1165,7 @@ defmodule Valimc.World.Region do
       # tick learns whether its group has any without asking each.
       knotted: MapSet.new(),
       # Those with a vehicle or another body that others stand against.
-      fleet: MapSet.new(),
+      fleet: %Fleet{},
       # Those whose stores a plan holds.
       busy: MapSet.new(),
       # Transfers sent, not yet held: ref => %{target, monitor, players}.
@@ -1278,7 +1278,7 @@ defmodule Valimc.World.Region do
       | sections: sections,
         peers: Map.delete(state.peers, key),
         knotted: MapSet.delete(state.knotted, key),
-        fleet: MapSet.delete(state.fleet, key),
+        fleet: Fleet.mark(state.fleet, key, false),
         busy: MapSet.delete(state.busy, key),
         epochs: Map.delete(state.epochs, resource.epoch),
         owners: Map.delete(state.owners, resource.storage.owner)
@@ -1663,7 +1663,7 @@ defmodule Valimc.World.Region do
 
     store = resource.entities.store
     knotted = marked(state.knotted, key, Store.has_type?(store, "minecraft:leash_knot"))
-    fleet = marked(state.fleet, key, Valimc.World.Section.fleet?(store))
+    fleet = Fleet.mark(state.fleet, key, Valimc.World.Section.fleet?(store))
     busy = marked(state.busy, key, Valimc.World.Section.write_busy(resource) != nil)
 
     %{
@@ -2466,8 +2466,9 @@ defmodule Valimc.World.Region do
         aged = aged(state, keys)
 
         Enum.map_reduce(keys, state, fn key, acc ->
-          {resource, step} = RegionData.before_mobs(enter(acc, key), now, aged[key])
-          {{key, step}, acc |> put_resource(key, resource) |> deliver_rules(key)}
+          entered = enter(acc, key)
+          {resource, step} = RegionData.before_mobs(entered, now, aged[key])
+          {{key, step}, acc |> put_changed(key, entered, resource) |> deliver_rules(key)}
         end)
       end)
 

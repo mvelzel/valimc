@@ -1867,8 +1867,16 @@ fn mob_section_age_tick<'a>(
                 .collect(),
         ),
     };
-    Ok(aged(env, &rules, &mut inner, &owed, (tick, min_y))?.encode(env))
+    let told = aged(&rules, &mut inner, &owed, (tick, min_y)).ok_or_else(bad)?;
+    let told: Vec<_> = told
+        .iter()
+        .map(|t| t.encode(env))
+        .collect::<NifResult<_>>()?;
+    Ok(told.encode(env))
 }
+
+/// The sections whose timers one thread runs as fast as another starts.
+const AGED: usize = 40;
 
 /// `mob_section_age_tick` for the sections of a group, each with the mask of
 /// its chunks that owe a tick (VMC-100): what it tells, by a section's place in
@@ -1881,37 +1889,65 @@ fn mob_sections_age<'a>(
     min_y: f64,
 ) -> NifResult<Vec<(usize, Vec<Term<'a>>)>> {
     let rules = ms::rules()?;
-    let mut out = Vec::new();
-    for (i, (res, mask)) in sections.iter().enumerate() {
-        let mut inner = ms::owned(env, res)?;
-        let (at, mask) = (inner.section.section, *mask);
-        let told = aged(
-            env,
-            &rules,
-            &mut inner,
-            &Owed::One { at, mask },
-            (tick, min_y),
-        )?;
-        if !told.is_empty() {
-            out.push((i, told));
+    // A section's timers touch nothing but its own mobs.
+    let owner = env.pid();
+    let helpers = Helpers::ask((sections.len() / AGED).saturating_sub(1));
+    let told = share(helpers.0, sections.len(), |next| {
+        let mut all = Vec::new();
+        while let Some(i) = next() {
+            let (res, mask) = (&sections[i].0, sections[i].1);
+            let mut inner = ms::owned_by(owner, res).ok()?;
+            let at = inner.section.section;
+            let told = aged(&rules, &mut inner, &Owed::One { at, mask }, (tick, min_y))?;
+            if !told.is_empty() {
+                all.push((i, told));
+            }
         }
-    }
-    Ok(out)
+        Some(all)
+    });
+    let told: Option<Vec<_>> = told.into_iter().collect();
+    let mut told = told.ok_or_else(bad)?.concat();
+    told.sort_unstable_by_key(|(i, _)| *i);
+    let encoded = told.iter().map(|(i, told)| {
+        let told = told.iter().map(|t| t.encode(env));
+        Ok((*i, told.collect::<NifResult<_>>()?))
+    });
+    encoded.collect()
 }
 
-/// The timers of a section for a game tick over a floor: `{id, row | nil,
-/// events, done}` of each mob with something to tell.
-fn aged<'a>(
-    env: Env<'a>,
+/// What the timers of mob `id` tell: its row where that changed, their events
+/// and whether it ends.
+#[derive(Clone)]
+struct Told {
+    id: i32,
+    row: Option<Value>,
+    events: Value,
+    done: bool,
+}
+
+impl Told {
+    fn encode<'a>(&self, env: Env<'a>) -> NifResult<Term<'a>> {
+        let row = match &self.row {
+            Some(row) => mob_term::encode(env, row)?,
+            None => rustler::types::atom::nil().encode(env),
+        };
+        let events = mob_term::encode(env, &self.events)?;
+        Ok((self.id, row, events, self.done).encode(env))
+    }
+}
+
+/// The timers of a section for a game tick over a floor: each mob with
+/// something to tell; none where a mob is missing.
+fn aged(
     rules: &Rules,
     inner: &mut ms::Inner,
     owed: &Owed,
     (tick, min_y): (Option<i64>, f64),
-) -> NifResult<Vec<Term<'a>>> {
+) -> Option<Vec<Told>> {
     let aged = tick::age(&mut inner.section, owed, tick, min_y - 64.0);
     let mut out = Vec::new();
     for a in aged {
-        let slot = inner.section.peek_kept(a.id).ok_or_else(bad)?;
+        let slot = inner.section.peek_kept(a.id)?;
         let Some(ty) = rules.of(&slot.mob.body.entity_type) else {
             continue;
         };
@@ -1928,22 +1964,14 @@ fn aged<'a>(
         if !(row_changed || done || !a.events.is_empty()) {
             continue;
         }
-        let row = if row_changed {
-            mob_term::encode(env, &ms::row(rules, slot, false))?
-        } else {
-            rustler::types::atom::nil().encode(env)
-        };
-        out.push(
-            (
-                a.id,
-                row,
-                mob_term::encode(env, &ms::events_value(rules, &a.events))?,
-                done,
-            )
-                .encode(env),
-        );
+        out.push(Told {
+            id: a.id,
+            row: row_changed.then(|| ms::row(rules, slot, false)),
+            events: ms::events_value(rules, &a.events),
+            done,
+        });
     }
-    Ok(out)
+    Some(out)
 }
 
 /// Where redstone's entity contacts see a mob: one whose move out waits is

@@ -79,7 +79,8 @@ defmodule Valimc.World.Section.Mobs do
     # index only to choose the call's scheduler.
     # A vehicle's rider ticks with it, whatever chunk it hangs over
     # (VMC-046a2).
-    count = Store.count_in_chunks(store, state.tickets.simulated, :mob)
+    state = count_turning(state)
+    {_, _, count} = state.turning
     idle = count == 0 and not state.mounted
 
     dragon_waits =
@@ -109,6 +110,20 @@ defmodule Valimc.World.Section.Mobs do
       }
 
       {state, call}
+    end
+  end
+
+  # Mobs come to another chunk, and chunks simulate or not, now and then.
+  defp count_turning(%{tickets: %{simulated: simulated}, turning: counted} = state) do
+    store = state.entities.store
+    mobs = Valimc.Entity.Spatial.of_kind(store.spatial, :mob)
+
+    case counted do
+      {^mobs, ^simulated, _} ->
+        state
+
+      _ ->
+        %{state | turning: {mobs, simulated, Store.count_in_chunks(store, simulated, :mob)}}
     end
   end
 

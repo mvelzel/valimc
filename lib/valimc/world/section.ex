@@ -13,6 +13,7 @@ defmodule Valimc.World.Section do
   alias Valimc.Player.Statistics
   alias Valimc.World.{Blocks, Chunk, GameEvents, Jobs, RegionGeneration}
   alias Valimc.World.Scoreboard.{Feed, Names}
+  alias Valimc.World.Section.Fleet
 
   @doc "The section's routing key `{dimension, sx, sz}`."
   def route_key(%{dimension: dimension, key: {sx, sz}}), do: {dimension, sx, sz}
@@ -59,11 +60,11 @@ defmodule Valimc.World.Section do
   against, this one first: a group of a wide view has many sections and
   few of these.
   """
-  def fleet(%{fleet: %MapSet{} = fleet} = state) do
+  def fleet(%{fleet: %Fleet{held: held}} = state) do
     own = if fleet?(state.entities.store), do: [{state.key, state.entities.store}], else: []
 
     own ++
-      for key <- fleet,
+      for key <- held,
           key != state.key,
           %{^key => %{entities: store}} <- [state.siblings],
           do: {key, store}
@@ -129,19 +130,15 @@ defmodule Valimc.World.Section do
     do: Enum.flat_map(near_stores(state), fn {_, store} -> Map.to_list(store.entries) end)
 
   @doc "Those of `near_stores/1` that `fleet/1` has."
-  def near_fleet(%{fleet: %MapSet{} = fleet} = state) do
-    own = if fleet?(state.entities.store), do: [{state.key, state.entities.store}], else: []
+  def near_fleet(%{fleet: %Fleet{} = fleet} = state) do
+    around =
+      for key <- Fleet.around(fleet, state.key),
+          %{^key => %{entities: store}} <- [state.siblings],
+          do: {key, store}
 
-    if MapSet.size(fleet) == 0,
-      do: own,
-      else:
-        own ++
-          for(
-            key <- beside(state.key),
-            MapSet.member?(fleet, key),
-            %{^key => %{entities: store}} <- [state.siblings],
-            do: {key, store}
-          )
+    if fleet?(state.entities.store),
+      do: [{state.key, state.entities.store} | around],
+      else: around
   end
 
   def near_fleet(state), do: for({_, store} = held <- near_stores(state), fleet?(store), do: held)
@@ -676,7 +673,7 @@ defmodule Valimc.World.Section do
         case Store.create_record(%{store | native: nil}, key, record) do
           {:ok, next, {_, id, _}} ->
             state = put_in(state.siblings[key].entities, %{next | native: store.native})
-            state = %{state | fleet: state.fleet && MapSet.put(state.fleet, key)}
+            state = %{state | fleet: state.fleet && Fleet.mark(state.fleet, key, true)}
             sibling_effect(state, key, {:entities, nil, [Map.put(record, :entity_id, id)]})
 
           _ ->

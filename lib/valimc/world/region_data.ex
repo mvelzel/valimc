@@ -34,7 +34,7 @@ defmodule Valimc.World.RegionData do
   }
 
   alias Valimc.Entity.{Body, Publication, Store, ExperienceOrbs, Tracking, ItemMerges}
-  alias Valimc.Entity.{Display, EntityData, NativeBody, Projectile, Shared, Tags}
+  alias Valimc.Entity.{Display, EntityData, NativeBody, Projectile, Shared, Spatial, Tags}
   alias Valimc.Native
   alias Valimc.World.ContainerSpills
 
@@ -170,6 +170,9 @@ defmodule Valimc.World.RegionData do
     {:fleet, nil},
     # And those whose stores a plan holds (`Section.busy_siblings/1`).
     {:busy, nil},
+    # `{ids by chunk, simulated chunks, how many}`: the mobs that take turns,
+    # as last counted.
+    {:turning, nil},
     {:sibling_effects, []},
     # Whether the section's mobs were last given a vehicle (VMC-046a2,
     # `Section.Riding.sync/2`).
@@ -515,10 +518,25 @@ defmodule Valimc.World.RegionData do
           ),
         else: state
 
-    if Tickets.simulating?(state.tickets),
-      do: simulate_items(state, now, aged),
-      else: {state, :idle}
+    cond do
+      not Tickets.simulating?(state.tickets) -> {state, :idle}
+      only_mobs?(state, aged) -> {start_searches(state), {:moving, {[], []}}}
+      true -> simulate_items(state, now, aged)
+    end
   end
+
+  # Nothing but mobs, whose timers told nothing: no other entity to age or move.
+  defp only_mobs?(%{mounted: false, entities: %{age_debt: debt} = entities} = state, aged)
+       when debt == %{} do
+    nothing_told =
+      aged == [] or
+        (aged == nil and entities.store.native == nil and entities.simulate and
+           not planning?(state))
+
+    nothing_told and Spatial.only_mobs?(entities.store.spatial)
+  end
+
+  defp only_mobs?(_state, _aged), do: false
 
   @doc """
   The native mobs whose timers run this tick with the mask of their chunks,
@@ -951,8 +969,12 @@ defmodule Valimc.World.RegionData do
             BlockBodies.tick(bodies, Clock.border_snapshot(), &read_block(state, &1))
           )
 
-    state |> Shots.start_craters() |> Merchants.start_trade_locate() |> Menus.settle_loot()
+    start_searches(state)
   end
+
+  # What waits for a job of the section's starts one.
+  defp start_searches(state),
+    do: state |> Shots.start_craters() |> Merchants.start_trade_locate() |> Menus.settle_loot()
 
   # Crystals in a dimension with a dragon fight keep fire at their feet.
   defp tick_crystals(state) do
@@ -4262,10 +4284,12 @@ defmodule Valimc.World.RegionData do
     end
   end
 
-  # The containers of sibling sections the hoppers face, and those at `above`.
+  # The containers of sibling sections the hoppers face, and those at `above`:
+  # a hopper reaches the block beside it, and the other half of a chest there.
   defp hopper_foreign(state, hoppers, above) do
     faced =
       for {x, y, z} = position <- hoppers,
+          at_edge?(position),
           block = read_block(state, position),
           block != nil,
           {dx, dy, dz} = Valimc.Blocks.Machine.facing(block),
@@ -4273,6 +4297,7 @@ defmodule Valimc.World.RegionData do
           do: target
 
     for target <- above ++ faced,
+        at_edge?(target),
         target_block = Rules.hopper_block(state, target),
         target_block != nil,
         at <- Valimc.Blocks.Chest.positions(target_block, target, &Rules.hopper_block(state, &1)),
@@ -4283,6 +4308,10 @@ defmodule Valimc.World.RegionData do
         into: %{},
         do: {at, entry}
   end
+
+  @edge Grid.region_size() * 16 - 2
+  defp at_edge?({x, _, z}), do: at_edge?(x) or at_edge?(z)
+  defp at_edge?(v), do: Integer.mod(v, @edge + 2) < 2 or Integer.mod(v, @edge + 2) >= @edge
 
   # The items near the hoppers and minecarts, in entity order, in chunks that
   # simulate; none while a plan holds the store.

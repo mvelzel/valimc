@@ -864,14 +864,22 @@ pub struct Stay {
     pub jockey: bool,
 }
 
-/// `Mob.checkDespawn` for a mob of `kind` at `pos`; the random despawn draws
-/// from `random` (vanilla: the mob's own).
+/// What of a world decides which mobs stay, for any thread to read.
+#[derive(Clone, Copy)]
+pub struct Watch<'a> {
+    pub facts: &'a super::facts::Facts,
+    pub difficulty: i32,
+    pub nearby: &'a Nearby,
+}
+
+/// `Mob.checkDespawn` for a mob of `kind` at `pos`; one that has long been idle
+/// may leave where `drawn` (vanilla: one draw in 800 of the mob's own random).
 pub fn despawn(
-    world: &World,
+    world: &Watch,
     kind: &TypeFacts,
     pos: [f64; 3],
     stay: Stay,
-    random: &mut Random,
+    drawn: impl FnOnce() -> bool,
 ) -> Despawn {
     let Stay {
         persistent,
@@ -886,7 +894,7 @@ pub fn despawn(
     if world.difficulty == 0 && !kind.peaceful {
         return Despawn::Discard;
     }
-    let Some(d) = world.nearest(pos) else {
+    let Some(d) = world.nearby.nearest(pos) else {
         return Despawn::Keep;
     };
     let category = world.facts.category(kind.category);
@@ -900,7 +908,7 @@ pub fn despawn(
     let instant = category.despawn_distance * category.despawn_distance;
     let mut discard = !persistent && d > instant as f64 && far;
     let near = category.no_despawn_distance * category.no_despawn_distance;
-    if !persistent && idle > 600 && random.next_int_bounded(800) == 0 && d > near as f64 && far {
+    if !persistent && idle > 600 && drawn() && d > near as f64 && far {
         discard = true;
     } else if d < near as f64 {
         return if discard {
