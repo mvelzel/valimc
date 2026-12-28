@@ -447,7 +447,9 @@ public class HopperOracle {
       var keys=loaded.listRegistryKeys().collect(Collectors.toSet());
       var lookup=HolderLookup.Provider.create(Stream.concat(base.listRegistries().filter(r->!keys.contains(r.key())),loaded.listRegistries()));
       for(var tags:pending)tags.apply();
-      var probe=probe(access.freeze(),new RecipeManager(lookup),new ReloadableServerRegistries.Holder(lookup));
+      // What a placed block sounds like.
+      var sounds=NetworkRegistries.mapped(initial,net.minecraft.core.registries.Registries.BLOCK_SOUND_SET);
+      var probe=probe(new RegistryAccess.ImmutableRegistryAccess(Stream.concat(BuiltInRegistries.REGISTRY.stream(),Stream.of(sounds)).toList()).freeze(),new RecipeManager(lookup),new ReloadableServerRegistries.Holder(lookup));
       probe.cells=new HashMap<>();probe.entities=new HashMap<>();probe.random=RandomSource.create(0);
       return probe;
     }

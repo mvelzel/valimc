@@ -108,7 +108,7 @@ defmodule Valimc.PlayerPoseConnectionTest do
     client = input(client, false) |> await_pose(entity, 0)
 
     roof = {floor(ctx.pos.x), 65, floor(ctx.pos.z)}
-    :ok = Valimc.TestBlocks.set(roof, 15178)
+    :ok = Valimc.TestBlocks.set(roof, Valimc.Data.Blocks.state("oak_slab", %{"type" => "top"}))
     client = await_pose(client, entity, 5)
     assert state(pid).player.pose == :crouching
     :ok = Valimc.TestBlocks.set(roof, 1)
