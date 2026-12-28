@@ -4,33 +4,27 @@
 
 use std::sync::LazyLock;
 
+/// `Math.min(float, float)`: a NaN is the answer, and -0 is less than 0. Like
+/// `fmax` it chooses without a branch, so that a loop over a volume takes
+/// several values at once.
 pub fn fmin(a: f32, b: f32) -> f32 {
-    if a.is_nan() {
-        a
-    } else if a == 0.0 && b == 0.0 && b.is_sign_negative() {
-        b
-    } else if a <= b {
-        a
-    } else {
-        b
-    }
+    // Equal numbers differ at most in the sign of a zero.
+    let of_equal = f32::from_bits(a.to_bits() | b.to_bits());
+    let of_others = if (a < b) | a.is_nan() { a } else { b };
+    if a == b { of_equal } else { of_others }
 }
 
+/// `Math.max(float, float)`.
 pub fn fmax(a: f32, b: f32) -> f32 {
-    if a.is_nan() {
-        a
-    } else if a == 0.0 && b == 0.0 && a.is_sign_negative() {
-        b
-    } else if a >= b {
-        a
-    } else {
-        b
-    }
+    let of_equal = f32::from_bits(a.to_bits() & b.to_bits());
+    let of_others = if (a > b) | a.is_nan() { a } else { b };
+    if a == b { of_equal } else { of_others }
 }
 
 /// `Mth.clamp(float, float, float)`.
 pub fn clamp(value: f32, min: f32, max: f32) -> f32 {
-    if value < min { min } else { fmin(value, max) }
+    let below_max = fmin(value, max);
+    if value < min { min } else { below_max }
 }
 
 pub fn floor_div(a: i32, b: i32) -> i32 {
@@ -395,6 +389,31 @@ pub fn atan2(y: f64, x: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::worldgen::random::sha256;
+
+    #[test]
+    fn min_and_max_equal_java() {
+        let least = f32::from_bits(1);
+        let values = [
+            f32::NEG_INFINITY,
+            -1.5,
+            -least,
+            -0.0,
+            0.0,
+            least,
+            1.5,
+            f32::INFINITY,
+        ];
+        // In order, -0 before 0.
+        for (i, a) in values.into_iter().enumerate() {
+            for (j, b) in values.into_iter().enumerate() {
+                assert_eq!(fmin(a, b).to_bits(), values[i.min(j)].to_bits());
+                assert_eq!(fmax(a, b).to_bits(), values[i.max(j)].to_bits());
+            }
+            for (a, b) in [(a, f32::NAN), (f32::NAN, a), (f32::NAN, f32::NAN)] {
+                assert!(fmin(a, b).is_nan() && fmax(a, b).is_nan());
+            }
+        }
+    }
 
     #[test]
     fn atan2_equals_strict_math() {

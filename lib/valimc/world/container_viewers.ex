@@ -1,5 +1,6 @@
 defmodule Valimc.World.ContainerViewers do
   @moduledoc "Region-local bounded observations; session refs fence retirement and one pending notice coalesces revisions."
+  alias Valimc.World.SectionMonitor
   # `golems`: the copper golems that hold the container at a position open, and
   # the tick each lets go of it by (`Section.Couriers`).
   defstruct views: %{}, positions: %{}, golems: %{}
@@ -70,11 +71,13 @@ defmodule Valimc.World.ContainerViewers do
   def register(_, _, _, _, _, _, _, _), do: {:error, :invalid_container_view}
 
   @doc "The views' section moved to another group process (VMC-077j): watch the viewers from it."
-  def remonitor(%__MODULE__{} = state),
+  def remonitor(%__MODULE__{} = state, key),
     do: %{
       state
       | views:
-          Map.new(state.views, fn {pid, v} -> {pid, %{v | monitor: Process.monitor(pid)}} end)
+          Map.new(state.views, fn {pid, v} ->
+            {pid, %{v | monitor: SectionMonitor.watch(pid, key)}}
+          end)
     }
 
   def unregister(%__MODULE__{} = state, pid, ref) do

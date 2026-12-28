@@ -6,6 +6,7 @@
 // every core, would multiply their time.
 pub mod beard;
 pub mod blocks;
+pub mod bounds;
 pub mod carver;
 #[cfg_attr(valimc_coverage, coverage(off))]
 pub mod climate;

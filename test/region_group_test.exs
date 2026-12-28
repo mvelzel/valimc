@@ -112,6 +112,33 @@ defmodule Valimc.RegionGroupTest do
     assert Enum.all?(group.sections, fn {_, section} -> section.resource.siblings == %{} end)
   end
 
+  test "what held chunks of several sections and stopped is dropped by each, one moved here too",
+       ctx do
+    [gone, stays] = for _ <- 1..2, do: spawn(fn -> Process.sleep(:infinity) end)
+    held = fn {rx, rz} -> [{rx * 8, rz * 8}] end
+
+    for {group, epoch, key} <- [{ctx.pa, ctx.ea, ctx.a}, {ctx.pb, ctx.eb, ctx.b}],
+        holder <- [gone, stays],
+        do: send(group, {:resource, epoch, {:ticket, holder, :forced, held.(key)}})
+
+    merge(ctx)
+
+    holders = fn key ->
+      tickets = Valimc.TestRegion.section(ctx.pa, key).tickets
+
+      assert Map.keys(tickets.monitors) ==
+               for({pid, :forced} <- Map.keys(tickets.entries), do: pid)
+
+      Map.keys(tickets.monitors)
+    end
+
+    for key <- [ctx.a, ctx.b], do: assert(Enum.sort(holders.(key)) == Enum.sort([gone, stays]))
+    Process.exit(gone, :kill)
+    Valimc.TestWait.until(fn -> Enum.all?([ctx.a, ctx.b], &(holders.(&1) == [stays])) end)
+    Process.exit(stays, :kill)
+    Valimc.TestWait.until(fn -> Enum.all?([ctx.a, ctx.b], &(holders.(&1) == [])) end)
+  end
+
   test "a group's sections commit in one log record and reload after a crash", ctx do
     merge(ctx)
     stone = BlockRegistry.default_state("stone")

@@ -40,6 +40,7 @@ defmodule Valimc.World.Tickets do
 
   import Bitwise
   alias Valimc.Data.Grid
+  alias Valimc.World.SectionMonitor
 
   @types %{
     player_loading: {nil, true, false},
@@ -152,13 +153,15 @@ defmodule Valimc.World.Tickets do
   holders from it.
   """
   def remonitor(%__MODULE__{} = tickets),
-    do: %{tickets | monitors: Map.new(tickets.monitors, fn {h, _} -> {h, Process.monitor(h)} end)}
+    do: %{tickets | monitors: Map.new(tickets.monitors, fn {h, _} -> {h, watch(tickets, h)} end)}
 
   defp monitor(tickets, holder) do
     if Map.has_key?(tickets.monitors, holder),
       do: tickets,
-      else: %{tickets | monitors: Map.put(tickets.monitors, holder, Process.monitor(holder))}
+      else: %{tickets | monitors: Map.put(tickets.monitors, holder, watch(tickets, holder))}
   end
+
+  defp watch(tickets, holder), do: SectionMonitor.watch(holder, tickets.section)
 
   # A holder without a lasting ticket is no longer watched.
   defp release(%{entries: entries} = tickets, holder) do

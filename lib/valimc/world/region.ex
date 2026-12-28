@@ -2252,12 +2252,19 @@ defmodule Valimc.World.Region do
          nil <- Enum.find(state.transfers, fn {_, transfer} -> transfer.monitor == ref end) do
       case Host.claim(state, info) do
         {:ok, state} -> retire(state)
-        :error -> broadcast(state, info)
+        :error -> {:noreply, state}
       end
     else
       {:ok, state} -> retire(state)
       {id, _} -> resume(state, id)
     end
+  end
+
+  # What a section watches stopped (`SectionMonitor`). One that moved watches it from there.
+  defp owner_info({{:section_down, key}, _, :process, _, _} = info, state) do
+    if Map.has_key?(state.sections, key),
+      do: section_info(state, key, info),
+      else: {:noreply, state}
   end
 
   # A transfer to this group; players alone only to their section's group.
@@ -2331,22 +2338,6 @@ defmodule Valimc.World.Region do
 
       {:stop, reason, resource} ->
         {:stop, reason, put_resource(state, key, resource)}
-    end
-  end
-
-  # Every section sees it; each acts only on what is its own. One commit
-  # after all of them.
-  defp broadcast(state, message) do
-    Map.keys(state.sections)
-    |> Enum.reduce_while({:noreply, state}, fn key, {:noreply, acc} ->
-      case section_apply(acc, key, message) do
-        {:noreply, acc} -> {:cont, {:noreply, acc}}
-        stop -> {:halt, stop}
-      end
-    end)
-    |> case do
-      {:noreply, state} -> {:noreply, after_callback(state)}
-      stop -> stop
     end
   end
 

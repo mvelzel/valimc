@@ -272,6 +272,26 @@ impl<'a, F: Fn(i32, i32, i32) -> u16> ZoomedBiomes<'a, F> {
         }
     }
 
+    /// The biomes the chunk's blocks may be of: those of every quart the zoom
+    /// may choose for one.
+    pub fn present(&self) -> Vec<u16> {
+        let ((x, y, z), size) = (self.zoom.min, self.zoom.size);
+        let mut present: Vec<u16> = Vec::new();
+        let mut last = None;
+        for qx in x..x + size.0 {
+            for qz in z..z + size.2 {
+                for qy in y..y + size.1 {
+                    let biome = (self.at)(qx, qy, qz);
+                    if last != Some(biome) && !present.contains(&biome) {
+                        present.push(biome);
+                    }
+                    last = Some(biome);
+                }
+            }
+        }
+        present
+    }
+
     pub fn get(&self, x: i32, y: i32, z: i32) -> u16 {
         let (px, py, pz) = ((x - 2) >> 2, (y - 2) >> 2, (z - 2) >> 2);
         if let Some(slot) = self.zoom.cell(px, py, pz) {
@@ -565,8 +585,10 @@ struct Vein {
     richness: Arc<Sampler>,
 }
 
-/// A vein's two functions over the expected volume.
+/// A vein's two functions over the lower part of the expected volume.
 struct VeinValues {
+    /// How much of each column was sampled.
+    height: usize,
     density: Vec<f32>,
     richness: Vec<f32>,
 }
@@ -575,6 +597,10 @@ struct VeinValues {
 /// volume does not change.
 pub struct MaterialRules {
     rule: CompiledRule,
+    /// The rule as steps, for a block of any biome.
+    steps: Vec<Step>,
+    conditions: Vec<CompiledCondition>,
+    ore_veins: Vec<OreVein>,
     /// The noises read at y 0, once per column.
     flat_noises: Vec<Arc<Stack>>,
     /// The noises read at each block.
@@ -598,42 +624,121 @@ impl MaterialRules {
             flat_noises: Vec::new(),
             noises: Vec::new(),
             veins: Vec::new(),
+            conditions: Vec::new(),
+            ore_veins: Vec::new(),
         };
         let rule = compiler.rule(env, rule)?;
+        let mut steps = Vec::new();
+        add_steps(&mut steps, &rule, &compiler.conditions, None);
         let mut stacks = |ids: &[String]| -> Result<Vec<_>, String> {
             ids.iter().map(|id| env.noise(id)).collect()
         };
         Ok(MaterialRules {
             rule,
+            steps,
+            conditions: compiler.conditions,
+            ore_veins: compiler.ore_veins,
             flat_noises: stacks(&compiler.flat_noises)?,
             noises: stacks(&compiler.noises)?,
             veins: compiler.veins,
         })
     }
 
-    /// The veins over `volume`. Sampled in the rule's order: samples through
-    /// one context depend on each other.
+    /// The rule for blocks that are all of a biome in `present`, which most of
+    /// its tests need not ask then. Nothing else is left out that samples
+    /// through the context: those samples depend on their order.
+    fn steps_among(&self, present: &BiomeSet) -> Vec<Step> {
+        let mut steps = Vec::new();
+        add_steps(&mut steps, &self.rule, &self.conditions, Some(present));
+        steps
+    }
+
+    /// `steps` from `min_y` up as bands of heights, the highest first, each
+    /// without what every block in it answers alike. `veins` are the heights
+    /// from which on there is no ore, in the order of the rule's veins.
+    fn bands(&self, steps: &[Step], min_y: i32, veins: &[i32]) -> Vec<Band> {
+        let mut from: Vec<i32> = steps
+            .iter()
+            .flat_map(|step| match *step {
+                Step::Test { condition, .. } => self.conditions[condition].turns(),
+                Step::OreVein(vein) => vec![veins[vein]],
+                _ => Vec::new(),
+            })
+            .filter(|&y| y > min_y)
+            .chain([min_y])
+            .collect();
+        from.sort_unstable_by(|a, b| b.cmp(a));
+        from.dedup();
+        let mut above = i32::MAX;
+        from.into_iter()
+            .map(|from| {
+                let steps = narrow(steps, |step| match step {
+                    Step::Test { condition, .. } => self.conditions[condition].between(from, above),
+                    Step::OreVein(vein) => (from >= veins[vein]).then_some(true),
+                    _ => None,
+                });
+                above = from;
+                Band { from, steps }
+            })
+            .collect()
+    }
+
+    /// The veins over `volume`, each as high up as it may have ore. Sampled in
+    /// the rule's order: samples through one context depend on each other.
     fn vein_values(&self, ctx: &mut Context, volume: &Volume) -> Vec<VeinValues> {
-        let mut fill = |sampler: &Sampler| {
-            let mut buffer = vec![0.0f32; volume.len()];
-            sampler.fill(ctx, &mut buffer, volume);
-            buffer
-        };
         self.veins
             .iter()
-            .map(|vein| VeinValues {
-                density: fill(&vein.density),
-                richness: fill(&vein.richness),
+            .map(|vein| {
+                let volume = vein.reach(volume);
+                let mut fill = |sampler: &Sampler| {
+                    let mut buffer = vec![0.0f32; volume.len()];
+                    if !buffer.is_empty() {
+                        sampler.fill(ctx, &mut buffer, &volume);
+                    }
+                    buffer
+                };
+                VeinValues {
+                    density: fill(&vein.density),
+                    richness: fill(&vein.richness),
+                    height: volume.size[1] as usize,
+                }
             })
             .collect()
     }
 }
 
+impl Vein {
+    /// `volume` from its bottom up to where no block above is in the vein.
+    /// What is left begins where it did: a sample depends on that in its last
+    /// digit, and not on how high the volume goes.
+    fn reach(&self, volume: &Volume) -> Volume {
+        const LAYER: i32 = 8;
+        let bottom = volume.min[1];
+        let mut top = bottom + volume.size[1];
+        while top > bottom {
+            let from = ((top - 1).div_euclid(LAYER) * LAYER).max(bottom);
+            let layer = Volume {
+                size: [volume.size[0], top - from, volume.size[2]],
+                min: [volume.min[0], from, volume.min[2]],
+                step: volume.step,
+            };
+            if self.density.settled(&layer).is_none_or(|d| d > 0.0) {
+                break;
+            }
+            top = from;
+        }
+        Volume {
+            size: [volume.size[0], top - bottom, volume.size[2]],
+            ..*volume
+        }
+    }
+}
+
 /// Biome registry ids as a bitset.
-struct BiomeSet(Vec<u64>);
+pub struct BiomeSet(Vec<u64>);
 
 impl BiomeSet {
-    fn new(ids: &[u16]) -> Self {
+    pub fn new(ids: &[u16]) -> Self {
         let mut words = vec![0u64; ids.iter().map(|&b| b as usize / 64 + 1).max().unwrap_or(0)];
         for &b in ids {
             words[b as usize / 64] |= 1 << (b % 64);
@@ -645,6 +750,19 @@ impl BiomeSet {
         self.0
             .get(biome as usize / 64)
             .is_some_and(|word| word & (1 << (biome % 64)) != 0)
+    }
+
+    /// Whether a biome of `present` is in this set, when all answer alike.
+    fn of_all(&self, present: &BiomeSet) -> Option<bool> {
+        let of = |i: usize| self.0.get(i).copied().unwrap_or(0);
+        let mut words = present.0.iter().enumerate();
+        if words.clone().all(|(i, word)| word & of(i) == 0) {
+            Some(false)
+        } else if words.all(|(i, word)| word & !of(i) == 0) {
+            Some(true)
+        } else {
+            None
+        }
     }
 }
 
@@ -684,21 +802,170 @@ enum CompiledCondition {
     },
 }
 
+impl CompiledCondition {
+    /// Its answer for every block of a biome in `present`, when that is known.
+    fn among(&self, present: &BiomeSet) -> Option<bool> {
+        match self {
+            CompiledCondition::Biome(set) => set.of_all(present),
+            CompiledCondition::Not(inner) => inner.among(present).map(|known| !known),
+            _ => None,
+        }
+    }
+
+    /// Where its answer changes with the height, when that is all it looks at
+    /// outside a range.
+    fn turns(&self) -> Vec<i32> {
+        match self {
+            CompiledCondition::VerticalGradient {
+                true_below,
+                false_above,
+                ..
+            } => vec![*true_below + 1, *false_above],
+            CompiledCondition::Not(inner) => inner.turns(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Its answer for every block at `from` or higher and below `above`, when
+    /// that is known.
+    fn between(&self, from: i32, above: i32) -> Option<bool> {
+        match self {
+            CompiledCondition::VerticalGradient {
+                true_below,
+                false_above,
+                ..
+            } => {
+                if above - 1 <= *true_below {
+                    Some(true)
+                } else {
+                    (from >= *false_above).then_some(false)
+                }
+            }
+            CompiledCondition::Not(inner) => inner.between(from, above).map(|known| !known),
+            _ => None,
+        }
+    }
+
+    /// Whether it samples through the context, which later samples depend on.
+    fn samples(&self) -> bool {
+        match self {
+            CompiledCondition::AbovePreliminarySurface => true,
+            CompiledCondition::Not(inner) => inner.samples(),
+            _ => false,
+        }
+    }
+}
+
+struct OreVein {
+    ore: u16,
+    raw_ore: u16,
+    filler: u16,
+    raw_ore_chance: f32,
+    gap: Arc<Sampler>,
+    random: Positional,
+}
+
+/// A rule whose conditions and ore veins are numbered.
 enum CompiledRule {
     Block(u16),
     Bandlands,
     Sequence(Vec<CompiledRule>),
-    Condition(CompiledCondition, Box<CompiledRule>),
-    OreVein {
-        ore: u16,
-        raw_ore: u16,
-        filler: u16,
-        raw_ore_chance: f32,
-        /// Among the rule's veins.
-        vein: usize,
-        gap: Arc<Sampler>,
-        random: Positional,
-    },
+    Condition(usize, Box<CompiledRule>),
+    /// Among the rule's veins.
+    OreVein(usize),
+}
+
+/// A rule laid out in a row: a block takes the steps in turn until one gives
+/// its material, and goes on at `otherwise` after a test it fails.
+#[derive(Clone, Copy)]
+enum Step {
+    Test { condition: usize, otherwise: usize },
+    Block(u16),
+    Bandlands,
+    OreVein(usize),
+}
+
+/// The steps of the blocks at `from` or higher, below the band before.
+struct Band {
+    from: i32,
+    steps: Vec<Step>,
+}
+
+/// `steps` without the ones `known` to go on, and without what comes after a
+/// test known to fail.
+fn narrow(steps: &[Step], known: impl Fn(Step) -> Option<bool>) -> Vec<Step> {
+    let mut left = Vec::with_capacity(steps.len());
+    // Where each step is among those left, or the first one after it.
+    let mut places = vec![0; steps.len() + 1];
+    let mut at = 0;
+    while let Some(&step) = steps.get(at) {
+        let next = match (known(step), step) {
+            (Some(false), Step::Test { otherwise, .. }) => otherwise,
+            (Some(_), _) => at + 1,
+            (None, _) => {
+                places[at] = left.len();
+                left.push(step);
+                at += 1;
+                continue;
+            }
+        };
+        places[at..next].fill(left.len());
+        at = next;
+    }
+    places[steps.len()] = left.len();
+    for step in &mut left {
+        if let Step::Test { otherwise, .. } = step {
+            *otherwise = places[*otherwise];
+        }
+    }
+    left
+}
+
+/// Lay `rule` out after `steps`, without what blocks of a biome in `present`
+/// never reach. Whether every such block has its material by then.
+fn add_steps(
+    steps: &mut Vec<Step>,
+    rule: &CompiledRule,
+    conditions: &[CompiledCondition],
+    present: Option<&BiomeSet>,
+) -> bool {
+    match rule {
+        CompiledRule::Block(s) => steps.push(Step::Block(*s)),
+        CompiledRule::Bandlands => steps.push(Step::Bandlands),
+        CompiledRule::OreVein(vein) => {
+            steps.push(Step::OreVein(*vein));
+            return false;
+        }
+        CompiledRule::Sequence(rules) => {
+            return rules
+                .iter()
+                .any(|rule| add_steps(steps, rule, conditions, present));
+        }
+        CompiledRule::Condition(condition, then) => {
+            let tested = &conditions[*condition];
+            match present.and_then(|present| tested.among(present)) {
+                Some(true) => return add_steps(steps, then, conditions, present),
+                Some(false) => return false,
+                None => {}
+            }
+            let test = steps.len();
+            steps.push(Step::Test {
+                condition: *condition,
+                otherwise: 0,
+            });
+            add_steps(steps, then, conditions, present);
+            if steps.len() == test + 1 && !tested.samples() {
+                steps.pop();
+            } else {
+                steps[test] = Step::Test {
+                    condition: *condition,
+                    otherwise: steps.len(),
+                };
+            }
+            return false;
+        }
+    }
+    true
 }
 
 /// What compiling and applying rules needs from the worldgen state.
@@ -729,6 +996,8 @@ struct Compiler<'a> {
     flat_noises: Vec<String>,
     noises: Vec<String>,
     veins: Vec<Vein>,
+    conditions: Vec<CompiledCondition>,
+    ore_veins: Vec<OreVein>,
 }
 
 impl Compiler<'_> {
@@ -837,6 +1106,8 @@ impl Compiler<'_> {
             ),
             Rule::Condition(condition, then) => {
                 let condition = self.condition(env, condition)?;
+                self.conditions.push(condition);
+                let condition = self.conditions.len() - 1;
                 CompiledRule::Condition(condition, Box::new(self.rule(env, then)?))
             }
             Rule::OreVein {
@@ -852,15 +1123,15 @@ impl Compiler<'_> {
                     density: env.sampler(density)?,
                     richness: env.sampler(richness)?,
                 });
-                CompiledRule::OreVein {
+                self.ore_veins.push(OreVein {
                     ore: *ore,
                     raw_ore: *raw_ore,
                     filler: *filler,
                     raw_ore_chance: *raw_ore_chance,
-                    vein: self.veins.len() - 1,
                     gap: env.sampler(gap)?,
                     random: env.random_factory("minecraft:ore"),
-                }
+                });
+                CompiledRule::OreVein(self.veins.len() - 1)
             }
         })
     }
@@ -999,7 +1270,7 @@ struct RuleContext<'a> {
     noise_2d: Vec<Option<f64>>,
     noise_3d: Vec<Option<f64>>,
     veins: Vec<VeinValues>,
-    /// Where the column starts in the expected volume, when it is in it.
+    /// Which column of the expected volume it is, when it is in it.
     column: Option<usize>,
     biome: Option<u16>,
     block_y: i32,
@@ -1042,7 +1313,11 @@ impl<'a> RuleContext<'a> {
         self.surface_depth = self.input.system.surface_depth(x, z);
         self.surface_secondary = None;
         self.min_surface_level = None;
-        self.column = self.expected.index_of_block(x, self.expected.min[1], z);
+        let plane = Volume {
+            size: [self.expected.size[0], 1, self.expected.size[2]],
+            ..self.expected
+        };
+        self.column = plane.index_of_block(x, plane.min[1], z);
         self.noise_2d.iter_mut().for_each(|n| *n = None);
         self.noise_3d.iter_mut().for_each(|n| *n = None);
         self.biome = None;
@@ -1117,13 +1392,13 @@ impl<'a> RuleContext<'a> {
         }
     }
 
-    /// The block's place in the expected volume (one block apart on each axis).
-    fn expected_index(&self) -> Option<usize> {
+    /// The block's column and its height in the expected volume, when it is in it.
+    fn expected_place(&self) -> Option<(usize, usize)> {
         let y = self.block_y - self.expected.min[1];
         let column = self.column?;
         (0..self.expected.size[1])
             .contains(&y)
-            .then(|| column + y as usize)
+            .then_some((column, y as usize))
     }
 
     fn test(&mut self, ctx: &mut Context, condition: &CompiledCondition) -> bool {
@@ -1229,58 +1504,70 @@ impl<'a> RuleContext<'a> {
         }
     }
 
-    fn apply(&mut self, ctx: &mut Context, rule: &CompiledRule) -> Option<u16> {
-        match rule {
-            CompiledRule::Block(s) => Some(*s),
-            CompiledRule::Bandlands => Some(self.input.system.band(
-                self.block_x,
-                self.block_y,
-                self.block_z,
-            )),
-            CompiledRule::Sequence(rules) => rules.iter().find_map(|r| self.apply(ctx, r)),
-            CompiledRule::Condition(condition, then) => {
-                if self.test(ctx, condition) {
-                    self.apply(ctx, then)
-                } else {
-                    None
+    /// The material the rule's `steps` give the block.
+    fn apply(&mut self, ctx: &mut Context, steps: &[Step]) -> Option<u16> {
+        let rules = self.input.rules;
+        let mut at = 0;
+        while let Some(&step) = steps.get(at) {
+            at += 1;
+            match step {
+                Step::Test {
+                    condition,
+                    otherwise,
+                } => {
+                    if !self.test(ctx, &rules.conditions[condition]) {
+                        at = otherwise;
+                    }
+                }
+                Step::Block(s) => return Some(s),
+                Step::Bandlands => {
+                    let (x, y, z) = (self.block_x, self.block_y, self.block_z);
+                    return Some(self.input.system.band(x, y, z));
+                }
+                Step::OreVein(vein) => {
+                    if let Some(s) = self.ore(ctx, vein) {
+                        return Some(s);
+                    }
                 }
             }
-            CompiledRule::OreVein {
-                ore,
-                raw_ore,
-                filler,
-                raw_ore_chance,
-                vein,
-                gap,
-                random,
-            } => {
-                let (x, y, z) = (self.block_x, self.block_y, self.block_z);
-                let index = self.expected_index();
-                let d = match index {
-                    Some(index) => self.veins[*vein].density[index],
-                    None => self.input.rules.veins[*vein].density.value(ctx, x, y, z),
-                };
-                if d <= 0.0 {
-                    return None;
-                }
-                let mut r = random.at(x, y, z);
-                if r.next_float() > d {
-                    return None;
-                }
-                let rich = match index {
-                    Some(index) => self.veins[*vein].richness[index],
-                    None => self.input.rules.veins[*vein].richness.value(ctx, x, y, z),
-                };
-                if r.next_float() < rich && gap.value(ctx, x, y, z) < 0.0 {
-                    Some(if r.next_float() < *raw_ore_chance {
-                        *raw_ore
-                    } else {
-                        *ore
-                    })
-                } else {
-                    Some(*filler)
-                }
-            }
+        }
+        None
+    }
+
+    fn ore(&mut self, ctx: &mut Context, vein: usize) -> Option<u16> {
+        let (x, y, z) = (self.block_x, self.block_y, self.block_z);
+        let samplers = &self.input.rules.veins[vein];
+        let values = &self.veins[vein];
+        let index = match self.expected_place() {
+            // Above what was sampled none of it is in the vein.
+            Some((_, height)) if height >= values.height => return None,
+            Some((column, height)) => Some(column * values.height + height),
+            None => None,
+        };
+        let d = match index {
+            Some(index) => values.density[index],
+            None => samplers.density.value(ctx, x, y, z),
+        };
+        if d <= 0.0 {
+            return None;
+        }
+        let ore = &self.input.rules.ore_veins[vein];
+        let mut r = ore.random.at(x, y, z);
+        if r.next_float() > d {
+            return None;
+        }
+        let rich = match index {
+            Some(index) => values.richness[index],
+            None => samplers.richness.value(ctx, x, y, z),
+        };
+        if r.next_float() < rich && ore.gap.value(ctx, x, y, z) < 0.0 {
+            Some(if r.next_float() < ore.raw_ore_chance {
+                ore.raw_ore
+            } else {
+                ore.ore
+            })
+        } else {
+            Some(ore.filler)
         }
     }
 }
@@ -1383,35 +1670,34 @@ impl ChunkBlocks<'_> {
 }
 
 /// `MaterialSystem.buildSurface` on a filled chunk, through the noise chunk's
-/// sampling context.
+/// sampling context. Every block of it is of a biome in `present`.
 pub fn build_surface(
     ctx: &mut Context,
     input: &SurfaceInput,
     chunk: &mut ChunkBlocks,
+    present: &BiomeSet,
     frozen_oceans: [u16; 2],
     eroded_badlands: u16,
 ) {
     let system = input.system;
     let (min_x, min_z) = (chunk.chunk_x * 16, chunk.chunk_z * 16);
     let max_y = chunk.min_y + chunk.height - 1;
-    let highest_section = (0..chunk.height / 16).rev().find(|&s| {
-        (0..16).any(|z| {
-            (0..16)
-                .any(|x| (0..16).any(|y| !chunk.is_air(chunk.get(x, chunk.min_y + s * 16 + y, z))))
-        })
-    });
-    let section_y = match highest_section {
-        Some(s) => (chunk.min_y >> 4) + s,
-        None => (chunk.min_y >> 4) - 1,
-    };
-    let max_block_y = section_y * 16 + 15;
+    // The top of the highest section with a block.
+    let highest = chunk.surface.iter().copied().max().unwrap_or(chunk.min_y) - 1;
+    let max_block_y = (highest >> 4) * 16 + 15;
     let expected = Volume {
         size: [16, (max_block_y - chunk.min_y + 1).max(1), 16],
         min: [min_x, chunk.min_y, min_z],
         step: [1, 1, 1],
     };
-    let rule = &input.rules.rule;
     let mut rc = RuleContext::new(input, ctx, expected);
+    let ends: Vec<i32> = rc
+        .veins
+        .iter()
+        .map(|vein| chunk.min_y + vein.height as i32)
+        .collect();
+    let steps = input.rules.steps_among(present);
+    let bands = input.rules.bands(&steps, chunk.min_y, &ends);
     for x in 0..16 {
         for z in 0..16 {
             let (bx, bz) = (min_x + x, min_z + z);
@@ -1431,6 +1717,8 @@ pub fn build_surface(
             let mut next_ceiling = i32::MAX;
             let end_y = chunk.min_y;
             let mut y = height;
+            let mut lower = bands.iter();
+            let mut band = lower.next();
             while y >= end_y {
                 let old = chunk.get(x, y, z);
                 if chunk.is_air(old) {
@@ -1456,9 +1744,12 @@ pub fn build_surface(
                     stone_above += 1;
                     let stone_below = y - next_ceiling + 1;
                     rc.update_y(stone_above, stone_below, water_height, y);
-                    if y >= chunk.min_y
-                        && y <= max_y
-                        && let Some(state) = rc.apply(ctx, rule)
+                    while band.is_some_and(|band| y < band.from) {
+                        band = lower.next();
+                    }
+                    if y <= max_y
+                        && let Some(band) = band
+                        && let Some(state) = rc.apply(ctx, &band.steps)
                     {
                         chunk.set(x, y, z, state);
                     }
@@ -1496,14 +1787,13 @@ pub fn top_material(
         min: [x, y, z],
         step: [1, 1, 1],
     };
-    let rule = &input.rules.rule;
     let mut rc = RuleContext::new(input, ctx, expected);
     let (lx, lz) = (x & 15, z & 15);
     let gradient_x = chunk.height_at((lx + 1).min(15), lz) - chunk.height_at((lx - 1).max(0), lz);
     let gradient_z = chunk.height_at(lx, (lz + 1).min(15)) - chunk.height_at(lx, (lz - 1).max(0));
     rc.update_xz(x, z, gradient_x, gradient_z);
     rc.update_y(1, 1, if under_fluid { y + 1 } else { i32::MIN }, y);
-    rc.apply(ctx, rule)
+    rc.apply(ctx, &input.rules.steps)
 }
 
 fn eroded_badlands_extension(

@@ -10,7 +10,16 @@ defmodule Valimc.World.ChestMenus do
   alias Valimc.Data.Grid
   alias Valimc.Entity.{Body, Store}
   alias Valimc.Menus.MenuAccess
-  alias Valimc.World.{Blocks, ContainerClicks, Containers, ContainerViewers, RegionData}
+
+  alias Valimc.World.{
+    Blocks,
+    ContainerClicks,
+    Containers,
+    ContainerViewers,
+    RegionData,
+    SectionMonitor
+  }
+
   alias Valimc.World.Section.Menus
 
   def handle(sections, key, {:menu, epoch, viewer, position, grant}) when is_map(grant) do
@@ -186,7 +195,9 @@ defmodule Valimc.World.ChestMenus do
             cond do
               grant.kind == :subscribe and is_reference(ref) ->
                 monitor =
-                  if view && view.ref == ref, do: view.monitor, else: Process.monitor(viewer)
+                  if view && view.ref == ref,
+                    do: view.monitor,
+                    else: SectionMonitor.watch(viewer, part)
 
                 case ContainerViewers.register(
                        resource.container_viewers,

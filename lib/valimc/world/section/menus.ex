@@ -16,6 +16,7 @@ defmodule Valimc.World.Section.Menus do
     ContainerViewers,
     Containers,
     Jobs,
+    SectionMonitor,
     StoredContainers
   }
 
@@ -515,7 +516,9 @@ defmodule Valimc.World.Section.Menus do
       cond do
         grant.kind == :subscribe and is_reference(ref) ->
           monitor =
-            if view && view.ref == ref, do: view.monitor, else: Process.monitor(connection)
+            if view && view.ref == ref,
+              do: view.monitor,
+              else: SectionMonitor.watch(connection, state.key)
 
           case ContainerViewers.register(
                  state.container_viewers,

@@ -27,7 +27,7 @@ defmodule Valimc.World.RegionGeneration do
   """
   alias Valimc.Data.Grid
   require Logger
-  alias Valimc.World.{BlockEntities, BlockSnapshot, Blocks, RegionData, Spec}
+  alias Valimc.World.{BlockEntities, BlockSnapshot, Blocks, RegionData, SectionMonitor, Spec}
   alias Valimc.World.{RegionStorage, ScheduledTicks, StoredContainers, Tickets}
   alias Valimc.Worldgen.{FullChunk, Scheduler}
 
@@ -161,7 +161,7 @@ defmodule Valimc.World.RegionGeneration do
           scheduler =
             case gen.scheduler do
               {^pid, _} = known -> known
-              _ -> {pid, Process.monitor(pid)}
+              _ -> {pid, SectionMonitor.watch(pid, state.key)}
             end
 
           %{state | generation: %{gen | scheduler: scheduler, sent: wanted, failures: 0}}

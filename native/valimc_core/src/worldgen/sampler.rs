@@ -244,7 +244,7 @@ impl Context {
     }
 }
 
-fn unary(op: Unary, x: f32) -> f32 {
+pub(super) fn unary(op: Unary, x: f32) -> f32 {
     match op {
         Unary::Abs => x.abs(),
         Unary::Square => x * x,
@@ -266,6 +266,24 @@ fn unary(op: Unary, x: f32) -> f32 {
     }
 }
 
+/// `unary` of every value, each common one in a loop of its own: those take
+/// several values at once.
+fn unary_all(op: Unary, values: &mut [f32]) {
+    fn each(values: &mut [f32], of: impl Fn(f32) -> f32) {
+        values.iter_mut().for_each(|value| *value = of(*value));
+    }
+    match op {
+        Unary::Abs => each(values, f32::abs),
+        Unary::Square => each(values, |x| x * x),
+        Unary::Cube => each(values, |x| x * x * x),
+        Unary::HalfNegative => each(values, |x| leaky_relu(0.5, x)),
+        Unary::QuarterNegative => each(values, |x| leaky_relu(0.25, x)),
+        Unary::Negate => each(values, |x| -x),
+        Unary::Squeeze => each(values, squeeze),
+        _ => each(values, |x| unary(op, x)),
+    }
+}
+
 fn distance(metric: Metric, dx: f32, dy: f32, dz: f32) -> f32 {
     match metric {
         Metric::Euclidean => ((dx * dx + dy * dy + dz * dz) as f64).sqrt() as f32,
@@ -275,7 +293,7 @@ fn distance(metric: Metric, dx: f32, dy: f32, dz: f32) -> f32 {
     }
 }
 
-fn gradient(kind: GradientKind, from: i32, from_value: f32, factor: f32, c: i32) -> f32 {
+pub(super) fn gradient(kind: GradientKind, from: i32, from_value: f32, factor: f32, c: i32) -> f32 {
     match kind {
         GradientKind::Clamped { min, max } => {
             let clamped = if c < min { min } else { c.min(max) };
@@ -573,7 +591,8 @@ impl Sampler {
         }
     }
 
-    /// Fills `out` with the values over `volume` (vanilla's `sampleVolume`).
+    /// Fills `out` with the values over `volume` (vanilla's `sampleVolume`). Its
+    /// loops choose between values without a branch: they take several at once.
     pub fn fill(&self, ctx: &mut Context, out: &mut [f32], volume: &Volume) {
         let v = volume;
         let temp = || vec![0.0f32; v.len()];
@@ -681,13 +700,10 @@ impl Sampler {
                         }
                     }
                     Axis::Y => {
-                        for iy in 0..v.size[Y] {
-                            let value = at(v.block(Y, iy));
-                            for iz in 0..v.size[Z] {
-                                for ix in 0..v.size[X] {
-                                    out[v.index(ix, iy, iz)] = value;
-                                }
-                            }
+                        let column: Vec<f32> =
+                            (0..v.size[Y]).map(|iy| at(v.block(Y, iy))).collect();
+                        for out in out.chunks_exact_mut(sy) {
+                            out.copy_from_slice(&column);
                         }
                     }
                     Axis::Z => {
@@ -702,9 +718,7 @@ impl Sampler {
             }
             Sampler::Unary(op, input) => {
                 input.fill(ctx, out, v);
-                for o in out.iter_mut() {
-                    *o = unary(*op, *o);
-                }
+                unary_all(*op, out);
             }
             Sampler::Add(l, r) => {
                 l.fill(ctx, out, v);
@@ -767,17 +781,13 @@ impl Sampler {
                 let mut right = temp();
                 r.fill(ctx, &mut right, v);
                 for (o, &r) in out.iter_mut().zip(&right) {
-                    if r < *o {
-                        *o = r;
-                    }
+                    *o = if r < *o { r } else { *o };
                 }
             }
             Sampler::ConstMin(l, c) => {
                 l.fill(ctx, out, v);
                 for o in out.iter_mut() {
-                    if *c < *o {
-                        *o = *c;
-                    }
+                    *o = if *c < *o { *c } else { *o };
                 }
             }
             Sampler::Max(l, r, _) => {
@@ -785,17 +795,13 @@ impl Sampler {
                 let mut right = temp();
                 r.fill(ctx, &mut right, v);
                 for (o, &r) in out.iter_mut().zip(&right) {
-                    if r > *o {
-                        *o = r;
-                    }
+                    *o = if r > *o { r } else { *o };
                 }
             }
             Sampler::ConstMax(l, c) => {
                 l.fill(ctx, out, v);
                 for o in out.iter_mut() {
-                    if *c > *o {
-                        *o = *c;
-                    }
+                    *o = if *c > *o { *c } else { *o };
                 }
             }
             Sampler::Spline {
@@ -855,7 +861,7 @@ impl Sampler {
             } => {
                 input.fill(ctx, out, v);
                 for o in out.iter_mut() {
-                    *o = if *o >= *min && *o < *max {
+                    *o = if (*o >= *min) & (*o < *max) {
                         *in_range
                     } else {
                         *out_of_range
@@ -874,11 +880,9 @@ impl Sampler {
                 input.fill(ctx, &mut inputs, v);
                 let mut outside = temp();
                 out_of_range.fill(ctx, &mut outside, v);
-                for i in 0..out.len() {
-                    let x = inputs[i];
-                    if !(x >= *min && x < *max) {
-                        out[i] = outside[i];
-                    }
+                for ((o, &x), &outside) in out.iter_mut().zip(&inputs).zip(&outside) {
+                    let within = (x >= *min) & (x < *max);
+                    *o = if within { *o } else { outside };
                 }
             }
             Sampler::IntervalSelect {
@@ -1088,20 +1092,7 @@ impl Sampler {
             unreachable!()
         };
         let cells = [*xz, *cell_y, *xz];
-        let min_cell: [i32; 3] = std::array::from_fn(|a| floor_div(v.min[a], cells[a]));
-        let max_cell: [i32; 3] = std::array::from_fn(|a| floor_div(v.max_block(a), cells[a]));
-        let count: [i32; 3] = std::array::from_fn(|a| max_cell[a] - min_cell[a] + 1);
-        let cv = Volume {
-            size: std::array::from_fn(|a| {
-                if floor_mod(v.max_block(a), cells[a]) == 0 {
-                    count[a]
-                } else {
-                    count[a] + 1
-                }
-            }),
-            min: std::array::from_fn(|a| min_cell[a] * cells[a]),
-            step: cells,
-        };
+        let (cv, count) = corners(v, cells);
         let mut cb = vec![0.0f32; cv.len()];
         input.fill(ctx, &mut cb, &cv);
         let at = |x, y, z| cb[cv.index(x, y, z)];
@@ -1155,6 +1146,26 @@ impl Sampler {
             }
         }
     }
+}
+
+/// The corners of the `cells` that `v` (one block apart) lies in, and how many
+/// cells that is on each axis.
+pub(super) fn corners(v: &Volume, cells: [i32; 3]) -> (Volume, [i32; 3]) {
+    let min_cell: [i32; 3] = std::array::from_fn(|a| floor_div(v.min[a], cells[a]));
+    let max_cell: [i32; 3] = std::array::from_fn(|a| floor_div(v.max_block(a), cells[a]));
+    let count: [i32; 3] = std::array::from_fn(|a| max_cell[a] - min_cell[a] + 1);
+    let corners = Volume {
+        size: std::array::from_fn(|a| {
+            if floor_mod(v.max_block(a), cells[a]) == 0 {
+                count[a]
+            } else {
+                count[a] + 1
+            }
+        }),
+        min: std::array::from_fn(|a| min_cell[a] * cells[a]),
+        step: cells,
+    };
+    (corners, count)
 }
 
 /// Lerp's volume path: exact endpoints at alpha 0 and 1.
@@ -1226,6 +1237,61 @@ mod tests {
         assert_eq!(spline(&node, &mut |_| 5.0), 0.0);
         let mid = spline(&node, &mut |_| 0.5);
         assert!(mid > 0.0 && mid < 1.0);
+    }
+
+    #[test]
+    fn a_settled_volume_has_the_one_value_everywhere() {
+        let height = |from_value: f32, factor: f32| Sampler::Gradient {
+            axis: Axis::Y,
+            kind: GradientKind::Clamped {
+                min: -100,
+                max: 100,
+            },
+            from: -100,
+            from_value,
+            factor,
+        };
+        // 1 where the height is 0 to 40 and what is between the corners is not
+        // from -10 to 10, else -1.
+        let near = Sampler::RangeChoiceConst {
+            input: Box::new(Sampler::Interpolated {
+                input: Box::new(height(-120.0, 1.0)),
+                xz: 4,
+                y: 8,
+                xz_inv: 0.25,
+                y_inv: 0.125,
+            }),
+            min: -10.0,
+            max: 10.0,
+            in_range: -1.0,
+            out_of_range: 1.0,
+        };
+        let choice = Sampler::RangeChoice {
+            input: Box::new(height(-100.0, 1.0)),
+            min: 0.0,
+            max: 40.0,
+            in_range: Box::new(near),
+            out_of_range: Box::new(Sampler::Constant(-1.0)),
+        };
+        let mut told = Vec::new();
+        for (from, size) in [(-16, 8), (-4, 8), (0, 8), (8, 8), (16, 8), (32, 5), (36, 8)] {
+            let volume = Volume::new([4, size, 4], [0, from, 0], [1, 1, 1]).unwrap();
+            let mut out = vec![0.0; volume.len()];
+            choice.fill(&mut Context::cached(), &mut out, &volume);
+            let settled = choice.settled(&volume);
+            assert!(settled.is_none_or(|one| out.iter().all(|&o| o == one)));
+            told.push(settled);
+        }
+        let expected = [
+            Some(-1.0),
+            None,
+            Some(1.0),
+            None,
+            Some(-1.0),
+            Some(1.0),
+            None,
+        ];
+        assert_eq!(told, expected);
     }
 
     #[test]

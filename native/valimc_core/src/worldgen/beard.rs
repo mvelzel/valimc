@@ -176,12 +176,8 @@ impl Beardifier {
         }
     }
 
-    /// `sampleVolume`: zero, then the affected box's part of the volume.
-    pub fn fill(&self, out: &mut [f32], v: &Volume) {
-        out.fill(0.0);
-        let Some(b) = self.affected else {
-            return;
-        };
+    /// Whether any of the volume may be other than 0.
+    pub fn reaches(&self, v: &Volume) -> bool {
         let volume = BoundingBox::new(
             v.min[X],
             v.min[Y],
@@ -190,7 +186,16 @@ impl Beardifier {
             v.max_block(Y),
             v.max_block(Z),
         );
-        if !b.intersects(&volume) {
+        self.affected.is_some_and(|b| b.intersects(&volume))
+    }
+
+    /// `sampleVolume`: zero, then the affected box's part of the volume.
+    pub fn fill(&self, out: &mut [f32], v: &Volume) {
+        out.fill(0.0);
+        let Some(b) = self.affected else {
+            return;
+        };
+        if !self.reaches(v) {
             return;
         }
         let first = |axis: usize, min: i32| floor_div(0.max(min - v.min[axis]), v.step[axis]);

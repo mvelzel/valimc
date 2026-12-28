@@ -993,11 +993,15 @@ impl Worldgen {
         let flags = &registry.blocks.flags;
         let mut surface_heights = [settings.min_y; 256];
         for (column, height) in surface_heights.iter_mut().enumerate() {
-            let base = column * settings.height as usize;
-            if let Some(top) = (0..settings.height as usize)
-                .rev()
-                .find(|&y| flags[filled.blocks[base + y] as usize] & 1 == 0)
+            let tall = settings.height as usize;
+            let mut below = &filled.blocks[column * tall..][..tall];
+            // The air above, sixteen blocks at a time.
+            while let Some((rest, run)) = below.split_last_chunk::<16>()
+                && run.iter().fold(true, |all, &s| all & (s == blocks.air))
             {
+                below = rest;
+            }
+            if let Some(top) = below.iter().rposition(|&s| flags[s as usize] & 1 == 0) {
                 *height = settings.min_y + top as i32 + 1;
             }
         }
@@ -1017,7 +1021,8 @@ impl Worldgen {
             registry.biomes.id("minecraft:deep_frozen_ocean")?,
         ];
         let eroded = registry.biomes.id("minecraft:eroded_badlands")?;
-        surface::build_surface(&mut ctx, &input, &mut chunk, frozen, eroded);
+        let present = surface::BiomeSet::new(&chunk_biomes.present());
+        surface::build_surface(&mut ctx, &input, &mut chunk, &present, frozen, eroded);
 
         if carve {
             let context = GenContext {

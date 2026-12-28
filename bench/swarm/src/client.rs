@@ -7,7 +7,7 @@ use miniz_oxide::inflate::core::DecompressorOxide;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const TICK: Duration = Duration::from_millis(50);
 /// Enough for every field read of a packet; more only of those `packet` unpacks whole.
@@ -32,6 +32,9 @@ pub struct Report {
     pub answer: Histogram,
     /// A ping until its pong.
     pub ping: Histogram,
+    /// Pings of a quarter second and more: when they came back, in milliseconds of the
+    /// clock on the wall, and how long they took.
+    pub slow_pings: Vec<(u64, u64)>,
     /// Another's swing until it arrives here.
     pub seen: Histogram,
     /// Between two clock packets, for twenty ticks of the game.
@@ -451,7 +454,13 @@ impl<'a> Client<'a> {
             }
             "pong_response" => {
                 if let Some(sent) = self.pinged.take().filter(|_| measuring) {
-                    self.report.ping.add(micros(now - sent));
+                    let took = micros(now - sent);
+                    self.report.ping.add(took);
+                    if took >= 250_000 {
+                        let at = SystemTime::now().duration_since(UNIX_EPOCH);
+                        let at = at.map_or(0, |at| at.as_millis() as u64);
+                        self.report.slow_pings.push((at, took / 1000));
+                    }
                 }
             }
             "swing_animation" => {

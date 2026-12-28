@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::bounds::Known;
 use super::java::floor_f32;
 use super::random::Positional;
 use super::sampler::{Context, Sampler};
@@ -620,12 +621,64 @@ impl<'a> Aquifer<'a> {
         }
     }
 
+    /// What is at a height where the density is not positive and only the
+    /// global fluid counts.
+    fn global_fluid(&self, y: i32) -> u16 {
+        let picker = match self {
+            Aquifer::Noise(aquifer) => &aquifer.picker,
+            Aquifer::Disabled(picker) => picker,
+        };
+        picker.at(y).at(y, picker.blocks.air)
+    }
+
+    /// The height above which only whether the density is positive counts.
+    fn weighs_density_to(&self) -> i32 {
+        match self {
+            Aquifer::Noise(aquifer) => aquifer.skip_sampling_above_y,
+            Aquifer::Disabled(_) => i32::MIN,
+        }
+    }
+
     pub fn should_schedule_fluid_update(&self) -> bool {
         match self {
             Aquifer::Noise(aquifer) => aquifer.should_schedule_fluid_update,
             Aquifer::Disabled(_) => false,
         }
     }
+}
+
+/// How finely the top of the sampled density is chosen. Whole cells of what
+/// it interpolates, so that sampling less changes nothing below.
+const SKY_STEP: i32 = 16;
+
+/// The part of `volume` from its bottom up to above which the density is
+/// surely not positive, and above `weighed`.
+fn below_sky(ctx: &Context, density: &Sampler, weighed: i32, volume: &Volume) -> Volume {
+    let up_to = |steps: i32| {
+        let mut part = *volume;
+        part.size[1] = (steps * SKY_STEP).min(volume.size[1]);
+        part
+    };
+    // With a context of its own: what `ctx` last sampled stays as it is.
+    let mut known = Known::new(ctx.beardifier.clone());
+    let mut is_sky_above = |steps: i32| {
+        let from = steps * SKY_STEP;
+        let mut above = *volume;
+        above.min[1] += from;
+        above.size[1] -= from;
+        above.min[1] > weighed && density.bounds(&mut known, &above).1 <= 0.0
+    };
+    // The fewest steps with only sky above them: more steps leave less above.
+    let (mut low, mut high) = (0, (volume.size[1] - 1) / SKY_STEP + 1);
+    while low < high {
+        let middle = (low + high) / 2;
+        if is_sky_above(middle) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    up_to(high)
 }
 
 /// Fills `volume` (one chunk, block steps) from `final_density` and the
@@ -637,8 +690,12 @@ pub fn fill(
     volume: &Volume,
     blocks: TerrainBlocks,
 ) -> FilledChunk {
-    let mut density = vec![0.0f32; volume.len()];
-    final_density.fill(ctx, &mut density, volume);
+    // Above the ground only the density's sign counts, and it is not sampled.
+    let ground = below_sky(ctx, final_density, aquifer.weighs_density_to(), volume);
+    let mut density = vec![0.0f32; ground.len()];
+    if !ground.is_empty() {
+        final_density.fill(ctx, &mut density, &ground);
+    }
     let mut out = vec![blocks.air; volume.len()];
     let mut fluid_updates = Vec::new();
     let is_fluid = |state: u16| state == blocks.water || state == blocks.lava;
@@ -646,10 +703,16 @@ pub fn fill(
         let z = volume.block(2, iz);
         for ix in 0..volume.size[0] {
             let x = volume.block(0, ix);
-            for iy in (0..volume.size[1]).rev() {
+            for iy in (ground.size[1]..volume.size[1]).rev() {
                 let y = volume.block(1, iy);
                 let index = volume.index(ix, iy, iz);
-                let substance = aquifer.compute_substance(ctx, x, y, z, density[index] as f64);
+                out[index] = aquifer.global_fluid(y);
+            }
+            for iy in (0..ground.size[1]).rev() {
+                let y = volume.block(1, iy);
+                let index = volume.index(ix, iy, iz);
+                let density = density[ground.index(ix, iy, iz)] as f64;
+                let substance = aquifer.compute_substance(ctx, x, y, z, density);
                 let state = substance.unwrap_or(blocks.default_block);
                 if state != blocks.air {
                     out[index] = state;

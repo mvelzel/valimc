@@ -3427,7 +3427,7 @@ defmodule Valimc.World.RegionData do
     %{
       state
       | tickets: Tickets.remonitor(state.tickets),
-        container_viewers: ContainerViewers.remonitor(state.container_viewers),
+        container_viewers: ContainerViewers.remonitor(state.container_viewers, state.key),
         jobs: Jobs.watch(state.jobs),
         generation: generation
     }
@@ -5272,7 +5272,8 @@ defmodule Valimc.World.RegionData do
 
   def handle_info(:unwanted, state), do: {:noreply, %{state | unwanted: true}}
 
-  def handle_info({:DOWN, ref, :process, pid, _}, state) do
+  # What the section watches went down (`SectionMonitor`).
+  def handle_info({{:section_down, _}, ref, :process, pid, _}, state) do
     with :error <- Tickets.down(state.tickets, ref),
          :error <- RegionGeneration.down(state, ref) do
       viewer_down(state, ref, pid)

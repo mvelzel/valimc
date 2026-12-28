@@ -171,13 +171,18 @@ impl ProtoChunk {
         assert!(height % 16 == 0 && height as usize <= MAX_SECTIONS * 16);
         assert_eq!(blocks.len(), 256 * height as usize);
         let mut non_air = [0u16; MAX_SECTIONS];
-        for column in 0..256 {
-            for y in 0..height as usize {
-                if !table.is_air(blocks[column * height as usize + y]) {
-                    non_air[y / 16] += 1;
-                }
+        // Most runs of a column within a section are of one block.
+        for column in blocks.chunks_exact(height as usize) {
+            for (count, run) in non_air.iter_mut().zip(column.as_chunks::<16>().0) {
+                *count += if run.iter().fold(0, |other, s| other | (s ^ run[0])) == 0 {
+                    16 * u16::from(!table.is_air(run[0]))
+                } else {
+                    run.iter().map(|&s| u16::from(!table.is_air(s))).sum()
+                };
             }
         }
+        // No heightmap counts air.
+        let top = non_air.iter().rposition(|&n| n > 0).map_or(0, |s| s + 1) * 16;
         let mut chunk = ProtoChunk {
             x,
             z,
@@ -200,8 +205,14 @@ impl ProtoChunk {
         for column in 0..256 {
             let base = column * height as usize;
             let mut missing = Heightmap::ALL.len();
-            for y in (0..height as usize).rev() {
+            let mut above = None;
+            for y in (0..top).rev() {
                 let state = chunk.blocks[base + y];
+                // What the same block above did not end, it does not either.
+                if above == Some(state) {
+                    continue;
+                }
+                above = Some(state);
                 for kind in Heightmap::ALL {
                     let first_free = &mut chunk.heightmaps[kind as usize][column];
                     if *first_free == min_y && table.heightmap(state, kind) {
