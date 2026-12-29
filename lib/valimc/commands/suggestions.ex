@@ -9,7 +9,9 @@ defmodule Valimc.Commands.Suggestions do
   registers (VMC-077o); other argument types suggest in the client, which
   merges them with this reply.
   """
+  alias Valimc.Commands.Facts
   alias Valimc.Commands.Parser.Dispatcher
+  alias Valimc.Data.Tags
   alias Valimc.Text.Reader
 
   @max 1000
@@ -105,6 +107,34 @@ defmodule Valimc.Commands.Suggestions do
          _context
        ),
        do: resources(Valimc.Menus.Recipes.learnable(), String.downcase(remaining))
+
+  # What a world is generated of: structures, with their tags where one may be
+  # named, template pools and features.
+  defp child(
+         %{
+           parser: parser,
+           properties: %{"registry" => "minecraft:worldgen/structure" = registry}
+         },
+         remaining,
+         _context
+       ) do
+    tags =
+      if parser == "minecraft:resource_or_tag",
+        do: Enum.map(Map.keys(Tags.current()[registry] || %{}), &("#" <> &1)),
+        else: []
+
+    resources(tags ++ Enum.to_list(Facts.structures()), String.downcase(remaining))
+  end
+
+  defp child(
+         %{properties: %{"registry" => "minecraft:worldgen/template_pool"}},
+         remaining,
+         _context
+       ),
+       do: resources(Valimc.Worldgen.Facts.template_pools(), String.downcase(remaining))
+
+  defp child(%{parser: "minecraft:feature"}, remaining, _context),
+    do: resources(Valimc.Worldgen.Facts.features(), String.downcase(remaining))
 
   # Loot tables, another one (VMC-053q5).
   defp child(%{parser: "minecraft:loot_table"}, remaining, _context),

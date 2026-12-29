@@ -46,10 +46,7 @@ client runs saw and did not, is in [VMC-084](tickets/done/VMC-084.md).
 
 A read of the code, the tests, the docs and the measurements after M4. In order:
 
-1. The bugs it and the client runs found: [086](tickets/done/VMC-086.md),
-   [091](tickets/done/VMC-091.md), [092](tickets/done/VMC-092.md),
-   [093](tickets/done/VMC-093.md), [094](tickets/done/VMC-094.md),
-   [095](tickets/done/VMC-095.md). Done.
+1. The bugs it and the client runs found: [086](tickets/done/VMC-086.md) and 091 to 095. Done.
 2. Faster checks and fewer, better tests ([087](tickets/done/VMC-087.md)); one
    source for ticket status. Done.
 3. A section's owner in one module per concern ([089](tickets/done/VMC-089.md)),
@@ -83,8 +80,11 @@ last commands and screens, hardcore worlds, many players, a matched comparison o
 path to the next version, and a last pass over the checklist. That meets the vanilla goal.
 The slices and the gate are in [VMC-098](tickets/done/VMC-098.md).
 
+## 26.4.1 (complete)
+
+The server follows vanilla from 26.3; the slices and the gate are in [VMC-110](tickets/done/VMC-110.md).
+
 ## Now — Speed
 
-Milestones are over until the server follows vanilla to 26.4. The work is speed: shorter ticks,
-sooner answers and above all more players on one server than any other carries, measured against
-the newest Pumpkin ([VMC-100](tickets/VMC-100.md)). Extensions in Elixir (VMC-058) come beside it.
+Shorter ticks, sooner answers and above all more players on one server than any other carries, measured
+against the newest Pumpkin ([VMC-100](tickets/VMC-100.md)). Extensions (VMC-058) come beside it.

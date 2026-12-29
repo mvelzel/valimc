@@ -20,7 +20,9 @@ defmodule Valimc.ShatteringTest do
       world_path: base,
       region_ticks: :manual,
       regionizer: false,
-      item_simulation: true
+      item_simulation: true,
+      # A flower that grows is a chorus plant.
+      random_tick_speed: 0
     )
 
     on_exit(fn ->

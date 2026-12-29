@@ -36,6 +36,21 @@ defmodule Valimc.CommandDispatcherTest do
     assert "minecraft:gameplay/fishing" in names and "minecraft:gameplay/fishing/junk" in names
   end
 
+  test "server suggestions name structures, their tags, pools and features, which no client knows" do
+    names = fn text ->
+      {_, _, names} = Valimc.Commands.Suggestions.suggest(text, Source.parse_only(4))
+      names
+    end
+
+    assert "minecraft:abandoned_camp_snowy_taiga" in names.("/locate structure camp")
+    assert "#minecraft:village" in names.("/locate structure ")
+    assert "#minecraft:village" in names.("/locate structure #vill")
+    assert "minecraft:village_snowy" in names.("/place structure village")
+    refute "#minecraft:village" in names.("/place structure ")
+    assert "minecraft:village/snowy/houses" in names.("/place jigsaw houses")
+    assert "minecraft:ice_spike" in names.("/place feature ice_sp")
+  end
+
   test "server suggestions answer ask_server time markers and timelines" do
     source = Source.parse_only(4)
     assert {10, 0, markers} = Valimc.Commands.Suggestions.suggest("/time set ", source)

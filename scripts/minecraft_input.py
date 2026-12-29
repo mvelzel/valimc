@@ -56,6 +56,9 @@ TITLE = 32
 
 def expand(command):
     """The bridge's commands of one of ours."""
+    if command.lstrip().startswith("type "):
+        # A space at the end counts: the game completes the next word after it.
+        return [command.lstrip()]
     name, _, rest = command.strip().partition(" ")
     if name == "say":
         # The game opens the chat at its next tick, whatever the tick rate; text waits for it.
@@ -247,7 +250,7 @@ def session():
         termios.tcsetattr(sys.stdin, termios.TCSANOW, mode)
     print("ready", flush=True)
     for line in sys.stdin:
-        words = line.strip()
+        words = line.strip("\n") if line.strip() else ""
         if not words:
             continue
         keep = re.match(r"--keep ([\w.-]+) \| ", words)
