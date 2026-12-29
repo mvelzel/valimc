@@ -354,6 +354,7 @@ fn mob_oracle_body_travel<'a>(
         facts,
         border: None,
         entities: &[],
+        fast_lava: false,
     };
     let mut out = Vec::with_capacity(ticks);
     for _ in 0..ticks {

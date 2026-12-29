@@ -40,34 +40,25 @@ pub const EMPTY: u8 = 0;
 pub const WATER: u8 = 1;
 pub const LAVA: u8 = 2;
 
-/// The fluids of a fluid tag, a bit by registry id: flowing water 1, water 2,
-/// flowing lava 3, lava 4.
+/// The fluids of a fluid tag, a bit by registry id: water 1, lava 2.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FluidSet(u8);
 
 impl FluidSet {
     pub fn new(ids: &[i32]) -> FluidSet {
-        let known = ids.iter().filter(|id| (1..=4).contains(*id));
+        let known = ids.iter().filter(|id| (1..=2).contains(*id));
         FluidSet(known.fold(0, |set, id| set | 1 << id))
     }
 
     pub fn holds(self, fluid: &Fluid) -> bool {
-        let id = match (fluid.kind, fluid.source) {
-            (WATER, false) => 1,
-            (WATER, true) => 2,
-            (LAVA, false) => 3,
-            (LAVA, true) => 4,
-            _ => return false,
-        };
-        self.0 & 1 << id != 0
+        self.0 & 1 << fluid.kind != 0
     }
 
     /// How deep something is in the set's fluids that is `water` deep in
-    /// water and `lava` in lava. A depth is of both forms of a fluid: one of
-    /// them in the set counts for both.
+    /// water and `lava` in lava.
     pub fn depth(self, water: f64, lava: f64) -> f64 {
-        let water = if self.0 & 0b00110 != 0 { water } else { 0.0 };
-        let lava = if self.0 & 0b11000 != 0 { lava } else { 0.0 };
+        let water = if self.0 & 1 << WATER != 0 { water } else { 0.0 };
+        let lava = if self.0 & 1 << LAVA != 0 { lava } else { 0.0 };
         water.max(lava)
     }
 }

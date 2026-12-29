@@ -382,8 +382,9 @@ defmodule Valimc.World.Section.Shots do
   defp shot_by(_body), do: nil
 
   # What projectiles may hit: the living mobs, crystals and vehicles around the
-  # section and the group's players, `%{id, ref, uuid, type, position, box}`. With
-  # `multipart`, a dragon is its parts; `:shots` adds the projectiles others hit.
+  # section and the group's players, `%{id, ref, uuid, type, position, box}`, with the ids of its `riders`
+  # where it has any. With `multipart`, a dragon is its parts, each with the `whole` (`{id,
+  # box}`); `:shots` adds the projectiles others hit.
   def projectile_targets(state, multipart \\ false) do
     mobs =
       for {sid, %{body: %{type: type} = body, entity: e}} <-
@@ -414,12 +415,23 @@ defmodule Valimc.World.Section.Shots do
             do: Map.put(target, :owner, vex_owner(body)),
             else: target
 
+        target =
+          case Body.riding(body) do
+            {[_ | _] = riders, _} -> Map.put(target, :riders, riders)
+            _ -> target
+          end
+
         if multipart != false and type == "minecraft:ender_dragon" do
           body
           |> Valimc.Entity.Dragon.boxes()
           |> Enum.with_index()
           |> Enum.map(fn {box, part} ->
-            Map.merge(target, %{id: e.entity_id + part + 1, dragon_part: part, box: box})
+            Map.merge(target, %{
+              id: e.entity_id + part + 1,
+              dragon_part: part,
+              box: box,
+              whole: {e.entity_id, target.box}
+            })
           end)
         else
           [target]
@@ -894,7 +906,8 @@ defmodule Valimc.World.Section.Shots do
 
   defp speed(%{velocity: {x, y, z}}), do: :math.sqrt(x * x + y * y + z * z)
 
-  # One in adventure mode breaks nothing; a mob needs `mob_griefing`.
+  # One in adventure mode breaks nothing, nor no one's in a world of it; a mob needs
+  # `mob_griefing` (`Projectile.ownerCanBreakBlock`).
   defp may_break?(%{player: true, uuid: uuid}) do
     case Valimc.Player.PlayerList.find(uuid) do
       {_, %{game_mode: %{current: :adventure}}} -> false
@@ -902,7 +915,7 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
-  defp may_break?(nil), do: true
+  defp may_break?(nil), do: Valimc.World.Settings.get(:default_game_mode) != :adventure
   defp may_break?(_mob), do: Valimc.World.GameRules.get(:mob_griefing)
 
   # `destroyBlock` with drops. A pot cracks first, so it falls to sherds; a
@@ -1267,6 +1280,7 @@ defmodule Valimc.World.Section.Shots do
   # next one it kills may still lose its head.
   defp blast({id, action}, {state, beheads}, key, explosion) do
     {^key, store, entry} = group_entry(state, id, true)
+    {action, steered} = Explosion.carried(entry, action)
 
     {change, outcome} =
       case action do
@@ -1289,6 +1303,7 @@ defmodule Valimc.World.Section.Shots do
       state
       |> change_group_entry(key, %{store | deaths: heads ++ store.deaths}, id, change)
       |> combat_feedback(entry, outcome)
+      |> tell_steering(steered, id, change)
 
     state =
       if action == :destroy and
@@ -1298,6 +1313,15 @@ defmodule Valimc.World.Section.Shots do
 
     {state, beheads and heads == []}
   end
+
+  # The push of a mount goes to the client that moves it, unless it broke.
+  defp tell_steering(state, {player, impulse}, id, change)
+       when elem(change, 0) in [:body, :native] do
+    effect = {:players, {:mount_pushed, player, id, impulse}}
+    %{state | sibling_effects: state.sibling_effects ++ [effect]}
+  end
+
+  defp tell_steering(state, _steered, _id, _change), do: state
 
   # `Creeper.killedEntity`: what the charged creepers' table gives for a mob
   # that died of `change`, as a death its section drops (`Store.take_deaths/1`).
@@ -1464,7 +1488,7 @@ defmodule Valimc.World.Section.Shots do
     end
   end
 
-  # A witch's splash potion, a drowned's trident and a snow golem's snowball
+  # A witch's splash potion, a drowned's trident, a snow golem's snowball and a frostbite's ice ball
   # (`spawnProjectileUsingShoot`): from its eyes, shot with its own spread.
   def mob_projectile({entry, {:launch, type, info}}, state) do
     store = state.entities.store
@@ -1830,7 +1854,7 @@ defmodule Valimc.World.Section.Shots do
 
       {xd, zd} = {tx - x, tz - z}
       distance = :math.sqrt(xd * xd + zd * zd)
-      yd = ty + height / 3.0 - y + distance * Valimc.Data.Float32.round(0.2)
+      yd = ty + height / 3.0 - y + distance * 0.2
       arrow = Projectile.shoot(arrow, {xd, yd, zd}, 1.6, 14 - difficulty * 4)
       record = Store.body_record(arrow, :crypto.strong_rand_bytes(16), {x, y, z})
 

@@ -418,7 +418,8 @@ impl World<'_> {
             }
             Rule::Slime if spawner => !self.peaceful(),
             Rule::Slime => self.slime(kind, p, random, biome.surface_slimes),
-            Rule::Stray => {
+            Rule::ColdVariant if biome.cold_underground => self.monster(kind, p, random, why),
+            Rule::ColdVariant => {
                 let mut sky = [p[0], p[1] + 1, p[2]];
                 while self.has(sky, named.powder_snow) {
                     sky[1] += 1;

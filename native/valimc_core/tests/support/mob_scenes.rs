@@ -971,6 +971,7 @@ impl Scene {
             facts: &self.facts,
             border: self.border,
             entities: &[],
+            fast_lava: false,
         };
         let mut ticker = Ticker::new(self.mobs.clone());
         for (i, s) in self.solid.iter().enumerate() {

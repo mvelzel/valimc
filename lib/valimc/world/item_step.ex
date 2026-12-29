@@ -8,7 +8,7 @@ defmodule Valimc.World.ItemStep do
   stays here. An item the kernel cannot step (near a chunk that cannot be
   read, out of bounds) keeps its state.
   """
-  alias Valimc.Entity.{ItemBurning, ItemMotionState}
+  alias Valimc.Entity.{ItemBurning, ItemMotionState, OrbMotion}
   alias Valimc.Physics.Kernel
   alias Valimc.World.RainQuery
 
@@ -28,8 +28,8 @@ defmodule Valimc.World.ItemStep do
   @doc """
   The experience orbs a region owner's tick moves (VMC-077i): each orb
   `%{position, motion, target}` stepped like `steps/1`'s items, pulled toward
-  its `target` (nil when it follows no player), jumping at random in lava;
-  `first` on its first tick.
+  its `target` (nil when it follows no player), jumping in lava as its `uuid`
+  and the game time have it.
   """
   def orb_steps([]), do: []
 
@@ -43,16 +43,17 @@ defmodule Valimc.World.ItemStep do
   @doc """
   The next state of each orb `%{position, motion, target}`, as `run/3`'s for
   items. An orb's optional `draws` (four integers below 2^24) are the jump in
-  lava's `nextFloat` draws; fresh random ones otherwise. `world` as `run/5`'s.
+  lava's `nextFloat` draws; its `uuid`'s at this game time otherwise. `world` as `run/5`'s.
   """
   def run_orbs(view, orbs, border, rain \\ nil, world \\ nil) do
+    time = Valimc.World.GameTick.current()
+
     inputs =
       Enum.map(orbs, fn %{position: {x, y, z}, motion: m} = orb ->
-        draws = Map.get_lazy(orb, :draws, fn -> {draw(), draw(), draw(), draw()} end)
+        draws = Map.get_lazy(orb, :draws, fn -> OrbMotion.hop(orb.uuid, time) end)
 
-        {{x * 1.0, y * 1.0, z * 1.0}, m.velocity,
-         {m.on_ground, m.no_gravity, m.in_water, Map.get(orb, :first, false)}, Map.get(m, :stuck),
-         Map.get(m, :fallen, 0.0), Map.get(orb, :target), draws}
+        {{x * 1.0, y * 1.0, z * 1.0}, m.velocity, {m.on_ground, m.no_gravity, m.in_water},
+         Map.get(m, :stuck), Map.get(m, :fallen, 0.0), Map.get(orb, :target), draws}
       end)
 
     {:ok, results} = Kernel.orbs(view, inputs, border, world || world())

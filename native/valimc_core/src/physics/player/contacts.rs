@@ -12,6 +12,7 @@ use crate::physics::aabb::Aabb;
 use crate::physics::cells::CellSet;
 use crate::physics::collide;
 use crate::physics::facts::{EMPTY, Facts, Hazard, InsideKind, InsideShape, LAVA};
+use crate::physics::ray;
 use crate::physics::source::BlockSource;
 use crate::physics::sweep::collided_along;
 use crate::physics::table::Context;
@@ -120,6 +121,8 @@ pub struct Body {
     pub weaving: bool,
     /// Berry bushes let it through (a fox, a bee).
     pub unpricked: bool,
+    /// Powder snow does not hold it back (a frostbite).
+    pub snowproof: bool,
     /// It falls fast enough to slide down honey (`sinks`).
     pub sinking: bool,
 }
@@ -206,7 +209,8 @@ pub fn slowing_walked(
             seen.insert(v.position);
             powder_snow |= kind == Stuck::PowderSnow;
         }
-        if let Some(m) = multiplier {
+        let kept = b.snowproof && kind == Stuck::PowderSnow;
+        if let Some(m) = multiplier.filter(|_| !kept) {
             last = Some(Slowed {
                 position: v.position,
                 state: s,
@@ -259,6 +263,11 @@ pub struct Touched {
     pub immediate: Vec<(Source, f64)>,
     pub steps: Vec<Vec<Contact>>,
     pub active: bool,
+    /// Its way met water (`visitedFluidDuringMovement`).
+    pub water: bool,
+    /// Its middle went through a block that breaks a fall
+    /// (`#fall_damage_resetting`).
+    pub caught: bool,
 }
 
 /// `BlockBehaviour.entityInside` hazards for a player: magma (unless
@@ -293,7 +302,7 @@ pub struct Toucher {
     pub support_state: u16,
 }
 
-fn fluid_hit(
+pub(super) fn fluid_hit(
     source: &dyn BlockSource,
     facts: &Facts,
     s: u16,
@@ -323,6 +332,26 @@ fn fluid_hit(
             Contact::Water
         }),
     )
+}
+
+/// `Entity.onInsideBlock`: whether the middle of a body on its way through the
+/// `#fall_damage_resetting` block `s` passes it; those fill their cells.
+pub(in crate::physics) fn breaks_fall(facts: &Facts, s: u16, v: &Visit) -> bool {
+    let middle = |b: &Aabb| {
+        [
+            (b.min[0] + b.max[0]) / 2.0,
+            b.min[1],
+            (b.min[2] + b.max[2]) / 2.0,
+        ]
+    };
+    facts.player.climb(s).breaks_fall && {
+        let from = middle(&v.body);
+        ray::through(
+            v.position,
+            from,
+            std::array::from_fn(|i| from[i] + v.delta[i]),
+        )
+    }
 }
 
 /// The fire, fluid and hazard contacts along `paths` in order
@@ -365,6 +394,7 @@ pub fn touched_walked(
         },
         steps: Vec::new(),
         active: hot,
+        ..Touched::default()
     };
     if walked.clear(source, facts, catalog, paths, b.pose) {
         return Ok(out);
@@ -427,8 +457,10 @@ pub fn touched_walked(
             }
         }
         if let Some(f) = fluid {
+            out.water |= f == Contact::Water;
             current.push(f);
         }
+        out.caught |= block_hit && breaks_fall(facts, s, v);
         if block_hit
             && let Some(r) = request
             && r.0 != Source::HotFloor

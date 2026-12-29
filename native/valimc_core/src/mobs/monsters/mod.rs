@@ -1,6 +1,6 @@
 //! Hostile families (VMC-081d), ported from `Valimc.AI.Mobs`' monster
-//! modules: zombies (husks, zombie villagers) and drowned, skeletons
-//! (strays, bogged), creepers, spiders (cave spiders), endermen, witches,
+//! modules: zombies (husks, zombie villagers), drowned and frostbites,
+//! skeletons (strays, bogged), creepers, spiders (cave spiders), endermen, witches,
 //! and the cubes (slimes, magma cubes). Each is a `Kind` built as the
 //! farm animals are (`animals`), its own data the Elixir family's
 //! atom-keyed map.
@@ -15,6 +15,7 @@ pub mod cube;
 pub mod drowned;
 pub mod enderman;
 pub mod endermite;
+pub mod frostbite;
 pub mod ghast;
 pub mod phantom;
 pub mod shulker;
@@ -41,6 +42,7 @@ pub fn kinds(facts: &MobFacts) -> Result<Vec<Box<dyn Kind>>, String> {
     Ok(vec![
         Box::new(zombie::Zombie::new(facts)?),
         Box::new(drowned::Drowned::new(facts)?),
+        Box::new(frostbite::Frostbite::new(facts)?),
         Box::new(skeleton::Skeleton::new(facts)?),
         Box::new(creeper::Creeper::new(facts)?),
         Box::new(spider::Spider::new(facts)?),
@@ -149,6 +151,43 @@ pub fn put_drop_chance(facts: &MobFacts, mob: &mut Mob, slot: Slot, chance: f64)
 /// A fresh stack of one item.
 pub fn stack(id: i32) -> Value {
     items::new_stack(id, 1, None)
+}
+
+/// `ConversionTracker`: the fields of what a mob becomes something else by,
+/// and how many ticks of it start its conversion.
+pub struct Track {
+    pub time: &'static str,
+    pub converting: &'static str,
+    pub left: &'static str,
+    pub needed: i64,
+}
+
+impl Track {
+    /// `tick` while `afflicted` or not: whether it is due.
+    pub fn tick(&self, data: &mut FamilyData, afflicted: bool) -> bool {
+        if !afflicted {
+            data.set(self.time, Value::Int(-1));
+            data.set(self.converting, Value::bool(false));
+        } else if flag(data, self.converting) {
+            let left = int(data, self.left) - 1;
+            data.set(self.left, Value::Int(left));
+            return left < 0;
+        } else {
+            let time = int(data, self.time) + 1;
+            data.set(self.time, Value::Int(time));
+            if time >= self.needed {
+                data.set(self.converting, Value::bool(true));
+                data.set(self.left, Value::Int(300));
+            }
+        }
+        false
+    }
+}
+
+/// `isWearingFreezeImmuneWearables`, `warm` the ids of
+/// `#freeze_immune_wearables`.
+pub fn warmed(mob: &Mob, warm: &[i32]) -> bool {
+    items::worn(&mob.equipment).any(|id| warm.contains(&id))
 }
 
 /// The Halloween head of zombies and skeletons: at Halloween, a quarter of

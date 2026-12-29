@@ -8,9 +8,9 @@ use super::aabb::Aabb;
 use super::border::Border;
 use super::collide::{Extra, collide_with, colliders, scan_cells};
 use super::facts::{EMPTY, Facts, WATER};
-use super::fluid::{Pushed, contacts, current_in, surface};
+use super::fluid::{Depths, Pushed, contacts, current_in, surface};
 use super::item::ItemFault;
-use super::loose::{bounded, breaks_fall, f32r, position_ok, translated};
+use super::loose::{bounded, f32r, fallen, position_ok, translated};
 use super::mob::atan2;
 use super::passage::{self, Kind, Passed, Passer, falling};
 use super::player::paths::{self, Path};
@@ -241,6 +241,8 @@ struct Tick<'a> {
     cues: Vec<Cue>,
     fell: Option<(u16, f64)>,
     lava: bool,
+    /// The fluids it was in as its tick began.
+    depths: Depths,
     bubbles: Vec<[i32; 3]>,
     hit: Hit,
     turned: bool,
@@ -260,6 +262,7 @@ pub fn step(w: &World, hook: &Hook, around: &Around) -> Result<Stepped, ItemFaul
         cues: Vec::new(),
         fell: None,
         lava: false,
+        depths: Depths::default(),
         bubbles: Vec::new(),
         hit: Hit::None,
         turned: false,
@@ -385,18 +388,13 @@ impl Tick<'_> {
             Pushed::Item,
         )?;
         let wet = depths.water > 0.0;
-        if wet {
-            self.hook.fall = 0.0;
-            if !self.hook.in_water && self.hook.age > 0 {
-                self.splash(hit);
-            }
+        if wet && !self.hook.in_water && self.hook.age > 0 {
+            self.splash(hit);
         }
         self.hook.in_water = wet;
         self.hook.velocity = pushed;
         self.lava = depths.lava > 0.0;
-        if self.lava {
-            self.hook.fall *= 0.5;
-        }
+        self.depths = depths;
         Ok(())
     }
 
@@ -671,9 +669,6 @@ impl Tick<'_> {
         )?;
         let actual = collide_with(&b, &shapes, requested);
         let to = translated(from, requested, actual);
-        if self.hook.fall != 0.0 && breaks_fall(source, facts, from, actual)? {
-            self.hook.fall = 0.0;
-        }
         self.hook.position = to;
         let apart = |i: usize| (requested[i] - actual[i]).abs() >= 9.999999747378752e-6;
         let (x_collision, z_collision) = (apart(0), apart(2));
@@ -686,15 +681,6 @@ impl Tick<'_> {
             None
         };
         let legacy = on_pos(source, facts, support, to, 0.2f32)?;
-        if !self.hook.in_water && actual[1] < 0.0 {
-            self.hook.fall -= f32r(actual[1]);
-        }
-        if self.hook.on_ground {
-            if self.hook.fall > 0.0 {
-                self.fell = Some((self.state(legacy)?, self.hook.fall));
-            }
-            self.hook.fall = 0.0;
-        }
         if vertical || x_collision || z_collision {
             let ground = *motion_at(source, facts, legacy)?;
             self.hook.velocity = respond(
@@ -745,9 +731,16 @@ impl Tick<'_> {
             velocity: &mut self.hook.velocity,
             stuck: &mut self.hook.stuck,
         };
-        passage::pass(source, facts, &mut passer, &moved, &mut met)?;
-        if met.caught {
-            self.hook.fall = 0.0;
+        let touched = passage::pass(source, facts, &mut passer, &moved, &mut met)?;
+        let landed = fallen(
+            &mut self.hook.fall,
+            to[1] - from[1],
+            self.hook.on_ground,
+            self.depths,
+            (&touched, met.caught),
+        );
+        if let Some(distance) = landed {
+            self.fell = Some((self.state(legacy)?, distance));
         }
         self.bubbles = met.bubbles;
         Ok(x_collision || z_collision)

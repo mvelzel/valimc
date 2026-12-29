@@ -49,7 +49,16 @@ for row <- raw["cases"] do
   }
 
   source = row["source"]
-  player = source in ~w(player_attack arrow trident wind_charge)
+
+  shot = %{
+    "arrow" => "arrow",
+    "trident" => "trident",
+    "wind_charge" => "wind_charge",
+    "thrown" => "ice_ball",
+    "fireworks" => "firework_rocket"
+  }
+
+  player = source == "player_attack" or is_map_key(shot, source)
 
   attacker =
     if source in ~w(generic magic in_fire generic_kill explosion),
@@ -63,8 +72,8 @@ for row <- raw["cases"] do
       }
 
   direct =
-    if source in ~w(arrow trident wind_charge),
-      do: %{type: "minecraft:" <> source, uuid: <<2::128>>, entity_id: 2, player: false},
+    if is_map_key(shot, source),
+      do: %{type: "minecraft:" <> shot[source], uuid: <<2::128>>, entity_id: 2, player: false},
       else: attacker
 
   {section, _} = native_dragon.(body)

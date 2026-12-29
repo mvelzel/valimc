@@ -113,6 +113,13 @@ public class BoatOracle {
   public PlayerTeam getTeam(){return null;}
  }
  static Field field(Class<?> c,String n)throws Exception{var f=c.getDeclaredField(n);f.setAccessible(true);return f;}
+ /** Whether water has a hold on its next fall: a falling block never looks at the fluids, so what it met on its way stays. */
+ static boolean wet(Entity e)throws Exception{
+  if(!(e instanceof net.minecraft.world.entity.item.FallingBlockEntity))return e.isInWater();
+  for(var tracker:(List<?>)field(EntityFluidInteraction.class,"fluidTrackers").get(field(Entity.class,"fluidInteraction").get(e)))
+   if(((Holder<?>)field(tracker.getClass(),"fluidType").get(tracker)).value()==Fluids.WATER)return field(tracker.getClass(),"touchedWhileMoving").getBoolean(tracker);
+  return false;
+ }
  static JsonArray vec(Vec3 v){var a=new JsonArray();a.add(v.x);a.add(v.y);a.add(v.z);return a;}
  static <T> void tags(Registry<T> registry)throws Exception{
   try(var resources=new MultiPackResourceManager(PackType.SERVER_DATA,List.of(ServerPacksSource.createVanillaPackSource().fullResources()))){
@@ -129,7 +136,7 @@ public class BoatOracle {
   for(var key:original.listElementIds().toList())damage.register(key,original.getOrThrow(key).value(),RegistrationInfo.BUILT_IN);
   damage.freeze();tags(damage);return damage;
  }
- static Method bubbles;static Field status,sunk,spin,friction,lastYd,above,drag,stuck,wet;
+ static Method bubbles;static Field status,sunk,spin,friction,lastYd,above,drag,stuck;
  static JsonObject state(AbstractBoat b)throws Exception{
   var o=new JsonObject();o.add("position",vec(b.position()));o.add("velocity",vec(b.getDeltaMovement()));
   o.addProperty("on_ground",b.onGround());o.addProperty("no_gravity",b.isNoGravity());
@@ -139,7 +146,7 @@ public class BoatOracle {
   o.addProperty("bubble_time",(int)bubbles.invoke(b));o.addProperty("above_bubbles",above.getBoolean(b));o.addProperty("bubbles_drag",drag.getBoolean(b));
   o.addProperty("hurt",b.getHurtTime());o.addProperty("hurt_dir",b.getHurtDir());o.addProperty("damage",(double)b.getDamage());o.addProperty("fire_ticks",b.getRemainingFireTicks());
   o.addProperty("destroyed",b instanceof Probe p&&p.destroyed);
-  o.add("stuck",vec((Vec3)stuck.get(b)));o.addProperty("fall",b.fallDistance);o.addProperty("wet",wet.getBoolean(b));
+  o.add("stuck",vec((Vec3)stuck.get(b)));o.addProperty("fall",b.fallDistance);o.addProperty("wet",wet(b));o.addProperty("quiet",Math.max(BoatOracle.field(Entity.class,"extinguishSoundCooldown").getInt(b),0));
   o.addProperty("yaw",(double)b.getYRot());if(b.getLeashData()!=null)o.addProperty("momentum",b.getLeashData().angularMomentum);
   if(b instanceof Probe p)o.addProperty("snapped",p.snapped);
   return o;
@@ -190,7 +197,7 @@ public class BoatOracle {
   MiningToolOracle.initialize();tags(BuiltInRegistries.FLUID);tags(BuiltInRegistries.ENTITY_TYPE);
   bubbles=AbstractBoat.class.getDeclaredMethod("getBubbleTime");bubbles.setAccessible(true);status=field(AbstractBoat.class,"status");sunk=field(AbstractBoat.class,"outOfControlTicks");spin=field(AbstractBoat.class,"deltaRotation");
   friction=field(AbstractBoat.class,"landFriction");lastYd=field(AbstractBoat.class,"lastYd");above=field(AbstractBoat.class,"isAboveBubbleColumn");
-  drag=field(AbstractBoat.class,"bubbleColumnDirectionIsDown");stuck=field(Entity.class,"stuckSpeedMultiplier");wet=field(Entity.class,"wasTouchingWater");
+  drag=field(AbstractBoat.class,"bubbleColumnDirectionIsDown");stuck=field(Entity.class,"stuckSpeedMultiplier");
   var u=(sun.misc.Unsafe)field(sun.misc.Unsafe.class,"theUnsafe").get(null);
   world=(World)u.allocateInstance(World.class);world.border=new WorldBorder();
   world.server=(Server)u.allocateInstance(Server.class);world.server.subscribers=new net.minecraft.util.debug.ServerDebugSubscribers(world.server);

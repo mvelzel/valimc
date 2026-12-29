@@ -394,7 +394,7 @@ mod oracle {
     /// `{:crystal, uuid, {direct uuid, entity id, position}, striker | nil}`
     /// (`Actor.crystal_destroyed/6`, a striker `{id, position, height,
     /// eligible, attacker}`: its hurt's events) or `{:ignites, hit}`
-    /// (`Dragon.ignites?/2`).
+    /// (`Dragon::turns`).
     #[rustler::nif]
     fn dragon_oracle_actor<'a>(
         env: Env<'a>,
@@ -478,7 +478,9 @@ mod oracle {
             }
             ("ignites", [hit]) => {
                 let hit = crate::mob_section::hit_of(rules, hit)?;
-                Ok(dragon::Dragon::ignites(&mob.body, &hit).encode(env))
+                Ok(dragon::Dragon::new(rules.facts)
+                    .turns(&mob.body, &hit)
+                    .encode(env))
             }
             _ => Err(bad()),
         })?;

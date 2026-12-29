@@ -325,11 +325,15 @@ defmodule Valimc.World.Section do
           do: [Valimc.Entity.ItemDrop.pop(cell, stack)],
           else: []
 
+      # `ContainerEntity.chestVehicleRemoved`.
       {:scatter, stack} ->
-        Valimc.World.ContainerSpills.scatter(position, stack)
+        if Valimc.World.GameRules.get(:entity_drops),
+          do: Valimc.World.ContainerSpills.scatter(position, stack),
+          else: []
 
       {:loot, data} ->
-        for {_, stack} <- Enum.sort(__MODULE__.Cargo.loot(data, position, 0.0, fn -> nil end)),
+        for true <- [Valimc.World.GameRules.get(:entity_drops)],
+            {_, stack} <- Enum.sort(__MODULE__.Cargo.loot(data, position, 0.0, fn -> nil end)),
             record <- Valimc.World.ContainerSpills.scatter(position, stack),
             do: record
     end)

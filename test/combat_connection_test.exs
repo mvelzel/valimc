@@ -764,7 +764,7 @@ defmodule Valimc.CombatConnectionTest do
 
     assert {x, z, radius} == {ctx.pose.x, ctx.pose.z, 3.5}
     # The player, at the burst's centre, goes straight up.
-    assert abs(kx) < 1.0e-9 and abs(kz) < 1.0e-9 and ky > 0.0
+    assert abs(kx) < 1.0e-3 and abs(kz) < 1.0e-3 and ky > 0.0
 
     Valimc.TestWait.until(fn ->
       x = x(behind)

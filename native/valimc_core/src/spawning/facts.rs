@@ -109,7 +109,8 @@ pub enum Rule {
     Patrolling,
     PolarBear,
     Slime,
-    Stray,
+    /// `checkColdVariantSpawnRules`.
+    ColdVariant,
     Strider,
     Turtle,
     /// Endermite and silverfish: any light, no player within five blocks.
@@ -211,6 +212,8 @@ pub struct Mobs {
 pub struct BiomeFacts {
     pub reduced_water_ambient: bool,
     pub polar_alternate: bool,
+    /// Strays and frostbites need no sky here.
+    pub cold_underground: bool,
     pub tropical_any_height: bool,
     pub frequent_drowned: bool,
     pub surface_slimes: bool,
@@ -511,6 +514,7 @@ impl Facts {
             let facts = BiomeFacts {
                 reduced_water_ambient: tagged("minecraft:reduce_water_ambient_spawns", id),
                 polar_alternate: tagged("minecraft:polar_bears_spawn_on_alternate_blocks", id),
+                cold_underground: tagged("minecraft:spawns_cold_variants_underground", id),
                 tropical_any_height: tagged(
                     "minecraft:allows_tropical_fish_spawns_at_any_height",
                     id,
@@ -701,7 +705,7 @@ fn rule(name: &str, bit: &dyn Fn(&str) -> Result<u32, String>) -> Result<Rule, S
         "pillager" => Rule::Patrolling,
         "polar_bear" => Rule::PolarBear,
         "slime" => Rule::Slime,
-        "stray" => Rule::Stray,
+        "stray" | "frostbite" => Rule::ColdVariant,
         "strider" => Rule::Strider,
         "turtle" => Rule::Turtle,
         "zombified_piglin" => Rule::ZombifiedPiglin,

@@ -66,7 +66,7 @@ defmodule Valimc.World.BlockBodies do
     inputs =
       Enum.map(bodies, fn {_, %{entity: e, body: body}} ->
         {{e.x * 1.0, e.y * 1.0, e.z * 1.0}, body.velocity,
-         {body.on_ground, body.no_gravity, body.data.wet}, body.data.stuck,
+         {body.on_ground, body.no_gravity, {body.data.wet, body.data.lava}}, body.data.stuck,
          body.data.fall_distance * 1.0, Map.fetch!(@kinds, body.type)}
       end)
 
@@ -76,8 +76,8 @@ defmodule Valimc.World.BlockBodies do
     Enum.flat_map(Enum.zip(bodies, results), fn {{id, %{entity: e, body: body} = entry}, result} ->
       {position, moved_y, fell, body, met} =
         case result do
-          {:ok, position, velocity, {on_ground, moved_y, fallen, fell, wet}, stuck, met} ->
-            data = %{body.data | stuck: stuck, fall_distance: fallen, wet: wet}
+          {:ok, position, velocity, {on_ground, moved_y, fallen, fell, {wet, lava}}, stuck, met} ->
+            data = %{body.data | stuck: stuck, fall_distance: fallen, wet: wet, lava: lava}
             body = %{body | velocity: velocity, on_ground: on_ground, data: data}
             {position, moved_y, fell, body, met}
 

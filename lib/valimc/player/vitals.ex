@@ -42,6 +42,7 @@ defmodule Valimc.Player.Vitals do
   @hunger EffectTypes.id("hunger")
   @absorption EffectTypes.id("absorption")
   @wither EffectTypes.id("wither")
+  @freezing EffectTypes.id("freezing")
 
   def apply_landing(state, nil), do: state
 
@@ -999,6 +1000,12 @@ defmodule Valimc.Player.Vitals do
     # Requests read pre-decrement heads. Publish the final duration map to this
     # owner before health application can seal a durable death snapshot.
     state = put_living(state, effects: after_effects)
+
+    state =
+      if Map.has_key?(effects, @freezing),
+        do: put_freezing(state, Freezing.chill(state.player.living.freezing)),
+        else: state
+
     unsigned_age = band(state.simulation_clock.tick, 0xFFFFFFFF)
     age = if unsigned_age >= 2_147_483_648, do: unsigned_age - 4_294_967_296, else: unsigned_age
 
@@ -1337,16 +1344,18 @@ defmodule Valimc.Player.Vitals do
   def observe_environment(state, powder, submerged, eye_water, fluid) do
     due = state.simulation_due
     previous = state.player.living.freezing
+    effect = Map.has_key?(state.player.living.effects, @freezing)
 
-    # Asked only where the answer counts: in the snow, or with a hit due.
+    # Asked only where the answer counts: where it is cold, or with a hit due.
     allowed =
-      not (powder or previous.damage_due) or
+      not (powder or effect or previous.chill or previous.damage_due) or
         Freezing.can_freeze?(
           state.player.game_mode.current == :spectator,
+          state.player.living.fire_ticks > 0,
           Armor.equipment(state.inventory)
         )
 
-    freezing = Freezing.observe(previous, powder, state.simulation_due, not allowed)
+    freezing = Freezing.observe(previous, powder, effect, state.simulation_due, allowed)
     state = observe_burning(put_freezing(state, freezing), fluid, due, powder)
     {damage_due, freezing} = Freezing.consume_damage(state.player.living.freezing, allowed)
     state = put_freezing(state, freezing)
@@ -1368,7 +1377,7 @@ defmodule Valimc.Player.Vitals do
     state = if due, do: observe_air(state, submerged), else: state
 
     if damage_due do
-      {:ok, selected} = Health.hurt_window(state.player.living.health, 1.0)
+      {:ok, selected} = Health.hurt_window(state.player.living.health, Freezing.damage(effect))
       {_, state} = apply_damage(state, selected, :freeze, state.environment_effects)
       state
     else

@@ -111,7 +111,7 @@ fn request(r: RequestT) -> NifResult<Request> {
             on_ground: m.on_ground,
             in_water: m.in_water,
             floating: m.in_water,
-            floatable: valimc_core::physics::facts::FluidSet::new(&[1, 2]),
+            floatable: valimc_core::physics::facts::FluidSet::new(&[1]),
             step: m.step as f32,
             max_fall: m.max_fall,
             fall_distance: m.fall_distance,

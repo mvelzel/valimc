@@ -70,6 +70,8 @@ pub fn fresh(facts: &LivingFacts, mob_facts: &MobFacts, ty: Type, family: &dyn F
                 last_hurt: 0.0,
             },
             last_mob_hurt: None,
+            quiet: 0,
+            gained: None,
             absorption: 0.0,
             effects: Effects::default(),
             fire_ticks: 0,
@@ -579,6 +581,9 @@ pub fn affected(mob_facts: &MobFacts, ty: u16, id: i32) -> bool {
 pub fn add_effect(mob_facts: &MobFacts, ty: u16, mob: &mut Mob, id: i32, rung: Rung) -> bool {
     if !affected(mob_facts, ty, id) {
         return false;
+    }
+    if mob.living.effects.get(id).is_none() {
+        mob.living.gained = mob_facts.effect_sound(id).or(mob.living.gained);
     }
     let changed = effects::add(&mut mob.living.effects, id, rung);
     if changed {

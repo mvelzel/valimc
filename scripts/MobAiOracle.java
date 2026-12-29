@@ -66,7 +66,7 @@ public class MobAiOracle {
       // VMC-043b: the zombie family.
       "minecraft:husk", "minecraft:zombie_villager", "minecraft:skeleton", "minecraft:stray", "minecraft:bogged", "minecraft:parched",
       "minecraft:creeper", "minecraft:spider", "minecraft:cave_spider", "minecraft:enderman",
-      "minecraft:silverfish", "minecraft:slime", "minecraft:witch", "minecraft:phantom", "minecraft:drowned",
+      "minecraft:silverfish", "minecraft:slime", "minecraft:witch", "minecraft:phantom", "minecraft:drowned", "minecraft:frostbite",
       // VMC-043e: the End's mobs, fish and squid.
       "minecraft:endermite", "minecraft:shulker", "minecraft:cod", "minecraft:salmon", "minecraft:pufferfish",
       "minecraft:tropical_fish", "minecraft:squid", "minecraft:glow_squid", "minecraft:guardian", "minecraft:elder_guardian",
@@ -1205,6 +1205,11 @@ public class MobAiOracle {
         row.addProperty("amount", constant.value());
         row.addProperty("attributed", c.attributeToSource()); o.add("contact", row);
       }, () -> o.add("contact", JsonNull.INSTANCE));
+      // What it does to the blocks about it (VMC-110e), as an enchantment's `location_changed`.
+      if (!a.locationBasedEffects().isEmpty())
+        o.add("location_based_effects", net.minecraft.world.item.enchantment.ConditionalEffect
+            .codec(net.minecraft.world.item.enchantment.effects.EnchantmentLocationBasedEffect.CODEC).listOf()
+            .encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), a.locationBasedEffects()).getOrThrow());
       out.add(o);
     }
     facts.add("archetypes", out);
@@ -1331,6 +1336,12 @@ public class MobAiOracle {
       }
       if (s.data.containsKey("feet"))
         m.setItemSlot(EquipmentSlot.FEET, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse((String)s.data.get("feet")))));
+      // An effect it has, `name*ticks*amplifier` (VMC-110e).
+      if (s.data.containsKey("effect")) {
+        var parts = ((String)s.data.get("effect")).split("\\*");
+        m.addEffect(new net.minecraft.world.effect.MobEffectInstance(BuiltInRegistries.MOB_EFFECT.get(Identifier.parse("minecraft:" + parts[0])).orElseThrow(),
+            Integer.parseInt(parts[1]), Integer.parseInt(parts[2])));
+      }
       if (Boolean.TRUE.equals(s.data.get("baby"))) m.setBaby(true);
       if (Boolean.TRUE.equals(s.data.get("no_ai"))) m.setNoAi(true);
       if (m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob c && s.data.containsKey("size"))
@@ -1519,6 +1530,7 @@ public class MobAiOracle {
       o.addProperty("seed", s.seed); o.addProperty("id", mobs.get(ms.size()).getId());
       if (s.data.containsKey("feet")) o.addProperty("feet", (String)s.data.get("feet"));
       if (s.data.containsKey("mainhand")) o.addProperty("mainhand", (String)s.data.get("mainhand"));
+      if (s.data.containsKey("effect")) o.addProperty("effect", (String)s.data.get("effect"));
       if (s.data.containsKey("enchantment")) o.addProperty("enchantment", (String)s.data.get("enchantment"));
       if (Boolean.TRUE.equals(s.data.get("baby"))) o.addProperty("baby", true);
       if (Boolean.TRUE.equals(s.data.get("no_ai"))) o.addProperty("no_ai", true);
@@ -2299,6 +2311,8 @@ public class MobAiOracle {
         Registries.SULFUR_CUBE_ARCHETYPE))
       registries.add(registry((ResourceKey)key, lookup));
     registries.add(instruments(lookup));
+    var sounds = registry(Registries.BLOCK_SOUND_SET, lookup);
+    registries.add(sounds);
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     HolderLookup.Provider loot;
     try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
@@ -2309,6 +2323,7 @@ public class MobAiOracle {
       bind(resources, BuiltInRegistries.ITEM);
       bind(resources, BuiltInRegistries.POINT_OF_INTEREST_TYPE);
       bind(resources, damage);
+      bind(resources, sounds);
       // A spear's damage type is the lookup's own (VMC-046f3).
       var tags = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class); tags.setAccessible(true);
       for (var holder : (List<Holder.Reference<net.minecraft.world.damagesource.DamageType>>)lookup.lookupOrThrow(Registries.DAMAGE_TYPE).listElements().toList())

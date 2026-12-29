@@ -2713,6 +2713,108 @@
         ]
       ]
     },
+    "minecraft:frostbite": {
+      "max_head_y_rot": 75,
+      "max_head_x_rot": 40,
+      "head_rot_speed": 10,
+      "ambient_sound": "minecraft:entity.frostbite.ambient",
+      "ambient_sound_interval": 80,
+      "sound_volume": 1.0,
+      "step": [
+        "minecraft:entity.frostbite.step",
+        1041865114,
+        1065353216
+      ],
+      "monster": true,
+      "malus": {
+        "powder_snow": 0.0
+      },
+      "goals": [
+        [
+          4,
+          "ZombieAttackTurtleEggGoal",
+          [
+            "move",
+            "jump"
+          ]
+        ],
+        [
+          8,
+          "LookAtPlayerGoal",
+          [
+            "look"
+          ]
+        ],
+        [
+          8,
+          "RandomLookAroundGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          1,
+          "RangedZombieRangedAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          2,
+          "RangedZombieMeleeAttackGoal",
+          [
+            "move",
+            "look"
+          ]
+        ],
+        [
+          3,
+          "RandomStrollGoal",
+          [
+            "move"
+          ]
+        ]
+      ],
+      "targets": [
+        [
+          1,
+          "HurtByTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          2,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          3,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ],
+        [
+          5,
+          "NearestAttackableTargetGoal",
+          [
+            "target"
+          ]
+        ]
+      ]
+    },
     "minecraft:endermite": {
       "max_head_y_rot": 75,
       "max_head_x_rot": 40,
@@ -6992,7 +7094,7 @@
       "ambient_sound": null,
       "ambient_sound_interval": 80,
       "sound_volume": 0.4,
-      "step": null,
+      "step": "block",
       "monster": false,
       "malus": {},
       "goals": [
@@ -10096,7 +10198,80 @@
         "push_threshold": 0.05,
         "push_cooldown": 1.0,
         "explosion": null,
-        "contact": null
+        "contact": null,
+        "location_based_effects": [
+          {
+            "effect": {
+              "radius": 3.0,
+              "height": 1.0,
+              "offset": [
+                0,
+                -1,
+                0
+              ],
+              "predicate": {
+                "predicates": [
+                  {
+                    "offset": [
+                      0,
+                      1,
+                      0
+                    ],
+                    "tag": "minecraft:air",
+                    "type": "minecraft:matching_block_tag"
+                  },
+                  {
+                    "blocks": "minecraft:water",
+                    "type": "minecraft:matching_blocks"
+                  },
+                  {
+                    "fluids": "minecraft:water",
+                    "state": {
+                      "source": "true"
+                    },
+                    "type": "minecraft:matching_fluids"
+                  },
+                  {
+                    "type": "minecraft:unobstructed"
+                  }
+                ],
+                "type": "minecraft:all_of"
+              },
+              "block_state": {
+                "properties": {
+                  "age": "0"
+                },
+                "id": "minecraft:frosted_ice"
+              },
+              "trigger_game_event": "minecraft:block_place",
+              "type": "minecraft:replace_disk"
+            },
+            "requirements": {
+              "terms": [
+                {
+                  "predicate": {
+                    "minecraft:flags": {
+                      "is_on_ground": true
+                    }
+                  },
+                  "entity": "this",
+                  "type": "minecraft:entity_properties"
+                },
+                {
+                  "term": {
+                    "predicate": {
+                      "minecraft:vehicle": {}
+                    },
+                    "entity": "this",
+                    "type": "minecraft:entity_properties"
+                  },
+                  "type": "minecraft:inverted"
+                }
+              ],
+              "type": "minecraft:all_of"
+            }
+          }
+        ]
       },
       {
         "name": "minecraft:explosive",
@@ -10905,6 +11080,7 @@
     "minecraft:entity.witch.ambient": 1230,
     "minecraft:entity.phantom.ambient": 880,
     "minecraft:entity.drowned.ambient": 393,
+    "minecraft:entity.frostbite.ambient": 1404,
     "minecraft:entity.endermite.ambient": 432,
     "minecraft:entity.shulker.ambient": 1009,
     "minecraft:entity.cod.ambient": 269,

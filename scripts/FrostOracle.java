@@ -10,7 +10,8 @@ import net.minecraft.world.phys.Vec3;
  * Mobs freezing in powder snow (`LivingEntity.aiStep`), in MobAiOracle's probe
  * level and trace format, with each one's frozen ticks and movement speed:
  * ones that freeze, one it hurts more, ones it does not touch, one in leather
- * boots, one that thaws, one between snow and fire. `cases OUT` writes the
+ * boots, one that thaws, one between snow and fire, and the Freezing effect
+ * alone, in the snow, on ones it does not touch and ending. `cases OUT` writes the
  * traces `check_mob_ai.exs` replays.
  */
 public class FrostOracle {
@@ -51,6 +52,13 @@ public class FrostOracle {
     for (int x = -14; x <= 14; x++) for (int z = -14; z <= 14; z++)
       fire.add(new MobAiOracle.Block(x, 64, z, Math.floorMod(x, 3) == 0 ? Blocks.FIRE.defaultBlockState() : snow));
     scene("fire", fire, 160, at("cow", 1.5, 64, .5, 2141L, Map.of()));
+    // The Freezing effect (VMC-110e): alone, on what is hurt more or not at all, and running out.
+    var floor = MobAiOracle.floor(63, 14, stone);
+    for (var type : List.of("cow", "blaze", "zombie", "polar_bear", "sulfur_cube"))
+      scene("effect_" + type, floor, 300, at(type, .5, 64, .5, 2151L, type.equals("sulfur_cube") ? Map.of("effect", "freezing*900*0", "size", 2) : Map.of("effect", "freezing*900*0")));
+    scene("effect_ends", floor, 260, at("pig", .5, 64, .5, 2161L, Map.of("effect", "freezing*165*0")));
+    scene("effect_boots", floor, 60, at("zombie_villager", .5, 64, .5, 2171L, Map.of("feet", "minecraft:leather_boots", "effect", "freezing*900*1")));
+    scene("effect_snow", pit, 220, at("cow", .5, 62, .5, 2181L, Map.of("effect", "freezing*900*0")));
   }
 
   public static void main(String[] args) throws Exception {

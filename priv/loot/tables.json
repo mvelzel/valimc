@@ -44505,9 +44505,9 @@
                         },
                         {
                           "enchantments": {
-                            "minecraft:protection": 4,
+                            "minecraft:projectile_protection": 4,
                             "minecraft:fire_protection": 4,
-                            "minecraft:projectile_protection": 4
+                            "minecraft:protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44537,9 +44537,9 @@
                         },
                         {
                           "enchantments": {
-                            "minecraft:protection": 4,
+                            "minecraft:projectile_protection": 4,
                             "minecraft:fire_protection": 4,
-                            "minecraft:projectile_protection": 4
+                            "minecraft:protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44577,9 +44577,9 @@
                         },
                         {
                           "enchantments": {
-                            "minecraft:protection": 4,
+                            "minecraft:projectile_protection": 4,
                             "minecraft:fire_protection": 4,
-                            "minecraft:projectile_protection": 4
+                            "minecraft:protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44609,9 +44609,9 @@
                         },
                         {
                           "enchantments": {
-                            "minecraft:protection": 4,
+                            "minecraft:projectile_protection": 4,
                             "minecraft:fire_protection": 4,
-                            "minecraft:projectile_protection": 4
+                            "minecraft:protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44649,9 +44649,9 @@
                         },
                         {
                           "enchantments": {
-                            "minecraft:protection": 4,
+                            "minecraft:projectile_protection": 4,
                             "minecraft:fire_protection": 4,
-                            "minecraft:projectile_protection": 4
+                            "minecraft:protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }
@@ -44681,9 +44681,9 @@
                         },
                         {
                           "enchantments": {
-                            "minecraft:protection": 4,
+                            "minecraft:projectile_protection": 4,
                             "minecraft:fire_protection": 4,
-                            "minecraft:projectile_protection": 4
+                            "minecraft:protection": 4
                           },
                           "type": "minecraft:set_enchantments"
                         }

@@ -10,6 +10,8 @@ defmodule Valimc.PlayerFreezeDamageConnectionTest do
   alias Valimc.TestClient, as: Client
   import Valimc.TestPlayer, only: [living: 1, login: 1, put_living: 2, state: 1]
 
+  @powder_snow Valimc.Data.Blocks.default_state("powder_snow")
+
   setup do: Valimc.TestPlayer.scope("Cold", {82_000, 982})
 
   defp tick(pid, settle \\ true), do: Valimc.TestPlayer.tick(pid, settle)
@@ -36,7 +38,11 @@ defmodule Valimc.PlayerFreezeDamageConnectionTest do
 
     for y <- [64, 65],
         do:
-          :ok = Valimc.TestRegion.set_published({floor(ctx.pose.x), y, floor(ctx.pose.z)}, 30519)
+          :ok =
+            Valimc.TestRegion.set_published(
+              {floor(ctx.pose.x), y, floor(ctx.pose.z)},
+              @powder_snow
+            )
   end
 
   # Retire wall timers while driving the real owner handler with single-use tokens.

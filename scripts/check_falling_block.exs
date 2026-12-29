@@ -84,8 +84,9 @@ for fall <- raw["falls"] do
     stuck = List.to_tuple(b["stuck"])
 
     input =
-      {List.to_tuple(b["position"]), List.to_tuple(b["velocity"]), {b["on_ground"], false, false},
-       if(stuck != {0.0, 0.0, 0.0}, do: stuck), b["fall_distance"], :falling_block}
+      {List.to_tuple(b["position"]), List.to_tuple(b["velocity"]),
+       {b["on_ground"], false, {false, false}}, if(stuck != {0.0, 0.0, 0.0}, do: stuck),
+       b["fall_distance"], :falling_block}
 
     {:ok, [{:ok, position, velocity, {on_ground, _, _, _, _}, _, _}]} =
       Kernel.block_bodies(view, [input], nil)

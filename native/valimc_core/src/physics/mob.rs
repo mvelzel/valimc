@@ -13,7 +13,6 @@ use super::cells::CellMap;
 use super::collide::{self, Extra};
 use super::facts::FluidSet;
 use super::fluid::{self, Contact, Depths, Pushed};
-use super::loose::breaks_fall;
 use super::passage::{self, Drift};
 use super::player::contacts::{self, Body, Slowing, Touched, Toucher};
 use super::player::kinetics::Material;
@@ -70,7 +69,7 @@ pub enum Control {
 pub enum Travel {
     Ground,
     /// `travelFlying` (a ghast's, VMC-043d): input at 0.02, no gravity, drag
-    /// 0.91F in air, 0.8F in water, 0.5 in lava, and no fall.
+    /// 0.91F in air, 0.8F in water, 0.5 in lava, and it lands nowhere.
     Flying,
     /// A parrot's: as on the ground, but its vertical motion slows in the
     /// air as its horizontal one does (`omnidirectionalAirMover`), and it
@@ -102,7 +101,7 @@ pub enum Travel {
 }
 
 impl Travel {
-    /// A flier never falls (its `checkFallDamage` does nothing).
+    /// A flier never lands (its `checkFallDamage` does nothing).
     fn flies(self) -> bool {
         matches!(
             self,
@@ -179,6 +178,8 @@ pub struct Mob {
     pub weaving: bool,
     /// Berry bushes neither slow nor hurt it (a fox, a bee).
     pub unpricked: bool,
+    /// Powder snow does not hold it back (a frostbite).
+    pub snowproof: bool,
     /// Nothing it is in slows it (a wither).
     pub unstuck: bool,
     pub slow_falling: bool,
@@ -520,9 +521,6 @@ pub struct Ticked {
     pub lava: bool,
     pub eye_water: bool,
     pub eye_state: u16,
-    /// The same where the move left it: what the next tick's base tick
-    /// reads before the AI (a dolphin's air).
-    pub eye_after: (bool, u16),
     /// The swim sound a goal's own move made (`pre_move`).
     pub pre_swim: Option<f32>,
     /// The block its move made a step on (`playStepSound`).
@@ -536,7 +534,7 @@ pub struct Ticked {
     pub landing: Option<(u16, f64)>,
     /// The landing block's cell (farmland's trampling, VMC-039a).
     pub landing_pos: Option<[i32; 3]>,
-    /// The dust its landing raises, by the fall it had before its last move.
+    /// The dust its landing raises.
     pub dust: Option<Dust>,
     /// The tops of bubble columns it was in, each time it met one
     /// (`sendBubbleColumnParticles`).
@@ -545,17 +543,13 @@ pub struct Ticked {
     pub climbing: bool,
     /// Inside powder snow after the move (`isInPowderSnow`).
     pub powder_snow: bool,
-    /// The fluid heights the move left (`checkFallDamage`'s sample), which
-    /// the AI reads the next tick.
+    /// The fluid heights its tick began in, which hold until its next.
     pub depths: Depths,
     /// A swim sound's volume, when its move made one (`waterSwimSound`).
     pub swim: Option<f32>,
     /// The block it stands on after the move (`getBlockStateOnLegacy`,
     /// through its main supporting block; a strider's warmth, VMC-043d).
     pub support: u16,
-    /// Its motion as it entered water during the move (`checkFallDamage`'s
-    /// `doWaterSplashEffect`), if it did.
-    pub splash: Option<[f64; 3]>,
     /// It slid down honey (a sound and particles, by chance).
     pub slid: bool,
     /// It bounced off what it moved into (`BOUNCE`, and its place is sent).
@@ -615,20 +609,12 @@ fn placed(m: &Mob) -> [[u64; 3]; 2] {
 }
 
 /// What `LivingEntity.checkFallDamage` raises dust by: the block landed on,
-/// how far it had fallen before the move that ended there, and where it is.
+/// how far it had fallen, and where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dust {
     pub block: ([i32; 3], u16),
     pub fall: f64,
     pub at: [f64; 3],
-}
-
-impl Dust {
-    fn of(w: &World, block: ([i32; 3], u16), fall: f64, m: &Mob) -> Option<Dust> {
-        let air = w.facts.flags(block.1) & 1 != 0;
-        let at = m.position;
-        (m.on_ground && fall > 0.0 && !air).then_some(Dust { block, fall, at })
-    }
 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -900,10 +886,6 @@ impl Mob {
         }
     }
 
-    fn in_water(&self, w: &World, at: [f64; 3]) -> Result<bool, Fault> {
-        Ok(currents(w, &self.body(at)?, self)?.0.water > 0.0)
-    }
-
     /// `getFluidJumpThreshold`.
     fn jump_threshold(&self) -> f64 {
         match self.ball {
@@ -970,7 +952,7 @@ fn currents(w: &World, body: &Aabb, mob: &Mob) -> Result<(Depths, [f64; 3], Vec<
         &found,
         mob.velocity,
         mob.fluid_pushed,
-        false,
+        w.fast_lava,
         Pushed::Item,
     )?;
     Ok((depths, pushed, found))
@@ -990,18 +972,9 @@ fn begin_motion(w: &World, mob: &Mob) -> Result<Begun, Fault> {
     let mut m = mob.clone();
     let start = m.position;
     let body = m.body(start)?;
-    // baseTick: the fluid state and its currents; water resets the fall,
-    // lava halves it.
+    // baseTick: the fluid state and its currents.
     let (depths, pushed, found) = currents(w, &body, &m)?;
     m.velocity = pushed;
-    let water = depths.water > 0.0;
-    let lava = depths.lava > 0.0;
-    if water {
-        m.fall_distance = 0.0;
-    }
-    if lava {
-        m.fall_distance *= 0.5;
-    }
     // aiStep (a blaze slows its fall first).
     if !m.on_ground && m.velocity[1] < 0.0 {
         m.velocity[1] *= m.fall_scale;
@@ -1021,12 +994,20 @@ fn begin_motion(w: &World, mob: &Mob) -> Result<Begun, Fault> {
     Ok((m, body, depths, found))
 }
 
-fn goal_move(w: &World, m: &mut Mob, body: &Aabb, depths: Depths) -> Result<Option<f32>, Fault> {
+fn goal_move(
+    w: &World,
+    m: &mut Mob,
+    body: &Aabb,
+    water: bool,
+    recorded: &mut Vec<paths::Path>,
+) -> Result<Option<f32>, Fault> {
     if let Some([yaw, speed]) = m.pre_move.take() {
+        let from = m.position;
         let input = [m.strafe as f64, m.up as f64, m.forward as f64];
         m.velocity = add(m.velocity, input_vector(input, speed, yaw));
-        let fall = m.fall_distance;
-        Ok(mob_move(w, m, body, fall, depths.water > 0.0, depths)?.swim)
+        let moved = mob_move(w, m, body, water)?;
+        paths::record(recorded, from, moved.actual, moved.requested);
+        Ok(moved.swim)
     } else {
         Ok(None)
     }
@@ -1050,7 +1031,8 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     let eye_state = w.state(eye.map(|v| v.floor() as i32))?;
     // A goal's own move before the move control (`BreathAirGoal.tick`):
     // the rest of the tick travels from where it left the mob.
-    let pre_swim = goal_move(w, &mut m, &body, depths)?;
+    let mut recorded = Vec::new();
+    let pre_swim = goal_move(w, &mut m, &body, water, &mut recorded)?;
     let start = m.position;
     let body = m.body(start)?;
     // The AI's move control (a fish's): its eyes in water lift it, then its
@@ -1117,51 +1099,45 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     };
     m.jump = false;
     if jumping {
-        let height = if lava { depths.lava } else { depths.water };
-        let in_water = water && height > 0.0;
-        let threshold = m.jump_threshold();
-        if !in_water || m.on_ground && height <= threshold {
-            if !lava || m.on_ground && depths.lava <= threshold {
-                if (m.on_ground || in_water && height <= threshold) && m.no_jump_delay == 0 {
-                    let footing =
-                        w.material(&body, start, &m.context(m.fall_distance, start[1]))?;
-                    let factor = if footing.feet.jump_factor == 1.0 {
-                        footing.below.jump_factor
-                    } else {
-                        footing.feet.jump_factor
-                    };
-                    let power = match &m.hop {
-                        Some(hop) => hop_power(&m, hop, start, factor),
-                        None => jump_power(m.attributes.jump_strength, factor, m.jump_boost),
-                    };
-                    if let Some(cube) = m.cube {
-                        m.velocity[1] = (power + cube.bonus) as f64;
-                    } else if power > 1.0e-5 {
-                        m.velocity[1] = m.velocity[1].max(power as f64);
-                    }
-                    if let Some(hop) = m.hop.as_mut() {
-                        // `Rabbit.jumpFromGround`: a standing hop pushes it on.
-                        let [vx, _, vz] = m.velocity;
-                        if hop.speed > 0.0 && vx * vx + vz * vz < 0.01 {
-                            let up = if hop.baby { 0.5 } else { 1.5 };
-                            m.velocity = add(m.velocity, input_vector([0.0, up, 1.0], 0.1, m.yaw));
-                        }
-                        hop.jumped = true;
-                    } else if m.leaps {
-                        let [vx, _, vz] = m.velocity;
-                        if vx * vx + vz * vz < 0.01 {
-                            m.velocity = add(m.velocity, input_vector([0.0, 0.0, 1.0], 0.1, m.yaw));
-                        }
-                    }
-                    m.no_jump_delay = 10;
-                }
-            } else if let Some(lava) = m.cube.and_then(|c| c.lava) {
-                m.velocity[1] = lava as f64;
-            } else {
-                m.velocity[1] += m.liquid_jump;
+        // `getFluidsToJumpIn`: any fluid as it floats, a deep one as it stands.
+        let least = if m.on_ground { m.jump_threshold() } else { 0.0 };
+        let in_lava = depths.lava > least;
+        if depths.water > least || in_lava {
+            match m.cube.and_then(|c| c.lava) {
+                Some(up) if depths.water <= least => m.velocity[1] = up as f64,
+                _ => m.velocity[1] += m.liquid_jump,
             }
-        } else {
-            m.velocity[1] += m.liquid_jump;
+        } else if m.on_ground && m.no_jump_delay == 0 {
+            let footing = w.material(&body, start, &m.context(m.fall_distance, start[1]))?;
+            let factor = if footing.feet.jump_factor == 1.0 {
+                footing.below.jump_factor
+            } else {
+                footing.feet.jump_factor
+            };
+            let power = match &m.hop {
+                Some(hop) => hop_power(&m, hop, start, factor),
+                None => jump_power(m.attributes.jump_strength, factor, m.jump_boost),
+            };
+            if let Some(cube) = m.cube {
+                m.velocity[1] = (power + cube.bonus) as f64;
+            } else if power > 1.0e-5 {
+                m.velocity[1] = m.velocity[1].max(power as f64);
+            }
+            if let Some(hop) = m.hop.as_mut() {
+                // `Rabbit.jumpFromGround`: a standing hop pushes it on.
+                let [vx, _, vz] = m.velocity;
+                if hop.speed > 0.0 && vx * vx + vz * vz < 0.01 {
+                    let up = if hop.baby { 0.5 } else { 1.5 };
+                    m.velocity = add(m.velocity, input_vector([0.0, up, 1.0], 0.1, m.yaw));
+                }
+                hop.jumped = true;
+            } else if m.leaps {
+                let [vx, _, vz] = m.velocity;
+                if vx * vx + vz * vz < 0.01 {
+                    m.velocity = add(m.velocity, input_vector([0.0, 0.0, 1.0], 0.1, m.yaw));
+                }
+            }
+            m.no_jump_delay = 10;
         }
     } else {
         m.no_jump_delay = 0;
@@ -1251,27 +1227,16 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     if !squid {
         m.velocity = add(m.velocity, input_vector(input, speed, m.yaw));
     }
-    let mut fall = m.fall_distance;
     if !in_fluid && !squid && !flying {
         let (v, reset) = rules::climb_prepare(m.velocity, climbing_before, false, false)?;
         m.velocity = v;
         if reset {
-            fall = 0.0;
+            m.fall_distance = 0.0;
         }
     }
     let was_on_ground = m.on_ground;
-    let mut moved = mob_move(w, &mut m, &body, fall, water, depths)?;
-    // A flier never falls (a ghast's and a parrot's `checkFallDamage` do
-    // nothing).
-    if flying || m.travel == Travel::Flyer {
-        m.fall_distance = 0.0;
-        moved.landing = None;
-    }
-    // A strider's `checkFallDamage` in lava resets its fall.
-    if m.lava_walker && lava {
-        m.fall_distance = 0.0;
-        moved.landing = None;
-    }
+    let moved = mob_move(w, &mut m, &body, water)?;
+    let grounded = m.on_ground;
     let after_body = m.body(m.position)?;
     let climbing = match m.wall_climb {
         Some(climbing) => climbing,
@@ -1302,11 +1267,12 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
             v
         }
     } else if flying {
-        // `travelFlying`'s drag: water's 0.8F, lava's 0.5, air's 0.91F.
-        let drag = if water {
-            0.8_f32 as f64
-        } else if lava {
+        // `travelFlying`'s drag: the thickest fluid's, lava's 0.5 or water's
+        // 0.8F, else air's 0.91F.
+        let drag = if lava {
             0.5
+        } else if water {
+            0.8_f32 as f64
         } else {
             0.91_f32 as f64
         };
@@ -1328,7 +1294,8 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
                 slow_down: m.slow_down,
                 horizontal_collision: m.horizontal_collision,
                 climbable: m.horizontal_collision && water && climbing,
-                shallow: moved.depths.lava <= m.jump_threshold(),
+                shallow: depths.lava <= m.jump_threshold(),
+                escapes: jumping || m.rider_motion.is_some(),
                 old_y: start[1],
                 new_y: m.position[1],
                 ..FluidMotion::default()
@@ -1338,17 +1305,17 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
             None => false,
             Some(offset) => w.free(
                 &after_body.moved(offset),
-                &m.context(moved.fall, m.position[1]),
+                &m.context(m.fall_distance, m.position[1]),
                 m.position,
             )?,
         };
         let mut v = rules::fluid_finish(v, escape, free);
-        if m.buoyant.depth(moved.depths.water, moved.depths.lava) > m.jump_threshold() {
+        if m.buoyant.depth(depths.water, depths.lava) > m.jump_threshold() {
             v[1] += 0.04_f32 as f64;
         }
         match m.ball.and_then(|b| b.floats) {
             None => v,
-            Some(bob) => buoyed(v, &moved.depths, m.jump_threshold(), bob),
+            Some(bob) => buoyed(v, &depths, m.jump_threshold(), bob),
         }
     } else {
         // A powder snow walker climbs out of the snow it was in.
@@ -1368,10 +1335,9 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
             },
         )
     };
-    // `Strider.floatStrider` after its tick: in lava (as its base tick
-    // found it, or its move's fall check re-sampled it), above the half
+    // `Strider.floatStrider` after its tick: in lava, above the half
     // block with no lava over it, it stands; else it slows and rises.
-    if m.lava_walker && moved.depths.lava > 0.0 {
+    if m.lava_walker && lava {
         let cell = m.position.map(|v| v.floor() as i32);
         let above = w.state([cell[0], cell[1] + 1, cell[2]])?;
         if m.position[1] > cell[1] as f64 + 0.5 - 1.0e-5_f32 as f64
@@ -1388,13 +1354,11 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
     }
     // applyEffectsFromBlocks: slowing blocks for the next move, fire and
     // hazards for the living rules.
-    let mut recorded = Vec::new();
     paths::record(&mut recorded, start, moved.actual, moved.requested);
+    let went = paths::collect(&recorded, mob.position, m.position);
+    let dy = went.iter().fold(0.0, |y, p| y + (p.to[1] - p.from[1]));
     // What it is in does nothing to one that dies (`checkInsideBlocks`).
-    let visited = match m.alive {
-        true => paths::collect(&recorded, start, m.position),
-        false => Default::default(),
-    };
+    let visited = if m.alive { went } else { Vec::new() };
     let walked = paths::Walked::new();
     let catalog = m.catalog();
     let feet = Body {
@@ -1405,6 +1369,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         spectator: false,
         weaving: m.weaving,
         unpricked: m.unpricked,
+        snowproof: m.snowproof,
         // The honey it slides down is among its `drifts`.
         sinking: false,
     };
@@ -1420,7 +1385,7 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         &catalog,
         &visited,
         &walked,
-        &m.context(moved.fall, m.position[1]),
+        &m.context(m.fall_distance, m.position[1]),
         &feet,
     )?;
     if let Some(mult) = multiplier {
@@ -1463,47 +1428,68 @@ pub fn tick(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
             support_state: moved.material.legacy.1,
         },
     )?;
+    let block = moved.material.legacy;
+    let (landing, dust) = fall(w, &mut m, dy, (depths, &touched), (grounded, block));
     m.alive = mob.alive;
     let step = std::mem::take(&mut m.stepped);
     let flown = std::mem::take(&mut m.flown);
-    let eye_after = [m.position[0], m.position[1] + m.size.eye, m.position[2]];
-    // The move's own fluid sample was of the body where it ended.
-    let eye_after = (
-        match &moved.found {
-            Some(found) => eye_in_water(w, found, eye_after)?,
-            None => w.eyes(&after_body, eye_after)?.0,
-        },
-        w.state(eye_after.map(|v| v.floor() as i32))?,
-    );
     Ok(Ticked {
         mob: m,
-        water: water || moved.depths.water > 0.0,
+        water,
         lava,
         eye_water,
         eye_state,
-        eye_after,
         pre_swim,
         step,
         flown,
         on_block,
-        landing: moved.landing,
-        landing_pos: moved.landing.map(|_| moved.material.legacy.0),
-        dust: moved.dust,
+        landing: landing.map(|distance| (block.1, distance)),
+        landing_pos: landing.map(|_| block.0),
+        dust,
         bubbles,
         support: moved.material.legacy.1,
         touched,
         climbing,
         powder_snow,
-        depths: moved.depths,
+        depths,
         swim: moved.swim,
-        splash: moved.splash,
         slid,
         bounced: moved.bounced,
     })
 }
 
+/// `updateFallDistanceAndCheckFallDamage` of a mob that went `dy` up or down,
+/// on or off the ground over `block`: how far it landed, and its dust.
+fn fall(
+    w: &World,
+    m: &mut Mob,
+    dy: f64,
+    (depths, touched): (Depths, &Touched),
+    (grounded, block): (bool, ([i32; 3], u16)),
+) -> (Option<f64>, Option<Dust>) {
+    if touched.caught {
+        m.fall_distance = 0.0;
+    }
+    let eased = fluid::eases(depths, touched.water);
+    let lands = grounded && !m.travel.flies();
+    let (next, landed) = rules::fall_step(m.fall_distance, dy, lands, eased);
+    m.fall_distance = next;
+    // `Strider.checkFallDamage`: lava ends its fall.
+    if m.lava_walker && depths.lava > 0.0 {
+        m.fall_distance = 0.0;
+        return (None, None);
+    }
+    let air = w.facts.flags(block.1) & 1 != 0;
+    let dust = landed.filter(|_| !air).map(|fall| Dust {
+        block,
+        fall,
+        at: m.position,
+    });
+    (landed, dust)
+}
+
 /// `SulfurCube.travelInFluid`: a floating ball rises by how far it is under,
-/// in the fluid its move left it in.
+/// in the fluid its tick began in.
 fn buoyed(v: [f64; 3], depths: &Depths, threshold: f64, bob: f32) -> [f64; 3] {
     let height = if depths.water > 0.0 {
         depths.water
@@ -1543,7 +1529,6 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         lava: depths.lava > 0.0,
         eye_water,
         eye_state,
-        eye_after: (eye_water, eye_state),
         pre_swim: None,
         step: None,
         flown: (0.0, false),
@@ -1558,7 +1543,6 @@ fn fixed(w: &World, mob: &Mob) -> Result<Ticked, Fault> {
         depths,
         swim: None,
         support,
-        splash: None,
         slid: false,
         bounced: false,
     })
@@ -1577,7 +1561,8 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
     let mut dust: Option<Dust> = None;
     let mut swim = None;
     let start = moves.first().map_or(end, |d| d.from);
-    let mut wet = m.in_water(w, start)?;
+    // The fluids its last tick found it in, and whether it passed water then.
+    let depths = currents(w, &m.body(start)?, &m)?.0;
     m.on_ground = moves.first().map_or(m.on_ground, |d| d.grounded);
     let mut support = standing(w, &m, start, m.on_ground, [0.0; 3])?;
     for d in moves {
@@ -1591,30 +1576,23 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
         }
         path.extend(d.path.iter().copied());
         if m.emits {
-            swim = emission(w, &mut m, d.actual, wet, &support)?.or(swim);
+            swim = emission(w, &mut m, d.actual, depths.water > 0.0, &support)?.or(swim);
         }
-        // `doCheckFallDamage`.
+        // `updateFallDistanceAndCheckFallDamageForClientControlledEntity`.
         m.on_ground = d.on_ground;
         let by = std::array::from_fn(|i| d.to[i] - d.from[i]);
         let material = standing(w, &m, d.to, d.on_ground, by)?;
-        wet = wet || m.in_water(w, d.to)?;
-        if m.travel.flies() {
-            continue;
-        }
-        if wet {
-            m.fall_distance = 0.0;
-        }
-        let raised = Dust::of(w, material.legacy, m.fall_distance, &m);
+        let block = material.legacy;
+        let passed = (depths, &Touched::default());
+        let (landed, raised) = fall(w, &mut m, by[1], passed, (d.on_ground, block));
         if raised.is_some_and(|r| dust.is_none_or(|d| r.fall > d.fall)) {
             dust = raised;
         }
-        let (next, landed) = rules::fall_step(m.fall_distance, by[1], d.on_ground, wet);
-        m.fall_distance = next;
         if let Some(far) = landed
             && landing.is_none_or(|(_, before)| far > before)
         {
-            landing = Some((material.legacy.1, far));
-            landing_pos = Some(material.legacy.0);
+            landing = Some((block.1, far));
+            landing_pos = Some(block.0);
         }
         support = material;
     }
@@ -1623,10 +1601,8 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
     m.horizontal_collision = false;
     let mut t = fixed(w, &m)?;
     let m = &mut t.mob;
-    if t.water || m.slow_falling || m.levitation.is_some() {
+    if m.slow_falling || m.levitation.is_some() {
         m.fall_distance = 0.0;
-    } else if t.lava {
-        m.fall_distance *= 0.5;
     }
     let visited = match m.alive {
         true => paths::collect(&path, end, end),
@@ -1641,6 +1617,7 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
         spectator: false,
         weaving: m.weaving,
         unpricked: m.unpricked,
+        snowproof: m.snowproof,
         // Its motion is its client's: none here to slide with.
         sinking: false,
     };
@@ -1676,6 +1653,9 @@ fn driven(w: &World, mob: &Mob, moves: &[Drive]) -> Result<Ticked, Fault> {
             support_state: material.legacy.1,
         },
     )?;
+    if t.touched.caught {
+        m.fall_distance = 0.0;
+    }
     t.on_block = m.on_ground.then_some(material.legacy);
     t.support = material.legacy.1;
     t.step = std::mem::take(&mut m.stepped);
@@ -1707,34 +1687,19 @@ fn standing(
 struct Moved {
     bounced: bool,
     swim: Option<f32>,
-    splash: Option<[f64; 3]>,
     requested: [f64; 3],
     actual: [f64; 3],
-    fall: f64,
-    landing: Option<(u16, f64)>,
-    dust: Option<Dust>,
-    /// The fluid depths after the move (re-sampled unless in water before),
-    /// and the contacts of a re-sample.
-    depths: Depths,
-    found: Option<Vec<Contact>>,
     material: Material,
 }
 
 /// `Entity.move` for a mob: the slowing multiplier, collision with step-up,
-/// the position, ground and collision flags, the fluid state after the move
-/// (`LivingEntity.checkFallDamage`), the fall and landing, restitution and the
-/// block's speed factor.
-fn mob_move(
-    w: &World,
-    m: &mut Mob,
-    body: &Aabb,
-    fall: f64,
-    water_before: bool,
-    depths_before: Depths,
-) -> Result<Moved, Fault> {
+/// the position, ground and collision flags, restitution and the block's speed
+/// factor, for a mob in `water` or not.
+fn mob_move(w: &World, m: &mut Mob, body: &Aabb, water: bool) -> Result<Moved, Fault> {
     let start = m.position;
+    let fall = m.fall_distance;
     if m.no_physics {
-        return no_physics_move(w, m, depths_before);
+        return no_physics_move(w, m);
     }
     let mut requested = m.velocity;
     let multiplier = m.stuck_multiplier;
@@ -1789,32 +1754,6 @@ fn mob_move(
         m.on_ground.then_some(actual),
         &m.context(fall, m.position[1]),
     )?;
-    // checkFallDamage re-samples the fluid state (and its currents) when not
-    // in water before.
-    let mut splash = None;
-    // A strider in lava resets its fall instead (`Strider.checkFallDamage`),
-    // and a flier's does nothing: it splashes on its next tick.
-    let flies = m.travel.flies();
-    let (depths, found) = if water_before || flies || m.lava_walker && depths_before.lava > 0.0 {
-        (depths_before, None)
-    } else {
-        let before = m.velocity;
-        let (depths, pushed, found) = currents(w, &after_body, m)?;
-        m.velocity = pushed;
-        if depths.water > 0.0 {
-            splash = Some(before);
-        }
-        (depths, Some(found))
-    };
-    let water = depths.water > 0.0;
-    let mut fall = fall;
-    if water || (fall != 0.0 && breaks_fall(w.source, w.facts, start, actual)?) {
-        fall = 0.0;
-    }
-    let dust = Dust::of(w, material.legacy, fall, m);
-    let (next, landed) = rules::fall_step(fall, actual[1], m.on_ground, water);
-    m.fall_distance = next;
-    let landing = landed.map(|d| (material.legacy.1, d));
     let mut bounced = false;
     if requested[1].abs() > 0.0 && vertical || m.horizontal_collision {
         let ground = w.facts.motion(material.legacy.1);
@@ -1856,22 +1795,16 @@ fn mob_move(
     Ok(Moved {
         requested,
         actual,
-        fall: m.fall_distance,
-        landing,
-        dust,
-        depths,
-        found,
         material,
         swim,
-        splash,
         bounced,
     })
 }
 
 /// `Entity.move` while `noPhysics` (a vex's tick): it moves by its motion
-/// whatever is in the way; its collision flags clear, its ground, fall,
-/// slowing multiplier and fluid state stay, and it makes no steps.
-fn no_physics_move(w: &World, m: &mut Mob, depths: Depths) -> Result<Moved, Fault> {
+/// whatever is in the way; its collision flags clear, its ground and
+/// slowing multiplier stay, and it makes no steps.
+fn no_physics_move(w: &World, m: &mut Mob) -> Result<Moved, Fault> {
     let requested = m.velocity;
     if !rules::bounded(requested, 64.0) {
         return Err(Fault::Limit("kinetic_query_limit"));
@@ -1889,14 +1822,8 @@ fn no_physics_move(w: &World, m: &mut Mob, depths: Depths) -> Result<Moved, Faul
     Ok(Moved {
         requested,
         actual: requested,
-        fall: m.fall_distance,
-        landing: None,
-        dust: None,
-        depths,
-        found: None,
         material,
         swim: None,
-        splash: None,
         bounced: false,
     })
 }
@@ -2165,9 +2092,10 @@ impl Ticker {
             facts: w.facts,
             border: w.border,
             entities: &boxes,
+            fast_lava: w.fast_lava,
         };
         let (mut m, body, depths, _) = begin_motion(&local, mob)?;
-        goal_move(&local, &mut m, &body, depths)?;
+        goal_move(&local, &mut m, &body, depths.water > 0.0, &mut Vec::new())?;
         Ok(m.position)
     }
 
@@ -2197,6 +2125,7 @@ impl Ticker {
             facts: w.facts,
             border: w.border,
             entities: &boxes,
+            fast_lava: w.fast_lava,
         };
         let mut body = super::piston::PushBody {
             position: mob.position,
@@ -2252,6 +2181,7 @@ impl Ticker {
                 facts: w.facts,
                 border: w.border,
                 entities: &boxes,
+                fast_lava: w.fast_lava,
             };
             let mob = &self.current[i];
             let alone = boxes.is_empty();
@@ -2504,6 +2434,7 @@ impl Default for Mob {
             no_gravity: false,
             weaving: false,
             unpricked: false,
+            snowproof: false,
             unstuck: false,
             slow_falling: false,
             levitation: None,

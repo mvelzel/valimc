@@ -47,6 +47,7 @@ cart = fn c, kind, intent ->
     stuck: vec.(c["stuck"]),
     fall: c["fall"],
     wet: c["wet"],
+    lava: c["lava"],
     first: c["first"],
     kind: Cart.types()["minecraft:" <> kind["type"]].kind,
     guest: kind["guest"],
@@ -66,7 +67,8 @@ kept = fn c, kind, got, outcome ->
       hurt: c["hurt"],
       hurt_dir: c["hurt_dir"],
       damage: c["damage"],
-      fire_ticks: c["fire_ticks"]
+      fire_ticks: c["fire_ticks"],
+      quiet: c["quiet"]
     })
 
   data =
@@ -209,7 +211,11 @@ scene = fn scene ->
 
           {:ok, got, _} ->
             got = if want.push == :out, do: %{got | push: :out}, else: got
-            for {k, v} <- got, v != want[k], do: {k, v, want[k], was[k]}
+            # Powder snow melted halfway through its tick breaks no fall after.
+            for {k, v} <- got,
+                v != want[k],
+                k != :fall or row["broken"] == [],
+                do: {k, v, want[k], was[k]}
 
           other ->
             [other]
@@ -220,7 +226,7 @@ scene = fn scene ->
       for o <- outcomes,
           do: %{
             "splashes" => if(o.splash, do: 1, else: 0),
-            "fell" => for({_, distance} <- List.wrap(o.fell), do: distance),
+            "fell" => for({_, distance} <- o.fell, do: distance),
             "activated" => o.activated,
             "hit" => o.hit
           }

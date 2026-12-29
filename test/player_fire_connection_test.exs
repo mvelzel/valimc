@@ -31,7 +31,7 @@ defmodule Valimc.PlayerFireConnectionTest do
   # feet, as vanilla keeps it on a sturdy floor: fire above fire cannot survive
   # (`FireBlock.canSurvive`) and the block updates remove it.
   defp material(ctx, name) do
-    id = %{"air" => 0, "water" => 89, "lava" => 105, "fire" => Data.block("fire")}[name]
+    id = Data.block(name)
     above = if name == "fire", do: 0, else: id
 
     for {y, block} <- [{64, id}, {65, above}],
@@ -45,7 +45,7 @@ defmodule Valimc.PlayerFireConnectionTest do
     player =
       Map.merge(ctx.pose, %{
         living: %Valimc.Living{
-          freezing: %Freezing{frozen_ticks: 140},
+          freezing: %Freezing{frozen_ticks: Keyword.get(opts, :frozen, 140)},
           health: %Health{value: Keyword.get(opts, :health, 20.0)},
           air_supply: 300,
           fire_ticks: Keyword.get(opts, :fire, 0),
@@ -202,7 +202,7 @@ defmodule Valimc.PlayerFireConnectionTest do
   end
 
   test "a wither rose withers who stands in it", ctx do
-    seed(ctx, fire: -20, material: "air")
+    seed(ctx, fire: -20, material: "air", frozen: 100)
     {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
     :ok = Valimc.TestRegion.set_published({x, 63, z}, Data.block("dirt"))
     :ok = Valimc.TestRegion.set_published({x, 64, z}, Data.block("wither_rose"))
@@ -217,7 +217,7 @@ defmodule Valimc.PlayerFireConnectionTest do
   end
 
   test "powder snow slows who is frozen, hurts them, and snowflakes rise as they walk", ctx do
-    seed(ctx, fire: -20, material: "air")
+    seed(ctx, fire: -20, material: "air", frozen: 130)
     {x, z} = {floor(ctx.pose.x), floor(ctx.pose.z)}
 
     for dx <- 0..3,
@@ -225,7 +225,7 @@ defmodule Valimc.PlayerFireConnectionTest do
         do: :ok = Valimc.TestRegion.set_published({x + dx, y, z}, Data.block("powder_snow"))
 
     {client, pid} = login(ctx)
-    for _ <- 1..40, do: tick(pid)
+    for _ <- 1..60, do: tick(pid)
     assert living(pid).freezing.frozen_ticks == 140
     assert living(pid).health.value < 20.0
     client = frost(client, true)

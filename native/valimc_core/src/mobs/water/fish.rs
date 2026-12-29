@@ -457,6 +457,7 @@ pub(super) const MOTION: KindMotion = KindMotion {
     no_physics: false,
     slow_down: 0.8,
     unpricked: false,
+    snowproof: false,
     wades: false,
     pushable_ridden: true,
     unstuck: false,

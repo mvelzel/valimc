@@ -216,6 +216,14 @@ impl MobFacts {
             .map(|i| i as i32)
     }
 
+    /// What is heard when effect `id` is given (`MobEffect.withSoundOnAdded`:
+    /// the omens' and Freezing's), by its name.
+    pub fn effect_sound(&self, id: i32) -> Option<i32> {
+        let name = self.effects.name(id as u32)?;
+        let own = name.strip_prefix("minecraft:")?;
+        self.sounds.id(&format!("minecraft:event.mob_effect.{own}"))
+    }
+
     /// Whether a type swims and splashes as a `Monster` does, which a camel
     /// husk or a zombie nautilus does not, whatever its category.
     pub fn hostile_sounds(&self, type_id: u16) -> bool {

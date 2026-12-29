@@ -13,9 +13,16 @@ defmodule Valimc.Data.EnchantmentParts do
   With `tags` in force: `enchantments`, the definitions (`registry/enchantments.json`) with a
   number for each such part, and the parts in order: `placers`, the effects on blocks,
   `explosions`, those that explode, `particles`, and `requirements`, each condition of those.
+  A sulfur cube archetype's effects on the blocks about it are the same sort: each is there as
+  an enchantment `sulfur_cube_archetype/NAME` would be, on what a cube holds.
   """
   def read!(tags) do
-    enchantments = TagFacts.read!("registry/enchantments.json", tags)["enchantments"]
+    enchantments =
+      Map.merge(
+        TagFacts.read!("registry/enchantments.json", tags)["enchantments"],
+        archetypes(tags)
+      )
+
     parts = %{placers: [], explosions: [], particles: [], requirements: []}
     {enchantments, parts} = numbered(enchantments, parts)
 
@@ -26,6 +33,17 @@ defmodule Valimc.Data.EnchantmentParts do
       particles: Enum.reverse(parts.particles),
       requirements: Enum.reverse(parts.requirements)
     }
+  end
+
+  defp archetypes(tags) do
+    cubes = TagFacts.read!("registry/ai_facts.json", tags)["sulfur_cube_archetypes"]["archetypes"]
+
+    for %{"name" => name, "location_based_effects" => [_ | _] = effects} <- cubes, into: %{} do
+      effects = %{"minecraft:location_changed" => effects}
+
+      {"sulfur_cube_archetype/" <> name,
+       %{"slots" => ["body"], "max_level" => 1, "effects" => effects}}
+    end
   end
 
   defp numbered(%{"type" => type} = effect, parts) when type in @blocks do

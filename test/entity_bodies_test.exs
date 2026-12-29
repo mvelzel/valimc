@@ -47,8 +47,8 @@ defmodule Valimc.EntityBodiesTest do
         {:moved, _, _, position, body} = List.keyfind(steps, :moved, 0)
         record = Store.body_record(body, <<7::128>>, position)
         assert Store.valid_record?({0, 0}, record)
-        old = %{record | data: Map.drop(record.data, [:wet, :stuck])}
-        assert {:ok, %{data: %{wet: false, stuck: nil}}} = Body.restore(old)
+        old = %{record | data: Map.drop(record.data, [:wet, :lava, :stuck])}
+        assert {:ok, %{data: %{wet: false, lava: false, stuck: nil}}} = Body.restore(old)
       end
     end
 

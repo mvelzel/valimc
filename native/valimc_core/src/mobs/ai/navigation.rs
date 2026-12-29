@@ -143,6 +143,17 @@ impl Navigation {
             p.index += 1;
         }
     }
+
+    // `advancePath`: the next node, from where it stands now.
+    fn reached(&mut self, position: [f64; 3]) {
+        self.advance();
+        self.reset_stuck_check(position);
+    }
+
+    fn reset_stuck_check(&mut self, position: [f64; 3]) {
+        self.last_stuck_check = self.tick;
+        self.last_stuck_pos = position;
+    }
 }
 
 fn nav<'a>(t: &'a mut Turn) -> &'a mut Navigation {
@@ -305,7 +316,8 @@ fn follow_own(t: &mut Turn, path: Option<NavPath>, speed: f64) -> bool {
         return false;
     };
     let n = nav(t);
-    if n.path.as_ref().is_none_or(|old| old.nodes != path.nodes) {
+    let changed = n.path.as_ref().is_none_or(|old| old.nodes != path.nodes);
+    if changed {
         n.path = Some(path);
     }
     if n.done() {
@@ -318,8 +330,9 @@ fn follow_own(t: &mut Turn, path: Option<NavPath>, speed: f64) -> bool {
     let position = temp_position(t);
     let n = nav(t);
     n.speed = speed;
-    n.last_stuck_check = n.tick;
-    n.last_stuck_pos = position;
+    if changed {
+        n.reset_stuck_check(position);
+    }
     true
 }
 
@@ -576,7 +589,7 @@ fn airborne(t: &mut Turn) {
         && fmath::floor(m[0]) == fmath::floor(p[0])
         && fmath::floor(m[2]) == fmath::floor(p[2])
     {
-        nav(t).advance();
+        nav(t).reached(m);
     }
 }
 
@@ -600,7 +613,7 @@ fn follow_path(t: &mut Turn) {
         || (paths::cut_corner(n.evaluator, path.types[path.index])
             && toward_next(t, path, position))
     {
-        nav(t).advance();
+        nav(t).reached(position);
     }
     stuck_detection(t, position);
 }

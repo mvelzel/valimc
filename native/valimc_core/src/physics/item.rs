@@ -7,7 +7,7 @@
 
 use super::border::Border;
 use super::facts::Facts;
-use super::fluid::{Depths, Pushed, current};
+use super::fluid::{Pushed, current};
 use super::loose::{Met, Mover, bounded, f32r, position_ok};
 use super::player::Fault;
 use super::player::contacts::Touched;
@@ -73,16 +73,6 @@ const SIZE: Dimensions = Dimensions {
     eye: 0.2125000059604645,
 };
 const GRAVITY: f64 = 0.04;
-
-/// How far a body has fallen once its tick begins in what `depths` say: water
-/// ends its fall and lava halves it (`Entity.baseTick`).
-pub(super) fn fallen(fall: f64, depths: &Depths) -> f64 {
-    match (depths.water > 0.0, depths.lava > 0.0) {
-        (true, _) => 0.0,
-        (_, true) => fall * 0.5,
-        _ => fall,
-    }
-}
 
 pub(super) fn context(bottom: f64) -> Context {
     Context {
@@ -156,7 +146,7 @@ pub fn step(
         return Err(ItemFault::Limit);
     }
     let mut stuck = item.stuck;
-    let mut fall = fallen(item.fall, &depths);
+    let mut fall = item.fall;
     let (position, velocity, on_ground, friction, touched) =
         if mover.blocked(&mover.body(item.position), item.position, item.fall)? {
             // `noPhysics`: straight through, and no block acts on it.
@@ -172,7 +162,7 @@ pub fn step(
             };
             (to, out, item.on_ground, friction, Touched::default())
         } else {
-            let m = mover.travel(item.position, next, &mut stuck, &mut fall, wet, &mut met)?;
+            let m = mover.travel(item.position, next, &mut stuck, &mut fall, depths, &mut met)?;
             (m.position, m.velocity, m.on_ground, m.friction, m.touched)
         };
     let air = f32r(0.98);
@@ -200,7 +190,7 @@ pub fn step(
             on_ground,
             no_gravity: item.no_gravity,
             stuck,
-            fall: if after.water > 0.0 { 0.0 } else { fall },
+            fall,
             wet: after.water > 0.0,
             first: false,
         },

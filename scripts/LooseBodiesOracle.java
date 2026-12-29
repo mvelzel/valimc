@@ -33,7 +33,9 @@ import net.minecraft.world.phys.*;
  */
 public class LooseBodiesOracle {
  static class World extends MinecartOracle.World {
-  Player target;JsonArray bubbles;JsonArray mushrooms;int particles;
+  Player target;long time;
+  public long getGameTime(){return time;}
+  JsonArray bubbles;JsonArray mushrooms;int particles;
   public Player getNearestPlayer(Entity e,double range){return target!=null&&target.distanceToSqr(e)<range*range?target:null;}
   // Two splashes and two bubbles over the cell (sendBubbleColumnParticles).
   public <T extends ParticleOptions> int sendParticles(T o,double x,double y,double z,int n,double a,double b,double c,double s){
@@ -65,7 +67,7 @@ public class LooseBodiesOracle {
   public void gameEvent(Holder<GameEvent> e){event(e);}
   public boolean causeFallDamage(double d,float m,DamageSource s){fell=d;return false;}
  }
- static Field spared,stuck,wet,first,random,following,cancel,state;
+ static Field spared,stuck,first,random,following,cancel,state;
  static JsonArray draws;static final Random chance=new Random(97);
  static RandomSource tape(){
   return (RandomSource)Proxy.newProxyInstance(RandomSource.class.getClassLoader(),new Class<?>[]{RandomSource.class},(proxy,method,args)->{
@@ -75,7 +77,7 @@ public class LooseBodiesOracle {
  static JsonObject state(Entity e)throws Exception{
   var o=new JsonObject();o.add("position",MinecartOracle.vec(e.position()));o.add("velocity",MinecartOracle.vec(e.getDeltaMovement()));
   o.addProperty("on_ground",e.onGround());o.addProperty("no_gravity",e.isNoGravity());o.add("stuck",MinecartOracle.vec((Vec3)stuck.get(e)));
-  o.addProperty("wet",wet.getBoolean(e));o.addProperty("first",first.getBoolean(e));o.addProperty("fall",(double)e.fallDistance);o.addProperty("removed",e.isRemoved());return o;
+  o.addProperty("wet",BoatOracle.wet(e));o.addProperty("lava",e.isInLava());o.addProperty("first",first.getBoolean(e));o.addProperty("fall",(double)e.fallDistance);o.addProperty("removed",e.isRemoved());return o;
  }
  record Start(String kind,Vec3 position,Vec3 velocity,boolean still){}
  static Start at(String kind,double x,double y,double z,double vx,double vy,double vz){return new Start(kind,new Vec3(x,y,z),new Vec3(vx,vy,vz),false);}
@@ -100,8 +102,8 @@ public class LooseBodiesOracle {
     var o=new JsonObject();o.add("before",state(e));e.setOldPosAndRot();
     // It moves this tick and neither merges nor looks for others.
     if(e instanceof Item)e.tickCount=43-(e.getId()+3)%4;else e.tickCount=3;
-    e.tick();
-    if(e instanceof Orb){var f=(Player)following.get(e);o.add("target",f==null?JsonNull.INSTANCE:MinecartOracle.vec(new Vec3(f.getX(),f.getY()+f.getEyeHeight()/2.0,f.getZ())));}
+    world.time=chance.nextLong();e.tick();
+    if(e instanceof Orb){o.addProperty("uuid",Long.toString(e.getUUID().getLeastSignificantBits()));o.addProperty("time",Long.toString(world.time));var f=(Player)following.get(e);o.add("target",f==null?JsonNull.INSTANCE:MinecartOracle.vec(new Vec3(f.getX(),f.getY()+f.getEyeHeight()/2.0,f.getZ())));}
     o.add("after",state(e));o.add("draws",draws);o.add("splash",splash);o.addProperty("bounced",bounced);o.addProperty("fell",fell);
     o.add("bubbles",world.bubbles);o.add("mushrooms",world.mushrooms);
     // Powder snow a burning one melts.
@@ -116,7 +118,7 @@ public class LooseBodiesOracle {
  static List<Start> each(double x,double y,double z,double vx,double vy,double vz){return KINDS.stream().map(k->at(k,x,y,z,vx,vy,vz)).toList();}
  public static void main(String[] args)throws Exception{
   MiningToolOracle.initialize();BoatOracle.tags(BuiltInRegistries.FLUID);BoatOracle.tags(BuiltInRegistries.ENTITY_TYPE);BoatOracle.tags(BuiltInRegistries.BLOCK);
-  spared=BoatOracle.field(Entity.class,"permanentlyInvulnerable");stuck=BoatOracle.field(Entity.class,"stuckSpeedMultiplier");wet=BoatOracle.field(Entity.class,"wasTouchingWater");first=BoatOracle.field(Entity.class,"firstTick");random=BoatOracle.field(Entity.class,"random");
+  spared=BoatOracle.field(Entity.class,"permanentlyInvulnerable");stuck=BoatOracle.field(Entity.class,"stuckSpeedMultiplier");first=BoatOracle.field(Entity.class,"firstTick");random=BoatOracle.field(Entity.class,"random");
   following=BoatOracle.field(ExperienceOrb.class,"followingPlayer");cancel=BoatOracle.field(FallingBlockEntity.class,"cancelDrop");state=BoatOracle.field(FallingBlockEntity.class,"blockState");
   var u=(sun.misc.Unsafe)BoatOracle.field(sun.misc.Unsafe.class,"theUnsafe").get(null);
   world=(World)u.allocateInstance(World.class);world.border=new WorldBorder();

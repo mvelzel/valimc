@@ -94,8 +94,11 @@ tagged
       do: ["CanPickUpLoot" | skip],
       else: skip
 
-  # A skeleton that is not in snow saves -1; ValiMC's counts from its first tick on.
-  skip = if r["type"] == "minecraft:skeleton", do: ["FreezingTime" | skip], else: skip
+  # What is not in snow saves -1; ValiMC's counts from its first tick on.
+  skip =
+    if r["type"] in ~w(minecraft:skeleton minecraft:zombie minecraft:husk minecraft:drowned),
+      do: ["FreezingTime" | skip],
+      else: skip
 
   # A wild wolf's most health is always 8: vanilla lowers a higher health to
   # it on the next tick, ValiMC at once.

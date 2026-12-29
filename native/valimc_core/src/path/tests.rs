@@ -112,7 +112,7 @@ fn mob(position: [f64; 3]) -> Mob {
         on_ground: true,
         in_water: false,
         floating: false,
-        floatable: FluidSet::new(&[1, 2]),
+        floatable: FluidSet::new(&[1]),
         step: 0.6,
         max_fall: 3,
         fall_distance: 0.0,

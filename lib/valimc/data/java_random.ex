@@ -22,6 +22,9 @@ defmodule Valimc.Data.JavaRandom do
     {seed >>> (48 - bits), seed}
   end
 
+  @doc "`next(bits)`, unsigned: what `nextFloat()` makes its 24 bits of."
+  def next_bits(random, bits), do: next(random, bits)
+
   @doc "`nextInt()`: 32 bits without their sign, `{value, random}`."
   def next_int(random), do: next(random, 32)
 

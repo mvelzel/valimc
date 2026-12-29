@@ -407,6 +407,10 @@ defmodule Valimc.Session.Messages do
   def info({:explosion, explosion, count}, state),
     do: {:noreply, Valimc.Player.Explosions.hit(state, explosion, count)}
 
+  # An explosion's push of what the player steers, from its group.
+  def info({:mount_pushed, mount, impulse}, state),
+    do: {:noreply, Valimc.Player.Explosions.mount_pushed(state, mount, impulse)}
+
   # A mace's smash beside the player (VMC-037q), from its group.
   def info({:smash, smash}, state),
     do: {:noreply, Valimc.Player.Explosions.smash(state, smash)}

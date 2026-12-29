@@ -96,6 +96,10 @@ public class ProjectileOracle {
     public boolean isRainingAt(BlockPos p) { return false; }
     public boolean isPositionEntityTicking(BlockPos p) { return true; }
     public WorldBorder getWorldBorder() { return border; }
+    static RegistryAccess registries;
+    public RegistryAccess registryAccess() {
+      try { return registries == null ? registries = StructureOracle.serverRegistries() : registries; } catch (Exception e) { throw new RuntimeException(e); }
+    }
     public int getMinY() { return -64; }
     public int getHeight() { return 384; }
     public long getGameTime() { return 0; }
@@ -209,6 +213,12 @@ public class ProjectileOracle {
   static class TSnowball extends Snowball {
     TSnowball(Probe l, Vec3 p) { super(l, p.x, p.y, p.z, new ItemStack(Items.SNOWBALL)); }
     protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
+  }
+
+  static class TIceBall extends IceBall {
+    TIceBall(Probe l, Vec3 p) { super(l, p.x, p.y, p.z, new ItemStack(Items.ICE_BALL)); }
+    protected void onHit(HitResult r) { hits.add(recorded(r)); discard(); }
+    int damage(Entity target) { return getDamage(new EntityHitResult(target)); }
   }
 
   static class TPearl extends ThrownEnderpearl {
@@ -549,6 +559,18 @@ public class ProjectileOracle {
     for (var dir : List.of(v(1, 0, 0), v(1, 0.05, 0.02)))
       cases.add(run("snowball_zombie", "throwable", 0.03, scene("floor"), List.of(v(.5, 64, .5), v(6.5, 64, .5)), true, 0, l -> {
         var s = new TSnowball(l, start); s.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return s; }, 40));
+    var balls = new JsonArray();
+    for (var dir : shots)
+      cases.add(run("ice_ball_wall", "throwable", 0.03, scene("wall"), List.of(v(.5, 64, .5)), true, 0, l -> {
+        var s = new TIceBall(l, start); s.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return s; }, 120));
+    for (var dir : List.of(v(1, 0, 0), v(1, 0.05, 0.02)))
+      cases.add(run("ice_ball_zombie", "throwable", 0.03, scene("floor"), List.of(v(.5, 64, .5), v(6.5, 64, .5)), true, 0, l -> {
+        // What an ice ball's hit does by its speed.
+        for (double speed : new double[]{0, .01, .3, .76, .77, 1, 1.5, 1.54, 1.6, 2.4, 9.99, 1e4, 1e30}) {
+          var b = new TIceBall(l, start); b.setDeltaMovement(dir.normalize().scale(speed));
+          var row = new JsonObject(); row.add("velocity", bits(b.getDeltaMovement())); row.addProperty("damage", b.damage(l.entities.get(1))); balls.add(row);
+        }
+        var s = new TIceBall(l, start); s.shoot(dir.x, dir.y, dir.z, 1.5f, 0); return s; }, 40));
     // A llama's spit (VMC-046c1), past zombies, into blocks and water, and from inside a block.
     for (var scene : List.of("floor", "wall", "slab", "pool", "current"))
       for (var dir : shots)
@@ -644,7 +666,7 @@ public class ProjectileOracle {
     var wall = new ArrayList<Block>();
     for (int x = -3; x <= 4; x++) for (int y = 70; y < 90; y++) wall.add(new Block(x, y, 9, Blocks.STONE.defaultBlockState()));
     for (int bursts : new int[]{0, 1, 3}) pulls.add(pull(v(0, 0, .5), 0, 0, 2, bursts, wall));
-    var out = new JsonObject(); out.add("pulls", pulls); out.addProperty("version", Pin.VERSION);
+    var out = new JsonObject(); out.add("pulls", pulls); out.add("balls", balls); out.addProperty("version", Pin.VERSION);
     out.addProperty("server_sha1", Pin.SERVER_SHA1); out.add("cases", cases);
     Files.writeString(Path.of(args[0]), new Gson().toJson(out));
     int ticks = 0; for (var c : cases) ticks += c.getAsJsonObject().getAsJsonArray("ticks").size();

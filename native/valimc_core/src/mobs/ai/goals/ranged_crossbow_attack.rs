@@ -84,7 +84,7 @@ impl Goal for RangedCrossbowAttack {
                 } else {
                     self.speed * 0.5
                 };
-                navigation::move_to_entity(t, &target, speed, 0);
+                navigation::move_to_entity(t, &target, speed, 1);
                 // `TimeUtil.rangeOfSeconds(1, 2).sample`.
                 self.update_path_delay = t.int(21) + 20;
             }

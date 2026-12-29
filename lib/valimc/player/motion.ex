@@ -1,6 +1,5 @@
 defmodule Valimc.Player.Motion do
   @moduledoc "Player-owned accepted movement observations; ground flags are client reports."
-  alias Valimc.Data.Float32
   import Bitwise
 
   defstruct fall_distance: 0.0,
@@ -26,14 +25,14 @@ defmodule Valimc.Player.Motion do
 
   def distance(player), do: Map.get(player, :motion, %__MODULE__{}).fall_distance
 
-  @doc "Native fall accumulation, before upward-motion or flight resets."
-  def fall_step(distance, dy, ground, water)
+  @doc """
+  `Entity.updateFallDistanceAndCheckFallDamage`, before upward-motion or flight
+  resets: `eased` is what the fluids it is in leave of its fall.
+  """
+  def fall_step(distance, dy, ground, eased)
       when is_number(distance) and distance >= 0 and distance <= 60_000_000 and
-             is_number(dy) and abs(dy) <= 60_000_000 and is_boolean(ground) and
-             is_boolean(water) do
-    # Native fallDistance is double, but each downward delta is cast to float.
-    rounded = Float32.round(dy)
-    distance = if dy < 0 and not water, do: distance - rounded, else: distance * 1.0
+             is_number(dy) and abs(dy) <= 60_000_000 and is_boolean(ground) and is_float(eased) do
+    distance = if(dy < 0, do: distance - dy, else: distance) * eased
     landed = if ground and distance > 0, do: distance
     {if(ground, do: 0.0, else: distance), landed}
   end
@@ -42,7 +41,7 @@ defmodule Valimc.Player.Motion do
       when is_number(dx) and is_number(dy) and is_number(dz) and is_integer(flags) and
              flags in 0..255 and is_boolean(flying) do
     ground = (flags &&& 1) != 0
-    {distance, _landed} = fall_step(motion.fall_distance, dy, ground, false)
+    {distance, _landed} = fall_step(motion.fall_distance, dy, ground, 1.0)
 
     %{
       motion

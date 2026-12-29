@@ -2155,19 +2155,31 @@ pub fn equipment_drops(
                 worn(rules, &mut body.mob, uuid, stack)
             };
             body.mob.equipment.set(slot, None);
-            drops.push(stack);
+            // `spawnAtLocation`: nothing comes of a broken one.
+            drops.extend((!broken(rules, &stack)).then_some(stack));
         }
     }
     drops
 }
 
+/// The damage `stack` can take, if any (`isDamageableItem`).
+fn durability(rules: &Rules, stack: &Value) -> Option<i64> {
+    let max = items::component(stack, "minecraft:max_damage")
+        .and_then(Value::as_int)
+        .or_else(|| items::item_id(stack).and_then(|id| rules.living.item(id).max_damage));
+    let unbreakable = items::component(stack, "minecraft:unbreakable").is_some();
+    max.filter(|&m| m > 0 && !unbreakable)
+}
+
+/// `ItemStack.isBroken`.
+fn broken(rules: &Rules, stack: &Value) -> bool {
+    let damage = items::component(stack, "minecraft:damage").and_then(Value::as_int);
+    durability(rules, stack).is_some_and(|max| damage.unwrap_or(0) >= max)
+}
+
 /// A damageable item that drops off a dead mob is badly worn.
 fn worn(rules: &Rules, mob: &mut super::model::Mob, uuid: &[u8; 16], mut stack: Value) -> Value {
-    let max = items::component(&stack, "minecraft:max_damage")
-        .and_then(Value::as_int)
-        .or_else(|| items::item_id(&stack).and_then(|id| rules.living.item(id).max_damage));
-    let unbreakable = items::component(&stack, "minecraft:unbreakable").is_some();
-    if let Some(max) = max.filter(|&m| m > 0 && !unbreakable) {
+    if let Some(max) = durability(rules, &stack) {
         let r = random(mob, uuid);
         let inner = r.int((max - 3).max(1) as i32);
         let outer = r.int(1 + inner);

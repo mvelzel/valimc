@@ -183,6 +183,10 @@ public class TrialSpawnerOracle {
     public void playSound(Entity except, BlockPos p, SoundEvent s, SoundSource c, float volume, float pitch) {
       note("sound", BuiltInRegistries.SOUND_EVENT.getKey(s).toString(), c.getName(), p.getX(), p.getY(), p.getZ(), (double) volume, (double) pitch);
     }
+    // What a spawner shoots its item with (`DispenseSound`), its volume and pitch drawn.
+    public void playSeededSound(Entity e, double x, double y, double z, net.minecraft.core.Holder<SoundEvent> s, SoundSource c, float volume, float pitch, long seed) {
+      note("sound", BuiltInRegistries.SOUND_EVENT.getKey(s.value()).toString(), c.getName(), x, y, z, (double) volume, (double) pitch);
+    }
     public List<ServerPlayer> players() {
       return List.copyOf(heroes.stream().filter(h -> !h.away).toList());
     }
@@ -526,6 +530,7 @@ public class TrialSpawnerOracle {
       var level = NaturalSpawnOracle.probe(scene, Void.class);
       level.heroes = new ArrayList<>(); level.mobs = new ArrayList<>(); level.actions = new JsonArray(); level.at = BlockPos.ZERO; level.clock = 100;
       level.finalizeRandom = new LegacyRandomSource(delay);
+      NaturalSpawnOracle.setFinal(net.minecraft.world.level.Level.class, "soundSeedGenerator", level, new LegacyRandomSource(delay));
       var s = OminousItemSpawner.create(level, new ItemStack(item));
       s.setPos(3.5, 71.25, -2.5);
       NaturalSpawnOracle.field(OminousItemSpawner.class, "spawnItemAfterTicks").setLong(s, delay);

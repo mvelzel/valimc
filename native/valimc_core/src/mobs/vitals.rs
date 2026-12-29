@@ -91,6 +91,14 @@ const NO_MONSTERS: [&str; 7] = [
 
 fn tick_effects(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>) {
     let e = &rules.living.effects;
+    if let Some(sound) = mob.body.mob.living.gained.take() {
+        events.push(Event::Sound {
+            sound: SoundRef::Id(sound),
+            source: rules.facts.combat.mob_sounds(ty.id).source,
+            volume: 1.0,
+            pitch: 1.0,
+        });
+    }
     if mob.body.mob.living.effects.0.is_empty() {
         living_mob::reconcile_max_health(rules.living, rules.facts, ty, &mut mob.body.mob);
         return;
@@ -99,6 +107,14 @@ fn tick_effects(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<E
     if mob.body.mob.living.absorption <= 0.0 {
         living_mob::remove_effect(rules.facts, &mut mob.body.mob, e.absorption);
     }
+    // `FreezingMobEffect.applyEffectTick`.
+    let cold = mob
+        .body
+        .mob
+        .living
+        .effects
+        .get(e.freezing)
+        .is_some_and(|rungs| rungs[0].ticks != 0);
     let periodic: Vec<(i32, Vec<Rung>)> = effects::periodic_ids(rules.living)
         .into_iter()
         .filter_map(|id| Some((id, mob.body.mob.living.effects.get(id)?.to_vec())))
@@ -166,6 +182,9 @@ fn tick_effects(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<E
             effects::Action::None => {}
         }
     }
+    if cold {
+        chill(rules, ty, mob);
+    }
 }
 
 /// What `apply` reads of the kernel's tick.
@@ -185,8 +204,6 @@ pub struct Moved<'a> {
     pub rain: bool,
     /// On peaceful wither roses do nothing.
     pub peaceful: bool,
-    /// It stands on something (`getBlockStateOnLegacy` is not air).
-    pub footing: bool,
 }
 
 impl<'a> From<&'a Ticked> for Moved<'a> {
@@ -200,7 +217,6 @@ impl<'a> From<&'a Ticked> for Moved<'a> {
             water: t.water,
             rain: false,
             peaceful: false,
-            footing: true,
         }
     }
 }
@@ -221,14 +237,17 @@ pub fn apply(
         return (events, shared);
     };
     let before = mob.body.mob.living.health.clone();
+    let quiet = &mut mob.body.mob.living.quiet;
+    *quiet = (*quiet - 1).max(0);
     if !rules.family(ty).own_air() {
         breathe(rules, ty, mob, &mut events, moved);
     }
+    // `applyEffectsFromBlocks`: what it touched first, then its fall.
+    let snowed = contacts(rules, ty, mob, &mut events, moved, doused);
     if let Some((state, distance)) = moved.landing {
         shared = landing(rules, ty, mob, &mut events, state, distance, moved.under);
     }
-    let snowed = contacts(rules, ty, mob, &mut events, moved, doused);
-    freeze(rules, ty, mob, &mut events, snowed, moved.footing);
+    freeze(rules, ty, mob, &mut events, snowed);
     if (moved.water || moved.rain) && water_sensitive(rules, ty) && living_mob::alive(&mob.body.mob)
     {
         hurt(rules, mob, &mut events, rules.living.damage.drown, 1.0);
@@ -256,15 +275,18 @@ pub fn suffocate(rules: &Rules, ty: Type, mob: &mut NativeMob, level: &Level) ->
     events
 }
 
-/// `canFreeze`.
+/// `canFreeze`: not while it burns.
 fn can_freeze(rules: &Rules, ty: Type, mob: &NativeMob) -> bool {
-    !rules.living.entity_is(ty.id, entity_tag::FREEZE_IMMUNE)
+    let burns = mob.body.mob.living.fire_ticks > 0 && !ty.facts.fire_immune;
+    !burns
+        && !rules.living.entity_is(ty.id, entity_tag::FREEZE_IMMUNE)
         && rules.family(ty).freezes(&mob.body)
-        && ![Slot::Feet, Slot::Legs, Slot::Chest, Slot::Head, Slot::Body]
-            .into_iter()
-            .filter_map(|slot| mob.body.mob.equipment.get(slot))
-            .filter_map(items::item_id)
-            .any(|id| rules.living.item(id).warm)
+        && !warmed(rules, mob)
+}
+
+/// `isWearingFreezeImmuneWearables`.
+fn warmed(rules: &Rules, mob: &NativeMob) -> bool {
+    items::worn(&mob.body.mob.equipment).any(|id| rules.living.item(id).warm)
 }
 
 /// Ticks in powder snow until it is frozen through
@@ -273,28 +295,34 @@ const FROZEN: i32 = 140;
 const SPEED: &str = "minecraft:movement_speed";
 const FROST: &str = "minecraft:powder_snow";
 
+/// `freezeForTicks` of a tick in the cold.
+fn chill(rules: &Rules, ty: Type, mob: &mut NativeMob) {
+    if can_freeze(rules, ty, mob) {
+        let ticks = &mut mob.body.mob.living.freezing.frozen_ticks;
+        *ticks = (*ticks + 1).min(FROZEN);
+    }
+}
+
 /// `LivingEntity.aiStep`'s freezing: it thaws two ticks at a time out of
-/// powder snow, walks slower the colder it is and takes a point of damage
-/// every two seconds while frozen through.
-fn freeze(
-    rules: &Rules,
-    ty: Type,
-    mob: &mut NativeMob,
-    events: &mut Vec<Event>,
-    snowed: bool,
-    footing: bool,
-) {
+/// powder snow and without the effect, walks slower the colder it is and is
+/// hurt every two seconds while frozen through (more with the effect).
+fn freeze(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>, snowed: bool) {
     let frosted = spawn::has_modifier(&mob.body.mob, SPEED, FROST);
     if mob.body.mob.living.freezing.frozen_ticks == 0 && !frosted {
         return;
     }
     let freezes = can_freeze(rules, ty, mob);
     let m = &mut mob.body.mob;
-    if !(snowed && freezes) {
+    let effect = m
+        .living
+        .effects
+        .get(rules.living.effects.freezing)
+        .is_some();
+    if !(freezes && (snowed || effect)) {
         m.living.freezing.frozen_ticks = (m.living.freezing.frozen_ticks - 2).max(0);
     }
     let ticks = m.living.freezing.frozen_ticks;
-    if ticks > 0 && footing {
+    if ticks > 0 {
         let frozen = ticks.min(FROZEN) as f32 / FROZEN as f32;
         spawn::add_modifier(m, SPEED, FROST, f64::from(-0.05_f32 * frozen), 0);
     } else if frosted {
@@ -305,7 +333,8 @@ fn freeze(
     }
     let age = m.ai.as_ref().map_or(0, |mind| rules.mind.tick(mind));
     if ticks >= FROZEN && freezes && age > 0 && age % 40 == 0 {
-        hurt(rules, mob, events, rules.living.damage.freeze, 1.0);
+        let damage = if effect { 1.5 } else { 1.0 };
+        hurt(rules, mob, events, rules.living.damage.freeze, damage);
     }
 }
 
@@ -617,10 +646,7 @@ fn contacts(
             Operation::ClearFreeze => mob.body.mob.living.freezing.frozen_ticks = 0,
             Operation::Freeze => {
                 snowed = true;
-                if can_freeze(rules, ty, mob) {
-                    let ticks = &mut mob.body.mob.living.freezing.frozen_ticks;
-                    *ticks = (*ticks + 1).min(FROZEN);
-                }
+                chill(rules, ty, mob);
             }
         }
     }
@@ -636,8 +662,12 @@ fn contacts(
     snowed
 }
 
-/// `playEntityOnFireExtinguishedSound`.
+/// `playEntityOnFireExtinguishedSound`: heard once a second at most.
 fn hiss(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>) {
+    if mob.body.mob.living.quiet > 0 {
+        return;
+    }
+    mob.body.mob.living.quiet = 20;
     let uuid = mob.uuid;
     let r = combat::random(&mut mob.body.mob, &uuid);
     let a = r.float() as f64;

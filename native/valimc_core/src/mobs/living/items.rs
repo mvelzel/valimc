@@ -2,6 +2,7 @@
 //! as the living rules do: the item id, its components (by name), the
 //! components it removes (a `MapSet`) and its enchantment levels.
 
+use super::super::model::{Equipment, Slot};
 use super::super::term::{Map, Value};
 
 /// `stack.item_id`.
@@ -11,6 +12,14 @@ pub fn item_id(stack: &Value) -> Option<i32> {
         .get_atom("item_id")?
         .as_int()
         .and_then(|i| i32::try_from(i).ok())
+}
+
+/// The items of the armor slots (`EquipmentSlotGroup.ARMOR`).
+pub fn worn(equipment: &Equipment) -> impl Iterator<Item = i32> + '_ {
+    [Slot::Feet, Slot::Legs, Slot::Chest, Slot::Head, Slot::Body]
+        .into_iter()
+        .filter_map(|slot| equipment.get(slot))
+        .filter_map(item_id)
 }
 
 fn components(stack: &Value) -> Option<&Map> {

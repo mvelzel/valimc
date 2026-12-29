@@ -63,6 +63,7 @@ for c <- cases do
            kind: kind,
            horizontal_collision: true,
            sprint: true,
+           escapes: true,
            old_y: 64.0,
            new_y: 64.0 + elem(adjusted, 1)
          })}

@@ -20,6 +20,8 @@ pub struct RangedAttack {
     pub radius: f64,
     pub radius_sq: f64,
     pub perform: Tag,
+    /// It stands still while within its radius (`stopWhenInRange`).
+    pub stands: bool,
     pub target: Option<Ref>,
     pub attack_time: i64,
     pub see_time: i64,
@@ -35,6 +37,7 @@ impl RangedAttack {
             radius,
             radius_sq: f(radius * radius),
             perform,
+            stands: true,
             target: None,
             attack_time: -1,
             see_time: 0,
@@ -45,10 +48,10 @@ impl RangedAttack {
         let distance = t.distance_sq(target.position);
         let seen = t.sees(&target.reference);
         self.see_time = if seen { self.see_time + 1 } else { 0 };
-        if distance <= self.radius_sq && self.see_time >= 5 {
+        if distance <= self.radius_sq && self.see_time >= 5 && self.stands {
             navigation::stop(t);
         } else {
-            navigation::move_to_entity(t, target, self.speed, 0);
+            navigation::move_to_entity(t, target, self.speed, 1);
         }
         t.look_at([target.x(), target.eye_y(), target.z()], 30.0, 30.0);
         let attack_time = self.attack_time - 1;

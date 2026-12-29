@@ -31,7 +31,7 @@ defmodule Valimc.EntityCrossingTest do
 
   # Fields vanilla saves nothing of either, or that a loaded mob finds again.
   @moment ~w(
-    active age_locked aged_tick beam boost_time bred can_move celebrating charging charging_crossbow
+    active age_locked aged_tick beam bred can_move celebrating charging charging_crossbow
     climbing creepy crouching dancing dash defending drinking eating faceplanted forced_age
     heal_cooldown heart_hurt home_bed interested invisible jukebox last_hit last_traded laying_egg
     leash_holder lying max_fuse mouth
@@ -52,6 +52,17 @@ defmodule Valimc.EntityCrossingTest do
     brain: "dragon: its phase starts anew, as vanilla's fight resumes it",
     liked: "allay: a memory of its brain (Valimc.Entity.MobState)",
     note_block: "allay: the same"
+  }
+
+  # What a zombie never converts by it saves nothing of (`convertsInWater`,
+  # `convertsWhenFreezing`), and its counts never start.
+  @water ~w(conversion converting in_water)a
+  @cold ~w(in_snow frost frosting)a
+  @never %{
+    "minecraft:drowned" => @water,
+    "minecraft:frostbite" => @cold,
+    "minecraft:zombie_villager" => @water ++ @cold,
+    "minecraft:zombified_piglin" => @water ++ @cold
   }
 
   defp running,
@@ -85,7 +96,8 @@ defmodule Valimc.EntityCrossingTest do
     lost =
       for type <- running(),
           {:ok, body} = Body.new(type),
-          fields = Map.keys(body.data) -- (EntityTag.held(type) ++ @moment ++ Map.keys(@found)),
+          kept = EntityTag.held(type) ++ Map.get(@never, type, []),
+          fields = Map.keys(body.data) -- (kept ++ @moment ++ Map.keys(@found)),
           fields != [],
           do: {type, fields}
 

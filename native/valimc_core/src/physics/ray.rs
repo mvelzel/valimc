@@ -11,8 +11,7 @@
 
 use super::aabb::Aabb;
 use super::border::Border;
-use super::facts::{Facts, WATER};
-use super::fluid::surface;
+use super::facts::Facts;
 use super::shape::Place;
 use super::source::{BlockSource, Unreadable};
 use super::table::Context;
@@ -229,31 +228,10 @@ pub fn clip(
     })
 }
 
-/// Whether a ray meets water, or a block of those `whole` picks, taken as
-/// full cubes (`ClipContext.Block.FALLDAMAGE_RESETTING` with its water).
-pub fn meets(
-    source: &dyn BlockSource,
-    facts: &Facts,
-    from: [f64; 3],
-    to: [f64; 3],
-    whole: &dyn Fn(u16) -> bool,
-) -> Result<bool, Unreadable> {
-    let hit = traverse(from, to, |cell| {
-        let [x, y, z] = cell;
-        let state = source.state(x, y, z).ok_or(Unreadable(cell))?;
-        let fluid = facts.fluid(state);
-        let height = if whole(state) {
-            1.0
-        } else if fluid.kind == WATER {
-            surface(source, facts, cell, fluid)?
-        } else {
-            return Ok(None);
-        };
-        let min = [x as f64, y as f64, z as f64];
-        let max = [min[0] + 1.0, min[1] + height, min[2] + 1.0];
-        Ok(clip_boxes(vec![Aabb { min, max }], cell, from, to))
-    })?;
-    Ok(!hit.miss)
+/// Whether a ray passes the full cube at `cell` (`VoxelShape.clip`).
+pub fn through(cell: [i32; 3], from: [f64; 3], to: [f64; 3]) -> bool {
+    let [x, y, z] = cell;
+    clip_boxes(vec![Aabb::block(x, y, z)], cell, from, to).is_some()
 }
 
 /// `BlockGetter.traverseBlocks`: the first hit among the cells a ray passes.

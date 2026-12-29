@@ -195,7 +195,8 @@ pub fn fluid_controls(v: [f64; 3], f: &FluidControls) -> Result<([f64; 3], bool)
         y -= PUSH;
     }
     let [x, y, z] = normalize([x, y, z]);
-    let depth = if f.lava > 0.0 { f.lava } else { f.water };
+    // `getFluidsToJumpIn`: any fluid as it floats, a deep one as it stands.
+    let least = if f.on_ground { f.threshold } else { 0.0 };
     #[derive(PartialEq)]
     enum Action {
         None,
@@ -204,11 +205,9 @@ pub fn fluid_controls(v: [f64; 3], f: &FluidControls) -> Result<([f64; 3], bool)
     }
     let action = if !f.jump || f.flying {
         Action::None
-    } else if (f.water > 0.0 && depth > 0.0 && (!f.on_ground || depth > f.threshold))
-        || (f.lava > 0.0 && (!f.on_ground || f.lava > f.threshold))
-    {
+    } else if f.water > least || f.lava > least {
         Action::Float
-    } else if f.on_ground || (f.water > 0.0 && depth <= f.threshold) {
+    } else if f.on_ground {
         Action::Ground
     } else {
         Action::None
@@ -235,6 +234,8 @@ pub struct FluidMotion {
     pub horizontal_collision: bool,
     pub climbable: bool,
     pub shallow: bool,
+    /// It jumps, swims or is ridden: what is in its way lifts it out.
+    pub escapes: bool,
     pub old_y: f64,
     pub new_y: f64,
 }
@@ -253,6 +254,7 @@ impl Default for FluidMotion {
             horizontal_collision: false,
             climbable: false,
             shallow: false,
+            escapes: true,
             old_y: 0.0,
             new_y: 0.0,
         }
@@ -312,7 +314,7 @@ pub fn fluid_motion(v: [f64; 3], f: &FluidMotion) -> Result<([f64; 3], Option<[f
         };
         [x * drag, sinking(y * f32r(0.8), f), z * drag]
     };
-    let escape = f.horizontal_collision.then(|| {
+    let escape = (f.horizontal_collision && f.escapes).then(|| {
         [
             next[0],
             next[1] + 0.6000000238418579 - f.new_y + f.old_y,
@@ -652,14 +654,12 @@ pub fn rejected(no_physics: bool, wrongly: bool, old_clear: bool, new_collision:
     !no_physics && ((wrongly && old_clear) || new_collision)
 }
 
-/// The fall step: each downward delta counts as a float (`fallDistance`),
-/// water resets it, ground lands it: `(distance, landed)`.
-pub fn fall_step(distance: f64, dy: f64, ground: bool, water: bool) -> (f64, Option<f64>) {
-    let distance = if dy < 0.0 && !water {
-        distance - f32r(dy)
-    } else {
-        distance
-    };
+/// `Entity.updateFallDistanceAndCheckFallDamage`: a downward move adds to the
+/// fall, the fluids it is in leave `eased` of it (`fluid::eases`), and ground
+/// lands it: `(distance, landed)`.
+pub fn fall_step(distance: f64, dy: f64, ground: bool, eased: f64) -> (f64, Option<f64>) {
+    let far = if dy < 0.0 { distance - dy } else { distance };
+    let distance = far * eased;
     let landed = (ground && distance > 0.0).then_some(distance);
     (if ground { 0.0 } else { distance }, landed)
 }

@@ -156,6 +156,7 @@ fn attributes(m: &Map) -> NifResult<MobAttributes> {
         piglins_zombify: one(m, "piglins_zombify", own.piglins_zombify, Value::as_bool)?,
         snow_golem_melts: one(m, "snow_golem_melts", own.snow_golem_melts, Value::as_bool)?,
         bees_stay: one(m, "bees_stay", own.bees_stay, Value::as_bool)?,
+        fast_lava: one(m, "fast_lava", own.fast_lava, Value::as_bool)?,
         cat_gift: one(m, "cat_gift", own.cat_gift, Value::as_number)?,
         moon: one(m, "moon", own.moon, Value::as_number)?,
         villager: one(m, "villager", own.villager, text)?,

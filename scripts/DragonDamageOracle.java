@@ -19,7 +19,7 @@ public class DragonDamageOracle {
     var cases=new JsonArray();
     var cooldown=MobAiOracle.field(LivingEntity.class,"damageCooldownTime");
     for(int phase=0;phase<11;phase++) for(int part=0;part<8;part++)
-      for(String source : List.of("player_attack","mob_attack","arrow","trident","wind_charge","explosion","generic","magic","in_fire","generic_kill"))
+      for(String source : List.of("player_attack","mob_attack","arrow","trident","wind_charge","thrown","fireworks","explosion","generic","magic","in_fire","generic_kill"))
         for(int scene=0;scene<2;scene++) {
           var d=new EnderDragon(EntityTypes.ENDER_DRAGON,level); d.snapTo(0,80,0,0,0);
           d.getPhaseManager().setPhase(EnderDragonPhase.getById(phase));
@@ -30,6 +30,8 @@ public class DragonDamageOracle {
             case "arrow" -> new Arrow(EntityTypes.ARROW,level);
             case "trident" -> new ThrownTrident(EntityTypes.TRIDENT,level);
             case "wind_charge" -> new WindCharge(EntityTypes.WIND_CHARGE,level);
+            case "thrown" -> new net.minecraft.world.entity.projectile.throwableitemprojectile.IceBall(EntityTypes.ICE_BALL,level);
+            case "fireworks" -> new net.minecraft.world.entity.projectile.FireworkRocketEntity(EntityTypes.FIREWORK_ROCKET,level);
             default -> null;
           };
           DamageSource damage=switch(source) {
@@ -38,6 +40,8 @@ public class DragonDamageOracle {
             case "arrow" -> level.damageSources().arrow((AbstractArrow)direct,player);
             case "trident" -> level.damageSources().trident(direct,player);
             case "wind_charge" -> level.damageSources().windCharge(direct,player);
+            case "thrown" -> level.damageSources().thrown(direct,player);
+            case "fireworks" -> level.damageSources().fireworks((net.minecraft.world.entity.projectile.FireworkRocketEntity)direct,player);
             case "explosion" -> level.damageSources().explosion(null,null);
             case "magic" -> level.damageSources().magic();
             case "in_fire" -> level.damageSources().inFire();

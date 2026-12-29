@@ -37,7 +37,7 @@ const DAMAGE: [&str; 20] = [
     "cramming",
 ];
 
-const EFFECTS: [&str; 24] = [
+const EFFECTS: [&str; 25] = [
     "speed",
     "slowness",
     "regeneration",
@@ -62,6 +62,7 @@ const EFFECTS: [&str; 24] = [
     "weaving",
     "oozing",
     "infested",
+    "freezing",
 ];
 
 /// `(name, id, default, min, max)`.
@@ -816,7 +817,6 @@ fn vitals_burn_fall_drown_and_extinguish() {
         water: false,
         rain: false,
         peaceful: false,
-        footing: true,
     };
     let mut cow = fx.mob("minecraft:cow");
     let (events, _) = vitals::apply(&rules, &mut cow, &moved(Some((1, 7.5))), &mut Vec::new());
@@ -846,7 +846,6 @@ fn vitals_burn_fall_drown_and_extinguish() {
         water: true,
         rain: false,
         peaceful: false,
-        footing: true,
     };
     let mut cow = fx.mob("minecraft:cow");
     let mut zombie = fx.mob("minecraft:zombie");
@@ -873,7 +872,6 @@ fn vitals_burn_fall_drown_and_extinguish() {
     let rained = Moved {
         rain: true,
         peaceful: false,
-        footing: true,
         ..moved(None)
     };
     let mut blaze = fx.mob("minecraft:blaze");
@@ -888,6 +886,7 @@ fn vitals_burn_fall_drown_and_extinguish() {
         immediate: Vec::new(),
         steps: vec![vec![Contact::Water]],
         active: true,
+        ..Touched::default()
     };
     let mut cow = fx.mob("minecraft:cow");
     cow.body.mob.living.fire_ticks = 40;

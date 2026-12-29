@@ -375,6 +375,18 @@ setup = fn body, m ->
       do: put_in(body.mob.equipment[:feet], Valimc.Protocol.ItemStack.new(boots)),
       else: body
 
+  # An effect it has (VMC-110e).
+  body =
+    case m["effect"] && String.split(m["effect"], "*") do
+      nil ->
+        body
+
+      [name, ticks, amplifier] ->
+        rung = {String.to_integer(ticks), String.to_integer(amplifier), false, true, true}
+        id = Valimc.Data.EffectTypes.id(name)
+        update_in(body.mob.living.effects, &Map.put(&1, id, [rung]))
+    end
+
   # A rider saved on its vehicle (VMC-044e4), by the vehicle's id as its
   # uuid: the section links them when both are in.
   body =
@@ -1133,7 +1145,8 @@ extras = fn body, step ->
     "health" => bits.(body.mob.living.health.value),
     "equipment" => equipment,
     "can_pick_up_loot" => body.mob.can_pick_up_loot,
-    "converting" => Map.get(body.data, :converting)
+    "converting" => Map.get(body.data, :converting),
+    "frosting" => Map.get(body.data, :frosting)
   }
   |> Map.merge(
     case body.data do
@@ -2227,6 +2240,18 @@ checked =
                   {:throw, stack, from, _velocity} when sniffs ->
                     [{:shed, stack, from}]
 
+                  # The still water under a cold sulfur cube freezes where only
+                  # air is above it (`ReplaceDisk`, VMC-110e), as its owner does it.
+                  {:enchanted, {:place, spec}, at, _by} ->
+                    look = &(Process.get({:mob_ai_edit, &1}) || scene[&1] || air)
+
+                    for {x, y, z} = cell <- Valimc.Living.Enchant.cells(spec, at),
+                        look.(cell) == Valimc.Data.Blocks.default_state("water"),
+                        look.({x, y + 1, z}) == air,
+                        do:
+                          {:place_block, cell,
+                           Valimc.Data.Blocks.state("frosted_ice", %{"age" => "0"})}
+
                   effect ->
                     [effect]
                 end)
@@ -2745,12 +2770,12 @@ checked =
                     for {:shoot_crossbow, %{from: {fx, fy, fz}}} <- step.effects,
                         do: ["minecraft:arrow", Enum.map([fx, fy, fz], hex)]
 
-                # A drowned's trident (VMC-043b2) and a snow golem's snowball
-                # (VMC-043m1) where they were thrown.
+                # A drowned's trident (VMC-043b2), a snow golem's snowball
+                # (VMC-043m1) and a frostbite's ice ball where they were thrown.
                 adds =
                   adds ++
                     for {:launch, type, %{from: from}} <- step.effects,
-                        type in ["minecraft:trident", "minecraft:snowball"],
+                        type in ~w(minecraft:trident minecraft:snowball minecraft:ice_ball),
                         do: [type, Enum.map(Tuple.to_list(from), hex)]
 
                 # A breeze's wind charge where it was shot (VMC-043m5); its aim is
@@ -2789,7 +2814,7 @@ checked =
                 want_adds =
                   for s <- expected["sounds"], s["add"] != nil, s["item"] != "minecraft:air" do
                     cond do
-                      s["add"] in ["minecraft:arrow", "minecraft:trident", "minecraft:snowball"] or
+                      s["add"] in ~w(minecraft:arrow minecraft:trident minecraft:snowball minecraft:ice_ball) or
                           s["add"] == "minecraft:breeze_wind_charge" ->
                         [s["add"], s["position"]]
 

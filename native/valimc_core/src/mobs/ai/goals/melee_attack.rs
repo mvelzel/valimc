@@ -20,6 +20,8 @@ pub struct MeleeAttack {
     pub speed: f64,
     pub follow_unseen: bool,
     pub raise_arms: bool,
+    /// Ticks between its hits.
+    pub interval: i64,
     pub path: Option<NavPath>,
     pub pathed: [f64; 3],
     pub recalculate: i64,
@@ -34,6 +36,7 @@ impl MeleeAttack {
             speed,
             follow_unseen,
             raise_arms,
+            interval: 20,
             path: None,
             pathed: [0.0; 3],
             recalculate: 0,
@@ -41,6 +44,12 @@ impl MeleeAttack {
             last_check: 0,
             arms: 0,
         }
+    }
+
+    /// The same with `interval` ticks between its hits.
+    pub fn every(mut self, interval: i64) -> MeleeAttack {
+        self.interval = interval;
+        self
     }
 
     /// Its tick up to `checkAndPerformAttack`: it looks at its target, walks
@@ -62,7 +71,7 @@ impl MeleeAttack {
 
     /// `resetAttackCooldown`.
     pub fn cool_down(&mut self) {
-        self.cooldown = self.adjusted(20);
+        self.cooldown = self.adjusted(self.interval);
     }
 
     fn repath(&self, t: &mut Turn, target: &Seen) -> bool {
@@ -198,7 +207,7 @@ impl Goal for MeleeAttack {
         }
         if self.raise_arms {
             self.arms += 1;
-            let raised = self.arms >= 5 && self.cooldown < self.adjusted(20) / 2;
+            let raised = self.arms >= 5 && self.cooldown < self.adjusted(self.interval) / 2;
             t.set_aggressive(raised);
         }
     }

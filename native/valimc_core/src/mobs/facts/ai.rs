@@ -122,6 +122,9 @@ pub struct CubeTraits {
     /// The push that sounds, and the seconds until the next one does.
     pub push_threshold: f32,
     pub push_cooldown: f32,
+    /// The archetypes that do something to the blocks about it, by the names the enchantment
+    /// engine has them by.
+    pub effects: Vec<String>,
 }
 
 /// The sulfur cube's archetypes (`SULFUR_CUBE_ARCHETYPE`), by swallowed
@@ -152,8 +155,12 @@ impl CubeArchetypes {
         fn settings(ctx: &Context, row: &Json, traits: &mut CubeTraits) -> Result<(), String> {
             let f = |key: &str| Ok::<f32, String>(row.field(key)?.as_f64()? as f32);
             traits.power = [f("horizontal_power")?, f("vertical_power")?];
-            traits.hit_sound = ctx.sound(row.field("hit_sound")?.as_str()?)?;
-            traits.push_sound = ctx.sound(row.field("push_sound")?.as_str()?)?;
+            let named = |key: &str| match row.field(key)? {
+                Json::String(name) => ctx.sound(name),
+                id => sound(id),
+            };
+            traits.hit_sound = named("hit_sound")?;
+            traits.push_sound = named("push_sound")?;
             traits.push_threshold = f("push_threshold")?;
             traits.push_cooldown = f("push_cooldown")?;
             Ok(())
@@ -168,6 +175,7 @@ impl CubeArchetypes {
             push_sound: 0,
             push_threshold: 0.0,
             push_cooldown: 0.0,
+            effects: Vec::new(),
         };
         settings(ctx, json.field("fallback")?, &mut fallback)?;
         let mut items: CellMap<i32, CubeTraits> = CellMap::default();
@@ -209,6 +217,13 @@ impl CubeArchetypes {
                 })
                 .transpose()?;
             let buoyant = row.field("buoyant")?.as_bool()?;
+            let effects = match row.get("location_based_effects") {
+                Some(Json::Array(effects)) if !effects.is_empty() => Some(format!(
+                    "sulfur_cube_archetype/{}",
+                    row.field("name")?.as_str()?
+                )),
+                _ => None,
+            };
             let held = match row.field("items")? {
                 Json::Array(names) => names
                     .iter()
@@ -226,6 +241,7 @@ impl CubeArchetypes {
                 traits.buoyant |= buoyant;
                 traits.blast = blast.or(traits.blast);
                 traits.contacts.extend(contact);
+                traits.effects.extend(effects.clone());
                 settings(ctx, row, traits)?;
             }
         }

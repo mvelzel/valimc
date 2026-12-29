@@ -10,7 +10,7 @@
 //! - **Freezing**: a skeleton in powder snow for seven seconds shakes and
 //!   becomes a stray fifteen seconds later.
 
-use super::{entity, fields, flag, int, item, item_tag, value};
+use super::{Track, entity, fields, flag, item, item_tag, value};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::goal::{Goal, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::random_stroll::StrollOptions;
@@ -51,6 +51,7 @@ pub struct Skeleton {
     shear: i32,
     spears: Vec<i32>,
     preferred: Vec<i32>,
+    warm: Vec<i32>,
 }
 
 impl Skeleton {
@@ -69,6 +70,7 @@ impl Skeleton {
             shear: super::sound(facts, "minecraft:entity.bogged.shear")?,
             spears: item_tag(facts, "minecraft:spears"),
             preferred: item_tag(facts, "minecraft:skeleton_preferred_weapons"),
+            warm: item_tag(facts, "minecraft:freeze_immune_wearables"),
         })
     }
 
@@ -86,6 +88,13 @@ impl Skeleton {
         }
     }
 }
+
+const FREEZING: Track = Track {
+    time: "in_snow",
+    converting: "converting",
+    left: "conversion",
+    needed: 140,
+};
 
 /// `intervals/1`: the bow goal's least interval on hard and otherwise
 /// (`getHardAttackInterval`, `getAttackInterval`).
@@ -246,36 +255,22 @@ impl Kind for Skeleton {
 
     /// `Skeleton.tick`'s freezing tracker before the rest of its tick
     /// (`ConversionTracker` over `isInPowderSnow` as its last move left it):
-    /// 140 ticks in powder snow start the conversion, 300 more turn it into
+    /// 140 ticks in powder snow without leather start the conversion, 300 more turn it into
     /// a stray with the level event 1048.
     fn tick_start(&self, t: &mut Turn) {
         if t.type_id != self.skeleton || t.mob.body.mob.no_ai {
             return;
         }
-        let snow = t.mob.body.mob.motion.powder_snow;
-        let data = &mut t.mob.body.data;
-        if snow && flag(data, "converting") {
-            let conversion = int(data, "conversion") - 1;
-            data.set("conversion", Value::Int(conversion));
-            if conversion < 0 {
-                t.effect(Effect::Convert(self.stray));
-                let cell = t.block();
-                t.effect(Effect::LevelEvent {
-                    cell,
-                    kind: 1048,
-                    data: 0,
-                });
-            }
-        } else if snow {
-            let in_snow = int(data, "in_snow") + 1;
-            data.set("in_snow", Value::Int(in_snow));
-            if in_snow >= 140 {
-                data.set("converting", Value::bool(true));
-                data.set("conversion", Value::Int(300));
-            }
-        } else {
-            data.set("in_snow", Value::Int(-1));
-            data.set("converting", Value::bool(false));
+        let mob = &t.mob.body.mob;
+        let cold = mob.motion.powder_snow && !super::warmed(mob, &self.warm);
+        if FREEZING.tick(&mut t.mob.body.data, cold) {
+            t.effect(Effect::Convert(self.stray));
+            let cell = t.block();
+            t.effect(Effect::LevelEvent {
+                cell,
+                kind: 1048,
+                data: 0,
+            });
         }
     }
 

@@ -23,7 +23,7 @@ fn wanted(t: &Turn) -> FluidSet {
 
 impl Goal for TryFindLiquid {
     fn can_use(&mut self, t: &mut Turn) -> bool {
-        t.on_ground() && !t.level.fluid_in(t.block(), wanted(t))
+        t.on_ground() && !t.level.source_in(t.block(), wanted(t))
     }
 
     fn start(&mut self, t: &mut Turn) {
@@ -35,7 +35,7 @@ impl Goal for TryFindLiquid {
         let found = (lo[2]..=hi[2]).find_map(|z| {
             (lo[1]..=hi[1]).find_map(|y| {
                 (lo[0]..=hi[0])
-                    .find(|&x| t.level.fluid_in([x, y, z], wanted))
+                    .find(|&x| t.level.source_in([x, y, z], wanted))
                     .map(|x| [x, y, z])
             })
         });

@@ -1207,7 +1207,7 @@ defmodule Valimc.World.RegionData do
         step_input(id, entry)
         |> Map.merge(%{
           target: follow(state.player_targets, entry.entity),
-          first: entry.age == 0
+          uuid: entry.entity.uuid
         })
       end)
 

@@ -175,6 +175,15 @@ public class SulfurCubeOracle {
     for (var kind : KINDS)
       cases.add(run(level, "sulfur_cube_thrown_" + kind.substring(10), List.of(new Prep(0, kind, new Vec3(.55, .4, .12))), idle, still, wall,
         List.of(cube(.5, 65, .5, 967L)), alone, unhit, empty, kind.endsWith("oak_planks") ? 110 : 160));
+    // A cold one freezes the still water it comes near on the ground, not what has a block above it;
+    // one that slides as fast without the cold does not.
+    var pools = new ArrayList<MobAiOracle.Block>(floor);
+    for (int x = -18; x <= 18; x += 3) for (int z = -18; z <= 18; z += 3) pools.addAll(MobAiOracle.box(x, 63, z, x, 63, z, Blocks.WATER.defaultBlockState()));
+    pools.addAll(MobAiOracle.box(3, 64, 3, 3, 64, 3, Blocks.STONE_BUTTON.defaultBlockState()));
+    var pooled = MobAiOracle.scene(pools);
+    for (var kind : List.of("minecraft:blue_ice", "minecraft:packed_ice"))
+      cases.add(run(level, "sulfur_cube_freezes_" + kind.substring(10), List.of(new Prep(0, kind, new Vec3(.35, .2, .22))), idle, still, pooled,
+        List.of(cube(.5, 65, .5, 1117L)), alone, unhit, empty, 120));
     // Falling far, on stone, on what bounces and on what does not.
     var pads = MobAiOracle.scene(floor, MobAiOracle.box(-2, 64, -2, 2, 64, 2, Blocks.SLIME_BLOCK.defaultBlockState()));
     for (var kind : List.of("minecraft:oak_planks", "minecraft:andesite", "minecraft:iron_block"))
@@ -256,7 +265,7 @@ public class SulfurCubeOracle {
     Files.writeString(java.nio.file.Path.of(args[1]), text);
     // The scenes must show it swallow, bounce, explode and burn.
     for (var needed : List.of("\"take\"", "\"minecraft:item\"", "\"explode\"", "\"prime_fuse\"", "entity.sulfur_cube.bounce", "entity.sulfur_cube.absorb", "entity.sulfur_cube.eject",
-        "entity.small_sulfur_cube.jump", "entity.sulfur_cube.jump", "sulfur_cube_hot", ".push\"", ".hit\"", "\"block\":null"))
+        "entity.small_sulfur_cube.jump", "entity.sulfur_cube.jump", "sulfur_cube_hot", "\"state\":" + net.minecraft.world.level.block.Block.getId(Blocks.FROSTED_ICE.defaultBlockState()), ".push\"", ".hit\"", "\"block\":null"))
       if (System.getProperty("valimc.tag_pack") == null && !text.contains(needed)) throw new AssertionError("no scene shows " + needed);
     for (var c : out.getAsJsonArray("cases")) {
       var o = c.getAsJsonObject(); int heard = 0, hits = 0; boolean gone = false; var last = "";

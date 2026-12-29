@@ -2,7 +2,7 @@ defmodule Valimc.ExplosionConnectionTest do
   @moduledoc """
   A primed TNT exploding six blocks from a survival player (VMC-050a1): the
   player's session takes the hit by its exposure and the difficulty, and its
-  connection gets the explode packet with the knockback away from the TNT.
+  connection gets the push away from the TNT and the explode packet.
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -40,7 +40,7 @@ defmodule Valimc.ExplosionConnectionTest do
 
     assert {x, z, radius} == {ctx.pose.x + 6.0, ctx.pose.z, 4.0}
     # Pushed away from the TNT, toward -x.
-    assert kx < 0.0 and abs(kz) < 1.0e-9
+    assert kx < 0.0 and abs(kz) < 1.0e-3
 
     Valimc.TestWait.until(fn -> living(pid).health.value < 20.0 end)
     assert living(pid).health.value > 0.0

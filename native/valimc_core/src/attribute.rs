@@ -39,6 +39,8 @@ pub struct MobAttributes {
     pub piglins_zombify: Attribute<bool>,
     pub snow_golem_melts: Attribute<bool>,
     pub bees_stay: Attribute<bool>,
+    /// Whether lava flows and pushes as in the Nether (its dimension's).
+    pub fast_lava: Attribute<bool>,
     /// A cat's chance to leave its waking owner a gift.
     pub cat_gift: Attribute<f64>,
     /// How bright the moon's phase is.
@@ -59,6 +61,7 @@ impl Default for MobAttributes {
             piglins_zombify: true.into(),
             snow_golem_melts: false.into(),
             bees_stay: false.into(),
+            fast_lava: false.into(),
             cat_gift: 0.0.into(),
             moon: 1.0.into(),
             villager: "idle".to_string().into(),

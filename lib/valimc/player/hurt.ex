@@ -68,7 +68,8 @@ defmodule Valimc.Player.Hurt do
       attacker != nil and attacker.player and not Map.get(defender, :pvp, true) ->
         :ignored
 
-      damage == 0.0 ->
+      # `Player.hurtServer`: a snowball still pushes.
+      damage == 0.0 and hit[:pushes] != true ->
         :ignored
 
       true ->

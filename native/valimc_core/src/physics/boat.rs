@@ -13,7 +13,7 @@ use super::facts::{Facts, Fluid, WATER};
 use super::fluid::{Pushed, contacts, current_in, eyes_in};
 use super::item::ItemFault;
 use super::lead::{self, End};
-use super::loose::{MAX_SCAN, bounded, breaks_fall, f32r, position_ok, translated};
+use super::loose::{MAX_SCAN, bounded, f32r, fallen, position_ok, translated};
 use super::mob::push;
 use super::passage::{Passed, Passer, falling, pass};
 use super::player::contacts::Touched;
@@ -335,23 +335,10 @@ fn travel(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Vec<Path>, Item
     let actual = collide_with(&b, &shapes, requested);
     let mut recorded = Vec::new();
     paths::record(&mut recorded, from, actual, requested);
-    if boat.fall != 0.0 && breaks_fall(w.source, w.facts, from, actual)? {
-        boat.fall = 0.0;
-    }
     boat.position = translated(from, requested, actual);
     let vertical = requested[1] != actual[1];
     boat.on_ground = vertical && requested[1] < 0.0;
-    // `AbstractBoat.checkFallDamage`.
-    boat.last_yd = boat.velocity[1];
     let support = support(w, boat, actual)?;
-    if boat.on_ground {
-        boat.fall = 0.0;
-    } else if actual[1] < 0.0 {
-        let [x, y, z] = boat.position.map(|v| v.floor() as i32);
-        if w.facts.fluid(state(w.source, [x, y - 1, z])?).kind != WATER {
-            boat.fall -= f32r(actual[1]);
-        }
-    }
     let legacy = *motion_at(
         w.source,
         w.facts,
@@ -635,13 +622,6 @@ fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFaul
         out.splash = Some(hit);
     }
     boat.wet = depths.water > 0.0;
-    // Water ends a fall, lava halves it.
-    if boat.wet {
-        boat.fall = 0.0;
-    }
-    if out.lava {
-        boat.fall *= 0.5;
-    }
     led(w, boat, boat.wet || out.lava, &mut out)?;
     let moves = if boat.driven {
         boat.velocity = [0.0; 3];
@@ -654,6 +634,12 @@ fn step(w: &World, boat: &mut Boat, solids: &[Aabb]) -> Result<Outcome, ItemFaul
     boat.status = Some(status);
     let first = paths::collect(&moves, start, boat.position);
     let pass = block_effects(w, boat, &first, &mut out)?;
+    if !boat.driven {
+        let dy = first.iter().fold(0.0, |y, p| y + (p.to[1] - p.from[1]));
+        fallen(&mut boat.fall, dy, boat.on_ground, depths, (&pass, false));
+        // `AbstractBoat.checkFallDamage`.
+        boat.last_yd = boat.velocity[1];
+    }
     out.touched.push(pass);
     let again = paths::collect(&[], start, boat.position);
     let pass = block_effects(w, boat, &again, &mut out)?;

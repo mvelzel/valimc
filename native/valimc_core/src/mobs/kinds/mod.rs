@@ -136,6 +136,8 @@ pub struct KindMotion {
     pub slow_down: f64,
     /// Berry bushes neither slow nor hurt it (a fox, a bee).
     pub unpricked: bool,
+    /// Powder snow does not hold it back (a frostbite).
+    pub snowproof: bool,
     /// A fluid is shallow to it up to its eyes (a breeze).
     pub wades: bool,
     /// It is pushed while it carries someone (`isPushable`; not a horse).
@@ -166,6 +168,7 @@ impl Default for KindMotion {
             no_physics: false,
             slow_down: 0.8,
             unpricked: false,
+            snowproof: false,
             wades: false,
             pushable_ridden: true,
             unstuck: false,

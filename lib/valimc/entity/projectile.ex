@@ -29,8 +29,8 @@ defmodule Valimc.Entity.Projectile do
   @arrows [@arrow, @spectral, @trident]
   @eye "minecraft:eye_of_ender"
   @pearl "minecraft:ender_pearl"
-  @thrown ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
-             minecraft:lingering_potion minecraft:experience_bottle)
+  @thrown ~w(minecraft:snowball minecraft:ice_ball minecraft:egg minecraft:ender_pearl
+             minecraft:splash_potion minecraft:lingering_potion minecraft:experience_bottle)
   @skull "minecraft:wither_skull"
   @fireballs [
     @skull | ~w(minecraft:small_fireball minecraft:fireball minecraft:dragon_fireball)
@@ -49,6 +49,7 @@ defmodule Valimc.Entity.Projectile do
     @trident => "trident",
     @eye => "ender_eye",
     "minecraft:snowball" => "snowball",
+    "minecraft:ice_ball" => "ice_ball",
     "minecraft:egg" => "egg",
     "minecraft:ender_pearl" => "ender_pearl",
     "minecraft:splash_potion" => "splash_potion",
@@ -323,25 +324,19 @@ defmodule Valimc.Entity.Projectile do
 
   @doc """
   The kernel input of projectile `body` at `position` with three floats of
-  its random (`Physics.Kernel.projectiles/5`), and the network ids it flies
-  past (`spared`).
+  its random (`Physics.Kernel.projectiles/5`), the network ids it flies past
+  (`spared`) and its owner's, with all that is one with it (`own`).
   """
-  def input(%Body{type: type, data: d} = body, position, random, spared \\ []) do
+  def input(%Body{type: type, data: d} = body, position, random, spared \\ [], own \\ nil) do
     state =
       {position, body.velocity, {body.yaw * 1.0, body.pitch * 1.0}, d.age,
        {d.in_water, Map.get(d, :in_ground, false), d.left_owner}, Map.get(d, :last_state, -1)}
 
     %{width: width, height: height} = EntityTypes.fetch(type)
-    owner = if d.owner, do: d.owner.id
-
     # A piercing arrow passes what it pierced (VMC-037q).
-    owner =
-      case spared ++ Map.get(d, :pierced, []) do
-        [] -> owner
-        pierced -> {owner, pierced}
-      end
-
-    {state, kind(body), {width * 1.0, height * 1.0}, random, owner}
+    past = spared ++ Map.get(d, :pierced, [])
+    own = own || List.wrap(d.owner && d.owner.id)
+    {state, kind(body), {width * 1.0, height * 1.0}, random, {own, past}}
   end
 
   defp kind(%Body{type: type} = body) when type in [@arrow, @spectral],

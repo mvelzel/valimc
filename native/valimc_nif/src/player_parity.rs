@@ -75,6 +75,7 @@ struct FluidMotionT {
     horizontal_collision: bool,
     climbable: bool,
     shallow: bool,
+    escapes: bool,
     old_y: f64,
     new_y: f64,
 }
@@ -157,6 +158,7 @@ fn body(b: BodyT) -> Body {
         spectator: b.3,
         weaving: b.4,
         unpricked: false,
+        snowproof: false,
         sinking: false,
     }
 }
@@ -234,6 +236,7 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
             horizontal_collision: m.horizontal_collision,
             climbable: m.climbable,
             shallow: m.shallow,
+            escapes: m.escapes,
             slow_down: 0.8,
             old_y: m.old_y,
             new_y: m.new_y,
@@ -427,6 +430,7 @@ fn physics_player_parity<'a>(env: Env<'a>, op: Atom, args: Term<'a>) -> NifResul
             facts,
             border: None,
             entities: &[],
+            fast_lava: false,
         };
         let tuple = |p: [i32; 3]| (p[0], p[1], p[2]);
         reply!(world.material(&b, v3(position), &context(ctx)).map(|m| {

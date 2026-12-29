@@ -54,11 +54,14 @@ public class FluidInputOracle {
     field(Entity.class,"type").set(p,EntityTypes.PLAYER);field(Entity.class,"bb").set(p,new AABB(0,0,0,.6,1.8,.6));
     field(LivingEntity.class,"equipment").set(p,new EntityEquipment());
     field(Entity.class,"interpolationHandler").set(p,Proxy.newProxyInstance(InterpolationHandler.class.getClassLoader(),new Class<?>[]{InterpolationHandler.class},(proxy,m,a)->false));
-    var jumping=field(LivingEntity.class,"jumping");var delay=field(LivingEntity.class,"noJumpDelay");var cases=new JsonArray();
+    var fluids=new EntityFluidInteraction();field(Entity.class,"fluidInteraction").set(p,fluids);
+    // What it is in, as the scan of its box would have left it.
+    fluids.visitedFluidDuringMovement(net.minecraft.world.level.material.Fluids.WATER);fluids.visitedFluidDuringMovement(net.minecraft.world.level.material.Fluids.LAVA);var deep=new ArrayList<Object>((List<?>)field(EntityFluidInteraction.class,"fluidTrackers").get(fluids));
+    var height=field(deep.getFirst().getClass(),"height");var jumping=field(LivingEntity.class,"jumping");var delay=field(LivingEntity.class,"noJumpDelay");var cases=new JsonArray();
     for(double water:new double[]{0,.1,.4,Math.nextUp(.4),1})for(double lava:new double[]{0,.1,.4,Math.nextUp(.4),1})
       for(double threshold:new double[]{0,.4})for(boolean ground:new boolean[]{false,true})for(boolean jump:new boolean[]{false,true})
         for(boolean shift:new boolean[]{false,true})for(boolean flying:new boolean[]{false,true})for(double y:new double[]{-.04,-.003,0,.003,.04}){
-          p.water=water;p.lava=lava;p.threshold=threshold;p.ground=ground;p.affected=!flying;p.action="none";jumping.setBoolean(p,jump);delay.setInt(p,0);
+          p.water=water;p.lava=lava;height.setDouble(deep.get(0),water);height.setDouble(deep.get(1),lava);p.threshold=threshold;p.ground=ground;p.affected=!flying;p.action="none";jumping.setBoolean(p,jump);delay.setInt(p,0);
           var initial=new Vec3(.002,y,.002);p.setDeltaMovement(initial);
           // LocalPlayer.aiStep calls the native sink primitive before super.aiStep.
           if(water>0&&shift&&!flying)p.sink();

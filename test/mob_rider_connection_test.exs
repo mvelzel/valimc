@@ -8,7 +8,7 @@ defmodule Valimc.MobRiderConnectionTest do
   rider holds (VMC-046d1); a camel takes two, sits and dashes (VMC-046d2);
   a nautilus gives its rider breath (VMC-046d3); a happy ghast takes four and
   holds still under who stands on it (VMC-046d4). A mob's charge throws a
-  rider off (VMC-046f3).
+  rider off (VMC-046f3). An explosion pushes the mount through its driver's client.
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -391,6 +391,36 @@ defmodule Valimc.MobRiderConnectionTest do
   end
 
   # Another player at the same place.
+  test "an explosion's push of a mount goes to the client that steers it", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {client2, pid2} = TestPlayer.login(second(ctx))
+    {hx, hz} = {ctx.pose.x + 2.0, ctx.pose.z}
+    data = %{"equipment" => saddle(), "Tame" => {:byte, 1}}
+    id = horse(ctx, "minecraft:camel", {hx, 64.0, hz}, data)
+    client = mount(client, pid, id)
+    client2 = mount(client2, pid2, id)
+
+    {:ok, owner} = TestWorld.existing_owner(ctx.key)
+    tnt = %{Body.primed_tnt(2) | velocity: {0.0, 0.0, 0.0}}
+    :ok = Region.drop_items(owner, [Store.body_record(tnt, <<47::128>>, {hx + 5.0, 64.0, hz})])
+
+    {motion, _} = Client.await(client, :play, "add_entity_motion", 2_000)
+    assert {^id, motion} = Wire.take_varint(motion)
+    assert {:ok, {x, _, _}} = Valimc.Protocol.PackedVelocity.decode(motion)
+    assert x < -0.01
+    # The mount itself is its client's to move, and who sits behind is told nothing.
+    assert elem(entry(ctx.key).body.velocity, 0) == 0.0
+    refute "add_entity_motion" in until_blast(client2)
+  end
+
+  # The packets a client reads up to the explosion's own.
+  defp until_blast(client, seen \\ []) do
+    {id, body, client} = Client.read(client)
+    name = Valimc.Protocol.Data.name(:play, :clientbound, id)
+    client = Client.auto_reply(client, :play, name, body)
+    if name == "explode", do: seen, else: until_blast(client, [name | seen])
+  end
+
   defp second(ctx, name \\ "Pillion") do
     other = TestPlayer.scope(name, {52_000, 960})
     Application.put_env(:valimc, :world_path, ctx.base)

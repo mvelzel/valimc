@@ -188,7 +188,7 @@ defmodule Valimc.Entity.Hanging do
 
   @doc """
   What must hold for it to stay (`survives`): `:always` for a fixed frame,
-  else `{box, cells}`: the box no block or border may enter, and the cells
+  else `{box, cells}`: the box no block may enter, and the cells
   whose blocks must each hold it (`holds?/2`).
   """
   def support(%Body{data: %{fixed: true}}), do: :always
@@ -363,9 +363,10 @@ defmodule Valimc.Entity.Hanging do
       else: []
   end
 
+  # Below a ceiling it starts a quarter lower.
   defp out(%Body{data: %{facing: facing}}, {x, y, z}) do
     {sx, _, sz} = step(facing)
-    {x + sx * @drop, y, z + sz * @drop}
+    {x + sx * @drop, if(facing == 0, do: y - 0.25, else: y), z + sz * @drop}
   end
 
   # ## Uses

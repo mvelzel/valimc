@@ -55,7 +55,8 @@ public class MobCrossingOracle {
       // Families' own.
       "Age", "-1200", "ForcedAge", "30", "AgeLocked", "1b", "InLove", "200", "LoveCause", WHO, "Owner", WHO, "Sitting", "1b",
       "CollarColor", "3b", "anger_end_time", "5000L", "angry_at", WHO, "FromBucket", "1b", "IsBaby", "1b",
-      "CanBreakDoors", "1b", "InWaterTime", "100", "DrownedConversionTime", "250", "StrayConversionTime", "250", "FreezingTime", "90",
+      "CanBreakDoors", "1b", "InWaterTime", "100", "DrownedConversionTime", "250", "StrayConversionTime", "250", "FrostbiteConversionTime", "250",
+      "item_based_steering", "{boosting:1b,boost_time:30,boost_time_total:300}", "FreezingTime", "90",
       "CanJoinRaid", "1b", "PatrolLeader", "1b", "Patrolling", "1b", "patrol_target", PLACE, "Wave", "2", "RaidId", "7",
       "SpellTicks", "20", "AttackTick", "5", "RoarTick", "6", "StunTick", "7", "Johnny", "1b",
       "Bred", "1b", "EatingHaystack", "1b", "Tame", "1b", "Temper", "40", "ChestedHorse", "1b", "Strength", "4",
@@ -208,6 +209,7 @@ public class MobCrossingOracle {
     level.getRandom().setSeed(made * 17L + 3);
     entity.setPos(8.5, 100, 8.5);
     if (entity instanceof Mob mob) mob.finalizeSpawn(level, level.getCurrentDifficultyAt(entity.blockPosition()), EntitySpawnReason.NATURAL, null);
+    entity.stopRiding();
     return entity;
   }
 

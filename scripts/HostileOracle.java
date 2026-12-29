@@ -42,7 +42,9 @@ import net.minecraft.world.phys.Vec3;
 public class HostileOracle {
   static final List<String> FAMILY = List.of("minecraft:zombie", "minecraft:husk", "minecraft:zombie_villager",
       // VMC-043d.
-      "minecraft:zombified_piglin");
+      "minecraft:zombified_piglin",
+      // VMC-110e.
+      "minecraft:frostbite");
   // VMC-043d: the Nether's mobs that spawn with gear or as babies (VMC-043n1: brutes and zoglins).
   static final List<String> NETHER = List.of("minecraft:piglin", "minecraft:piglin_brute", "minecraft:zoglin");
   // Cubes' sizes (VMC-043d: `setSpawnSize`).
@@ -186,7 +188,9 @@ public class HostileOracle {
       }
       r.add("equipment", items);
       r.addProperty("can_pick_up_loot", m.canPickUpLoot());
-      if (m instanceof net.minecraft.world.entity.monster.zombie.Zombie z) r.addProperty("converting", z.isUnderWaterConverting());
+      if (m instanceof net.minecraft.world.entity.monster.zombie.Zombie z) {
+        r.addProperty("converting", z.isUnderWaterConverting()); r.addProperty("frosting", z.isFreezingConverting());
+      }
       if (m instanceof net.minecraft.world.entity.monster.skeleton.Skeleton s) r.addProperty("converting", s.isShaking());
       if (m instanceof net.minecraft.world.entity.monster.Creeper c) {
         r.addProperty("swell_dir", c.getSwellDir());
@@ -280,6 +284,7 @@ public class HostileOracle {
     phantoms(level, cases, floor);
     golems(level, cases, floor);
     drowned(level, cases, floor);
+    frostbites(level, cases, floor);
     jockeys(level, cases, floor);
     spears(level, cases);
     var out = new JsonObject(); out.addProperty("version", Pin.VERSION);
@@ -573,6 +578,48 @@ public class HostileOracle {
         List.of(new MobAiOracle.Stand(new Vec3(8.5, 64, 2.5), "survival", null)), none, noDrops, 160));
   }
 
+  // VMC-110e: frostbites fighting and throwing ice balls, burning, and what freezing and water make of the zombies.
+  static void frostbites(Day level, JsonArray cases, List<MobAiOracle.Block> floor) throws Exception {
+    var none = List.<MobAiOracle.Hit>of();
+    var noDrops = List.<MobAiOracle.Drop>of();
+    var stone = Blocks.STONE.defaultBlockState();
+    var ball = Map.of("mainhand", "minecraft:ice_ball");
+    var frostbite = new MobAiOracle.Spawn("minecraft:frostbite", new Vec3(.5, 64, .5), 0, 401L);
+    // With an empty hand it fights as a zombie; its hits freeze.
+    cases.add(run(level, "frostbite_melee", false, List.of(), floor, List.of(frostbite),
+        List.of(new MobAiOracle.Stand(new Vec3(6.5, 64, 2.5), "survival", null)), none, noDrops, 200));
+    // With an ice ball it walks up and throws, standing where it can; near by it hits.
+    var wide = MobAiOracle.floor(63, 20, stone);
+    for (double x : new double[] {2.5, 8.5, 17.5})
+      cases.add(run(level, "frostbite_throws_" + (int)x, false, List.of(new Prep(0, ball, false, false, 0)), wide, List.of(frostbite),
+          List.of(new MobAiOracle.Stand(new Vec3(x, 64, 3.5), "survival", null)), none, noDrops, 300));
+    cases.add(run(level, "frostbite_baby", false, List.of(new Prep(0, ball, true, false, 0)), wide,
+        List.of(new MobAiOracle.Spawn("minecraft:frostbite", new Vec3(.5, 64, .5), 0, 409L)),
+        List.of(new MobAiOracle.Stand(new Vec3(12.5, 64, 3.5), "survival", null)), none, noDrops, 300));
+    // The sun burns it, and it takes an ice ball that lies about.
+    cases.add(run(level, "frostbite_day", true, List.of(new Prep(0, Map.of(), false, true, 0)), floor,
+        List.of(new MobAiOracle.Spawn("minecraft:frostbite", new Vec3(.5, 64, .5), 0, 419L)),
+        List.of(), none, List.of(new MobAiOracle.Drop(new Vec3(1.2, 64, .5), "minecraft:ice_ball", 3)), 120));
+    // Under water it becomes a zombie.
+    var pool = new ArrayList<>(floor);
+    pool.addAll(MobAiOracle.box(-3, 63, -3, 3, 63, 3, Blocks.AIR.defaultBlockState()));
+    pool.addAll(MobAiOracle.box(-3, 60, -3, 3, 60, 3, stone));
+    pool.addAll(MobAiOracle.box(-3, 61, -3, 3, 64, 3, Blocks.WATER.defaultBlockState()));
+    cases.add(run(level, "frostbite_drowning", false, List.of(), MobAiOracle.scene(pool),
+        List.of(new MobAiOracle.Spawn("minecraft:frostbite", new Vec3(.5, 61, .5), 0, 421L)), List.of(), none, noDrops, 901));
+    // In powder snow a zombie becomes a frostbite, a husk and a drowned a zombie; leather boots prevent it.
+    var pit = new ArrayList<>(MobAiOracle.floor(61, 8, stone));
+    pit.addAll(MobAiOracle.box(-3, 62, -3, 3, 66, 3, stone));
+    pit.addAll(MobAiOracle.box(-2, 62, -2, 2, 65, 2, Blocks.POWDER_SNOW.defaultBlockState()));
+    pit.addAll(MobAiOracle.box(-2, 66, -2, 2, 66, 2, Blocks.AIR.defaultBlockState()));
+    long seed = 431L;
+    for (var type : List.of("husk", "drowned", "zombie", "frostbite"))
+      cases.add(run(level, type + "_freezing", false, List.of(), MobAiOracle.scene(pit),
+          List.of(new MobAiOracle.Spawn("minecraft:" + type, new Vec3(.5, 62, .5), 0, seed += 2)), List.of(), none, noDrops, 445));
+    cases.add(run(level, "husk_warm", false, List.of(new Prep(0, Map.of("feet", "minecraft:leather_boots"), false, false, 0)), MobAiOracle.scene(pit),
+        List.of(new MobAiOracle.Spawn("minecraft:husk", new Vec3(.5, 62, .5), 0, 443L)), List.of(), none, noDrops, 460));
+  }
+
   // VMC-043m1: snow golems, which leave snow and throw snowballs at monsters.
   static void golems(Day level, JsonArray cases, List<MobAiOracle.Block> floor) throws Exception {
     var none = List.<MobAiOracle.Hit>of();
@@ -781,7 +828,7 @@ public class HostileOracle {
     var babies = new JsonObject();
     var defaultDimensions = LivingEntity.class.getDeclaredMethod("getDefaultDimensions", Pose.class);
     defaultDimensions.setAccessible(true);
-    for (var type : java.util.stream.Stream.concat(FAMILY.stream(), NETHER.stream()).toList()) {
+    for (var type : java.util.stream.Stream.of(FAMILY, NETHER, List.of("minecraft:drowned")).flatMap(List::stream).toList()) {
       var m = MobAiOracle.mob(type, level);
       m.setBaby(true);
       var d = (net.minecraft.world.entity.EntityDimensions)defaultDimensions.invoke(m, Pose.STANDING);

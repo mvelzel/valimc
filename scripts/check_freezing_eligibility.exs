@@ -10,7 +10,7 @@ for c <- data["equipment"] do
   spectator = GameMode.new(String.to_existing_atom(c["mode"])).current == :spectator
   inventory = %Inventory{slots: %{c["slot"] => %ItemStack{item_id: c["item_id"]}}}
 
-  unless Freezing.can_freeze?(spectator, Armor.equipment(inventory)) == c["allowed"],
+  unless Freezing.can_freeze?(spectator, false, Armor.equipment(inventory)) == c["allowed"],
     do: raise("Native freeze eligibility differs #{inspect(c)}")
 end
 

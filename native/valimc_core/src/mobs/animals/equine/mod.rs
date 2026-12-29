@@ -337,6 +337,7 @@ impl<B: Of> Equine<B> {
                 "minecraft:zombie_villager",
                 "minecraft:husk",
                 "minecraft:drowned",
+                "minecraft:frostbite",
             ])?,
             illagers: types(&[
                 "minecraft:evoker",

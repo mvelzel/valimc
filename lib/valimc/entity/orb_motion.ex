@@ -1,9 +1,11 @@
 defmodule Valimc.Entity.OrbMotion do
   @moduledoc """
   An experience orb's launch (vanilla `ExperienceOrb` spawned by a block):
-  its position and velocity from three supplied uniform draws. Their ticks
+  its position and velocity from three supplied uniform draws, and its jumps in lava. Their ticks
   run in the physics kernel (`Valimc.World.ItemStep.orb_steps/1`, VMC-077i).
   """
+  import Bitwise, only: [bxor: 2]
+  alias Valimc.Data.JavaRandom
 
   @doc "Three supplied native uniform double draws; spawn escape and cosmetic yaw are separate."
   def launch(position, direction, {a, b, c} = draws) do
@@ -27,6 +29,19 @@ defmodule Valimc.Entity.OrbMotion do
   end
 
   def launch(_, _, _), do: invalid()
+
+  @doc """
+  The four 24-bit draws of a jump in lava (`Entity.setSynchronizedRandomSeed`): of
+  its uuid and the game time, so its watchers jump it the same way.
+  """
+  def hop(<<_::64, low::unsigned-64>>, game_time) do
+    random = JavaRandom.new(bxor(low, game_time))
+
+    {draws, _random} =
+      Enum.map_reduce(1..4, random, fn _, random -> JavaRandom.next_bits(random, 24) end)
+
+    List.to_tuple(draws)
+  end
 
   defp normalize(v) do
     length = :math.sqrt(dot(v, v))

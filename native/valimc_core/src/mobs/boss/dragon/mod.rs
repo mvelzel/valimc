@@ -12,7 +12,7 @@
 //!
 //! The family (`Dragon`) gives the living rules its multipart damage:
 //! a hit on a part other than the head (or a hit with no part) takes a
-//! quarter plus up to one; the sitting phases turn away and ignite arrows,
+//! quarter plus up to one; the sitting phases turn away and ignite projectiles,
 //! count the damage they take and take off past a quarter of the maximum
 //! health; a killing blow in flight leaves it at one health, dying.
 
@@ -42,14 +42,6 @@ use flight::{dot, sub};
 use paths::Graph;
 
 pub const DRAGON: &str = "minecraft:ender_dragon";
-
-/// The projectiles a sitting dragon turns away and ignites.
-const ARROWS: [&str; 4] = [
-    "minecraft:arrow",
-    "minecraft:spectral_arrow",
-    "minecraft:trident",
-    "minecraft:wind_charge",
-];
 
 /// A combat-eligible player as the phases keep it (`%{id, position,
 /// height}`).
@@ -506,8 +498,10 @@ pub struct Dragon {
     /// Each phase's sitting flag.
     sitting: Vec<bool>,
     ambient_interval: i32,
-    /// By damage type: `always_hurts_ender_dragons`, `is_fire`, `is_fall`.
+    /// By damage type: `always_hurts_ender_dragons`, `cannot_hurt_perching_ender_dragon`,
+    /// `is_fire`, `is_fall`.
     always: Vec<bool>,
+    perching: Vec<bool>,
     fire: Vec<bool>,
     fall: Vec<bool>,
     /// Its type is fire immune, fall damage immune.
@@ -530,6 +524,7 @@ impl Dragon {
             sitting: dragon.map_or_else(Vec::new, |d| d.phases.iter().map(|p| p.sitting).collect()),
             ambient_interval: dragon.map_or(0, |d| d.ambient_interval as i32),
             always: tagged("minecraft:always_hurts_ender_dragons"),
+            perching: tagged("minecraft:cannot_hurt_perching_ender_dragon"),
             fire: tagged("minecraft:is_fire"),
             fall: tagged("minecraft:is_fall"),
             fire_immune: id
@@ -566,14 +561,10 @@ impl Dragon {
         tags.get(source as usize).copied().unwrap_or(false)
     }
 
-    /// `ignites?/2`: a podium phase turns away and ignites arrows, tridents
-    /// and wind charges.
-    pub fn ignites(body: &Body, hit: &Hit) -> bool {
-        matches!(Dragon::phase(body), 5..=7)
-            && hit
-                .direct
-                .as_ref()
-                .is_some_and(|d| ARROWS.contains(&d.entity_type.as_str()))
+    /// `AbstractDragonSittingPhase.onHurt`: a podium phase turns away and
+    /// ignites projectiles.
+    pub fn turns(&self, body: &Body, hit: &Hit) -> bool {
+        matches!(Dragon::phase(body), 5..=7) && Dragon::tag(&self.perching, hit.source)
     }
 
     /// The part's own `isInvulnerableToBase` before it forwards a hit.
@@ -596,11 +587,11 @@ impl Family for Dragon {
         FamilyData::new(Dragon::data_of()).unwrap_or_else(FamilyData::empty)
     }
 
-    /// `taken/2`: nothing from an ignited arrow; a quarter plus up to one
+    /// `taken/2`: nothing from what it turns away; a quarter plus up to one
     /// on any part but the head and neck.
     fn taken(&self, body: &Body, hit: &Hit) -> Option<Hit> {
         let f = crate::mobs::ai::fmath::f;
-        let damage = if Dragon::ignites(body, hit) {
+        let damage = if self.turns(body, hit) {
             0.0
         } else {
             f(hit.amount)

@@ -344,7 +344,7 @@ pub fn spawned(t: &mut Turn, zombie: bool) {
 
 /// `isUnderWater`.
 fn under(body: &Body) -> bool {
-    body.mob.motion.eye_water && body.mob.motion.water > 0.0
+    body.mob.motion.eye.water && body.mob.motion.water > 0.0
 }
 
 impl<const ZOMBIE: bool> Species for Nautilus<ZOMBIE> {

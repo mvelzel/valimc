@@ -8,7 +8,7 @@
 use super::border::Border;
 use super::facts::{Facts, LAVA};
 use super::fluid::{Pushed, current, eyes, normalize};
-use super::item::{ItemFault, Stepped, fallen};
+use super::item::{ItemFault, Stepped};
 use super::loose::{Met, Mover, bounded, f32r, position_ok};
 use super::player::pose::Dimensions;
 use super::source::BlockSource;
@@ -26,8 +26,6 @@ pub struct OrbBody {
     pub fall: f64,
     /// Whether its last tick began in water.
     pub wet: bool,
-    /// Whether this is its first tick: water it is made in makes no splash.
-    pub first: bool,
 }
 
 const GRAVITY: f64 = 0.03;
@@ -82,9 +80,6 @@ pub fn step(
     )?
     .ok_or(ItemFault::Limit)?;
     let wet = depths.water > 0.0;
-    if wet && !orb.wet && !orb.first {
-        met.splash = Some(orb.velocity);
-    }
     let [x, y, z] = velocity;
     let eye = [
         orb.position[0],
@@ -142,8 +137,8 @@ pub fn step(
     }
     let down = v[1];
     let mut stuck = orb.stuck;
-    let mut fall = fallen(orb.fall, &depths);
-    let m = mover.travel(orb.position, v, &mut stuck, &mut fall, wet, &mut met)?;
+    let mut fall = orb.fall;
+    let m = mover.travel(orb.position, v, &mut stuck, &mut fall, depths, &mut met)?;
     // `getAirDrag` 0.98F, times the friction of the block below on the ground.
     let drag = if m.on_ground {
         (0.98f32 * m.friction) as f64
@@ -166,7 +161,6 @@ pub fn step(
             stuck,
             fall,
             wet,
-            first: false,
         },
         lava: depths.lava > 0.0,
         touched: m.touched,

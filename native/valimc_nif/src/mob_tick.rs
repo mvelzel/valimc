@@ -1399,11 +1399,13 @@ fn take_turns(turns: Turns, around: Around, scene: Option<SceneView>) -> NifResu
         ticker.collider(i, ticker.current[i].position, b);
     }
 
+    let fast_lava = *parts.env.attributes.fast_lava.at(|| None);
     let world = World {
         source: view,
         facts: physics,
         border: crate::player::border(border),
         entities: &extras.solids,
+        fast_lava,
     };
     let tw = TurnWorld {
         rules: &rules,

@@ -360,7 +360,7 @@ defmodule Valimc.NativeMobRegressionTest do
     assert drowned.custom_name == "Bob" and drowned.mob.equipment == %{head: helmet}
 
     # Pins the current native records.
-    assert :erlang.phash2(conversions) == 95_094_955
+    assert :erlang.phash2(conversions) == 29_357_087
   end
 
   test "a dead cube splits into its halves" do
@@ -386,7 +386,7 @@ defmodule Valimc.NativeMobRegressionTest do
     # A living cube does not split.
     assert Native.mob_section_split(section(mob("minecraft:slime")), 1) == []
     # Pins the current native halves (their places from the cube's random).
-    assert :erlang.phash2(splits) == 5_370_229
+    assert :erlang.phash2(splits) == 1_155_229
   end
 
   @level %{
