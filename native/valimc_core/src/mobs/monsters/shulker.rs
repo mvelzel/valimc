@@ -35,7 +35,7 @@ use crate::mobs::facts::registry::Attribute;
 use crate::mobs::kinds::{Emission, Kind, KindMotion, Registered, Registration};
 use crate::mobs::level::{AIR, Level};
 use crate::mobs::living::attributes;
-use crate::mobs::model::{Body, FamilyData, Modifier, Number};
+use crate::mobs::model::{Body, FamilyData, Modifier, NativeMob, Number};
 use crate::mobs::sensing::{Entity, inflate, intersects};
 use crate::mobs::term::{Atom, Map, Value};
 use crate::physics::Aabb;
@@ -148,6 +148,12 @@ fn peek_amount(data: &FamilyData) -> f64 {
     data.get("peek_amount")
         .and_then(Value::as_float)
         .unwrap_or(0.0)
+}
+
+/// The block under one attached to the ground.
+pub fn floor(mob: &NativeMob) -> Option<[i32; 3]> {
+    let [x, y, z] = mob.position.map(|v| v.floor() as i32);
+    (mob.body.entity_type == SHULKER && face(&mob.body.data) == 0).then_some([x, y - 1, z])
 }
 
 /// `isClosed`.

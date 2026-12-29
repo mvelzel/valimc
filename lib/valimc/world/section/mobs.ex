@@ -50,7 +50,6 @@ defmodule Valimc.World.Section.Mobs do
   @wither_spawns 1023
   # What explodes where it stands and is gone.
   @bursting ~w(minecraft:creeper minecraft:sulfur_cube)
-  @grass_block Valimc.Data.Blocks.default_state("grass_block")
   @dirt Valimc.Data.Blocks.default_state("dirt")
   @carrots Valimc.Data.Blocks.id("carrots")
   @doors Map.take(Valimc.Data.Blocks.classes(), ~w(DoorBlock WeatheringCopperDoorBlock))
@@ -1326,13 +1325,12 @@ defmodule Valimc.World.Section.Mobs do
   end
 
   # What a mob ate as a block-rule edit of the state it reads now: a sheep's
-  # grass turns to dirt (`EatBlockGoal`, after grass's break event), the
-  # plant it stands in breaks without drops, a raided carrot loses a stage
-  # (its youngest goes, quietly).
+  # grass turns to dirt (`EatBlockGoal`), the plant it stands in breaks
+  # without drops, a raided carrot loses a stage or, its youngest, goes.
   defp mob_edit(view, {:eat_block, cell, :dirt}) do
     case Valimc.World.View.block(view, cell) do
       nil -> nil
-      from -> {:edit, cell, from, @dirt, @grass_block}
+      from -> {:edit, cell, from, @dirt, nil}
     end
   end
 
@@ -1352,7 +1350,7 @@ defmodule Valimc.World.Section.Mobs do
           {:edit, cell, from, Valimc.Data.Blocks.default_state("air"), nil}
 
         n ->
-          {:edit, cell, from, Valimc.Data.Blocks.state("carrots", %{"age" => "#{n - 1}"}), from}
+          {:edit, cell, from, Valimc.Data.Blocks.state("carrots", %{"age" => "#{n - 1}"}), nil}
       end
     else
       _ -> nil

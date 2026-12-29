@@ -252,7 +252,6 @@ entry = fn id, type, uuid_n, position, {yaw, head, body_yaw}, seed, data, no_ai 
   {id, %{entity: %{uuid: uuid, x: x, y: y, z: z}, body: body, body_yaw: body_yaw, revision: 1}}
 end
 
-grass_block = Valimc.Data.Blocks.default_state("grass_block")
 dirt = Valimc.Data.Blocks.default_state("dirt")
 
 checked =
@@ -603,7 +602,9 @@ checked =
                 position: vector.(d["position"]),
                 yaw: float.(d["yaw"]),
                 pitch: float.(d["pitch"]),
-                on_ground: d["on_ground"]
+                on_ground: d["on_ground"],
+                # The oracle's player is no `ServerPlayer`, whose input would end a gallop.
+                forward: true
               }
 
               verdict = RiddenRecords.drive(kernel_view, native.ref, d["id"], p, move)
@@ -940,11 +941,7 @@ checked =
                   case effect do
                     {:eat_block, {x, y, z} = cell, :dirt} ->
                       {Map.put(scene, cell, dirt),
-                       edits ++
-                         [
-                           %{"at" => [x, y, z], "event" => 2001, "data" => grass_block},
-                           %{"at" => [x, y, z], "state" => dirt}
-                         ]}
+                       edits ++ [%{"at" => [x, y, z], "state" => dirt}]}
 
                     {:eat_block, {x, y, z} = cell, :destroy} ->
                       {Map.put(scene, cell, air), edits ++ [%{"at" => [x, y, z], "state" => air}]}

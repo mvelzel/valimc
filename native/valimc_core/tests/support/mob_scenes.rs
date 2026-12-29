@@ -330,6 +330,7 @@ pub fn facts() -> Facts {
         hazard_states,
         hazards: vec![None, Some(Hazard::Magma), Some(Hazard::Cactus)],
         poses: vec![],
+        ..PlayerFacts::default()
     };
     facts
 }

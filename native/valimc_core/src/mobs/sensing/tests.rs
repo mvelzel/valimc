@@ -123,6 +123,7 @@ fn mob(n: u8, type_id: u16, at: [f64; 3]) -> SensedMob {
         rider: None,
         movement: [0.0; 3],
         driven: false,
+        silent: false,
         extra: (),
     }
 }

@@ -14,6 +14,7 @@ unasked = %{
     "an item's own component names it (`provides_banner_patterns`)",
   "block/copper_chests" =>
     "asked by copper golems; a chest keeps what it holds whatever is in it",
+  "block/face_occluding_ice_blocks" => "only which faces of ice a client draws",
   "block/fox_immune_to" => "`TagFacts.patch/3` makes it of the type (`spawn_facts.json`)",
   "block/impermeable" => "only for the drops a client shows under a hive",
   "block/polar_bear_immune_to" => "as `fox_immune_to`",
@@ -23,6 +24,8 @@ unasked = %{
   "block/triggers_ambient_desert_dry_vegetation_block_sounds" => "only what a client hears",
   "block/triggers_ambient_desert_sand_block_sounds" => "only what a client hears",
   "block/triggers_ambient_dried_ghast_block_sounds" => "only what a client hears",
+  "block/triggers_ambient_ice_block_sounds" => "only what a client hears",
+  "block/triggers_ambient_ice_crystal_sounds" => "only what a client hears",
   "block/wither_skeleton_immune_to" => "as `fox_immune_to`",
   "enchantment/tooltip_order" => "only how a client orders a tooltip",
   "item/repairs_*" => "an item's own component names it (`repairable`)",

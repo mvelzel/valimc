@@ -243,6 +243,8 @@ pub struct SensedMob<X = ()> {
     /// rider moves in its place where that one, a player, drives it.
     pub movement: [f64; 3],
     pub driven: bool,
+    /// `isSilent`.
+    pub silent: bool,
     pub extra: X,
 }
 

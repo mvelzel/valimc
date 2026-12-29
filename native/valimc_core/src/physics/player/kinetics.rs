@@ -204,11 +204,11 @@ pub struct Kinetics {
     /// What the move sounded like, and the way after it (VMC-042d).
     pub heard: Option<Heard>,
     pub stride: Stride,
-    /// The volume of the splash it entered water with (`doWaterSplashEffect`):
-    /// after a packet's move, or as a tick begins.
+    /// The volume of the splash it entered water with (`doWaterSplashEffect`)
+    /// as a tick begins.
     pub splash: Option<f32>,
     /// Whether it touches water after it, as the server knows.
-    pub wet: bool,
+    pub wet: Option<bool>,
     /// What held the player up where its tick began.
     pub stood: Option<[i32; 3]>,
 }
@@ -223,7 +223,7 @@ pub fn apply(motion: &Motion, k: &Kinetics) -> Motion {
     m.paths = k.paths.clone();
     m.stuck_multiplier = k.stuck_multiplier;
     m.stride = k.stride;
-    m.wet = Some(k.wet);
+    m.wet = k.wet;
     if k.reset_fall {
         m.fall_distance = 0.0;
     } else if k.slow_fall {
@@ -526,7 +526,7 @@ impl Player {
         w: &World,
         mut way: Stride,
         [actual, moved, velocity]: [[f64; 3]; 3],
-        water: bool,
+        swims: bool,
     ) -> Result<(Option<Heard>, Stride), Fault> {
         // `Player.getMovementEmission`: none in flight, nor sneaking on the ground.
         if self.flying || self.spectator() || way.ground && self.shift {
@@ -545,7 +545,7 @@ impl Player {
             lower: cell(lower),
             held: way.ground || self.pose == pose::CROUCHING && actual[1] == 0.0,
             swimming: self.motion.swimming,
-            water,
+            water: swims,
         };
         let trod = stride::tread(w.facts, &mut way.walked, way.next, &going);
         if trod == Trod::Nothing {
@@ -556,7 +556,7 @@ impl Player {
             let over = state([lower[0], lower[1] + 1, lower[2]]);
             (going.lower.1, over.unwrap_or(0))
         });
-        let stroke = (water && trod != Trod::Silent).then(|| stride::stroke(velocity, 0.35));
+        let stroke = (swims && trod != Trod::Silent).then(|| stride::stroke(velocity, 0.35));
         let heard = (trod != Trod::Silent).then_some(Heard { step, stroke });
         Ok((heard, way))
     }
@@ -593,20 +593,19 @@ impl Player {
         let moved = self.physical_position(actual, step.requested);
         let moved_body = body.moved(sub(moved, self.position));
         let after = w.material(&moved_body, moved, &self.context(fall, moved[1]))?;
-        let after_fluid = w.depths(&moved_body)?;
         let (velocity, bounced) =
             self.response(w, step.velocity, step.requested, actual, &after)?;
         let way = [step.requested, actual, moved];
         let way = self.grounded(w, self.motion.stride, way, &moved_body, after.support)?;
-        let (heard, stride) = self.tread(w, way, [actual, moved, velocity], water)?;
+        let swims = w.facts.player.swimmable.any(water, false);
+        let (heard, stride) = self.tread(w, way, [actual, moved, velocity], swims)?;
         let velocity = self.slowed(velocity, &w.held(way.support, moved)?, self.gliding);
-        let entered = !water && after_fluid.water > 0.0;
         Ok(Kinetics {
             velocity,
             physical_ground: after.support.is_some(),
             settled: false,
             bounced,
-            water: after_fluid.water > 0.0,
+            water,
             lava: false,
             reset_fall: false,
             slow_fall: false,
@@ -618,9 +617,9 @@ impl Player {
             honey: None,
             bubbles: Vec::new(),
             heard,
-            splash: self.splash(entered, velocity),
-            // What leaves water still touches it until its tick.
-            wet: water || entered,
+            // It knows of water it comes into or leaves at its tick.
+            splash: None,
+            wet: self.motion.wet,
             // The client's word on the ground is the player's.
             stride: Stride {
                 ground: flags & 1 != 0,
@@ -793,7 +792,8 @@ impl Player {
         let way = [step.requested, actual, moved];
         let way = self.grounded(w, held, way, &moved_body, after.support)?;
         let water = depths.water > 0.0;
-        let (heard, stride) = self.tread(w, way, [actual, moved, resolved], water)?;
+        let swims = w.facts.player.swimmable.any(water, depths.lava > 0.0);
+        let (heard, stride) = self.tread(w, way, [actual, moved, resolved], swims)?;
         let resolved = self.slowed(resolved, &w.held(way.support, moved)?, gliding);
         let horizontal = (step.requested[0] - actual[0]).abs() >= EPSILON
             || (step.requested[2] - actual[2]).abs() >= EPSILON;
@@ -917,7 +917,7 @@ impl Player {
             bubbles: self.bubbles(w, &drifts),
             heard,
             splash: self.splash(water, self.boosted()),
-            wet: water,
+            wet: Some(water),
             stride,
             stood,
         })

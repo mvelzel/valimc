@@ -734,6 +734,9 @@ defmodule Valimc.Entity.Body do
     if Tags.flag?(kept, "Glowing"), do: Bitwise.bor(flags, 0x40), else: flags
   end
 
+  @doc "`Entity.isSilent`."
+  def silent?(%{preserved: kept}), do: Valimc.Entity.Tags.flag?(kept, "Silent")
+
   @doc "`events` without the sounds a silent `body` does not make (`Entity.playSound`)."
   def heard(events, %{preserved: kept}) when events == [] or kept == nil, do: events
 

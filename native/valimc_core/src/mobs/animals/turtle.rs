@@ -281,11 +281,7 @@ impl Species for Turtle {
             let [x, y, z] = t.block();
             if self.on_sand(t.level, [x, y, z]) {
                 let below = t.level.block([x, y - 1, z]).map_or(0, i32::from);
-                t.effect(Effect::LevelEvent {
-                    cell: [x, y, z],
-                    kind: 2001,
-                    data: below,
-                });
+                t.broke([x, y, z], below);
             }
         }
     }

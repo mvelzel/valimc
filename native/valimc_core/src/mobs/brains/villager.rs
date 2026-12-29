@@ -3616,6 +3616,11 @@ impl Family for Villager {
 }
 
 impl Kind for Villager {
+    /// `AbstractVillager.canShearEquipment`.
+    fn shearable(&self, _body: &Body) -> bool {
+        false
+    }
+
     fn module(&self) -> &'static str {
         "Valimc.AI.Mobs.Villager"
     }

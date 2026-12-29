@@ -451,6 +451,8 @@ pub struct Riding {
 /// where its last tick left it and its moves since.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Driven {
+    /// Whether that player last pressed forward and not back.
+    pub forward: bool,
     pub first: [f64; 3],
     pub moves: Vec<crate::physics::mob::Drive>,
 }

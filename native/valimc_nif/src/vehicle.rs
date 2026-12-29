@@ -452,6 +452,7 @@ struct MoveT {
     yaw: f64,
     pitch: f64,
     on_ground: bool,
+    forward: bool,
 }
 
 /// `handleMoveVehicle` of mob `id` by `player`, who drives it: `{:ok,
@@ -502,10 +503,12 @@ fn mob_section_drive<'a>(
     let stuck = mob.body.mob.motion.stuck_multiplier;
     let driven = mob.body.mob.riding.driven.get_or_insert_with(|| {
         Box::new(DrivenMob {
+            forward: false,
             first: from,
             moves: Vec::new(),
         })
     });
+    driven.forward = to.forward;
     let v = Driven {
         position: from,
         width,

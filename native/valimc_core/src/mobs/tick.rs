@@ -1031,8 +1031,14 @@ fn ore(rules: &Rules, t: &Ticked, out: &mut Turned) {
 }
 
 /// `BrittleIceBlock.stepOn` of a mob that may crack it, while mobs may grief.
-fn brittle(rules: &Rules, ty: Type, t: &Ticked, griefing: bool, out: &mut Turned) {
-    if let Some((cell, state)) = t.on_block
+fn brittle(
+    rules: &Rules,
+    ty: Type,
+    trod: Option<([i32; 3], u16)>,
+    griefing: bool,
+    out: &mut Turned,
+) {
+    if let Some((cell, state)) = trod
         && griefing
         && rules.facts.blocks.is(state, "brittle_ice")
         && !rules.facts.entity_tag(ty.id, "does_not_break_brittle_ice")
@@ -1628,6 +1634,7 @@ fn drive(tw: &TurnWorld, mob: &mut NativeMob) {
         riding.driven = None;
     } else if riding.driven.is_none() {
         riding.driven = Some(Box::new(super::model::Driven {
+            forward: false,
             first: mob.position,
             moves: Vec::new(),
         }));
@@ -1868,7 +1875,12 @@ impl Tick {
         trample(rules, ty, mob, &t, ai.level, &mut ground);
         eggs(rules, mob, &t, tw.mob_griefing, ai.level, &mut ground);
         ore(rules, &t, &mut ground);
-        brittle(rules, ty, &t, tw.mob_griefing, &mut ground);
+        // A shulker on the ground never moves, but steps on it all the same.
+        let trod = match super::monsters::shulker::floor(mob) {
+            Some(cell) => ai.level.block(cell).map(|state| (cell, state)),
+            None => t.on_block,
+        };
+        brittle(rules, ty, trod, tw.mob_griefing, &mut ground);
         honey(rules, ty, &t, ai.level, &mut ground);
         if t.bounced {
             bounce(rules, &t, &mut ground);

@@ -39,6 +39,7 @@ struct HookT {
     lure: i32,
     hooked: Option<i32>,
     deflected: Option<i32>,
+    shared: u64,
     random: u64,
 }
 
@@ -63,7 +64,7 @@ type Request<'a> = (
     Vec<TargetT>,
     Vec<i32>,
     Option<BoundsT>,
-    (u16, u16, bool),
+    (u16, bool),
 );
 type BoundsT = (f64, f64, f64, f64);
 
@@ -99,6 +100,7 @@ fn hook(h: &HookT) -> NifResult<Hook> {
         lure: h.lure,
         hooked: h.hooked,
         deflected: h.deflected,
+        shared: h.shared,
         random: h.random,
     })
 }
@@ -131,6 +133,7 @@ fn hook_t(h: &Hook) -> HookT {
         lure: h.lure,
         hooked: h.hooked,
         deflected: h.deflected,
+        shared: h.shared,
         random: h.random,
     }
 }
@@ -192,7 +195,7 @@ fn physics_hooks_dirty<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term
 }
 
 fn run<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
-    let (view_term, given, targets, deflecting, border, (lily_pad, water, fast_lava)) = request;
+    let (view_term, given, targets, deflecting, border, (lily_pad, fast_lava)) = request;
     let facts = facts()?;
     let hooks = given
         .iter()
@@ -213,7 +216,6 @@ fn run<'a>(env: Env<'a>, request: Request<'a>) -> NifResult<Term<'a>> {
         facts,
         border: border.as_ref(),
         lily_pad,
-        water,
         fast_lava,
     };
     let targets: Vec<(i32, Vec3, BoxT)> = targets;

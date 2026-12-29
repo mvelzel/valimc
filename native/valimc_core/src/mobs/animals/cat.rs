@@ -150,7 +150,13 @@ impl Cat {
                 Some(dye) => {
                     body.data.set("collar", Value::Int(dye));
                     body.mob.persistent = true;
-                    tamable::done(Hand::Use(1), Vec::new())
+                    let heard = InteractEvent::Sound {
+                        sound: facts.sounds.id(super::sheep::DYE_SOUND).unwrap_or(0),
+                        source: "player",
+                        volume: 1.0,
+                        pitch: 1.0,
+                    };
+                    tamable::done(Hand::Use(1), vec![heard])
                 }
                 None => Outcome::Pass,
             };

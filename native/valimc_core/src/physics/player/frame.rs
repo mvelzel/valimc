@@ -9,7 +9,6 @@ use super::pose::{self, Dimensions, Fitted, Intent};
 use super::rules;
 use super::{Fault, Mode, Motion, Player, World};
 use crate::physics::aabb::Aabb;
-use crate::physics::facts::WATER;
 use crate::physics::fluid;
 use crate::physics::source::AirWhereUnreadable;
 use crate::physics::sweep;
@@ -63,29 +62,30 @@ impl Player {
         if !self.sprint || self.flying || self.spectator() {
             return Ok(false);
         }
+        let swimmable = w.facts.player.swimmable;
         if self.motion.swimming {
             let g = pose::geometry(catalog, pose_id, position)?;
             let depths = w.depths(&g.body)?;
             return Ok(rules::swimming_next(
                 true,
                 self.sprint,
-                depths.water > 0.0,
+                swimmable.any(depths.water > 0.0, depths.lava > 0.0),
                 false,
                 false,
                 false,
             ));
         }
         let feet = position.map(|v| v.floor() as i32);
-        if w.facts.fluid(w.state(feet)?).kind != WATER {
+        if !swimmable.holds(w.facts.fluid(w.state(feet)?)) {
             return Ok(false);
         }
         let g = pose::geometry(catalog, pose_id, position)?;
-        let (water, _) = w.eyes(&g.body, g.eye)?;
+        let (water, lava) = w.eyes(&g.body, g.eye)?;
         Ok(rules::swimming_next(
             false,
             self.sprint,
             true,
-            water,
+            swimmable.any(water, lava),
             true,
             false,
         ))

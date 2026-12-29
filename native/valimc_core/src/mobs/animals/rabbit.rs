@@ -576,6 +576,11 @@ impl Goal for RaidGarden {
             };
             if raid.can_raid && carrot {
                 t.effect(Effect::RaidCarrot(crop));
+                // The youngest goes quietly.
+                let state = t.level.block(crop).unwrap_or(0);
+                if t.level.facts.blocks.default_state("carrots") != Some(state) {
+                    t.broke(crop, i32::from(state));
+                }
                 t.mob.body.data.set("more_carrots", Value::Int(40));
             }
             self.put_raid(Raid {

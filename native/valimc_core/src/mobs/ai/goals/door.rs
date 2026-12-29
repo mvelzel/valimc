@@ -329,11 +329,7 @@ impl Goal for BreakDoor {
                 data: 0,
             });
             // `Block.getId` of what is there after the removal: air.
-            t.effect(Effect::LevelEvent {
-                cell: door,
-                kind: 2001,
-                data: 0,
-            });
+            t.broke(door, 0);
         }
     }
 

@@ -602,8 +602,6 @@ defmodule Valimc.Physics.Kernel do
     ])
   end
 
-  @water Valimc.Data.Blocks.default_state("water")
-
   @doc """
   One tick of each fishing hook (VMC-034q, `valimc_core::physics::hook`):
   `hooks` are `{hook, around}`, what a hook keeps
@@ -628,8 +626,7 @@ defmodule Valimc.Physics.Kernel do
       end)
 
     Native.dispatch(:physics_hooks, cells + length(hooks) * length(targets), [
-      {native(view, region), hooks, targets, deflecting, bounds(border),
-       {@lily_pad, @water, fast_lava}}
+      {native(view, region), hooks, targets, deflecting, bounds(border), {@lily_pad, fast_lava}}
     ])
   end
 

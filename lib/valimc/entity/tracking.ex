@@ -702,7 +702,12 @@ defmodule Valimc.Entity.Tracking do
     |> led(view)
     |> boss_bar(view)
     |> multipart(view)
+    |> quiet(view)
   end
+
+  # One no parrot on a shoulder imitates (`Entity.isSilent`).
+  defp quiet(fields, %{body: body}),
+    do: if(Valimc.Entity.Body.silent?(body), do: Map.put(fields, :silent, true), else: fields)
 
   # The map in an item frame, which who sees the frame gets (VMC-051d3).
   defp framed(fields, %{type: type, body: body})

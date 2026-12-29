@@ -607,8 +607,26 @@ impl<'t, 'w> Turn<'t, 'w> {
 
     // ## What leaves it
 
+    /// A level event that is a mob's own sound (all but the blows on a door)
+    /// a silent one does not make.
     pub fn effect(&mut self, effect: Effect) {
+        let own = |kind| (1000..1100).contains(&kind) && kind != 1019;
+        if matches!(effect, Effect::LevelEvent { kind, .. } if own(kind)) && self.mob.body.silent()
+        {
+            return;
+        }
         self.effects.push(effect);
+    }
+
+    /// `LevelEvent.playParticlesAndSoundDestroyBlock`: only the particles of
+    /// one that is silent.
+    pub fn broke(&mut self, cell: [i32; 3], state: i32) {
+        let kind = if self.mob.body.silent() { 2014 } else { 2001 };
+        self.effect(Effect::LevelEvent {
+            cell,
+            kind,
+            data: state,
+        });
     }
 
     /// A sound's seed (`:crypto.strong_rand_bytes` in the Elixir: no

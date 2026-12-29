@@ -185,6 +185,8 @@ defmodule Valimc.Net.Connection do
        environment_effects: %{},
        fire_damage_due: false,
        fire_contacts_active: false,
+       # Ticks until it is heard going out again (`extinguishSoundCooldown`).
+       fire_quiet: 0,
        armor_view: nil,
        entity_replication: Observer.new(),
        entity_sight: %Valimc.Session.EntitySight{},

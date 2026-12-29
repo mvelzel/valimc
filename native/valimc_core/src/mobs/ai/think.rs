@@ -303,6 +303,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         rider: body.mob.riding.passengers.first().map(|p| p.uuid),
         movement: movement(body),
         driven: driven(body),
+        silent: body.silent(),
         extra: Extra {
             invulnerable,
             data: (kind.is_some_and(|k| k.sensed_data()) || brain.is_some())

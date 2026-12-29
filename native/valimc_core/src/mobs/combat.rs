@@ -1295,7 +1295,10 @@ pub fn hurt_body(
     } else if outcome.died {
         events.push(Event::Entity(3));
     } else if outcome.full {
-        if let Some(sound) = sound(rules, ty, family, body, &uuid, &sounds, SoundKind::Hurt) {
+        if rules.living.is(source, tag::NO_HURT_SOUND) {
+            quiet(rules, ty, family, body);
+        } else if let Some(sound) = sound(rules, ty, family, body, &uuid, &sounds, SoundKind::Hurt)
+        {
             events.push(sound);
         }
         pricked(rules, source, &mut events);
@@ -1621,8 +1624,19 @@ fn sounds(rules: &Rules, ty: Type, family: &dyn Family, body: &Body) -> Sounds {
     }
 }
 
-/// `sound/4`: the mob's voice from its random (a hurt also restarts its
-/// ambient timer), drawn whether or not it has the sound.
+/// `Mob.resetAmbientSoundTime`: a hurt mob is a while without an ambient sound.
+fn quiet(rules: &Rules, ty: Type, family: &dyn Family, body: &mut Body) {
+    let interval = rules.facts.ai.mob(ty.id).map(|m| m.ambient_interval);
+    if let Some(interval) = interval.or_else(|| family.ambient_interval()) {
+        let interval = family.ambient_wait(body, interval);
+        if let Some(mind) = body.mob.ai.as_mut() {
+            rules.mind.hurt_sound(mind, interval);
+        }
+    }
+}
+
+/// `makeSound` of its hurt or death: its voice from its random where it has
+/// the sound (a hurt also restarts its ambient timer).
 fn sound(
     rules: &Rules,
     ty: Type,
@@ -1632,6 +1646,14 @@ fn sound(
     sounds: &Sounds,
     which: SoundKind,
 ) -> Option<Event> {
+    if which == SoundKind::Hurt {
+        quiet(rules, ty, family, body);
+    }
+    let sound = match which {
+        SoundKind::Hurt => sounds.hurt.clone(),
+        SoundKind::Death => sounds.death.clone(),
+    }
+    .filter(|sound| *sound != SoundRef::Id(-1))?;
     let base = family.voice(body);
     let scale = family.voice_scale(body);
     let pitch = if family.even_voice() {
@@ -1639,19 +1661,6 @@ fn sound(
     } else {
         random(&mut body.mob, uuid).voice_pitch(base) * scale
     };
-    if which == SoundKind::Hurt {
-        let interval = rules.facts.ai.mob(ty.id).map(|m| m.ambient_interval);
-        if let Some(interval) = interval.or_else(|| family.ambient_interval()) {
-            let interval = family.ambient_wait(body, interval);
-            if let Some(mind) = body.mob.ai.as_mut() {
-                rules.mind.hurt_sound(mind, interval);
-            }
-        }
-    }
-    let sound = match which {
-        SoundKind::Hurt => sounds.hurt.clone(),
-        SoundKind::Death => sounds.death.clone(),
-    }?;
     Some(Event::Sound {
         sound,
         source: sounds.source,

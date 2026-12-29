@@ -401,13 +401,13 @@ defmodule Valimc.Data.BlockFacts do
 
   @doc "Installs the table of other `tags`, in force from `Valimc.World.TagSwap.commit/2` on."
   def install!(tags) do
-    case Native.block_facts_init(native_columns(__tagged__(:followed, tags))) do
+    case tags |> native_columns(__tagged__(:followed, tags)) |> Native.block_facts_init() do
       :ok -> :ok
       other -> raise "block fact installation failed: #{inspect(other)}"
     end
   end
 
-  defp native_columns(followed) do
+  defp native_columns(tags, followed) do
     states = 0..(@count - 1)
     {flag_states, flags} = followed.flags
     {motion_states, motion} = followed.motion
@@ -470,6 +470,7 @@ defmodule Valimc.Data.BlockFacts do
           explosion_states: @explosion_states,
           explosions: for(r <- Tuple.to_list(@explosions), do: if(r, do: r * 1.0, else: -1.0)),
           poses: Valimc.Data.PlayerPose.native_dimensions(),
+          swimmable: Valimc.Data.Tags.ids(tags, "fluid", "swimmable"),
           piston_heads: piston_heads(),
           piston_bases: piston_bases()
         })

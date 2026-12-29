@@ -10,8 +10,8 @@ use valimc_core::map::MapColours;
 use valimc_core::physics::Aabb;
 use valimc_core::physics::VoxelShape;
 use valimc_core::physics::facts::{
-    self as physics, Boundary, Climb, Fluid, Hazard, Inside, InsideKind, InsideShape, Motion,
-    PlayerFacts,
+    self as physics, Boundary, Climb, Fluid, FluidSet, Hazard, Inside, InsideKind, InsideShape,
+    Motion, PlayerFacts,
 };
 use valimc_core::physics::player::pose::Dimensions;
 use valimc_core::physics::table::Entry;
@@ -74,6 +74,7 @@ struct Physics<'a> {
     explosion_states: Binary<'a>,
     explosions: Vec<f64>,
     poses: Vec<(f64, f64, f64)>,
+    swimmable: Vec<i32>,
     piston_heads: Binary<'a>,
     piston_bases: Vec<(u16, u16, bool, u8)>,
 }
@@ -178,6 +179,7 @@ fn player_facts(p: &Physics, count: usize) -> Option<PlayerFacts> {
             .iter()
             .map(|&(width, height, eye)| Dimensions { width, height, eye })
             .collect(),
+        swimmable: FluidSet::new(&p.swimmable),
     };
     (fits(&facts.climb_states, facts.climbs.len())
         && fits(&facts.inside_states, facts.insides.len())

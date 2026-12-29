@@ -525,15 +525,13 @@ impl Parts {
         let Some((to, event)) = due else {
             return Vec::new();
         };
-        let [x, y, z] = mob.position;
-        vec![
-            Effect::Convert(to),
-            Effect::LevelEvent {
-                cell: [floor(x), floor(y), floor(z)],
-                kind: event,
-                data: 0,
-            },
-        ]
+        let cell = mob.position.map(floor);
+        let heard = (!mob.body.silent()).then_some(Effect::LevelEvent {
+            cell,
+            kind: event,
+            data: 0,
+        });
+        std::iter::once(Effect::Convert(to)).chain(heard).collect()
     }
 
     /// `wantsToPickUp`.

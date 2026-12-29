@@ -181,6 +181,49 @@ defmodule Valimc.MobRiderConnectionTest do
     assert off.y == 64.0
   end
 
+  # The sounds sent before the answer to a ping, as holder ids.
+  defp heard(client, ids \\ []) do
+    {id, body, client} = Client.read(client)
+    name = Valimc.Protocol.Data.name(:play, :clientbound, id)
+    client = Client.auto_reply(client, :play, name, body)
+
+    case name do
+      "pong_response" -> {ids, client}
+      "sound" -> heard(client, [body |> Wire.take_varint() |> elem(0) | ids])
+      _ -> heard(client, ids)
+    end
+  end
+
+  # `AbstractHorse.tickRidden` (26.4.1): a horse gallops from its sixth step on
+  # while its rider rides it forward, and starts over once they do not.
+  test "a horse gallops only while its rider rides it forward", ctx do
+    {client, pid} = TestPlayer.login(ctx)
+    {hx, hz} = {ctx.pose.x - 6.0, ctx.pose.z}
+    tame = %{"Tame" => {:byte, 1}, "equipment" => saddle()}
+    client = mount(client, pid, horse(ctx, "minecraft:horse", {hx, 64.0, hz}, tame))
+
+    gallop =
+      Valimc.Data.BuiltinRegistries.id("minecraft:sound_event", "minecraft:entity.horse.gallop")
+
+    galloped? = fn client, input ->
+      Client.send_packet(client, :play, "player_input", <<input>>)
+
+      for i <- Enum.concat(1..16, 15..0//-1), n <- 0..1 do
+        Process.sleep(10)
+        drive(client, {hx + (i - n / 2) * 0.5, 64.0, hz})
+      end
+
+      Process.sleep(150)
+      {ids, client} = heard(Client.send_packet(client, :play, "ping_request", <<9::64>>))
+      {(gallop + 1) in ids, length(ids), client}
+    end
+
+    assert {false, steps, client} = galloped?.(client, 0)
+    assert steps > 6
+    assert {true, _, client} = galloped?.(client, 1)
+    Client.close(client)
+  end
+
   test "a wild horse throws its rider off, and is tamed by its temper", ctx do
     {client, pid} = TestPlayer.login(ctx)
     at = {ctx.pose.x - 4.0, 64.0, ctx.pose.z}

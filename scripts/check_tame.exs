@@ -154,8 +154,14 @@ for {row, n} <- Enum.with_index(rows["hands"]) do
            {infinite, row["sneaking"], 0.0, true},
            []
          ) do
-      {:ok, {{:done, hand, swing, events, nil, drops, nil, _, false, false}, _, _}} ->
-        {true, hand, swing, events ++ slain.(section, events), drops}
+      {:ok, {{:done, hand, swing, events, others, drops, nil, _, false, false}, _, _}} ->
+        # What the player's own client plays, its hand's sound to the others.
+        heard =
+          if others,
+            do: [{:sound, elem(others, 0), nil, elem(others, 2), elem(others, 3)}],
+            else: []
+
+        {true, hand, swing, heard ++ events ++ slain.(section, events), drops}
 
       {:ok, {outcome, _, _}} when outcome in [:pass, :refused] ->
         {false, :keep, false, [], []}

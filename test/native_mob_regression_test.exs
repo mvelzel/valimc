@@ -154,7 +154,7 @@ defmodule Valimc.NativeMobRegressionTest do
              use_item(ref, "minecraft:blue_dye")
 
     assert dyed.data.color == 11
-    assert {:pass, _} = use_item(ref, "minecraft:blue_dye")
+    assert {:consume, _} = use_item(ref, "minecraft:blue_dye")
 
     assert {:pass, _} =
              use_on(%{sheep | data: %{sheep.data | sheared: true}}, "minecraft:red_dye")
