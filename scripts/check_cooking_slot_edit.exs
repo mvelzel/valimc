@@ -31,7 +31,7 @@ kinds = {:furnace, :smoker, :blast_furnace}
 for row <- facts["cases"] do
   before = state.(row["before"])
   slots = put_elem(before.slots, row["slot"], stack.(row["replacement"]))
-  {:ok, block} = CookingBlocks.placement(elem(kinds, row["kind"]), 0.0)
+  block = CookingBlocks.default_state(elem(kinds, row["kind"]))
   {:ok, actual} = Cooking.edit_slots(before, slots, block)
   expected = state.(row["after"])
 

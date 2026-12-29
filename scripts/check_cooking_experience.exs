@@ -51,7 +51,7 @@ for row <- removals do
     |> List.to_tuple()
 
   recipes = row["recipes"]
-  {:ok, block} = Valimc.Blocks.CookingBlocks.placement(kind, 0.0)
+  block = Valimc.Blocks.CookingBlocks.default_state(kind)
   {:ok, containers, entry} = Containers.create_cooking(%Containers{}, key, position, kind)
 
   {:ok, containers, _} =

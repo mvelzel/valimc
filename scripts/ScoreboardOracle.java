@@ -68,6 +68,7 @@ public class ScoreboardOracle {
     @Override public Online getPlayerList() { return online; }
     @Override public Iterable<ServerLevel> getAllLevels() { return List.of(level); }
     @Override public RegistryAccess.Frozen registryAccess() { return REGISTRIES; }
+    @Override public net.minecraft.server.ReloadableServerRegistries.Holder reloadableRegistries() { return new net.minecraft.server.ReloadableServerRegistries.Holder(REGISTRIES); }
     @Override public ChatDecorator getChatDecorator() { return ChatDecorator.PLAIN; }
     @Override public void logChatMessage(Component message, ChatType.Bound type, String tag) {}
   }

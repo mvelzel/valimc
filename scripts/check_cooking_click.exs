@@ -57,7 +57,7 @@ kinds = {:furnace, :smoker, :blast_furnace}
     }
 
     storage = row["before"] |> Enum.map(stack) |> List.to_tuple()
-    {:ok, block} = CookingBlocks.placement(elem(kinds, row["kind"]), 0.0)
+    block = CookingBlocks.default_state(elem(kinds, row["kind"]))
     action = Map.fetch!(%{0 => :pickup, 1 => :quick_move, 2 => :swap}, row["action"])
 
     result =
