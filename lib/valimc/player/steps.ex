@@ -20,13 +20,11 @@ defmodule Valimc.Player.Steps do
   tagged(combined(tags), do: MapSet.new(block_states(tags, "combination_step_sound_blocks")))
 
   @doc """
-  The sounds of a packet's `:move` or of the server's `:tick`: what the kernel
-  `heard` of it, a step or a stroke, and the `splash` it entered water with,
-  which comes after a move and before a tick's.
+  The sounds of a packet's move or of the server's tick: the `splash` a tick
+  entered water with, then what the kernel `heard`, a step or a stroke.
   """
-  def play(state, %{heard: nil, splash: nil}, _part), do: state
-  def play(state, move, :move), do: state |> stepped(move) |> splashed(move)
-  def play(state, tick, :tick), do: state |> splashed(tick) |> stepped(tick)
+  def play(state, %{heard: nil, splash: nil}), do: state
+  def play(state, move), do: state |> splashed(move) |> stepped(move)
 
   defp stepped(state, %{heard: nil}), do: state
 

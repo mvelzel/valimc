@@ -2001,9 +2001,14 @@ checked =
                 end
             end
 
+          # What one killed is worth its owner throws as orbs, by the level's random.
+          orbs? = fn expected ->
+            Enum.any?(expected["sounds"] || [], &(&1["add"] == "minecraft:experience_orb"))
+          end
+
           # Hits between ticks, each as a player's attack (VMC-037n's one path).
-          {entries, hurt_events} =
-            Enum.reduce(c["hurts"], {entries, torn_events}, fn h, {entries, events} ->
+          {entries, hurt_events, act_drops} =
+            Enum.reduce(c["hurts"], {entries, torn_events, %{}}, fn h, {entries, events, drops} ->
               if h["tick"] == tick do
                 {id, entry} = Enum.at(entries, h["mob"])
                 p = Enum.at(players, h["player"])
@@ -2030,15 +2035,23 @@ checked =
                   aim: {{p.x, p.y + p.eye, p.z}, {p.yaw, p.pitch}, {p.x, p.y, p.z}}
                 }
 
-                {:ok, {_, made, {_, row}}} = Native.mob_section_hurt(native.ref, id, hit)
+                {:ok, {_, made, {_, left}}} = Native.mob_section_hurt(native.ref, id, hit)
+                body = NativeMobs.merge(left, entry.body)
 
-                {List.replace_at(
-                   entries,
-                   h["mob"],
-                   {id, %{entry | body: NativeMobs.merge(row, entry.body)}}
-                 ), Map.put(events, id, made)}
+                # What a cube killed leaves: orbs where it is worth something, and its block.
+                left =
+                  with "minecraft:sulfur_cube" <- body.type,
+                       [{_, death, _}] <- Native.mob_section_deaths(native.ref, [id]) do
+                    true = orbs?.(Enum.at(row, h["mob"])) == death.experience > 0
+                    Enum.map(death.equipment, &{&1, nil, nil})
+                  else
+                    _ -> []
+                  end
+
+                {List.replace_at(entries, h["mob"], {id, %{entry | body: body}}),
+                 Map.put(events, id, made), Map.put(drops, id, left)}
               else
-                {entries, events}
+                {entries, events, drops}
               end
             end)
 
@@ -2046,7 +2059,7 @@ checked =
           # it (VMC-043m6), the last three as a dispenser would.
           {entries, hurt_events, act_drops} =
             for %{"tick" => ^tick, "mob" => n} = act <- c["acts"] || [],
-                reduce: {entries, hurt_events, %{}} do
+                reduce: {entries, hurt_events, act_drops} do
               {entries, events, drops} ->
                 {id, entry} = Enum.at(entries, n)
 
@@ -2213,6 +2226,12 @@ checked =
 
           steps = courier_visits.(steps, native, &Map.get(scene, &1, air))
           world = %{world | random: env.random, items: env.items}
+
+          world =
+            case Enum.find(row, orbs?) do
+              nil -> world
+              worth -> %{world | random: worth["level_seed"]}
+            end
 
           # A piglin's barter: its table rolled with its seed and thrown, as
           # its owner throws it.
@@ -2812,7 +2831,9 @@ checked =
                 # A piglin that keeps all of an item throws none of it: an
                 # empty entity, gone the next tick, which no player sees.
                 want_adds =
-                  for s <- expected["sounds"], s["add"] != nil, s["item"] != "minecraft:air" do
+                  for s <- expected["sounds"],
+                      s["add"] not in [nil, "minecraft:experience_orb"],
+                      s["item"] != "minecraft:air" do
                     cond do
                       s["add"] in ~w(minecraft:arrow minecraft:trident minecraft:snowball minecraft:ice_ball) or
                           s["add"] == "minecraft:breeze_wind_charge" ->

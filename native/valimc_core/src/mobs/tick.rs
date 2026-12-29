@@ -1257,30 +1257,6 @@ impl TurnState {
     }
 }
 
-/// `hit` on a mob: its timers ran down as the tick began, so where its turn
-/// is still to come (`early`) the hit finds them as they were, and they run
-/// down after it.
-fn before_its_tick<T>(
-    mob: &mut NativeMob,
-    early: bool,
-    hit: impl FnOnce(&mut NativeMob) -> (T, bool),
-) -> (T, bool) {
-    use super::living::health;
-    if early {
-        health::rewind(&mut mob.body.mob.living.health);
-    }
-    let (out, hurt) = hit(mob);
-    if early {
-        let h = &mut mob.body.mob.living.health;
-        if hurt {
-            health::tick(h);
-        } else {
-            health::cool(h);
-        }
-    }
-    (out, hurt)
-}
-
 impl Tick {
     /// The tick of `order` (one entry per ticker index) at game tick
     /// `tick`. A guest's turn waits where its own section is still to tick
@@ -2109,7 +2085,7 @@ impl Tick {
                             ..combat::Hit::new(source, *amount)
                         };
                         let early = state.waits();
-                        let (events, _) = before_its_tick(&mut slot.mob, early, |mob| {
+                        let (events, _) = vitals::before_its_tick(&mut slot.mob, early, |mob| {
                             combat::hit_body(rules, mob, &hit)
                         });
                         state.out.events.extend(events);
@@ -2258,7 +2234,7 @@ impl Tick {
                     ..combat::Hit::new(contact.kind, drawn(mob, &contact.amount))
                 };
                 let early = state.waits();
-                let (events, _) = before_its_tick(&mut slot.mob, early, |mob| {
+                let (events, _) = vitals::before_its_tick(&mut slot.mob, early, |mob| {
                     combat::hit_body(tw.rules, mob, &hit)
                 });
                 state.out.events.extend(events);
@@ -2296,7 +2272,7 @@ impl Tick {
         let state = self.turns.get_mut(&id)?;
         let slot = section.get_mut(id)?;
         slot.mob.body.velocity = ticker.current[state.index].velocity;
-        let (events, _) = before_its_tick(&mut slot.mob, state.waits(), |mob| {
+        let (events, _) = vitals::before_its_tick(&mut slot.mob, state.waits(), |mob| {
             let (events, outcome) = combat::resolve(tw.rules, mob, hit);
             (events, outcome.hurt)
         });
@@ -2384,7 +2360,7 @@ impl Tick {
             let state = self.turns.get_mut(&tid).expect("turn");
             slot.mob.body.velocity = ticker.current[state.index].velocity;
             let early = state.waits();
-            let (mut events, hurt) = before_its_tick(&mut slot.mob, early, |mob| {
+            let (mut events, hurt) = vitals::before_its_tick(&mut slot.mob, early, |mob| {
                 combat::hit_body(rules, mob, &hit)
             });
             // Its weapon's and the target's post-attack effects on both (VMC-037q).

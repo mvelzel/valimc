@@ -41,6 +41,7 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::interact::{Done, Hand, InteractEvent, Interaction, Outcome};
 use crate::mobs::kinds::{Kind, KindMotion, NavSpec, Registered, Registration};
 use crate::mobs::level::{FluidKind, Query};
+use crate::mobs::living::facts::entity_tag;
 use crate::mobs::living::items;
 use crate::mobs::model::{Body, FamilyData, Slot, Travel, TravelKind};
 use crate::mobs::sensing::{Drive, Entity, Kind as RefKind, Ref, SensedItem, inflate, intersects};
@@ -128,7 +129,12 @@ impl Dolphin {
     /// `Living.Air.breathes?/1`.
     fn breathes(&self, t: &Turn) -> bool {
         let effects = &t.mob.body.mob.living.effects;
-        self.breathing.iter().any(|&id| effects.get(id).is_some())
+        let of_water = t.ctx.is_some_and(|c| {
+            c.rules
+                .living
+                .entity_is(self.type_id, entity_tag::CAN_BREATHE_UNDER_WATER)
+        });
+        of_water || self.breathing.iter().any(|&id| effects.get(id).is_some())
     }
 
     // `hurt(dryOut(), 1)`, through the one hurt path.

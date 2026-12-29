@@ -42,15 +42,41 @@ pub fn base_tick(rules: &Rules, mob: &mut NativeMob) -> Vec<Event> {
     let immune = ty.facts.fire_immune || rules.family(ty).fire_proof(&mob.body);
     let (ticks, damage) = burning::tick(mob.body.mob.living.fire_ticks, immune, lava);
     mob.body.mob.living.fire_ticks = ticks;
-    if damage > 0.0 {
-        hurt(rules, mob, &mut events, rules.living.damage.on_fire, damage);
-    }
-    if !rules.family(ty).own_air() {
-        breathe(rules, ty, mob, &mut events);
-    }
+    // Its timers run down after these, and one that dies of them begins to at once.
+    before_its_tick(mob, true, |mob| {
+        let mut hit =
+            damage > 0.0 && hurt(rules, mob, &mut events, rules.living.damage.on_fire, damage);
+        if !rules.family(ty).own_air() {
+            hit |= breathe(rules, ty, mob, &mut events);
+        }
+        ((), hit)
+    });
     tick_effects(rules, ty, mob, &mut events);
     actually_hurt(rules, ty, mob, &before);
     events
+}
+
+/// `hit` on a mob: its timers ran down as the tick began, so where its turn
+/// is still to come (`early`) the hit finds them as they were, and they run
+/// down after it.
+pub(super) fn before_its_tick<T>(
+    mob: &mut NativeMob,
+    early: bool,
+    hit: impl FnOnce(&mut NativeMob) -> (T, bool),
+) -> (T, bool) {
+    if early {
+        health::rewind(&mut mob.body.mob.living.health);
+    }
+    let (out, hurt) = hit(mob);
+    if early {
+        let h = &mut mob.body.mob.living.health;
+        if hurt {
+            health::tick(h);
+        } else {
+            health::cool(h);
+        }
+    }
+    (out, hurt)
 }
 
 fn actually_hurt(rules: &Rules, ty: Type, mob: &mut NativeMob, before: &super::model::Health) {
@@ -375,7 +401,8 @@ pub fn eyes_under(rules: &Rules, mob: &NativeMob) -> bool {
     )
 }
 
-fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>) {
+/// Its air a tick on; whether it drowns.
+fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>) -> bool {
     let l = rules.living;
     let submerged = eyes_under(rules, mob);
     let breathes = rules.family(ty).breathes(&mob.body)
@@ -402,8 +429,9 @@ fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>
     if damage > 0.0 {
         // The bubbles of one that drowns.
         events.push(Event::Entity(67));
-        hurt(rules, mob, events, l.damage.drown, damage);
+        return hurt(rules, mob, events, l.damage.drown, damage);
     }
+    false
 }
 
 /// `LivingEntity.checkFallDamage`'s dust: past the fall it takes no harm

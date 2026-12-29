@@ -268,7 +268,7 @@ defmodule Valimc.Player.Movement do
 
     next =
       %{state | player: player, pose_checked: nil}
-      |> Steps.play(result.kinetics.packet, :move)
+      |> Steps.play(result.kinetics.packet)
       |> Valimc.Player.Vitals.apply_movement_exhaustion(result.exhaustion)
       |> apply_kinetic_tick(
         result.ticked,
@@ -464,7 +464,7 @@ defmodule Valimc.Player.Movement do
       if state.simulation_due do
         Metrics.add(:player_physics_ticks)
         state = %{state | player: %{state.player | motion: ticked}}
-        {Steps.play(state, tick, :tick), [packet_bounce, tick.bounced]}
+        {Steps.play(state, tick), [packet_bounce, tick.bounced]}
       else
         {state, [packet_bounce]}
       end
