@@ -1,6 +1,6 @@
 # Compatibility
 
-Target: vanilla Java **26.3 / protocol 777**. ValiMC generates and serves real
+Target: vanilla Java **26.4.1 / protocol 779**. ValiMC generates and serves real
 vanilla worlds, and a fresh world can be survived from the first night to the
 dragon, with enchanting, brewing, trading, raids, riding, taming, maps and
 advancements on the way. This page lists

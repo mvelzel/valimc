@@ -1,0 +1,7 @@
+{
+  "manual_only": true,
+  "type": "minecraft:block_based",
+  "environment": "minecraft:default",
+  "structure": "g:near",
+  "max_ticks": 20
+}

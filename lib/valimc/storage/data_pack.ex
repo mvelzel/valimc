@@ -122,13 +122,13 @@ defmodule Valimc.Storage.DataPack do
 
   # The directories of the overlays made for this version, the lowest first.
   defp overlays(%{"overlays" => %{"entries" => entries}}) when is_list(entries) do
-    for %{"directory" => directory} = entry <- entries,
-        applies?(entry) do
-      if is_binary(directory) and directory =~ ~r/\A[-_a-zA-Z0-9.]+\z/ and
-           directory not in [".", ".."],
-         do: directory,
-         else: throw({:invalid, "bad overlay #{inspect(directory)}"})
-    end
+    # A pack with a bad name is refused, even if no overlay of that name counts here.
+    for %{"directory" => directory} <- entries,
+        not is_binary(directory) or directory in [".", ".."] or
+          not (directory =~ ~r/\A[-_a-zA-Z0-9.]+\z/),
+        do: throw({:invalid, "bad overlay #{inspect(directory)}"})
+
+    for %{"directory" => directory} = entry <- entries, applies?(entry), do: directory
   end
 
   defp overlays(_meta), do: []

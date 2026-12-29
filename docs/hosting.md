@@ -68,7 +68,7 @@ same distances, world and player workload on both servers.
 
 ### Play, administer and open diagnostics
 
-Connect Minecraft Java 26.3 to `YOUR_SERVER_IPV4:25565`. To open its console:
+Connect Minecraft Java 26.4.1 to `YOUR_SERVER_IPV4:25565`. To open its console:
 
 ```sh
 ssh -t valimc /opt/valimc/console

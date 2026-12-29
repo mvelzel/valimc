@@ -5,7 +5,7 @@ when its turn on the [roadmap](roadmap.md) comes; `python3 scripts/tickets.py`
 lists those. Acceptance gates need automated, actual-client and vanilla
 reference scenarios. In every slice:
 
-- Behaviour comes from pinned 26.3 through oracle extractors.
+- Behaviour comes from pinned 26.4.1 through oracle extractors.
 - Menus are durable transactions: a crash never loses or duplicates an item.
 - Mobs belong to the group that owns their section; effects across groups go
   through the shared transaction primitives.

@@ -1,6 +1,6 @@
 # ValiMC
 
-A Minecraft Java **26.3 / protocol 777** server written in Elixir/OTP.
+A Minecraft Java **26.4.1 / protocol 779** server written in Elixir/OTP.
 The goal is full vanilla compatibility. Today it generates vanilla worlds and
 plays survival from the first night to the Ender Dragon. No fastest-server claim
 is made.
@@ -13,7 +13,8 @@ mix deps.get
 mix run --no-halt
 ```
 
-Join `localhost:25565` with Java 26.3. The default is loopback/offline mode.
+Join `localhost:25565` with Java 26.4.1; the release
+`v0.1.0-mc26.3` is for 26.3. The default is loopback/offline mode.
 Elixir 1.20.5 and OTP 29.2.1 are pinned in `.tool-versions`. Building also needs
 Rust 1.101+ (rustup's stable toolchain): `mix deps.get && mix compile` builds the `native/` crates
 (chunk section storage) through Rustler, a build-time Hex dependency. The built-in

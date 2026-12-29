@@ -34,7 +34,8 @@ Before they play, clients can be asked two things. `enable-code-of-conduct` show
 folder `codeofconduct` beside the settings file: a `.txt` per language (`en_us.txt`), and `en_us` for
 who has no text of their own. `resource-pack` offers a pack by its address, with `resource-pack-sha1` and
 `resource-pack-prompt`; `require-resource-pack` turns away who rejects it. `bug-report-link` is a
-link in the pause screen.
+link in the pause screen. With `allowed-connection-ids`, ids apart by commas, only who joins by an
+address that names one gets in (`play.example.org?_id=friends`).
 
 ## Variables
 

@@ -3,7 +3,7 @@
 How the dedicated test client of [client testing](client-testing.md) takes input without
 touching the user's pointer. A tester needs none of this.
 
-`scripts/minecraft_client.py` runs the installed vanilla 26.3 client with a patched SDL
+`scripts/minecraft_client.py` runs the installed vanilla 26.4.1 client with a patched SDL
 library (app ID `local.valimc.minecraft-client`). The patch takes pointer positions from the
 events themselves for menus and the camera, disables cursor warps and confinement, and
 serves a socket. Minecraft's classes and the normal Launcher profiles are untouched.

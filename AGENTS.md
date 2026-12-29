@@ -1,6 +1,6 @@
 # ValiMC development
 
-Target the full vanilla Minecraft Java **26.3 / protocol 777** player experience on
+Target the full vanilla Minecraft Java **26.4.1 / protocol 779** player experience on
 Elixir/OTP, with Rust NIFs where native code measurably wins. The server
 generates real vanilla worlds and plays survival to the dragon, with
 enchanting, brewing, trading and raids; the [roadmap](docs/roadmap.md) says
@@ -19,7 +19,7 @@ Evidence (counts, seeds, runs) belongs in the ticket, never in the roadmap.
 ## Correctness and sources
 
 - Compatibility means vanilla gameplay and unmodified-client interoperability,
-  not matching upstream internals. Pinned Mojang 26.3 behavior is the reference.
+  not matching upstream internals. Pinned Mojang 26.4.1 behavior is the reference.
   Paper, Pumpkin, SteelMC and others are inspirations, not contracts.
 - Prefer generated data (Mojang data reports, the oracle extractors) over
   hand-written tables. One generated fact source per concept.

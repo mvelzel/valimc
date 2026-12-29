@@ -112,6 +112,8 @@ function t:macro {v:true,r:4s}
 function t:macro {v:12345678901L,r:4L}
 function t:macro {v:0.12345678901234565d,r:1.0d}
 function t:macro {v:0.0000000000000025d,r:1}
+function t:macro_context {v:1}
+function t:macro_context {v:"x"}
 function t:macro {v:1,r:1.5d}
 function t:macro {v:1,r:"x"}
 function t:macro {v:1,r:"1 1"}

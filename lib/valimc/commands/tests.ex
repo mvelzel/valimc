@@ -197,7 +197,15 @@ defmodule Valimc.Commands.Tests do
     retry =
       {Map.get(how, "numberOfTimes", 1), Map.get(how, "untilFailed", how["numberOfTimes"] == nil)}
 
-    infos = infos(source, wanted, retry, Map.get(how, "rotationSteps", 0))
+    # Those only run by hand run if there is no other.
+    infos =
+      case Enum.split_with(
+             infos(source, wanted, retry, Map.get(how, "rotationSteps", 0)),
+             & &1.test.manual_only
+           ) do
+        {manual, []} -> manual
+        {_, others} -> others
+      end
 
     if infos == [] do
       Feedback.success(source, Text.translatable("commands.test.no_tests"), false)
@@ -213,9 +221,6 @@ defmodule Valimc.Commands.Tests do
 
   # Those that stand somewhere, then those that are to be placed.
   defp infos(source, {tests, places}, retry, turn) do
-    if tests != [] and turn not in 0..3,
-      do: Error.refuse!("rotationSteps must be a value from 0-3. Got value #{turn}")
-
     Enum.flat_map(places, &standing(source, &1, retry)) ++
       for id <- tests,
           test = GameTests.get(id),

@@ -1,6 +1,6 @@
 # Current work
 
-Target: full vanilla Java 26.3 player experience (protocol 777) on Elixir 1.20.5 /
+Target: full vanilla Java 26.4.1 player experience (protocol 779) on Elixir 1.20.5 /
 OTP 29.2.1, with Rust NIFs where native code measurably wins. This page holds the
 goal and the order of work. A ticket's status is only in the ticket:
 `python3 scripts/tickets.py` lists the open ones. The [backlog](backlog.md) lists
@@ -61,7 +61,7 @@ A read of the code, the tests, the docs and the measurements after M4. In order:
 
 ## M5 — A full world (complete)
 
-Every mob of 26.3 lives; players ride, tame, sail and glide; fire, lightning and snow
+Every mob lives; players ride, tame, sail and glide; fire, lightning and snow
 change the world; signs, books, maps, banners, statistics and advancements work; the
 wither and the warden fight; and an operator has the commands, functions, backups and
 import and export to run it. The slices and the gate are in
