@@ -16,6 +16,7 @@ stays here comes after it.
 | ID | Slice | Acceptance gate |
 |---|---|---|
 | VMC-058 | Supervised Elixir extension API | Versioned contracts, explicit authorized mutations, bounded callbacks and isolation |
+| VMC-111 | Bedrock players beside Java players ([research](bedrock.md)) | An unmodified Bedrock client plays survival with a Java client in one world; a Java-only server is no slower |
 
 ## Milestone gates and concurrency constraints
 
@@ -30,4 +31,4 @@ No deadline or fastest-server claim is attached to this backlog. Optimize measur
 bottlenecks with compact owner-local state, immutable binary sharing, ETS
 observations, batched replication, bounded pure jobs and I/O workers. Introduce
 native acceleration or clustering only with profiling and a defined failure/
-consistency model. Bedrock and Java plugin compatibility are separate future scopes.
+consistency model. Java plugin compatibility is a separate future scope.
