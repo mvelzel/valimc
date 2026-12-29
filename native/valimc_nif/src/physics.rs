@@ -715,6 +715,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
             m.set_inputs.1.map(|v| v as f32),
             m.set_inputs.2.map(|v| v as f32),
         ],
+        turned: false,
         pre_move: m.pre_move.map(|(yaw, speed)| [yaw as f32, speed as f32]),
         step_gap: m.step_gap.map(|g| g as f32),
         stepped: None,

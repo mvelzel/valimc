@@ -128,6 +128,12 @@ defmodule Valimc.Commands.EntityData do
     end
   end
 
+  @doc "Turns an entity that is at `{x, y, z}`; a mob keeps that look for its next tick."
+  def turn(entity, {x, _, z}, rotation) do
+    Grid.section(entity.dimension, Grid.chunk_key(x, z))
+    |> owned(&Region.move_entity(&1, entity.uuid, nil, rotation))
+  end
+
   defp arrived(_entity, _to, 0), do: :ok
 
   defp arrived(entity, to, tries) do

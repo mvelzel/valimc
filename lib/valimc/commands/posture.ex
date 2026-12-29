@@ -20,8 +20,7 @@ defmodule Valimc.Commands.Posture do
 
     done =
       if body?(target) do
-        {yaw, pitch} = turned.rotation
-        EntityData.owned(target.section, &Region.move_entity(&1, target.uuid, nil, {yaw, pitch}))
+        EntityData.turn(target, {target.x, target.y, target.z}, turned.rotation)
       else
         Remote.run!(target, {:rotate, turned})
       end

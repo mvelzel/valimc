@@ -271,6 +271,7 @@ pub const KNOWN_ATOMS: &[&str] = &[
     "travel",
     "treasure",
     "true",
+    "turned",
     "type",
     "unhappy",
     "up",

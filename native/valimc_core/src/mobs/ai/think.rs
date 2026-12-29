@@ -38,7 +38,7 @@ use crate::mobs::kinds::{self, Kind, Registry};
 use crate::mobs::level::Level;
 use crate::mobs::living::body as living_body;
 use crate::mobs::living::mob::{self as living_mob, Type};
-use crate::mobs::model::{Control, Mind, NativeMob, Slot};
+use crate::mobs::model::{Control, Mind, MotionSet, NativeMob, Slot};
 use crate::mobs::patch;
 use crate::mobs::random::LegacyRandom;
 use crate::mobs::sensing::{
@@ -1187,6 +1187,7 @@ fn idle_step(kind: &dyn Kind, t: &mut Turn) {
 fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     t.mind.no_action += 1;
     t.mind.sight.clear();
+    let commanded = t.mob.body.mob.motion.set == Some(MotionSet::Turned);
     let tick = t.mind.tick;
     if (tick + t.id as i64) % 2 != 0 && tick > 1 {
         selector::tick_running(t, Which::Targets, false);
@@ -1218,7 +1219,7 @@ fn ai_step(_ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     } else {
         kind.move_control(t);
         strafe(t);
-        if t.hooks.looks(t.type_id) {
+        if !commanded && t.hooks.looks(t.type_id) {
             look::tick(t);
         }
     }
@@ -1235,7 +1236,7 @@ fn immobile(t: &mut Turn) {
     let motion = &mut t.mob.body.mob.motion;
     motion.strafe = 0.0;
     motion.forward = 0.0;
-    motion.set = Some(crate::mobs::model::MotionSet::Hold);
+    motion.set = Some(MotionSet::Hold);
 }
 
 /// Where a goal's own move (`MobMotion.pre_move`) takes the mob, if one set it.

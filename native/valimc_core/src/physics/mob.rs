@@ -167,6 +167,8 @@ pub struct Mob {
     /// The inputs a move control of its own sets with `Control::Set`
     /// (`xxa`, `yya`, `zza`; none: `setSpeed` sets `zza` alone).
     pub set_inputs: [Option<f32>; 3],
+    /// A command turned it: its move control does not (`isLookControlActive`).
+    pub turned: bool,
     /// A goal moves it once before its travel (`BreathAirGoal.tick`:
     /// `moveRelative(0.02, input)` at the yaw it had then, and a move).
     pub pre_move: Option<[f32; 2]>,
@@ -787,7 +789,9 @@ pub fn control(mob: &mut Mob, block: Option<(f64, u64)>, in_liquid: bool) -> boo
             }
             // `180.0F / (float)Math.PI`, folded by javac into one double.
             let wanted = (atan2(zd, xd) * 57.2957763671875) as f32 - 90.0;
-            mob.yaw = rotlerp(mob.yaw, wanted, 90.0);
+            if !mob.turned {
+                mob.yaw = rotlerp(mob.yaw, wanted, 90.0);
+            }
             mob.speed = (speed * attribute) as f32;
             mob.forward = mob.speed;
             let width = mob.size.width as f32;
@@ -2459,6 +2463,7 @@ impl Default for Mob {
             hop: None,
             up: 0.0,
             set_inputs: [None; 3],
+            turned: false,
             pre_move: None,
             step_gap: None,
             stepped: None,

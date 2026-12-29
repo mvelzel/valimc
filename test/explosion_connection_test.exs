@@ -17,11 +17,42 @@ defmodule Valimc.ExplosionConnectionTest do
   end
 
   test "the player is hurt and pushed, and sees the explosion", ctx do
+    {client, pid} = blast(ctx, :survival, false)
+    {body, {kx, _ky, kz}, _client} = Client.await_blast(client, 2_000)
+    <<x::float-64, _y::float-64, z::float-64, radius::float-32, _::binary>> = body
+
+    assert {x, z, radius} == {ctx.pose.x + 6.0, ctx.pose.z, 4.0}
+    # Pushed away from the TNT, toward -x.
+    assert kx < 0.0 and abs(kz) < 1.0e-3
+
+    Valimc.TestWait.until(fn -> living(pid).health.value < 20.0 end)
+    assert living(pid).health.value > 0.0
+  end
+
+  # `Player.isPushedByExplosions`.
+  test "a blast pushes no one flying in creative", ctx do
+    {client, _pid} = blast(ctx, :creative, true)
+    refute "add_entity_motion" in until_blast(client, [])
+  end
+
+  test "a blast pushes one who stands in creative", ctx do
+    {client, _pid} = blast(ctx, :creative, false)
+    assert "add_entity_motion" in until_blast(client, [])
+  end
+
+  # What its client gets up to the explosion, which its push comes before.
+  defp until_blast(client, seen) do
+    {id, _body, client} = Client.read(client)
+    name = Valimc.Protocol.Data.name(:play, :clientbound, id)
+    if name == "explode", do: seen, else: until_blast(client, [name | seen])
+  end
+
+  defp blast(ctx, mode, flying) do
     player =
       Map.merge(ctx.pose, %{
         living: %Valimc.Living{health: %Valimc.Living.Health{value: 20.0}},
-        game_mode: Valimc.Player.GameMode.new(:survival),
-        abilities: Valimc.Player.Abilities.for_mode(:survival),
+        game_mode: Valimc.Player.GameMode.new(mode),
+        abilities: %{Valimc.Player.Abilities.for_mode(mode) | flying: flying},
         motion: %Valimc.Player.Motion{},
         last_death: nil,
         food: %Valimc.Player.Food{level: 20, saturation: 5.0}
@@ -34,15 +65,6 @@ defmodule Valimc.ExplosionConnectionTest do
     tnt = %{Body.primed_tnt(3) | velocity: {0.0, 0.0, 0.0}}
     at = {ctx.pose.x + 6.0, ctx.pose.y, ctx.pose.z}
     :ok = Valimc.World.Region.drop_items(owner, [Store.body_record(tnt, <<5::128>>, at)])
-
-    {body, {kx, _ky, kz}, _client} = Client.await_blast(client, 2_000)
-    <<x::float-64, _y::float-64, z::float-64, radius::float-32, _::binary>> = body
-
-    assert {x, z, radius} == {ctx.pose.x + 6.0, ctx.pose.z, 4.0}
-    # Pushed away from the TNT, toward -x.
-    assert kx < 0.0 and abs(kz) < 1.0e-3
-
-    Valimc.TestWait.until(fn -> living(pid).health.value < 20.0 end)
-    assert living(pid).health.value > 0.0
+    {client, pid}
   end
 end

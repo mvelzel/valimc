@@ -29,7 +29,7 @@ use valimc_core::mobs::combat::{self, AiMind, Attacker, Event, Hit, Rules, Sound
 use valimc_core::mobs::kinds::gear;
 use valimc_core::mobs::living::mob::{self as living_mob, Type};
 use valimc_core::mobs::living::{body as living_body, effects, health};
-use valimc_core::mobs::model::{NativeMob, Rung, Slot as EquipSlot};
+use valimc_core::mobs::model::{MotionSet, NativeMob, Rung, Slot as EquipSlot};
 use valimc_core::mobs::record::{self, RecordError, RecordFacts};
 use valimc_core::mobs::section::{MobSection, Slot, Written};
 use valimc_core::mobs::sensing::{Kind as RefKind, Ref};
@@ -49,7 +49,7 @@ mod atoms {
         busy, native, fixed, done, dying, ignored,
         add, heal, ignite, extinguish, witnessed, witnesses, hurt, all, record_facts_missing, no_tick, remove, clear,
         blocked_by_item, push, answers, knock, hit_taken, provoke, thunder, raise, geyser,
-        douse, rehydrate,
+        douse, rehydrate, turned,
     }
 }
 
@@ -1943,7 +1943,8 @@ fn mob_section_cooldown<'a>(
 /// A status effect action (`RegionData.mob_effect/5`): `{:add, id, {ticks,
 /// amplifier, ambient, particles, icon}}` (`addEffect`), `{:remove, id}`,
 /// `{:clear}` (`removeAllEffects`), `{:heal, amount}`, `{:ignite, ticks}`,
-/// `{:extinguish}` (whether it burned), `{:witnessed, uuid}` (a villager saw
+/// `{:extinguish}` (whether it burned), `{:turned}` (a command turned it:
+/// `disableLookControlThisTick`), `{:witnessed, uuid}` (a villager saw
 /// who murdered another), `{:push, {x, y, z}}` (`push(x, y, z)`). The result is whether anything
 /// changed. `{:blocked_by_item, from, defender}` (VMC-044d5): a shield
 /// blocked the mob's hit struck from `from` on the player at `defender`
@@ -2137,6 +2138,11 @@ fn mob_section_effect<'a>(
             <[u8; 16]>::try_from(murderer.as_slice()).map_err(|_| rustler::Error::BadArg)?;
         act(env, &res, id, |_, mob, _| {
             merchant::reputation_event(mob, &murderer, GossipType::MajorNegative, 25);
+        })
+    } else if tag == atoms::turned() {
+        act(env, &res, id, |_, mob, _| {
+            mob.body.mob.motion.set = Some(MotionSet::Turned);
+            true
         })
     } else if tag == atoms::extinguish() {
         act(env, &res, id, |_, mob, _| {

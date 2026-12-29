@@ -179,14 +179,11 @@ defmodule Valimc.Commands.Entities do
     Enum.flat_map(bodies, fn body ->
       pose = pose_of.(body)
 
+      at = {pose.x * 1.0, pose.y * 1.0, pose.z * 1.0}
+
       with true <- pose.dimension == body.dimension,
-           :ok <-
-             EntityData.relocate(
-               body,
-               {pose.x * 1.0, pose.y * 1.0, pose.z * 1.0},
-               facing(pose),
-               axes(pose)
-             ) do
+           :ok <- EntityData.relocate(body, at, facing(pose), axes(pose)) do
+        if is_map_key(pose, :look), do: EntityData.turn(body, at, facing(pose))
         [{body, 1}]
       else
         _ -> []

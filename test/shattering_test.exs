@@ -85,8 +85,10 @@ defmodule Valimc.ShatteringTest do
     assert {^spike, []} = shoot(c, spike, "minecraft:trident", @player, 0.5)
     assert shoot(c, spike, "minecraft:trident") == {@air, [{item("pointed_dripstone"), 1}]}
 
-    chime = Blocks.default_state("amethyst_block")
-    assert {^chime, []} = shoot(c, chime)
+    for crystal <- ~w(amethyst_block amethyst_cluster) do
+      chime = Blocks.default_state(crystal)
+      assert {^chime, []} = shoot(c, chime)
+    end
   end
 
   test "the rules keep them whole", c do

@@ -585,14 +585,18 @@ pub fn kernel_input(
                 speed: *speed,
                 lift: *lift,
             },
-            (None, Control::Wait) => kernel::Control::Wait,
-            (None, Control::MoveTo { target, speed }) => kernel::Control::MoveTo {
-                target: *target,
-                speed: *speed,
-            },
-            (None, Control::Jumping { speed }) => kernel::Control::Jumping { speed: *speed },
+            (None | Some(MotionSet::Turned), Control::Wait) => kernel::Control::Wait,
+            (None | Some(MotionSet::Turned), Control::MoveTo { target, speed }) => {
+                kernel::Control::MoveTo {
+                    target: *target,
+                    speed: *speed,
+                }
+            }
+            (None | Some(MotionSet::Turned), Control::Jumping { speed }) => {
+                kernel::Control::Jumping { speed: *speed }
+            }
             (
-                None,
+                None | Some(MotionSet::Turned),
                 Control::Strafe {
                     forward,
                     right,
@@ -685,6 +689,7 @@ pub fn kernel_input(
         forward: if alive { motion.forward as f32 } else { 0.0 },
         speed: motion.speed as f32,
         set_inputs,
+        turned: motion.set == Some(MotionSet::Turned),
         pre_move: if alive {
             motion.pre_move.map(|m| m.map(|v| v as f32))
         } else {

@@ -2216,10 +2216,16 @@ defmodule Valimc.World.RegionData do
          %{kind: kind, entity: %{x: x, y: y, z: z}} = store.entries[id],
          # Turned in place (`/rotate`): an item or an orb faces nowhere.
          false <- position == nil and kind in [:item, :orb] and :faceless,
-         position = position || {x, y, z},
-         true <- Store.valid_position?(position) or {:error, :invalid_item_position} do
-      {reply, state} =
-        Plans.teleport(state, Store.teleport_step(store, id, revision, position, rotation, kept))
+         place = position || {x, y, z},
+         true <- Store.valid_position?(place) or {:error, :invalid_item_position} do
+      step = Store.teleport_step(store, id, revision, place, rotation, kept)
+      {reply, state} = Plans.teleport(state, step)
+
+      # A turned mob keeps its look for its tick (`disableLookControlThisTick`).
+      state =
+        if position == nil and reply == :ok,
+          do: Shots.native_effect(state, id, {:turned}) || state,
+          else: state
 
       {:reply, reply, state}
     else

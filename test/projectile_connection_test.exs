@@ -251,11 +251,12 @@ defmodule Valimc.ProjectileConnectionTest do
     assert sand == Valimc.Data.Blocks.default_state("sand")
   end
 
-  test "a crossbow charges and shoots its arrow; a snowball is thrown", ctx do
+  test "a crossbow charges and shoots its arrow; a snowball and an ice ball are thrown", ctx do
     inventory = %Inventory{
       slots: %{
         36 => ItemStack.new("crossbow"),
         37 => ItemStack.new("snowball", 4),
+        38 => ItemStack.new("ice_ball", 4),
         9 => ItemStack.new("arrow", 2)
       }
     }
@@ -303,11 +304,13 @@ defmodule Valimc.ProjectileConnectionTest do
     assert TestPlayer.state(pid).inventory.slots[36].components["minecraft:charged_projectiles"] ==
              []
 
-    # The snowball in the next slot.
-    Client.send_packet(client, :play, "set_carried_item", <<1::16>>)
-    Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.selected == 1 end)
-    Client.send_packet(client, :play, "use_item", use)
-    Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[37].count == 3 end)
+    # The balls in the next slots.
+    for slot <- 1..2 do
+      Client.send_packet(client, :play, "set_carried_item", <<slot::16>>)
+      Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.selected == slot end)
+      Client.send_packet(client, :play, "use_item", use)
+      Valimc.TestWait.until(fn -> TestPlayer.state(pid).inventory.slots[36 + slot].count == 3 end)
+    end
   end
 
   test "a Multishot, Quick Charge III crossbow loads three arrows from one in ten ticks (VMC-037q)",

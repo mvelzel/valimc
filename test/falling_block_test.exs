@@ -143,6 +143,9 @@ defmodule Valimc.FallingBlockTest do
     assert ended.("suspicious_sand", "{Silent:1b}") == [{2014, sand}]
     assert ended.("anvil", nil) == [1029]
     assert ended.("anvil", "{Silent:1b}") == []
+    # `getStalactiteLandingSound`.
+    assert ended.("pointed_dripstone", nil) == [1045]
+    assert ended.("icicle", nil) == [1055]
   end
 
   defp discards(steps), do: Enum.filter(steps, &(elem(&1, 0) == :discard))

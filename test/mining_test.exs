@@ -102,6 +102,8 @@ defmodule Valimc.MiningTest do
     air = %{below: Blocks.default_state("air")}
     assert %{writes: %{{0, 64, 0} => {_, ^water}}, drops: []} = plan("ice", %{}, nil, true, stone)
     assert %{writes: %{{0, 64, 0} => {_, 0}}} = plan("ice", %{}, nil, true, air)
+    # `BrittleIceBlock.meltsInto`.
+    assert %{writes: %{{0, 64, 0} => {_, 0}}} = plan("brittle_ice", %{}, nil, true, stone)
 
     assert %{writes: %{{0, 64, 0} => {_, 0}}} =
              plan("ice", %{}, nil, true, Map.put(stone, :evaporates, true))

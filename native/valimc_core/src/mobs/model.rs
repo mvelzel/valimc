@@ -725,6 +725,9 @@ pub struct Eye {
 pub enum MotionSet {
     /// `:hold`: it keeps still.
     Hold,
+    /// `:turned`: a command turned it (`disableLookControlThisTick`): neither
+    /// its look control nor its move control turns it this tick.
+    Turned,
     /// `{speed, lift}`: `setSpeed`, with a lift while its eyes are in water.
     Speed { speed: f64, lift: bool },
     /// `{speed, lift, {xxa, yya, zza}}`: a smooth swimmer's own inputs, nil

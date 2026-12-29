@@ -67,6 +67,33 @@ defmodule Valimc.MobTurnsTest do
     assert_raise MatchError, ~r/not_owner/, fn -> MobTurns.take(call(world, other, 1, 1)) end
   end
 
+  # `Mob.disableLookControlThisTick`, after `/rotate`.
+  test "a mob that a command turned keeps its look for a tick" do
+    Valimc.Entity.MobFacts.install!()
+    {world, natives} = group()
+    native = natives[{0, 0}]
+
+    for id <- ids({0, 0}) do
+      {at, row, _, _} = Native.mob_section_body(native.ref, id)
+      stance = {at, {90.0, 40.0, 90.0}, row.velocity, row.on_ground}
+      {:ok, _} = Native.mob_section_sync(native.ref, id, stance, 0)
+      if rem(id, 2) == 0, do: {:ok, _} = Native.mob_section_effect(native.ref, id, {:turned})
+    end
+
+    kept = fn tick ->
+      level(world, tick)
+      MobTurns.take(call(world, native, tick, 77))
+
+      for id <- ids({0, 0}),
+          {_, row, _, _} = Native.mob_section_body(native.ref, id),
+          {row.pitch, row.head_yaw} == {40.0, 90.0},
+          do: id
+    end
+
+    assert kept.(1) == Enum.filter(ids({0, 0}), &(rem(&1, 2) == 0))
+    assert kept.(2) == []
+  end
+
   defp play(run) do
     {world, natives} = group()
     from = bodies(natives)

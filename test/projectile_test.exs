@@ -244,6 +244,9 @@ defmodule Valimc.ProjectileTest do
     assert {:remove, [{:block_hit, {3, 63, 0}, 1, ^at}, {:event, 3, ^at}]} =
              Projectiles.plan(entry(snowball), result(snowball, at, block), %{}, @context)
 
+    assert Projectiles.ball_damage(snowball, %{type: "minecraft:blaze"}) == 3.0
+    assert Projectiles.ball_damage(snowball, zombie_target()) == 0.0
+
     :rand.seed(:exsss, {1, 2, 3})
     egg = Projectile.new("minecraft:egg", @owner)
 
@@ -297,6 +300,22 @@ defmodule Valimc.ProjectileTest do
       Projectiles.plan(entry(dragon), result(dragon, {3.0, 64.0, 0.5}, block), %{}, @context)
 
     assert record.type == "minecraft:area_effect_cloud" and record.data.radius == 3.0
+  end
+
+  # `AbstractHurtingProjectile.killIfTooHigh`.
+  test "far above the world a fireball, a skull and a wind charge go off; a small one is gone" do
+    lost = fn type, y ->
+      body = Projectile.new(type, @owner)
+      at = {0.5, y, 0.5}
+      Projectiles.plan(entry(body, at), result(body, at, nil), %{}, @context)
+    end
+
+    for type <- ~w(minecraft:fireball minecraft:wither_skull minecraft:wind_charge) do
+      assert {:remove, [{:explode, %{center: {0.5, 350.0, 0.5}}}]} = lost.(type, 350.0)
+      assert {:keep, _, _, _} = lost.(type, 349.0)
+    end
+
+    assert {:remove, []} = lost.("minecraft:small_fireball", 350.0)
   end
 
   test "a wind charge hurts by one and bursts off the face it hits; a breeze turns others back" do

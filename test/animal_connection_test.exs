@@ -128,7 +128,16 @@ defmodule Valimc.AnimalConnectionTest do
     {x, z} = {ctx.pose.x + 2.0, ctx.pose.z}
     :ok = Region.drop_items(owner, [Store.body_record(mooshroom, <<8::128>>, {x, 64.0, z})])
     {_, client} = Client.await(client, :play, "add_entity")
-    request = %{item: ItemStack.new("shears"), infinite: false, player: <<9::128>>}
+    holder = %{id: 1, x: ctx.pose.x, y: 64.0, z: ctx.pose.z, width: 0.6, height: 1.8}
+
+    request = %{
+      item: ItemStack.new("shears"),
+      infinite: false,
+      sneaking: false,
+      player: <<9::128>>,
+      holder: holder
+    }
+
     assert {:ok, _} = Region.interact_entity(owner, <<8::128>>, request)
 
     {_, puff} =
@@ -142,5 +151,33 @@ defmodule Valimc.AnimalConnectionTest do
 
     {body, _client} = Client.await(client, :play, "level_particles")
     assert body == IO.iodata_to_binary(puff)
+  end
+
+  # `AbstractVillager.canShearEquipment`; a saddled zombie loses it.
+  test "shears take nothing off a trader", ctx do
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    saddle = ItemStack.new("saddle")
+    holder = %{id: 1, x: ctx.pose.x, y: 64.0, z: ctx.pose.z, width: 0.6, height: 1.8}
+
+    request = %{
+      item: ItemStack.new("shears"),
+      infinite: false,
+      sneaking: false,
+      player: <<9::128>>,
+      holder: holder
+    }
+
+    for {type, id, worn} <- [
+          {"minecraft:zombie", 8, false},
+          {"minecraft:wandering_trader", 9, true}
+        ] do
+      {:ok, body} = Body.new(type)
+      body = put_in(body.mob.equipment[:saddle], saddle)
+      at = {ctx.pose.x + id, 64.0, ctx.pose.z}
+      :ok = Region.drop_items(owner, [Store.body_record(body, <<id::128>>, at)])
+      Region.interact_entity(owner, <<id::128>>, request)
+      {_, _, equipment, _, _, _} = elem(body(owner, <<id::128>>), 1).shown
+      assert {type, equipment != %{}} == {type, worn}
+    end
   end
 end

@@ -668,6 +668,7 @@ fn motion_record(m: &MobMotion) -> Value {
     };
     let set = Value::or_nil(m.set.as_ref(), |set| match set {
         MotionSet::Hold => Value::atom("hold"),
+        MotionSet::Turned => Value::atom("turned"),
         MotionSet::Speed { speed, lift } => {
             Value::tuple([Value::Float(*speed), Value::bool(*lift)])
         }
@@ -1494,6 +1495,9 @@ fn restore_set(set: &Value) -> Result<Option<MotionSet>> {
     }
     if set.is_atom("hold") {
         return Ok(Some(MotionSet::Hold));
+    }
+    if set.is_atom("turned") {
+        return Ok(Some(MotionSet::Turned));
     }
     match set.as_tuple() {
         Some([Value::Float(speed), lift]) if lift.as_bool().is_some() => {

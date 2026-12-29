@@ -434,20 +434,10 @@ defmodule Valimc.World.Projectiles do
 
   defp lost(_body, _at, _context), do: {:remove, []}
 
-  defp fireball_blast(body, at, context) do
-    {:remove,
-     [
-       {:explode,
-        %{
-          Valimc.World.Explosion.tnt(at)
-          | radius: body.data.power * 1.0,
-            interacts: context.mob_griefing,
-            fire: context.mob_griefing,
-            frees_bees: false,
-            silent: Body.silent?(body)
-        }}
-     ]}
-  end
+  defp fireball_blast(body, at, context),
+    do:
+      {:remove,
+       [{:explode, blast(body, at, body.data.power * 1.0, context, fire: context.mob_griefing)}]}
 
   # `Level.getMaxY`.
   defp top do
@@ -1236,21 +1226,22 @@ defmodule Valimc.World.Projectiles do
   defp withering(ticks),
     do: {Valimc.Data.EffectTypes.id("wither"), {ticks, 1, false, true, true}}
 
-  # `WitherSkull.onHit`: `level.explode(this, 1.0F, false, MOB)`, caused by
-  # who fired it.
-  defp skull_blast(body, at, context) do
+  defp skull_blast(body, at, context),
+    do: blast(body, at, 1.0, context, soft: body.data.dangerous, frees_bees: true)
+
+  # `level.explode(this, radius, …, ExplosionInteraction.MOB)`, caused by who shot it.
+  defp blast(body, at, radius, context, more) do
     hit = projectile_hit(body, context.me, at, :wither_skull, 0.0)
 
     %Valimc.World.Explosion{
       center: at,
-      radius: 1.0,
+      radius: radius,
       decay: Valimc.World.GameRules.get(:mob_explosion_drop_decay),
       blocks: context.mob_griefing,
       interacts: context.mob_griefing,
-      soft: body.data.dangerous,
-      frees_bees: true,
       silent: Body.silent?(body)
     }
+    |> struct!(more)
     |> Valimc.World.Explosion.caused_by(body.data.owner && hit.attacker)
   end
 
