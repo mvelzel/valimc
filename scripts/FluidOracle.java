@@ -462,8 +462,8 @@ public class FluidOracle {
         var pos=new BlockPos(MIN_X+random.nextInt(MAX_X-MIN_X),FLOOR_Y+(random.nextInt(4)==0?0:1+random.nextInt(3)),MIN_Z+random.nextInt(MAX_Z-MIN_Z));
         var action=new JsonArray();int roll=random.nextInt(100);
         if(roll<70){action.add("set");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(Block.getId(pick(random,true)));}
-        else if(roll<80){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(2);}
-        else if(roll<88){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(4);}
+        else if(roll<80){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(BuiltInRegistries.FLUID.getId(Fluids.WATER));}
+        else if(roll<88){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(BuiltInRegistries.FLUID.getId(Fluids.LAVA));}
         else{action.add("pickup");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());}
         actions.computeIfAbsent(t,k->new ArrayList<>()).add(action);
       }
@@ -492,7 +492,7 @@ public class FluidOracle {
               }
             }
             case "empty"->{
-              boolean done=(action.get(4).getAsInt()==2?water:lava).emptyContents(null,probe,pos,null);
+              boolean done=(action.get(4).getAsInt()==BuiltInRegistries.FLUID.getId(Fluids.WATER)?water:lava).emptyContents(null,probe,pos,null);
               items.add(done?1:0);if(done)emptied++;
             }
             default->{
