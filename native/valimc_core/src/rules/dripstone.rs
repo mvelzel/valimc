@@ -199,12 +199,14 @@ impl<W: World> Engine<'_, W> {
     fn icicle_melts(&mut self, pos: [i32; 3], state: u16) -> bool {
         let table = self.rules.table.clone();
         let falls = self.decide(|e| {
-            let up = points(&table, state, UP);
-            let behind = e.world.get(at(pos, usize::from(!up)));
-            if table.block_of(behind) != table.block_of(state) || !e.melts_icicles(pos) {
+            let (up, down) = (e.speleothem(state, UP), e.speleothem(state, DOWN));
+            let block = table.block_of(state);
+            let first = up && table.block_of(e.world.get(at(pos, DOWN))) != block
+                || down && table.block_of(e.world.get(at(pos, UP))) != block;
+            if first || !e.melts_icicles(pos) {
                 return None;
             }
-            let tip = thick(&table, state, "tip") || thick(&table, state, "tip_merge");
+            let tip = down && (thick(&table, state, "tip") || thick(&table, state, "tip_merge"));
             Some(!up && (!tip || e.empty(at(pos, DOWN))))
         });
         match falls.flatten() {

@@ -298,6 +298,11 @@ impl Species for Strider {
         })
     }
 
+    /// `StriderPathNavigation.isStableDestination`: on lava, or as on land.
+    fn stable_destination(&self, _a: &Animal<Self>, t: &Turn, pos: [i32; 3]) -> Option<bool> {
+        self.lava_state(t.level.block(pos)).then_some(true)
+    }
+
     /// `StriderGoToLavaGoal`'s `isValidTarget`: lava with room for a land
     /// walker above.
     fn block(

@@ -445,12 +445,19 @@ defmodule Valimc.World.Section.Vehicles do
     |> pushes(outcome.pushed, met)
   end
 
-  @doc "The sounds of the burning of `{entry, position, sounds}` (`Section.Items.burning/5`)."
-  def heard(state, rows),
-    do:
-      Enum.reduce(rows, state, fn {entry, position, sounds}, state ->
-        Items.burning(state, entry, position, sounds, "neutral")
-      end)
+  @doc """
+  What the burning of `{entry, position, met}` met: the powder snow it melted
+  and its sounds (`Section.Items.burning/5`).
+  """
+  def heard(state, rows) do
+    Enum.reduce(rows, state, fn {entry, position, met}, state ->
+      {doused, sounds} = Enum.split_with(met, &is_tuple/1)
+
+      state
+      |> Items.douse(doused)
+      |> Items.burning(entry, position, sounds, "neutral")
+    end)
+  end
 
   defp pushes(state, pushed, met) do
     for {i, impulse} <- pushed, reduce: state do

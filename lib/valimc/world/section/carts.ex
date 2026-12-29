@@ -53,7 +53,8 @@ defmodule Valimc.World.Section.Carts do
 
     {results, coupled} = Enum.split(results, length(carts))
     explodes = GameRules.get(:tnt_explodes)
-    ticked = Enum.zip_with(carts, results, &result(&1, &2, view, explodes))
+    melts = GameRules.get(:mob_griefing)
+    ticked = Enum.zip_with(carts, results, &result(&1, &2, view, {explodes, melts}))
 
     state =
       state
@@ -223,12 +224,12 @@ defmodule Valimc.World.Section.Carts do
   defp signal(_body), do: nil
 
   # A minecart the kernel cannot step (a chunk it cannot read) stays there.
-  defp result({id, %{body: body} = entry}, {:ok, cart, outcome}, view, explodes) do
+  defp result({id, %{body: body} = entry}, {:ok, cart, outcome}, view, {explodes, melts}) do
     {_, y, _} = at = cart.position
     top = y + EntityTypes.fetch(body.type).height
     rain = fn -> RainQuery.sample(at, top, view) == {:ok, true} end
 
-    case Cart.tick(body, cart, outcome, rain, explodes) do
+    case Cart.tick(body, cart, outcome, rain, explodes, melts) do
       {:ok, body, heard} ->
         {:moved, id, entry, cart.position, body, Map.put(outcome, :heard, heard)}
 

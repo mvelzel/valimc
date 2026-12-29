@@ -137,18 +137,18 @@ defmodule Valimc.Entity.Boat do
 
   @doc """
   The body after a tick, from the kernel's `boat` and `outcome`:
-  `{:ok, body, sounds}`, or `{:broken, sounds}` once fire, lava or a cactus
-  broke it. `rain` tells whether it stands in rain.
+  `{:ok, body, met}`, or `{:broken, met}` once fire, lava or a cactus
+  broke it (`Vehicle.burn/6`). `rain` tells whether it stands in rain.
   """
-  def tick(%{data: data} = body, boat, outcome, rain) do
+  def tick(%{data: data} = body, boat, outcome, rain, melts \\ true) do
     data = data |> Vehicle.wear() |> Map.merge(Map.take(boat, @kept))
     spared = Tags.invulnerable?(body.preserved)
 
-    case Vehicle.burn(data, outcome.lava, outcome.touched, rain, spared) do
-      {_, true, sounds} ->
-        {:broken, sounds}
+    case Vehicle.burn(data, outcome.lava, outcome.touched, rain, spared, melts) do
+      {_, true, met} ->
+        {:broken, met}
 
-      {data, false, sounds} ->
+      {data, false, met} ->
         # What a player's moves start from until the next tick, and its
         # paddles, still once no player holds them.
         ride = %{first: boat.position, moves: [], eye_water: outcome.eye_water}
@@ -168,7 +168,7 @@ defmodule Valimc.Entity.Boat do
              on_ground: boat.on_ground,
              data: data,
              ride: ride
-         }, sounds}
+         }, met}
     end
   end
 

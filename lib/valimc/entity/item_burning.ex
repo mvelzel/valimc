@@ -36,14 +36,17 @@ defmodule Valimc.Entity.ItemBurning do
   the source `:cactus`, or a fire or lava), with
   the contacts of each pass over the blocks it met (a boat makes two). A nil
   `hurt` is one nothing here hurts (`Invulnerable`): it burns all the same.
+  Powder snow that a pass `melts` the next does not meet.
   """
-  def burn(state, immune, lava, passes, rain, hurt) do
+  def burn(state, immune, lava, passes, rain, hurt, melts \\ true) do
     {:ok, burned} = Burning.tick(state.fire_ticks, immune, lava)
     state = calm(state)
     acc = take({%{state | fire_ticks: burned.ticks}, false, []}, burned.damage, :on_fire, hurt)
 
     # One gone in `baseTick` skips the block effects (`isAffectedByBlocks`).
-    {state, gone, met} = Enum.reduce(passes, acc, &pass(&1, &2, immune, rain, hurt))
+    {state, gone, met} =
+      Enum.reduce(passes, acc, &pass(left(&1, &2, melts), &2, immune, rain, hurt))
+
     {doused, sounds} = met |> Enum.reverse() |> Enum.split_with(&is_tuple/1)
     {state, gone, burned.on_fire, doused, sounds}
   end
@@ -63,13 +66,28 @@ defmodule Valimc.Entity.ItemBurning do
 
   @doc """
   Only the contacts of `burn/6`, for a minecart, which has no `baseTick`:
-  `{state, gone, sounds}`, the sounds after those of `heard`.
+  `{state, gone, met}`, the sounds and the cells that put it out, after those
+  `met` before.
   """
-  def contacts(state, passes, rain, hurt, heard \\ []) do
+  def contacts(state, passes, rain, hurt, melts, met \\ []) do
     {state, gone, met} =
-      Enum.reduce(passes, {state, false, []}, &pass(&1, &2, false, rain, hurt))
+      Enum.reduce(
+        passes,
+        {state, false, Enum.reverse(met)},
+        &pass(left(&1, &2, melts), &2, false, rain, hurt)
+      )
 
-    {state, gone, heard ++ (met |> Enum.filter(&is_atom/1) |> Enum.reverse())}
+    {state, gone, Enum.reverse(met)}
+  end
+
+  # A pass's contacts without the powder snow that earlier ones melted.
+  defp left(fires, {_state, _gone, met}, melts) do
+    if melts and Enum.any?(met, &is_tuple/1) do
+      gone = for {_, _, _} = cell <- met, do: {:powder_snow, cell}
+      %{fires | steps: Enum.map(fires.steps, &(&1 -- gone))}
+    else
+      fires
+    end
   end
 
   # What a pass met: the cells that put it out, and what is heard of it.

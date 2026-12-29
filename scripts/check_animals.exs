@@ -97,6 +97,8 @@ player = fn p ->
     alive: true,
     crouching: false,
     invisible: false,
+    # Vanilla's stand-in for a player has no input that would slow its mount.
+    onward: true,
     armor_cover: 0.0,
     equipment: %{
       mainhand: p["mainhand"] && Valimc.Protocol.ItemTypes.id(p["mainhand"]),
@@ -1002,7 +1004,10 @@ checked =
             made =
               for step <- steps,
                   effect <- step.effects,
-                  out <- [effect],
+                  # What it drops lies where it stands.
+                  out <- [
+                    with({:drop, stack} <- effect, do: {:throw, stack, step.position, nil, nil})
+                  ],
                   match?({:leave_gift, _, _}, out) or match?({:throw, _, _, _, _}, out) or
                     match?({:offspring, _, _, _}, out) or match?({:summon, _, _}, out) or
                     match?({:orb, _, _}, out) or match?({:bolt, _}, out) or
@@ -1056,7 +1061,7 @@ checked =
 
                   entries
 
-                # What a fox or a panda lets go (VMC-043i).
+                # What a fox throws or a panda drops (VMC-043i).
                 {{:throw, stack, at, _, _}, w}, entries ->
                   ours = {Valimc.Protocol.ItemTypes.item(stack.item_id)["name"], stack.count}
 

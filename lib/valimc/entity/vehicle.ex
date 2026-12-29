@@ -117,15 +117,18 @@ defmodule Valimc.Entity.Vehicle do
   end
 
   @doc """
-  One tick's fire, lava and cactus (`ItemBurning.burn/6`): `{data, broken,
-  sounds}` with `lava` whether it began the tick in lava, `passes` the contacts of
+  One tick's fire, lava and cactus (`ItemBurning.burn/7`): `{data, broken,
+  met}`, the sounds and the cells of powder snow that put it out, with `lava` whether it began the tick in lava, `passes` the contacts of
   each pass over the blocks it met, and `rain` whether it stands in rain.
-  None is narrow enough to get into a cauldron. `spared` is one it does not hurt.
+  None is narrow enough to get into a cauldron. `spared` is one it does not hurt,
+  `melts` whether powder snow melts of it (the `mob_griefing` rule).
   """
-  def burn(data, lava, passes, rain, spared \\ false) do
+  def burn(data, lava, passes, rain, spared, melts) do
     hurt = if spared, do: nil, else: &hurt/3
-    {data, broken, on_fire, _, sounds} = ItemBurning.burn(data, false, lava, passes, rain, hurt)
 
-    {%{data | on_fire: on_fire}, broken, sounds}
+    {data, broken, on_fire, doused, sounds} =
+      ItemBurning.burn(data, false, lava, passes, rain, hurt, melts)
+
+    {%{data | on_fire: on_fire}, broken, doused ++ sounds}
   end
 end

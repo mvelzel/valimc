@@ -39,7 +39,8 @@ defmodule Valimc.World.Section.Boats do
         Attributes.fast_lava?(state.dimension)
       )
 
-    ticked = Enum.zip_with(boats, results, &result(&1, &2, view))
+    melts = Valimc.World.GameRules.get(:mob_griefing)
+    ticked = Enum.zip_with(boats, results, &result(&1, &2, view, melts))
 
     {ticked, state} =
       if leads == %{},
@@ -133,12 +134,12 @@ defmodule Valimc.World.Section.Boats do
   end
 
   # A boat the kernel cannot step (a chunk it cannot read) stays where it is.
-  defp result({id, %{body: body} = entry}, {:ok, boat, outcome}, view) do
+  defp result({id, %{body: body} = entry}, {:ok, boat, outcome}, view, melts) do
     {_, y, _} = at = boat.position
     top = y + EntityTypes.fetch(body.type).height
     rain = fn -> RainQuery.sample(at, top, view) == {:ok, true} end
 
-    case Boat.tick(body, boat, outcome, rain) do
+    case Boat.tick(body, boat, outcome, rain, melts) do
       {:ok, body, heard} ->
         {:moved, id, entry, held(entry, at), body, Map.put(outcome, :heard, heard)}
 
@@ -147,7 +148,7 @@ defmodule Valimc.World.Section.Boats do
     end
   end
 
-  defp result({id, %{entity: e, body: body} = entry}, _fault, _view) do
+  defp result({id, %{entity: e, body: body} = entry}, _fault, _view, _melts) do
     ride = %{first: {e.x * 1.0, e.y * 1.0, e.z * 1.0}, moves: [], eye_water: false}
     body = %{body | data: Vehicle.wear(body.data), ride: ride}
     {:moved, id, entry, {e.x, e.y, e.z}, body, nil}

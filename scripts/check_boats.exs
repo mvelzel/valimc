@@ -135,7 +135,7 @@ end
 
             heard =
               for {_, heard} <- ticked,
-                  sound <- heard,
+                  sound when is_atom(sound) <- heard,
                   do: if(sound == :scorch, do: "sizzle", else: "#{sound}")
 
             wanted_damage =

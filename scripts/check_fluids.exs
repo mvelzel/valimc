@@ -61,7 +61,9 @@ compare = fn scene ->
 
   actions =
     for %{"t" => t, "actions" => actions} <- scene["steps"],
-        [kind | _] = action when kind != "bolt" <- actions do
+        [kind | _] = action when kind != "bolt" <- actions,
+        kind != "step" or
+          not Valimc.Data.EntityTypes.tag?("armor_stand", "does_not_break_brittle_ice") do
       case action do
         ["set", x, y, z, s] -> {t, 0, x, y, z, s}
         ["empty", x, y, z, fluid] -> {t, 1, x, y, z, fluid}

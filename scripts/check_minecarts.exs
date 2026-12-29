@@ -184,14 +184,20 @@ scene = fn scene ->
       end
 
     data = Enum.map(ticked, &elem(&1, 0))
-    heard = Enum.map(ticked, &elem(&1, 1))
+    met = Enum.map(ticked, &elem(&1, 1))
+    broken = row["broken"] |> Enum.map(&List.to_tuple/1) |> Enum.uniq() |> Enum.sort()
+
+    # What a blast drowns out is not compared.
+    {doused, heard} =
+      if nil in met,
+        do: {broken, []},
+        else: met |> Enum.concat() |> Enum.split_with(&is_tuple/1)
 
     heard =
-      if nil in heard,
+      if nil in met,
         do: Enum.sort(row["heard"]),
         else:
           heard
-          |> Enum.concat()
           |> Enum.map(&if(&1 == :scorch, do: "sizzle", else: "#{&1}"))
           |> Enum.sort()
 
@@ -254,11 +260,16 @@ scene = fn scene ->
           {:data, Enum.map(data, &elem(&1, 0)), Enum.map(data, &elem(&1, 1))},
           {:slid, slid, true},
           {:heard, heard, Enum.sort(row["heard"])},
+          {:broken, doused |> Enum.uniq() |> Enum.sort(), broken},
           {:pushed, pushed, Enum.map(row["pushed"], vec)},
           {:boarded, boarded, row["boarded"]}
         ],
-        got != want,
-        do: {scene["name"], tick, what, got, want}
+        got != want do
+      # Of two lists of one length, only what differs.
+      if is_list(got) and is_list(want) and length(got) == length(want),
+        do: {scene["name"], tick, what, for({g, w} <- Enum.zip(got, want), g != w, do: {g, w})},
+        else: {scene["name"], tick, what, got, want}
+    end
   end)
 end
 

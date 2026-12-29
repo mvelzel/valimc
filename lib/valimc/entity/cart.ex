@@ -176,11 +176,12 @@ defmodule Valimc.Entity.Cart do
 
   @doc """
   The body after a tick, from the kernel's `cart` and `outcome`: `{:ok,
-  body, sounds}`, `{:broken, sounds}` once fire, lava or a cactus broke it, or for a TNT
+  body, met}` (`ItemBurning.contacts/6`), `{:broken, met}` once fire, lava or a cactus broke it, or for a TNT
   minecart `{:explodes, speed2, primed}` or `:gone`. `rain` tells whether it
-  stands in rain, `explodes` whether TNT does (the `tnt_explodes` rule).
+  stands in rain, `explodes` whether TNT does (the `tnt_explodes` rule), `melts`
+  whether powder snow does of a burning one (`mob_griefing`).
   """
-  def tick(%{data: data} = body, cart, outcome, rain, explodes \\ true) do
+  def tick(%{data: data} = body, cart, outcome, rain, explodes \\ true, melts \\ true) do
     data = data |> Vehicle.wear() |> Map.merge(Map.take(cart, @kept))
     # An activator rail works between its moves and what it ends in.
     {moves, ends} = Enum.split(outcome.touched, -1)
@@ -191,9 +192,9 @@ defmodule Valimc.Entity.Cart do
 
     with {:ok, data} <- blown(data, explodes),
          :ok <- fell(data, outcome.fell, explodes),
-         {data, false, heard} <- ItemBurning.contacts(data, moves, rain, hurt),
+         {data, false, heard} <- ItemBurning.contacts(data, moves, rain, hurt, melts),
          data = activated(data, body.type, outcome.activated, explodes),
-         {data, false, heard} <- ItemBurning.contacts(data, ends, rain, hurt, heard),
+         {data, false, heard} <- ItemBurning.contacts(data, ends, rain, hurt, melts, heard),
          {:lava, data, false, heard} <- lava(data, outcome.lava, hurt, heard),
          {:ok, data} <- after_move(data, cart, outcome, explodes) do
       {:ok,

@@ -479,6 +479,12 @@ pub fn landing(
         });
     }
     if l.entity_is(ty.id, entity_tag::FALL_DAMAGE_IMMUNE) {
+        // A horse is heard landing even where a fall never hurts it.
+        if rules.family(ty).bears_falls() {
+            rules
+                .family(ty)
+                .fell(rules, &mob.body, call.distance, events);
+        }
         return false;
     }
     let hurts = rules
