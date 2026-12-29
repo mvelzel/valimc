@@ -7,15 +7,15 @@ use super::aabb::Aabb;
 use super::border::Border;
 use super::collide::{Collider, Extra, collide_with, colliders, scan_cells};
 use super::facts::Facts;
+use super::fluid::{Depths, eases};
 use super::item::ItemFault;
 use super::passage::{Kind, Passed, Passer, pass};
 use super::player::contacts::Touched;
 use super::player::paths;
 use super::player::pose::Dimensions;
-use super::projectile::{normalize, scale};
-use super::ray::meets;
+use super::player::rules::fall_step;
 use super::response::{Response, respond};
-use super::source::{BlockSource, Unreadable};
+use super::source::BlockSource;
 use super::support::{motion_at, on_pos, supporting};
 use super::table::Context;
 
@@ -174,15 +174,15 @@ impl Mover<'_> {
 
     /// `Entity.move` by `velocity` from `from`, then `applyEffectsFromBlocks`.
     /// `stuck` slows the move and is used up; the blocks it passes set it anew.
-    /// `fall` is how far it has fallen, before and after, and `wet` whether it
-    /// is in water, where it falls no further.
+    /// `fall` is how far it has fallen, before and after, in the fluids of
+    /// `depths` as its tick began.
     pub fn travel(
         &self,
         from: [f64; 3],
         velocity: [f64; 3],
         stuck: &mut [f64; 3],
         fall: &mut f64,
-        wet: bool,
+        depths: Depths,
         met: &mut Met,
     ) -> Result<Moved, ItemFault> {
         let (source, facts) = (self.source, self.facts);
@@ -206,9 +206,6 @@ impl Mover<'_> {
         }
         let vertical = requested[1] != actual[1];
         let on_ground = vertical && requested[1] < 0.0;
-        if *fall != 0.0 && breaks_fall(source, facts, from, actual)? {
-            *fall = 0.0;
-        }
         let support = if on_ground {
             let ctx = self.context(to[1], *fall);
             supporting(source, facts, &self.body(to), to, actual, &ctx)?
@@ -220,15 +217,6 @@ impl Mover<'_> {
             .state(legacy[0], legacy[1], legacy[2])
             .ok_or(ItemFault::Unreadable(legacy))?;
         let ground = *facts.motion(under);
-        // `checkFallDamage`.
-        if !wet && actual[1] < 0.0 {
-            *fall -= f32r(actual[1]);
-        }
-        let mut fell = None;
-        if on_ground {
-            fell = (*fall > 0.0).then_some((under, *fall));
-            *fall = 0.0;
-        }
         let slows = on_pos(source, facts, support, to, self.reach)?;
         let below = *motion_at(source, facts, slows)?;
         let feet = *motion_at(source, facts, to.map(|c| c.floor() as i32))?;
@@ -278,39 +266,41 @@ impl Mover<'_> {
             &mut passed,
         )?;
         met.slid = passed.slid;
-        if passed.caught {
-            *fall = 0.0;
-        }
         met.bubbles = passed.bubbles;
+        let landed = fallen(
+            fall,
+            to[1] - from[1],
+            on_ground,
+            depths,
+            (&touched, passed.caught),
+        );
         Ok(Moved {
             position: to,
             velocity,
             actual,
             on_ground,
             friction: below.friction,
-            fell,
+            fell: landed.map(|distance| (under, distance)),
             touched,
         })
     }
 }
 
-/// Whether a move of a block or more from `from` meets water or a block that
-/// breaks a fall (`#fall_damage_resetting`), as `Entity.move` looks for them.
-pub(in crate::physics) fn breaks_fall(
-    source: &dyn BlockSource,
-    facts: &Facts,
-    from: [f64; 3],
-    actual: [f64; 3],
-) -> Result<bool, Unreadable> {
-    let far = square(actual);
-    if far < 1.0 {
-        return Ok(false);
+/// The fall of a body that moved by `dy` (`updateFallDistanceAndCheckFallDamage`)
+/// after the blocks it passed, which `caught` it or not: how far it landed.
+pub(super) fn fallen(
+    fall: &mut f64,
+    dy: f64,
+    on_ground: bool,
+    depths: Depths,
+    (touched, caught): (&Touched, bool),
+) -> Option<f64> {
+    if caught || touched.caught {
+        *fall = 0.0;
     }
-    let ahead = scale(normalize(actual), far.sqrt().min(8.0));
-    let end = std::array::from_fn(|i| from[i] + ahead[i]);
-    meets(source, facts, from, end, &|s| {
-        facts.player.climb(s).breaks_fall
-    })
+    let (next, landed) = fall_step(*fall, dy, on_ground, eases(depths, touched.water));
+    *fall = next;
+    landed
 }
 
 /// `Entity.move`'s position update: a movement too small to register keeps

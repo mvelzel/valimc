@@ -323,6 +323,25 @@ defmodule Valimc.World.Explosion do
     end)
   end
 
+  @doc """
+  An `action` of `hits/2` as `entry` rides or is ridden: a passenger is not
+  pushed (`Entity.isPushedByExplosions`), nor is what a player steers, whose
+  client adds the push to its own motion (`getControllingPassengerOrSelf`).
+  `{action, nil | {player, impulse}}`.
+  """
+  def carried(%{body: body}, action) when elem(action, 0) in [:push, :hurt] do
+    place = if elem(action, 0) == :push, do: 1, else: 2
+    {_, vehicle} = Body.riding(body)
+
+    case vehicle == nil && Body.pilot(body) do
+      nil -> {action, nil}
+      false -> {put_elem(action, place, {0.0, 0.0, 0.0}), nil}
+      pilot -> {put_elem(action, place, {0.0, 0.0, 0.0}), {pilot, elem(action, place)}}
+    end
+  end
+
+  def carried(_entry, action), do: {action, nil}
+
   defp action(explosion, %{kind: kind, entity: %{x: x, y: y, z: z}} = entry, distance, seen) do
     damage = Explosions.damage(explosion.radius, explosion.center, {x, y, z}, seen)
     origin = origin(entry)

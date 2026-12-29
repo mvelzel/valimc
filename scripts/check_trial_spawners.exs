@@ -371,7 +371,7 @@ hung = fn %{"item" => item, "delay" => delay, "ticks" => ticks} ->
     {got, noise} =
       case {next, told} do
         {:gone, stack} ->
-          {out, events} = ItemSpawners.released(stack, {3.5, 71.25, -2.5}, owner)
+          {out, events, sound} = ItemSpawners.released(stack, {3.5, 71.25, -2.5}, owner)
 
           {out, noise} =
             case out do
@@ -379,10 +379,7 @@ hung = fn %{"item" => item, "delay" => delay, "ticks" => ticks} ->
                 {{"item", {out.x, out.y, out.z}, v, thrown.count}, 0.2}
 
               _ ->
-                {:projectile, config} =
-                  with :drop <- Dispensing.behaviour(stack),
-                       do: Dispensing.behaviour(ItemStack.new("arrow"))
-
+                config = Dispensing.shot(stack)
                 {:ok, body} = Body.restore(out)
 
                 {{body.type, {out.x, out.y, out.z}, body.velocity, nil},
@@ -390,7 +387,7 @@ hung = fn %{"item" => item, "delay" => delay, "ticks" => ticks} ->
             end
 
           events = for {{x, y, z}, id, data} <- events, do: ["event", id, x, y, z, data]
-          {{Enum.drop(events, -1), out, Enum.take(events, -1)}, noise}
+          {{sound, out, events}, noise}
 
         {_, :warn} ->
           {:warn, 0}
@@ -410,7 +407,7 @@ hung = fn %{"item" => item, "delay" => delay, "ticks" => ticks} ->
           :warn
 
         _ ->
-          {before, [out | events]} = Enum.split_while(want, &(hd(&1) == "event"))
+          {sounds, [out | events]} = Enum.split_while(want, &(hd(&1) == "sound"))
 
           out =
             case out do
@@ -421,13 +418,33 @@ hung = fn %{"item" => item, "delay" => delay, "ticks" => ticks} ->
                 {type, vector.([x, y, z]), vector.([vx, vy, vz]), nil}
             end
 
-          {before, out, events}
+          {sounds, out, events}
       end
+
+    # What it is shot with, as loud and high as it may be.
+    heard = fn
+      nil, [] ->
+        true
+
+      {id, volume, pitch}, [["sound", name, "neutral", x, y, z, loud, high]] ->
+        within = fn
+          {low, top}, v when is_float(low) -> v >= low - 1.0e-6 and v <= top + 1.0e-6
+          {_spread, [low, top | _]}, v -> v >= low - 1.0e-6 and v <= top + 1.0e-6
+          only, v -> abs(only - v) < 1.0e-6
+        end
+
+        id == Valimc.Data.Registries.sound(name) and vector.([x, y, z]) == {3.5, 71.25, -2.5} and
+          within.(volume, CheckTrials.double(loud)) and within.(pitch, CheckTrials.double(high))
+
+      _, _ ->
+        false
+    end
 
     same =
       case {got, expected} do
-        {{before, {kind, at, v, count}, events}, {before, {kind, at, w, count}, events}} ->
-          Enum.all?(0..2, &(abs(elem(v, &1) - elem(w, &1)) <= noise + 1.0e-6))
+        {{sound, {kind, at, v, count}, events}, {sounds, {kind, at, w, count}, events}} ->
+          heard.(sound, sounds) and
+            Enum.all?(0..2, &(abs(elem(v, &1) - elem(w, &1)) <= noise + 1.0e-6))
 
         {same, same} when not is_tuple(same) ->
           true
@@ -442,16 +459,9 @@ hung = fn %{"item" => item, "delay" => delay, "ticks" => ticks} ->
   |> then(&(&1 == :gone || raise("#{item["id"]} still hangs")))
 end
 
-# What a dispenser cannot shoot yet, a spawner cannot either.
-{known, _} =
-  Enum.split_with(
-    hanging,
-    &(Dispensing.behaviour(ItemStack.new(&1["item"]["id"])) != :unsupported)
-  )
-
-Enum.each(known, hung)
+Enum.each(hanging, hung)
 
 IO.puts(
   "PASS: #{length(cases)} trials, #{ticks} ticks as vanilla's, " <>
-    "#{length(known)} of #{length(hanging)} item spawners"
+    "#{length(hanging)} item spawners"
 )

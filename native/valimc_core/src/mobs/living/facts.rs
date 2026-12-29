@@ -22,6 +22,7 @@ pub struct EffectIds {
     pub regeneration: i32,
     pub poison: i32,
     pub wither: i32,
+    pub freezing: i32,
     pub hunger: i32,
     pub instant_health: i32,
     pub instant_damage: i32,
@@ -150,7 +151,7 @@ pub mod entity_tag {
         (CAN_BREATHE_UNDER_WATER, "minecraft:can_breathe_under_water"),
         (BURN_IN_DAYLIGHT, "minecraft:burn_in_daylight"),
         (NO_ANGER_FROM_WIND, "minecraft:no_anger_from_wind_charge"),
-        (FREEZE_IMMUNE, "minecraft:freeze_immune_entity_types"),
+        (FREEZE_IMMUNE, "minecraft:immune_to_freezing"),
     ];
 }
 
@@ -340,6 +341,7 @@ impl LivingFacts {
             regeneration: effect("regeneration")?,
             poison: effect("poison")?,
             wither: effect("wither")?,
+            freezing: effect("freezing")?,
             hunger: effect("hunger")?,
             instant_health: effect("instant_health")?,
             instant_damage: effect("instant_damage")?,

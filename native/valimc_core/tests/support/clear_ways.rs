@@ -84,6 +84,7 @@ fn a_clear_way_tells_what_a_walk_does() {
             spectator: false,
             weaving: random.up_to(5) == 0,
             unpricked: random.up_to(5) == 0,
+            snowproof: false,
             sinking: random.up_to(3) == 0,
         };
         let toucher = Toucher {

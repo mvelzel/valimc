@@ -87,7 +87,7 @@ impl Species for Pig {
 
     fn defaults(&self) -> Vec<(Atom, Value)> {
         let mut data = variants::data();
-        data.push(steering::default());
+        data.extend(steering::defaults());
         data
     }
 
@@ -134,10 +134,6 @@ impl Species for Pig {
     }
 
     // ## Its rider
-
-    fn tick_start(&self, _a: &Animal<Self>, t: &mut Turn) {
-        steering::tick_start(t);
-    }
 
     fn uses_slot(&self, body: &Body, slot: Slot) -> bool {
         steering::uses_slot(body, slot)

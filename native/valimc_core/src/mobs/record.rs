@@ -751,7 +751,6 @@ fn motion_record(m: &MobMotion) -> Value {
         ("move_dist", Value::Float(m.move_dist)),
         ("next_step", Value::Float(m.next_step)),
         ("float", float),
-        ("eye_water", Value::bool(m.eye_water)),
         (
             "support",
             Value::or_nil(m.support, |s| Value::Int(s.into())),
@@ -1282,6 +1281,8 @@ fn restore_living(saved: &Map, max_health: f64, facts: &RecordFacts) -> Result<L
             last_hurt: 0.0,
         },
         last_mob_hurt: None,
+        quiet: 0,
+        gained: None,
         absorption,
         effects,
         fire_ticks: int("fire_ticks", 0)?,
@@ -1336,7 +1337,7 @@ pub(super) fn restore_effects(effects: &Value, facts: &RecordFacts) -> Result<Ef
     Ok(Effects(out))
 }
 
-const MOTION_FIELDS: usize = 26;
+const MOTION_FIELDS: usize = 25;
 
 /// `MobMotion.valid?/1` of a `%MobMotion{}`, read into the typed motion.
 fn restore_motion(motion: &Value) -> Result<MobMotion> {
@@ -1397,7 +1398,6 @@ fn restore_motion(motion: &Value) -> Result<MobMotion> {
         move_dist: float("move_dist")?,
         next_step: float("next_step")?,
         float: float_control,
-        eye_water: false,
         support: None,
     };
     // Fields `valid?` does not check, in the shapes Elixir code writes.
@@ -1451,9 +1451,6 @@ fn restore_motion(motion: &Value) -> Result<MobMotion> {
             _ => return unsupported("motion travel"),
         },
     };
-    let eye_water = unchecked("eye_water")?
-        .as_bool()
-        .ok_or(RecordError::Unsupported("motion eye_water"))?;
     let support = match unchecked("support")? {
         v if v.is_nil() => None,
         Value::Int(state) => Some(int32(*state, "motion support")?),
@@ -1465,7 +1462,6 @@ fn restore_motion(motion: &Value) -> Result<MobMotion> {
         pre_move,
         impulse,
         travel,
-        eye_water,
         support,
         ..motion
     })

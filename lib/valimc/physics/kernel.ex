@@ -264,7 +264,7 @@ defmodule Valimc.Physics.Kernel do
 
   @doc """
   One tick for each experience orb `{position, velocity, {on_ground, no_gravity,
-  in_water, first}, stuck, fallen, target, draws}`, `target` the followed player's position at half its eye height or
+  in_water}, stuck, fallen, target, draws}`, `target` the followed player's position at half its eye height or
   nil, `draws` four 24-bit `nextFloat` draws for a jump in lava: results as
   `items/4`'s.
   """
@@ -454,9 +454,9 @@ defmodule Valimc.Physics.Kernel do
 
   @doc """
   One tick for each primed TNT or falling block `{position, velocity,
-  {on_ground, no_gravity, wet}, stuck, fallen, kind}` (kind `:tnt` or
+  {on_ground, no_gravity, {wet, lava}}, stuck, fallen, kind}` (kind `:tnt` or
   `:falling_block`): `{:ok, results}` in order, each `{:ok, position,
-  velocity, {on_ground, moved_y, fallen, fell, wet}, stuck, met}`, `fell`
+  velocity, {on_ground, moved_y, fallen, fell, {wet, lava}}, stuck, met}`, `fell`
   the block it landed on and how far it had fallen or nil and `met` as `items/4`'s,
   `{:unreadable, position}` or `:limit`.
   """
@@ -647,7 +647,8 @@ defmodule Valimc.Physics.Kernel do
   {yaw, pitch}, age, {in_water, in_ground, left_owner}, last_state}`, `kind`
   `{:arrow, gravity}`, `{:throwable, gravity}`, `{:hurting, acceleration}`,
   `{:wind, acceleration}` or `{:eye, target}`, `size` `{width, height}`, `random` three floats and
-  `owner` its owner's network id or nil; `targets` the entities they may hit,
+  `owner` `{own, ignored}`: the network ids of its owner and what is one with it, which it does not
+  hit before it left them, and those it never hits; `targets` the entities they may hit,
   `{id, position, box}`. `{:ok, results}` in order, each `{:ok, state, hit,
   {water, lava}, loosened}`, `{:unreadable, position}` or `:limit`; `hit` is
   nil, `{:block, location, face, cell, inside, border}`, `{:entity, id,

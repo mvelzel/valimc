@@ -46,12 +46,19 @@ defmodule Valimc.Protocol.RegistryFormats do
 
   @doc """
   `{:ok, tag}` of an element's decoded JSON, or `{:error, reason}`. `requirement` tells of
-  what an enchantment's effect asks whether it may (`RegistryFormats.Enchantment`).
+  what an enchantment's effect, or a sulfur cube archetype's, asks whether it may
+  (`RegistryFormats.Enchantment`).
   """
   def read(registry, json, requirement \\ fn _asked, _condition -> :ok end)
 
   def read("minecraft:enchantment", json, requirement) do
     {:ok, Enchantment.read(json, requirement)}
+  catch
+    {:refused, reason} -> {:error, reason}
+  end
+
+  def read("minecraft:sulfur_cube_archetype", json, requirement) do
+    {:ok, archetype(json, requirement)}
   catch
     {:refused, reason} -> {:error, reason}
   end
@@ -263,42 +270,6 @@ defmodule Valimc.Protocol.RegistryFormats do
     )
   end
 
-  # `SulfurCubeArchetype`.
-  defp element("sulfur_cube_archetype", json) do
-    object(json, [
-      {"items", :required, &holders(&1, "minecraft:item")},
-      {"attribute_modifiers", :required, &list(&1, fn entry -> modifier(entry) end)},
-      {"buoyant", {:default, @no}, &flag/1},
-      {"explosion", :optional,
-       &object(&1, [
-         {"power", :required, fn n -> natural(n) end},
-         {"causes_fire", :required, fn n -> flag(n) end},
-         {"fuse", :required, fn n -> positive(n) end}
-       ])},
-      {"contact_damage", :optional,
-       &object(&1, [
-         {"damage_type", :required, fn id -> held(id, "minecraft:damage_type") end},
-         {"amount", :required, fn n -> float_provider(n, 0.0) end},
-         {"attribute_to_source", :required, fn n -> flag(n) end}
-       ])},
-      {"knockback_modifiers", :required,
-       &object(
-         &1,
-         for(
-           way <- ~w(horizontal_power vertical_power),
-           do: {way, :required, fn n -> float(n) end}
-         )
-       )},
-      {"sound_settings", :required,
-       &object(&1, [
-         {"hit_sound", :optional, fn id -> sound(id) end},
-         {"push_sound", :optional, fn id -> sound(id) end},
-         {"push_sound_impulse_threshold", :required, fn n -> float(n) end},
-         {"push_sound_cooldown", :required, fn n -> float(n) end}
-       ])}
-    ])
-  end
-
   # ## Things
 
   defp element("painting_variant", json) do
@@ -479,6 +450,44 @@ defmodule Valimc.Protocol.RegistryFormats do
   end
 
   # ## Parts
+
+  # `SulfurCubeArchetype`.
+  defp archetype(json, requirement) do
+    object(json, [
+      {"items", :required, &holders(&1, "minecraft:item")},
+      {"attribute_modifiers", :required, &list(&1, fn entry -> modifier(entry) end)},
+      {"buoyant", {:default, @no}, &flag/1},
+      {"explosion", :optional,
+       &object(&1, [
+         {"power", :required, fn n -> natural(n) end},
+         {"causes_fire", :required, fn n -> flag(n) end},
+         {"fuse", :required, fn n -> positive(n) end}
+       ])},
+      {"contact_damage", :optional,
+       &object(&1, [
+         {"damage_type", :required, fn id -> held(id, "minecraft:damage_type") end},
+         {"amount", :required, fn n -> float_provider(n, 0.0) end},
+         {"attribute_to_source", :required, fn n -> flag(n) end}
+       ])},
+      {"knockback_modifiers", :required,
+       &object(
+         &1,
+         for(
+           way <- ~w(horizontal_power vertical_power),
+           do: {way, :required, fn n -> float(n) end}
+         )
+       )},
+      {"sound_settings", :required,
+       &object(&1, [
+         {"hit_sound", :optional, fn id -> sound(id) end},
+         {"push_sound", :optional, fn id -> sound(id) end},
+         {"push_sound_impulse_threshold", :required, fn n -> float(n) end},
+         {"push_sound_cooldown", :required, fn n -> float(n) end}
+       ])},
+      {"location_based_effects", {:default, list([], & &1)},
+       &Enchantment.location_effects(&1, requirement)}
+    ])
+  end
 
   defp sounds(json, names),
     do: object(json, for(name <- names, do: {name <> "_sound", :optional, &sound/1}))

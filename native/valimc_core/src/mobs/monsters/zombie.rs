@@ -16,11 +16,13 @@
 //!   bare-handed husk makes it hungry.
 //! - **Drowning** (after the move): a zombie with its eyes in water for 30 s
 //!   starts turning into a drowned 15 s later, a husk into a zombie.
+//! - **Freezing** (`freezingTracker`): the same of 7 s in powder snow, into a
+//!   frostbite, and a husk into a zombie.
 //!
-//! `Parts` is what drowned share (`Valimc.AI.Mobs.Drowned` keeps a zombie's
-//! data, babies, hits and attributes).
+//! `Parts` is what drowned and frostbites share (they keep a zombie's data,
+//! babies, hits and attributes).
 
-use super::{entity, fields, flag, int, item, states, value};
+use super::{Track, entity, fields, flag, int, item, item_tag, states, value};
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{f, floor};
 use crate::mobs::ai::goal::{JUMP, LOOK, MOVE, TARGET};
@@ -49,9 +51,23 @@ pub const ZOMBIE: &str = "minecraft:zombie";
 pub const HUSK: &str = "minecraft:husk";
 pub const VILLAGER: &str = "minecraft:zombie_villager";
 pub const DROWNED: &str = "minecraft:drowned";
+pub const FROSTBITE: &str = "minecraft:frostbite";
 
 pub const SPAWN_REINFORCEMENTS: &str = "minecraft:spawn_reinforcements";
 const MOVEMENT_SPEED: &str = "minecraft:movement_speed";
+
+const DROWNING: Track = Track {
+    time: "in_water",
+    converting: "converting",
+    left: "conversion",
+    needed: 600,
+};
+const FREEZING: Track = Track {
+    time: "in_snow",
+    converting: "frosting",
+    left: "frost",
+    needed: 140,
+};
 
 /// What a zombie and a drowned share: the ids the zombie's rules read.
 pub struct Parts {
@@ -59,6 +75,7 @@ pub struct Parts {
     pub husk: u16,
     pub villager: u16,
     pub drowned: u16,
+    pub frostbite: u16,
     pub villagers: Vec<u16>,
     pub iron_golem: u16,
     pub turtle: u16,
@@ -67,12 +84,15 @@ pub struct Parts {
     pub parched: u16,
     pub turtle_eggs: Vec<u16>,
     pub glow_ink: i32,
+    /// `#freeze_immune_wearables`.
+    pub warm: Vec<i32>,
     /// `#speeds_up_zombie_villager_curing`'s blocks.
     pub speeds_cure: Vec<i32>,
     pub golden_apple: i32,
     pub weakness: i32,
     pub strength: i32,
     pub hunger: i32,
+    pub freezing: i32,
     pub iron_sword: i32,
     pub iron_spear: i32,
     pub iron_shovel: i32,
@@ -98,7 +118,7 @@ fn baby_box(t: &Turn) -> Aabb {
 impl Parts {
     pub fn new(facts: &MobFacts) -> Result<Parts, String> {
         let bubbles = states(facts, "minecraft:bubble_column")?;
-        let babies = [ZOMBIE, HUSK, VILLAGER, DROWNED]
+        let babies = [ZOMBIE, HUSK, VILLAGER, DROWNED, FROSTBITE]
             .into_iter()
             .filter_map(|name| {
                 let id = facts.entities.id(name)?;
@@ -111,6 +131,7 @@ impl Parts {
             husk: entity(facts, HUSK)?,
             villager: entity(facts, VILLAGER)?,
             drowned: entity(facts, DROWNED)?,
+            frostbite: entity(facts, FROSTBITE)?,
             villagers: vec![
                 entity(facts, "minecraft:villager")?,
                 entity(facts, "minecraft:wandering_trader")?,
@@ -122,6 +143,7 @@ impl Parts {
             parched: entity(facts, "minecraft:parched")?,
             turtle_eggs: states(facts, "minecraft:turtle_egg")?,
             glow_ink: item(facts, "minecraft:glow_ink_sac")?,
+            warm: item_tag(facts, "minecraft:freeze_immune_wearables"),
             speeds_cure: facts
                 .tags
                 .get(
@@ -134,6 +156,7 @@ impl Parts {
             weakness: super::effect(facts, "minecraft:weakness")?,
             strength: super::effect(facts, "minecraft:strength")?,
             hunger: super::effect(facts, "minecraft:hunger")?,
+            freezing: super::effect(facts, "minecraft:freezing")?,
             iron_sword: item(facts, "minecraft:iron_sword")?,
             iron_spear: item(facts, "minecraft:iron_spear")?,
             iron_shovel: item(facts, "minecraft:iron_shovel")?,
@@ -148,7 +171,13 @@ impl Parts {
     /// class and its subclasses but zombified piglins).
     fn alerted(&self, type_id: u16) -> Vec<u16> {
         if type_id == self.zombie {
-            vec![self.zombie, self.husk, self.drowned, self.villager]
+            vec![
+                self.zombie,
+                self.husk,
+                self.drowned,
+                self.villager,
+                self.frostbite,
+            ]
         } else {
             vec![type_id]
         }
@@ -197,11 +226,58 @@ impl Parts {
         )
     }
 
+    /// A zombie's and a frostbite's target goals.
+    pub fn targets(&self, type_id: u16) -> Vec<Registration> {
+        vec![
+            Registration::new(
+                1,
+                "HurtByTargetGoal",
+                TARGET,
+                HurtByTarget::new(true, self.alerted(type_id), Vec::new()),
+            ),
+            Registration::new(
+                2,
+                "NearestAttackableTargetGoal",
+                TARGET,
+                NearestAttackableTarget::new(
+                    TargetKind::Player,
+                    None,
+                    true,
+                    TargetOptions::default(),
+                ),
+            ),
+            Registration::new(
+                3,
+                "NearestAttackableTargetGoal",
+                TARGET,
+                NearestAttackableTarget::new(
+                    TargetKind::Mob,
+                    Some(MobTypes::Types(self.villagers.clone())),
+                    false,
+                    TargetOptions::default(),
+                ),
+            ),
+            Registration::new(
+                3,
+                "NearestAttackableTargetGoal",
+                TARGET,
+                NearestAttackableTarget::new(
+                    TargetKind::Mob,
+                    Some(MobTypes::Types(vec![self.iron_golem])),
+                    true,
+                    TargetOptions::default(),
+                ),
+            ),
+            self.turtle_target(),
+        ]
+    }
+
     // ## Data
 
     /// `data/1`: the baby flag, the special type, door breaking, its time
     /// with its eyes in water and its drowned conversion countdown (-1 when
-    /// not converting); a zombie villager's villager data.
+    /// not converting), the same of powder snow; a zombie villager's
+    /// villager data.
     pub fn data(&self, type_id: u16) -> Vec<(Atom, Value)> {
         let mut data = fields(&[
             ("baby", Value::bool(false)),
@@ -210,6 +286,9 @@ impl Parts {
             ("in_water", Value::Int(0)),
             ("converting", Value::bool(false)),
             ("conversion", Value::Int(-1)),
+            ("in_snow", Value::Int(0)),
+            ("frosting", Value::bool(false)),
+            ("frost", Value::Int(-1)),
         ]);
         if type_id == self.villager {
             data.extend(fields(&[
@@ -249,6 +328,11 @@ impl Parts {
             value(
                 "zombie_drowned_conversion",
                 Value::bool(flag(data, "converting")),
+                Value::bool(false),
+            ),
+            value(
+                "zombie_frostbite_conversion",
+                Value::bool(flag(data, "frosting")),
                 Value::bool(false),
             ),
         ];
@@ -371,7 +455,8 @@ impl Parts {
 
     /// `Zombie.doHurtTarget` after the hit: a burning bare-handed zombie
     /// sets the target alight for twice the local difficulty's seconds by a
-    /// chance that grows with it; a bare-handed husk then makes it hungry.
+    /// chance that grows with it; a bare-handed husk then makes it hungry, a
+    /// frostbite freezes it.
     pub fn hit(&self, t: &mut Turn, target: &Seen) {
         let difficulty = spawn::local(t).effective;
         let bare = t.mob.body.mob.equipment.get(Slot::Mainhand).is_none();
@@ -385,9 +470,16 @@ impl Parts {
                 ));
             }
         }
-        if t.type_id == self.husk && bare {
+        let effect = if t.type_id == self.husk && bare {
+            Some((self.hunger, 140 * difficulty.trunc() as i64))
+        } else if t.type_id == self.frostbite {
+            Some((self.freezing, 60))
+        } else {
+            None
+        };
+        if let Some((id, ticks)) = effect {
             let rung = Value::tuple([
-                Value::Int(140 * difficulty.trunc() as i64),
+                Value::Int(ticks),
                 Value::Int(0),
                 Value::bool(false),
                 Value::bool(true),
@@ -395,7 +487,7 @@ impl Parts {
             ]);
             extras.push((
                 Value::atom("effect"),
-                Value::tuple([Value::Int(self.hunger as i64), rung]),
+                Value::tuple([Value::Int(id as i64), rung]),
             ));
         }
         if let Some(map) = (!extras.is_empty())
@@ -406,49 +498,55 @@ impl Parts {
         }
     }
 
-    // ## Drowning
+    // ## Drowning and freezing
 
-    /// `Zombie.tick`'s drowning tracker after the move (`ConversionTracker`):
-    /// with its eyes in water for 600 ticks it starts converting, 300 ticks
-    /// later it becomes `to` with the conversion's level event; out of water
-    /// it starts over.
-    pub fn drown(&self, mob: &mut NativeMob, ticked: &Ticked, to: u16, event: i32) -> Vec<Effect> {
+    /// `Zombie.tick`'s trackers after the move: with its eyes in water for
+    /// 600 ticks, or in powder snow without leather for 140, it starts
+    /// converting, 300 ticks later it becomes the type with the
+    /// conversion's level event; out of it it starts over.
+    pub fn converts(
+        &self,
+        mob: &mut NativeMob,
+        ticked: &Ticked,
+        drowned: Option<(u16, i32)>,
+        frozen: Option<(u16, i32)>,
+    ) -> Vec<Effect> {
         let m = &mob.body.mob;
         if !crate::mobs::living::mob::alive(m) || m.no_ai {
             return Vec::new();
         }
         let (first, last) = self.bubble_column;
         let submerged = ticked.eye_water && !(first..=last).contains(&ticked.eye_state);
+        let cold = ticked.powder_snow && !super::warmed(m, &self.warm);
         let data = &mut mob.body.data;
-        if !submerged {
-            data.set("in_water", Value::Int(-1));
-            data.set("converting", Value::bool(false));
+        let due = drowned
+            .filter(|_| DROWNING.tick(data, submerged))
+            .or_else(|| frozen.filter(|_| FREEZING.tick(data, cold)));
+        let Some((to, event)) = due else {
             return Vec::new();
-        }
-        if flag(data, "converting") {
-            let conversion = int(data, "conversion") - 1;
-            data.set("conversion", Value::Int(conversion));
-            if conversion < 0 {
-                let [x, y, z] = mob.position;
-                let cell = [floor(x), floor(y), floor(z)];
-                return vec![
-                    Effect::Convert(to),
-                    Effect::LevelEvent {
-                        cell,
-                        kind: event,
-                        data: 0,
-                    },
-                ];
-            }
-        } else {
-            let in_water = int(data, "in_water") + 1;
-            data.set("in_water", Value::Int(in_water));
-            if in_water >= 600 {
-                data.set("converting", Value::bool(true));
-                data.set("conversion", Value::Int(300));
-            }
-        }
-        Vec::new()
+        };
+        let [x, y, z] = mob.position;
+        vec![
+            Effect::Convert(to),
+            Effect::LevelEvent {
+                cell: [floor(x), floor(y), floor(z)],
+                kind: event,
+                data: 0,
+            },
+        ]
+    }
+
+    /// `wantsToPickUp`.
+    pub fn wants(&self, t: &Turn, item: i32) -> bool {
+        item != self.glow_ink && self.can_hold(t, item)
+    }
+
+    /// `canHoldItem`: a baby on a chicken leaves it its eggs.
+    pub fn can_hold(&self, t: &Turn, item: i32) -> bool {
+        let body = &t.mob.body;
+        !(body.mob.riding.vehicle_id.is_some()
+            && flag(&body.data, "baby")
+            && t.level.facts.item_tag(item, "minecraft:eggs"))
     }
 
     // ## Spawning
@@ -586,9 +684,9 @@ impl Parts {
         if t.level.fits(&b) && spawn::level_float(t) < f(0.1) {
             spawn::equip(t, Slot::Mainhand, Some(super::stack(self.iron_spear)));
             if let Some(mut camel) = spawn::beside(t, "minecraft:camel_husk", reason) {
-                // As `LivingEntity` is made: up to 2π degrees.
+                // As `LivingEntity` is made: facing anywhere.
                 let turn = (t.next_seed().cast_unsigned() >> 40) as f64 / f64::from(1 << 24);
-                camel.body.yaw = f(turn * std::f64::consts::TAU);
+                camel.body.yaw = f(turn * 360.0);
                 camel.body.head_yaw = camel.body.yaw;
                 let uuid = camel.uuid;
                 spawn::mount(t, camel);
@@ -719,6 +817,24 @@ pub fn handle_attributes(
     }
 }
 
+/// `Zombie.convertsTo...`'s step after it (`handleAttributes`), from the new
+/// one's own random.
+pub fn converted(facts: &MobFacts, type_id: u16, body: &mut Body, special: f64) {
+    let Some(mut mind) = body.mob.ai.take() else {
+        return;
+    };
+    handle_attributes(
+        facts,
+        type_id,
+        body,
+        &mut mind.random,
+        special,
+        "conversion",
+        true,
+    );
+    body.mob.ai = Some(mind);
+}
+
 /// The zombie family.
 pub struct Zombie {
     pub parts: Parts,
@@ -841,48 +957,7 @@ impl Kind for Zombie {
                 ),
             ),
         ]);
-        let targets = vec![
-            Registration::new(
-                1,
-                "HurtByTargetGoal",
-                TARGET,
-                HurtByTarget::new(true, p.alerted(type_id), Vec::new()),
-            ),
-            Registration::new(
-                2,
-                "NearestAttackableTargetGoal",
-                TARGET,
-                NearestAttackableTarget::new(
-                    TargetKind::Player,
-                    None,
-                    true,
-                    TargetOptions::default(),
-                ),
-            ),
-            Registration::new(
-                3,
-                "NearestAttackableTargetGoal",
-                TARGET,
-                NearestAttackableTarget::new(
-                    TargetKind::Mob,
-                    Some(MobTypes::Types(p.villagers.clone())),
-                    false,
-                    TargetOptions::default(),
-                ),
-            ),
-            Registration::new(
-                3,
-                "NearestAttackableTargetGoal",
-                TARGET,
-                NearestAttackableTarget::new(
-                    TargetKind::Mob,
-                    Some(MobTypes::Types(vec![p.iron_golem])),
-                    true,
-                    TargetOptions::default(),
-                ),
-            ),
-            p.turtle_target(),
-        ];
+        let targets = p.targets(type_id);
         Registered { goals, targets }
     }
 
@@ -993,22 +1068,23 @@ impl Kind for Zombie {
     fn after_move(&self, mob: &mut NativeMob, ticked: &Ticked) -> Vec<Effect> {
         let p = &self.parts;
         match mob.body.entity_type.as_str() {
-            ZOMBIE => p.drown(mob, ticked, p.drowned, 1040),
-            HUSK => p.drown(mob, ticked, p.zombie, 1041),
+            ZOMBIE => p.converts(
+                mob,
+                ticked,
+                Some((p.drowned, 1040)),
+                Some((p.frostbite, 1056)),
+            ),
+            HUSK => p.converts(mob, ticked, Some((p.zombie, 1041)), Some((p.zombie, 1041))),
             _ => Vec::new(),
         }
     }
 
     fn wants(&self, t: &Turn, item: i32) -> bool {
-        item != self.parts.glow_ink && self.can_hold(t, item)
+        self.parts.wants(t, item)
     }
 
-    /// A baby on a chicken leaves it its eggs.
     fn can_hold(&self, t: &Turn, item: i32) -> bool {
-        let body = &t.mob.body;
-        !(body.mob.riding.vehicle_id.is_some()
-            && flag(&body.data, "baby")
-            && t.level.facts.item_tag(item, "minecraft:eggs"))
+        self.parts.can_hold(t, item)
     }
 
     fn baby(&self, body: &Body) -> bool {
@@ -1026,19 +1102,7 @@ impl Kind for Zombie {
         if type_id == self.parts.villager {
             return;
         }
-        let Some(mut mind) = body.mob.ai.take() else {
-            return;
-        };
-        handle_attributes(
-            facts,
-            type_id,
-            body,
-            &mut mind.random,
-            special,
-            "conversion",
-            true,
-        );
-        body.mob.ai = Some(mind);
+        converted(facts, type_id, body, special);
     }
 
     fn fresh_data(&self, type_id: u16) -> Vec<(Atom, Value)> {

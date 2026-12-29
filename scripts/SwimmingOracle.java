@@ -23,6 +23,12 @@ public class SwimmingOracle {
     public int getNextEntityId(){return 1;}
     public FluidState getFluidState(BlockPos p){return feet;}
   }
+  /** What the body and the eyes are in. */
+  private static class Fluid extends EntityFluidInteraction {
+    boolean water,eyes;
+    @Override public boolean isInFluid(net.minecraft.tags.TagKey<net.minecraft.world.level.material.Fluid> tag){return water;}
+    @Override public boolean isEyeInFluid(net.minecraft.tags.TagKey<net.minecraft.world.level.material.Fluid> tag){return eyes;}
+  }
   private static class ProbeEntity extends Entity {
     boolean passenger;
     ProbeEntity(Level world){super(EntityTypes.ITEM,world);}
@@ -46,15 +52,15 @@ public class SwimmingOracle {
   }
   public static void main(String[] args)throws Exception{
     SharedConstants.tryDetectVersion();Bootstrap.bootStrap();var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);
-    for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER));
+    for(var fluid:List.of(Fluids.WATER))bind.invoke(fluid.builtInRegistryHolder(),List.of(FluidTags.WATER,FluidTags.SWIMMABLE));
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);var u=(sun.misc.Unsafe)f.get(null);
     var world=(ProbeLevel)u.allocateInstance(ProbeLevel.class);var cases=new JsonArray();
-    var wet=Entity.class.getDeclaredField("wasTouchingWater");wet.setAccessible(true);var eyes=Entity.class.getDeclaredField("wasEyeInWater");eyes.setAccessible(true);
+    var fluids=Entity.class.getDeclaredField("fluidInteraction");fluids.setAccessible(true);var met=new Fluid();
     for(boolean previous:new boolean[]{false,true})for(boolean sprint:new boolean[]{false,true})for(boolean water:new boolean[]{false,true})
       for(boolean eye:new boolean[]{false,true})for(boolean feet:new boolean[]{false,true})for(boolean passenger:new boolean[]{false,true}){
         var e=new ProbeEntity(world);e.setSwimming(previous);e.setSprinting(sprint);e.passenger=passenger;
-        wet.setBoolean(e,water);eyes.setBoolean(e,eye);world.feet=feet?Fluids.WATER.defaultFluidState():Fluids.EMPTY.defaultFluidState();
-        boolean underwater=e.isUnderWater();e.updateSwimming();var c=new JsonObject();c.addProperty("previous",previous);c.addProperty("sprint",sprint);
+        met.water=water;met.eyes=eye;fluids.set(e,met);world.feet=feet?Fluids.WATER.defaultFluidState():Fluids.EMPTY.defaultFluidState();
+        boolean underwater=e.isEyeInFluid(FluidTags.SWIMMABLE);e.updateSwimming();var c=new JsonObject();c.addProperty("previous",previous);c.addProperty("sprint",sprint);
         c.addProperty("water",water);c.addProperty("underwater",underwater);c.addProperty("feet_water",feet);c.addProperty("passenger",passenger);c.addProperty("swimming",e.isSwimming());cases.add(c);
       }
     var flags=Entity.class.getDeclaredField("blockPosition");flags.setAccessible(true);
@@ -64,8 +70,8 @@ public class SwimmingOracle {
         for(boolean flying:new boolean[]{false,true})for(boolean spectator:new boolean[]{false,true}){
           var p=(ProbePlayer)u.allocateInstance(ProbePlayer.class);p.world=world;p.passenger=passenger;p.spectator=spectator;p.initializeFlags();flags.set(p,BlockPos.ZERO);
           var a=new Abilities();a.flying=flying;abilities.set(p,a);p.setSwimming(previous);p.sprintFlag(sprint);
-          wet.setBoolean(p,water);eyes.setBoolean(p,eye);world.feet=feet?Fluids.WATER.defaultFluidState():Fluids.EMPTY.defaultFluidState();
-          boolean underwater=p.isUnderWater();p.updateSwimming();var c=new JsonObject();c.addProperty("previous",previous);c.addProperty("sprint",sprint);
+          met.water=water;met.eyes=eye;fluids.set(p,met);world.feet=feet?Fluids.WATER.defaultFluidState():Fluids.EMPTY.defaultFluidState();
+          boolean underwater=p.isEyeInFluid(FluidTags.SWIMMABLE);p.updateSwimming();var c=new JsonObject();c.addProperty("previous",previous);c.addProperty("sprint",sprint);
           c.addProperty("water",water);c.addProperty("underwater",underwater);c.addProperty("feet_water",feet);c.addProperty("passenger",passenger);
           c.addProperty("flying",flying);c.addProperty("spectator",spectator);c.addProperty("swimming",p.isSwimming());cases.add(c);
         }

@@ -2,7 +2,7 @@ defmodule Valimc.ExplosionConnectionTest do
   @moduledoc """
   A primed TNT exploding six blocks from a survival player (VMC-050a1): the
   player's session takes the hit by its exposure and the difficulty, and its
-  connection gets the explode packet with the knockback away from the TNT.
+  connection gets the push away from the TNT and the explode packet.
   """
   use ExUnit.Case, async: false
   @moduletag :tcp
@@ -35,14 +35,19 @@ defmodule Valimc.ExplosionConnectionTest do
     at = {ctx.pose.x + 6.0, ctx.pose.y, ctx.pose.z}
     :ok = Valimc.World.Region.drop_items(owner, [Store.body_record(tnt, <<5::128>>, at)])
 
+    # Pushed away from the TNT, toward -x, by its own packet ahead of the explosion's.
+    {body, client} = Client.await(client, :play, "add_entity_motion", 2_000)
+    {me, motion} = Valimc.Protocol.Wire.take_varint(body)
+    assert me == Valimc.TestConn.state(pid).player.entity_id
+    {:ok, {kx, _ky, kz}} = Valimc.Protocol.PackedVelocity.decode(motion)
+    assert kx < 0.0 and abs(kz) < 1.0e-3
+
     {body, _client} = Client.await(client, :play, "explode", 2_000)
 
-    <<x::float-64, _y::float-64, z::float-64, radius::float-32, _count::signed-32, 1,
-      kx::float-64, _ky::float-64, kz::float-64, _rest::binary>> = body
+    <<x::float-64, _y::float-64, z::float-64, radius::float-32, _count::signed-32, _::binary>> =
+      body
 
     assert {x, z, radius} == {ctx.pose.x + 6.0, ctx.pose.z, 4.0}
-    # Pushed away from the TNT, toward -x.
-    assert kx < 0.0 and abs(kz) < 1.0e-9
 
     Valimc.TestWait.until(fn -> living(pid).health.value < 20.0 end)
     assert living(pid).health.value > 0.0

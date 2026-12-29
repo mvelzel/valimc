@@ -2147,6 +2147,7 @@
     "minecraft:wither_skeleton": 5,
     "minecraft:strider": 0,
     "minecraft:husk": 5,
+    "minecraft:frostbite": 5,
     "minecraft:zombie_villager": 5,
     "minecraft:drowned": 5,
     "minecraft:skeleton": 5,
@@ -2300,6 +2301,12 @@
     "minecraft:husk": {
       "hurt_sound": "minecraft:entity.husk.hurt",
       "death_sound": "minecraft:entity.husk.death",
+      "sound_source": 5,
+      "animal": false
+    },
+    "minecraft:frostbite": {
+      "hurt_sound": "minecraft:entity.frostbite.hurt",
+      "death_sound": "minecraft:entity.frostbite.death",
       "sound_source": 5,
       "animal": false
     },

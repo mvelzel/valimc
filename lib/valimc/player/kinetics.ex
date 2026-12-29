@@ -156,7 +156,8 @@ defmodule Valimc.Player.Kinetics do
       attributes: attributes(player),
       gliding: gliding,
       glider: gliding and Gliding.able?(player),
-      rockets: Gliding.rockets(player)
+      rockets: Gliding.rockets(player),
+      fast_lava: Valimc.World.Attributes.fast_lava?(Valimc.World.Dimension.current())
     }
   end
 

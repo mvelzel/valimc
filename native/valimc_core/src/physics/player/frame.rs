@@ -4,13 +4,15 @@
 
 use super::contacts;
 use super::kinetics::{self, Kinetics};
+use super::paths::Visit;
 use super::pose::{self, Dimensions, Fitted, Intent};
 use super::rules;
 use super::{Fault, Mode, Motion, Player, World};
 use crate::physics::aabb::Aabb;
 use crate::physics::facts::WATER;
-use crate::physics::loose::breaks_fall;
+use crate::physics::fluid;
 use crate::physics::source::AirWhereUnreadable;
+use crate::physics::sweep;
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -189,10 +191,11 @@ pub fn validate(
         fall,
     )?;
     let actual = w.displacement(&body, step.requested, &ctx, p.step_height(), spectator)?;
-    // What it passes may end its fall before the move adds to it (VMC-060b1).
+    // What it passes may end its fall before the move adds to it, or ease it.
+    let (caught, eased) = passing(w, p, &body, target)?;
     let mut softened;
     let mut p = p;
-    if fall != 0.0 && !spectator && breaks_fall(w.source, w.facts, position, actual)? {
+    if caught {
         softened = p.clone();
         softened.motion.fall_distance = 0.0;
         p = &softened;
@@ -222,10 +225,10 @@ pub fn validate(
     let powder_snow = contacts::powder_snow(w.source, w.facts, &after.geometry.body)?;
     let (eye_water, eye_state) = p.eye(w, &after.geometry)?;
     let packet = p.packet(w, target, actual, flags, &body)?;
-    let landed = landing(w, p, target, flags, &body)?;
+    let landed = landing(w, p, target, (flags, eased), &body)?;
     let landing = landed.map(|(_, state, distance)| (state, distance));
     let landing_pos = landed.map(|(pos, _, _)| pos);
-    let accepted = p.motion.accept(requested, flags, p.flying);
+    let accepted = p.motion.accept(requested, flags, p.flying, eased);
     let mut motion = kinetics::apply(
         &Motion {
             swimming,
@@ -268,13 +271,40 @@ pub fn validate(
     })
 }
 
+/// `ServerPlayer.fallDamageResettingHack` of `body`'s way down to `target`:
+/// whether something breaks its fall, and what the fluids it passes, or was in,
+/// leave of it.
+fn passing(w: &World, p: &Player, body: &Aabb, target: [f64; 3]) -> Result<(bool, f64), Fault> {
+    let was = w.depths(body)?;
+    let delta = sub(target, p.position);
+    if delta[1] >= 0.0 || p.spectator() {
+        return Ok((false, fluid::eases(was, false)));
+    }
+    let limit = Fault::Limit("movement_query_limit");
+    let way = sweep::sweep(p.position, target, &body.moved(delta), QUERY_CELLS as usize);
+    let (mut caught, mut water) = (false, false);
+    for (position, step) in way.ok_or(limit)?.visits {
+        let s = w.state(position)?;
+        let v = Visit {
+            position,
+            step,
+            body: *body,
+            delta,
+        };
+        caught |= contacts::breaks_fall(w.facts, s, &v);
+        let fluid = contacts::fluid_hit(w.source, w.facts, s, position, body, delta)?;
+        water |= fluid == Some(contacts::Contact::Water);
+    }
+    Ok((caught, fluid::eases(was, water)))
+}
+
 /// `PlayerLanding.sample`: a grounded move that ends a fall outside water
 /// lands on the legacy support.
 fn landing(
     w: &World,
     p: &Player,
     target: [f64; 3],
-    flags: u8,
+    (flags, eased): (u8, f64),
     body: &Aabb,
 ) -> Result<Option<([i32; 3], u16, f64)>, Fault> {
     let fall = p.motion.fall_distance;
@@ -283,9 +313,8 @@ fn landing(
     }
     let dy = target[1] - p.position[1];
     let moved = body.moved([target[0] - p.position[0], dy, target[2] - p.position[2]]);
-    let depths = w.depths(&moved)?;
-    let (_, landed) = rules::fall_step(fall, dy, true, depths.water > 0.0);
-    if depths.water != 0.0 {
+    let (_, landed) = rules::fall_step(fall, dy, true, eased);
+    if landed.is_none() {
         return Ok(None);
     }
     let m = w.material(&moved, target, &p.context(fall, target[1]))?;

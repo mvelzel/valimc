@@ -1,5 +1,5 @@
 alias Valimc.World.View
-alias Valimc.Entity.ItemMotionState
+alias Valimc.Entity.{ItemMotionState, OrbMotion}
 alias Valimc.Physics.BlockScan
 alias Valimc.Data.Box
 alias Valimc.World.ItemStep
@@ -29,13 +29,15 @@ state = fn row ->
       pickup_delay: Map.get(row, "pickup_delay", 0),
       in_water: Map.get(row, "water", false),
       health: row["health"],
-      fire_ticks: row["fire"]
+      fire_ticks: row["fire"],
+      quiet: row["quiet"]
     }
   }
 end
 
 # How it falls and gets wet is stage `loose_bodies`'.
 own = &%{&1 | stuck: nil, fallen: 0.0, in_water: false}
+low = &String.to_integer/1
 bits = fn v -> for n <- Tuple.to_list(v), do: <<n::float-64>> end
 cell = fn c -> List.to_tuple(Enum.map(c["position"], &round/1)) end
 
@@ -63,7 +65,13 @@ for {row, index} <- Enum.with_index(rows) do
       do:
         ItemStep.run_orbs(
           frame,
-          [Map.put(before, :draws, List.to_tuple(row["draws"]))],
+          [
+            Map.put(
+              before,
+              :draws,
+              OrbMotion.hop(<<0::64, low.(row["uuid"])::64>>, low.(row["time"]))
+            )
+          ],
           nil,
           rain
         ),

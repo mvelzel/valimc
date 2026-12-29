@@ -23,7 +23,9 @@ defmodule Valimc.Entity.ItemMotionState do
             # powder snow it was in, VMC-097k); vanilla does not save it.
             stuck: nil,
             # How far it has fallen: a long fall ends on powder snow.
-            fallen: 0.0
+            fallen: 0.0,
+            # Ticks until its hiss is heard again (`ItemBurning`).
+            quiet: 0
 
   def tick(%__MODULE__{} = state), do: advance(state, 1)
 

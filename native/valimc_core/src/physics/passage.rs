@@ -92,6 +92,7 @@ pub fn pass(
         spectator: false,
         weaving: false,
         unpricked: false,
+        snowproof: false,
         sinking: false,
     };
     let ctx = falling(it.position[1], it.fall);
@@ -162,6 +163,9 @@ fn columns(
             return Ok(());
         }
         let s = state(source, v.position).map_err(unreadable)?;
+        if contacts::breaks_fall(facts, s, v) {
+            it.fall = 0.0;
+        }
         let inside = facts.player.inside(s).kind;
         let slows = match contacts::stuck(facts, s) {
             Stuck::Cobweb => Some([0.25, 0.05f32 as f64, 0.25]),
@@ -178,6 +182,7 @@ fn columns(
         if let Some(multiplier) = slows {
             seen.push(v.position);
             *it.stuck = multiplier;
+            it.fall = 0.0;
             met.caught = true;
             return Ok(());
         }
@@ -185,6 +190,7 @@ fn columns(
             seen.push(v.position);
             if !it.on_ground && slide(it.velocity, it.position, it.size.width, v.position) {
                 met.slid = true;
+                it.fall = 0.0;
                 met.caught = true;
             }
             return Ok(());
@@ -218,7 +224,10 @@ fn columns(
                 it.velocity[1] = bubbled(it.velocity[1], open, drag);
             }
         }
-        met.caught |= !open;
+        if !open {
+            it.fall = 0.0;
+            met.caught = true;
+        }
         Ok(())
     })?;
     Ok(())

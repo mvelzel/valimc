@@ -357,46 +357,65 @@ pub fn current_in(
             acc.count += 1;
         }
     }
-    let lava_factor = if fast_lava {
+    let lava_scale = if fast_lava {
         0.007
     } else {
         0.0023333333333333335
     };
-    let next = apply(
-        apply(velocity, &water, 0.014, kind),
-        &lava,
-        lava_factor,
-        kind,
+    let (of_water, of_lava) = (
+        impulse(&water, 0.014, kind),
+        impulse(&lava, lava_scale, kind),
     );
+    let push = std::array::from_fn(|i| of_water[i] + of_lava[i]);
     Ok((
         Depths {
             water: water.height,
             lava: lava.height,
         },
-        next,
+        // One in no fluid keeps its motion as it is, to the sign of a zero.
+        if found.is_empty() {
+            velocity
+        } else {
+            carry(velocity, push)
+        },
     ))
 }
 
-fn apply(velocity: [f64; 3], acc: &Accumulator, factor: f64, kind: Pushed) -> [f64; 3] {
-    if acc.count == 0 {
-        return velocity;
-    }
+/// `CurrentAccumulator.getImpulse`: the push of one fluid.
+fn impulse(acc: &Accumulator, scale: f64, kind: Pushed) -> [f64; 3] {
     let [sx, sy, sz] = acc.sum;
-    if sx * sx + sy * sy + sz * sz < 9.999999747378752e-6 {
-        return velocity;
+    if acc.count == 0 || sx * sx + sy * sy + sz * sz < 9.999999747378752e-6 {
+        return [0.0; 3];
     }
     let current = match kind {
         Pushed::Item => normalize(acc.sum),
         Pushed::Player => acc.sum.map(|v| v * (1.0 / acc.count as f64)),
     };
-    let mut push = current.map(|v| v * factor);
+    current.map(|v| v * scale)
+}
+
+/// `EntityFluidInteraction.applyCurrentsTo`: what all fluids push together,
+/// at least so much that it moves a body that hardly moves.
+fn carry(velocity: [f64; 3], push: [f64; 3]) -> [f64; 3] {
+    const LEAST: f64 = 0.0045000000000000005;
     let length = (push[0] * push[0] + push[1] * push[1] + push[2] * push[2]).sqrt();
-    if velocity[0].abs() < 0.003 && velocity[2].abs() < 0.003 && length < 0.0045000000000000005 {
-        push = normalize(push).map(|v| v * 0.0045000000000000005);
+    let (x, z) = (velocity[0] + push[0], velocity[2] + push[2]);
+    let push = if x * x + z * z < 9.0e-6 && length > 9.999999747378752e-6 && length < LEAST {
+        normalize(push).map(|v| v * LEAST)
+    } else {
+        push
+    };
+    std::array::from_fn(|i| velocity[i] + push[i])
+}
+
+/// `getFallDistanceMultiplier`: what the fluids a body is in, or passed any
+/// `water` of, leave of its fall.
+pub fn eases(depths: Depths, water: bool) -> f64 {
+    if water || depths.water > 0.0 {
+        0.0
+    } else if depths.lava > 0.0 {
+        0.5
+    } else {
+        1.0
     }
-    [
-        velocity[0] + push[0],
-        velocity[1] + push[1],
-        velocity[2] + push[2],
-    ]
 }

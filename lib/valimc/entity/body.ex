@@ -338,13 +338,14 @@ defmodule Valimc.Entity.Body do
   # start cell, whether it hurts what it lands on, by how much a block fallen
   # and how much at most, whether it drops an item where it
   # cannot land, or breaks without one). Both keep whether they were in water
-  # and what slows their next move (`Loose`, VMC-097k).
+  # or lava and what slows their next move (`Loose`, VMC-097k).
   defp data(@tnt),
     do: %{
       fuse: 80,
       block_state: Blocks.default_state("tnt"),
       fall_distance: 0.0,
       wet: false,
+      lava: false,
       stuck: nil,
       # Who lit it (`PrimedTnt.owner`), as a projectile's owner.
       lit_by: nil
@@ -362,6 +363,7 @@ defmodule Valimc.Entity.Body do
       drops: true,
       cancel_drop: false,
       wet: false,
+      lava: false,
       stuck: nil
     }
 
@@ -772,6 +774,14 @@ defmodule Valimc.Entity.Body do
   def driven?(%__MODULE__{type: @cushion}), do: false
   def driven?(%{passengers: [{_, _, :player} | _]}), do: true
   def driven?(_body), do: false
+
+  @doc "The player who controls `body` (`getControllingPassenger`): a boat's or a driven mob's first."
+  def pilot(%Valimc.Entity.NativeBody{players: [{uuid, _, _} | _], driven: true}), do: uuid
+
+  def pilot(%__MODULE__{type: type, passengers: [{uuid, _, :player} | _]}),
+    do: if(Boat.boat?(type), do: uuid)
+
+  def pilot(_body), do: nil
 
   @doc """
   Who rides `body` and what it rides, `{passengers, vehicle}` as network ids

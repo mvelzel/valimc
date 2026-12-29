@@ -125,6 +125,8 @@ fn mob(n: u8, position: [f64; 3]) -> NativeMob {
                         last_hurt: 0.0,
                     },
                     last_mob_hurt: None,
+                    quiet: 0,
+                    gained: None,
                     absorption: 0.0,
                     effects: Effects::default(),
                     fire_ticks: -1,

@@ -109,7 +109,7 @@ impl Flight {
             dy0
         };
         let [vx, vy, vz] = self.velocity;
-        let vy = vy + dy * 0.01;
+        let vy = vy + dy * 0.1;
         let radians = f(self.yaw * RAD);
         let direction = normalize([fmath::sin(radians), vy, -fmath::cos(radians)]);
         let aim = normalize([dx, target[1] - self.position[1], dz]);

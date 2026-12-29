@@ -44,6 +44,7 @@ defmodule Valimc.Player.Projectiles do
 
   @thrown %{
     "minecraft:snowball" => {"minecraft:snowball", "minecraft:entity.snowball.throw", 0.0, 1.5},
+    "minecraft:ice_ball" => {"minecraft:ice_ball", "minecraft:entity.ice_ball.throw", 0.0, 1.5},
     "minecraft:egg" => {"minecraft:egg", "minecraft:entity.egg.throw", 0.0, 1.5},
     "minecraft:ender_pearl" =>
       {"minecraft:ender_pearl", "minecraft:entity.ender_pearl.throw", 0.0, 1.5},
@@ -172,9 +173,10 @@ defmodule Valimc.Player.Projectiles do
 
   defp throw(state, hand, stack, {type, sound, offset, power}) do
     player = state.player
-    # `EggItem` and `SplashPotionItem` count as the player's, the others don't.
+    # `EggItem`, `IceBallItem` and `SplashPotionItem` count as the player's, the others don't.
     source =
-      if sound in ["minecraft:entity.egg.throw", "minecraft:entity.splash_potion.throw"],
+      if sound in ~w(minecraft:entity.egg.throw minecraft:entity.ice_ball.throw
+                     minecraft:entity.splash_potion.throw),
         do: "player",
         else: "neutral"
 

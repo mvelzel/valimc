@@ -160,8 +160,7 @@ defmodule Valimc.NativeMobRecordTest do
           set: :hold,
           float: %{wanted: {1.0, 2.0, 3.0}, duration: 5},
           eye: {true, 86},
-          support: 9,
-          eye_water: true
+          support: 9
       }
     ]
 

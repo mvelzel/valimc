@@ -65,6 +65,7 @@ impl WanderingTrader {
                     "minecraft:zombie",
                     "minecraft:husk",
                     "minecraft:drowned",
+                    "minecraft:frostbite",
                     "minecraft:zombie_villager",
                     "minecraft:zombified_piglin",
                 ])?,

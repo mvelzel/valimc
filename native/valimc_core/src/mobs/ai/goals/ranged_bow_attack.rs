@@ -56,7 +56,7 @@ impl RangedBowAttack {
             self.strafing_time += 1;
             navigation::stop(t);
         } else {
-            navigation::move_to_entity(t, target, self.speed, 0);
+            navigation::move_to_entity(t, target, self.speed, 1);
             self.strafing_time = -1;
         }
         if self.strafing_time >= 20 {

@@ -33,6 +33,8 @@ defmodule Valimc.Entity.EntityTag do
   # ordered to sit loads sitting.
   @tamable [{"Owner", [:owner, :tame], :owner}, {"Sitting", [:ordered, :sitting], :twice}]
   @neutral [{"anger_end_time", :anger_end, :long}, {"angry_at", :angry_at, {:optional, :uuid}}]
+  # `ItemBasedSteering`'s: a total without a spurt is none.
+  @steering [{"item_based_steering", [:boosting, :boosted, :boost_time], :steering}]
   @genes ~w(normal lazy worried playful brown weak aggressive)
   # `AbstractHorse`'s: its owner is known, but does not make it tame.
   @horse @animal ++
@@ -58,6 +60,13 @@ defmodule Valimc.Entity.EntityTag do
     {"InWaterTime", :in_water, :water_time},
     @drowning
   ]
+  # Of what it never converts by (`convertsInWater`, `convertsWhenFreezing`) it
+  # saves nothing.
+  @freezing [
+    {"FreezingTime", :in_snow, :water_time},
+    {"FrostbiteConversionTime", [:frost, :frosting], :conversion}
+  ]
+  @dry_zombie Enum.take(@zombie, 2)
   @raider [
     {"PatrolLeader", :patrol_leader, :bool},
     {"Patrolling", :patrolling, :bool},
@@ -291,6 +300,7 @@ defmodule Valimc.Entity.EntityTag do
     "trident" => @arrow ++ [{"DealtDamage", :dealt, :bool}],
     "eye_of_ender" => [{"Item", :item, :stack}],
     "snowball" => @thrown,
+    "ice_ball" => @thrown,
     "egg" => @thrown,
     "ender_pearl" => @thrown,
     "splash_potion" => @thrown,
@@ -365,7 +375,7 @@ defmodule Valimc.Entity.EntityTag do
     ],
     "dolphin" => @age ++ [{"GotFish", :got_fish, :bool}, {"Moistness", :moistness, :int}],
     "donkey" => @chested,
-    "drowned" => @zombie,
+    "drowned" => @dry_zombie ++ @freezing,
     "ender_dragon" => [
       {"DragonPhase", :phase, {:below, 11}},
       {"DragonDeathTime", :death_time, :int},
@@ -375,6 +385,7 @@ defmodule Valimc.Entity.EntityTag do
     "endermite" => [{"Lifetime", :life, :int}],
     "evoker" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
     "illusioner" => @raider ++ [{"SpellTicks", :spell_ticks, :int}],
+    "frostbite" => @zombie,
     "fox" =>
       @animal ++
         [
@@ -410,7 +421,7 @@ defmodule Valimc.Entity.EntityTag do
           {"CannotBeHunted", :cannot_be_hunted, :bool}
         ],
     "horse" => @horse ++ [{"Variant", :variant, :int}],
-    "husk" => @zombie,
+    "husk" => @zombie ++ @freezing,
     "iron_golem" => @neutral ++ [{"PlayerCreated", :player_created, :bool}],
     "llama" => @llama,
     "magma_cube" => @cube,
@@ -434,7 +445,7 @@ defmodule Valimc.Entity.EntityTag do
       [{"InLove", :in_love, :int}, {"LoveCause", :love_cause, :uuid}] ++
         @tamable ++ [{"Variant", :variant, {:within, 0, 4}}],
     "phantom" => [{"size", :size, :int}, {"anchor_pos", :anchor, :position}],
-    "pig" => @animal ++ @variants["pig"],
+    "pig" => @animal ++ @steering ++ @variants["pig"],
     "piglin" => [
       {"IsBaby", :baby, :bool},
       {"CannotHunt", :cannot_hunt, :bool},
@@ -474,7 +485,7 @@ defmodule Valimc.Entity.EntityTag do
       @horse ++ [{"SkeletonTrap", :trap, :bool}, {"SkeletonTrapTime", :trap_time, :int}],
     "slime" => @cube,
     "squid" => @age,
-    "strider" => @animal,
+    "strider" => @animal ++ @steering,
     "sulfur_cube" =>
       @cube ++
         @age ++
@@ -524,7 +535,7 @@ defmodule Valimc.Entity.EntityTag do
     "wolf" =>
       @animal ++ @tamable ++ @neutral ++ @variants["wolf"] ++ [{"CollarColor", :collar, :byte}],
     "zoglin" => [{"IsBaby", :baby, :bool}],
-    "zombie" => @zombie,
+    "zombie" => @zombie ++ @freezing,
     "sniffer" => @animal,
     "creaking" => [{"home_pos", :home, :position}],
     "warden" => [{"anger", :suspects, :suspects}],
@@ -538,7 +549,7 @@ defmodule Valimc.Entity.EntityTag do
       (@animal -- @age) ++
         @tamable ++ [{"variant", :variant, {:registry, "minecraft:zombie_nautilus_variant"}}],
     "zombie_villager" =>
-      @zombie ++
+      @dry_zombie ++
         [
           @offers,
           @gossips,
@@ -548,7 +559,7 @@ defmodule Valimc.Entity.EntityTag do
           {"VillagerDataFinalized", :finalized, :bool},
           {"VillagerData", [:villager, :finalized], :zombie_villager}
         ],
-    "zombified_piglin" => @zombie ++ @neutral
+    "zombified_piglin" => @dry_zombie ++ @neutral
   }
 
   # Every body's fields, then every mob's (`@living` what is no `Mob` has too).
@@ -1014,6 +1025,18 @@ defmodule Valimc.Entity.EntityTag do
     with {:ok, n} <- number(tag), do: {:ok, [max(trunc(n), -1), n >= 0]}
   end
 
+  defp decode(:steering, {:compound, fields}) do
+    [boosting, boosted, total] =
+      for key <- ~w(boosting boost_time boost_time_total) do
+        case decode(:int, fields[key]) do
+          {:ok, n} -> n
+          :error -> 0
+        end
+      end
+
+    {:ok, [boosting != 0, boosted, if(boosting != 0, do: total, else: 0)]}
+  end
+
   defp decode(:villager, tag) do
     with {:ok, {type, profession, level}} <- villager(tag),
          do: {:ok, [type, profession, level, true]}
@@ -1318,6 +1341,16 @@ defmodule Valimc.Entity.EntityTag do
   end
 
   defp encode(:conversion, [ticks, converting]), do: {:int, if(converting, do: ticks, else: -1)}
+
+  defp encode(:steering, [boosting, boosted, total]) do
+    {:compound,
+     %{
+       "boosting" => encode(:bool, boosting),
+       "boost_time" => {:int, boosted},
+       "boost_time_total" => {:int, total}
+     }}
+  end
+
   defp encode(:villager, [type, profession, level, _]), do: villager_tag(type, profession, level)
 
   defp encode(:zombie_villager, [{type, profession, level}, _]),

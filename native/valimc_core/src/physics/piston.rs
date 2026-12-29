@@ -391,6 +391,7 @@ fn by_piston(
         facts: world.facts,
         border: world.border.copied(),
         entities: &[],
+        fast_lava: false,
     };
     displace(&view, body, requested, ctx)
 }

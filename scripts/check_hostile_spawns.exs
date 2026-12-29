@@ -83,11 +83,11 @@ stack = fn stack, record, others ->
   }
 end
 
-# A camel husk faces up to 2π degrees off, as its own random said; a lone
+# A camel husk faces anywhere, as its own random said; a lone
 # mob where its spawn put it, or a cube.
 faces = fn
   %{"riders" => []} = s -> %{s | "yaw" => nil}
-  %{"type" => "minecraft:camel_husk"} = s -> %{s | "yaw" => s["yaw"] >= 0.0 and s["yaw"] < 6.29}
+  %{"type" => "minecraft:camel_husk"} = s -> %{s | "yaw" => s["yaw"] >= 0.0 and s["yaw"] < 360.0}
   s -> s
 end
 

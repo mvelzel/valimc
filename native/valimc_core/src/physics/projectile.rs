@@ -531,6 +531,7 @@ fn passed(
                     spectator: false,
                     weaving: false,
                     unpricked: false,
+                    snowproof: false,
                     sinking: false,
                 },
                 grounded: false,

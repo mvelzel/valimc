@@ -240,6 +240,7 @@ defmodule Valimc.World.Attributes do
     piglins_zombify: "minecraft:gameplay/piglins_zombify",
     snow_golem_melts: "minecraft:gameplay/snow_golem_melts",
     bees_stay: "minecraft:gameplay/bees_stay_in_hive",
+    fast_lava: "minecraft:gameplay/fast_lava",
     cat_gift: "minecraft:gameplay/cat_waking_up_gift_chance",
     moon: "minecraft:visual/moon_phase",
     villager: "minecraft:gameplay/villager_activity",

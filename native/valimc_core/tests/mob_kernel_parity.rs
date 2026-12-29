@@ -6,7 +6,7 @@
 //! kernel's before its optimisation (of what it says of a step and a landing
 //! since VMC-042d, for items since VMC-097k, of a mob's herd since VMC-097c, of the
 //! fluids it floats in since VMC-008b4 and of its movement efficiency since VMC-053r9,
-//! too); a change in any scene's behaviour shows as that scene's digest. `MOB_PARITY_PRINT=1` prints the digests.
+//! too; of 26.4's falls, currents and sines since VMC-110e); a change in any scene's behaviour shows as that scene's digest. `MOB_PARITY_PRINT=1` prints the digests.
 
 mod support;
 
@@ -36,12 +36,12 @@ const TICKS: usize = 60;
 
 /// `(seed, mix, items)` and the digests of mobs and items.
 const EXPECTED: &[(u64, bool, u64, u64)] = &[
-    (1, false, 0x848385e580f29d7d, 0x47a1843e4081a7e6),
-    (2, false, 0x67d6ad3565def35a, 0xea985d083ebd1387),
-    (3, false, 0xae4dcf5d55f9fb79, 0x03e904884938dafb),
-    (4, false, 0x3e2884f9b2b99df1, 0x790893fb83162379),
-    (5, true, 0xa08627410da3e9af, 0x58b17b25acaaea1b),
-    (6, true, 0x6a1fd3d434604217, 0xd94219ae23ac7ab2),
+    (1, false, 0x4643dc0690aeb2e0, 0x4f859baa21e9d2e0),
+    (2, false, 0x52c06709112bf0e0, 0x1266b3c761200c73),
+    (3, false, 0x4ab1691bd42b75de, 0x1a7c6ab1b45c6190),
+    (4, false, 0x2d36e4f379c6aef2, 0x6b7e6696e7b3b3c0),
+    (5, true, 0xa5b8ba231772cc59, 0x7c1e07620df18ea7),
+    (6, true, 0xe4266216899208c4, 0x224aab95c6fa4b5b),
 ];
 
 fn run(seed: u64, crowded: bool, restless: bool) -> (u64, u64) {

@@ -153,7 +153,7 @@ defmodule Valimc.Data.ElementFacts do
         "name",
         tags,
         "minecraft:sulfur_cube_archetype",
-        &archetype/2
+        &archetype(&1, &2, tags)
       )
 
     %{facts | "sulfur_cube_archetypes" => cubes}
@@ -255,7 +255,7 @@ defmodule Valimc.Data.ElementFacts do
   defp sound(nil), do: -1
   defp sound(id), do: Registries.sound(id)
 
-  defp archetype(name, cube) do
+  defp archetype(name, cube, tags) do
     knockback = cube["knockback_modifiers"]
     sounds = cube["sound_settings"]
     contact = cube["contact_damage"]
@@ -272,6 +272,7 @@ defmodule Valimc.Data.ElementFacts do
       "push_sound" => sound(sounds["push_sound"]),
       "push_threshold" => sounds["push_sound_impulse_threshold"],
       "push_cooldown" => sounds["push_sound_cooldown"],
+      "location_based_effects" => effects(cube["location_based_effects"] || [], tags),
       "explosion" =>
         explosion &&
           %{

@@ -2,7 +2,7 @@
 //! the mind a mob of a thinking type gets (`mind_state`, `ensure`), what
 //! others sense of it (`sensed`, `resensed`, `resense_state`), its think
 //! before the kernel moves it (`think`: `think_one`, with `finalizeSpawn`
-//! first), the move's splash (`move_sounds`), its settle after the move
+//! first), its settle after the move
 //! (`settle`: swim and step sounds, its family's `aiStep` and `tick` after
 //! their supers, looting, the body rotation control, the control flags) and
 //! the changes one mob makes to another (`other`, `change_other`).
@@ -1447,47 +1447,6 @@ fn swim(kind: &dyn Kind, motion: &kinds::KindMotion, t: &mut Turn, volume: f64) 
     }
 }
 
-/// `AI.move_sounds/2`: the move's splash into water (`checkFallDamage`'s),
-/// `splash` its motion then, pitched from its mind's random, before the
-/// rest of its tick.
-pub fn move_sounds(ctx: &Ctx, mob: &mut NativeMob, splash: Option<[f64; 3]>) -> Vec<Effect> {
-    let Some(velocity) = splash else {
-        return Vec::new();
-    };
-    if !live(mob) {
-        return Vec::new();
-    }
-    let Some(ty) = ctx.ty(mob) else {
-        return Vec::new();
-    };
-    let Some(kind) = ctx.kinds.kind(ty.id) else {
-        return Vec::new();
-    };
-    let [width, _, _] = living_body::dimensions(ctx.rules, ty, &mob.body);
-    let facts = ctx.rules.facts;
-    let volume = mob.body.mob.riding.splash_volume(velocity);
-    let Some(mind) = mob.body.mob.ai.as_mut() else {
-        return Vec::new();
-    };
-    if let Some(state) = mind.state.as_mut() {
-        state.wet = true;
-    }
-    let seed = mob_seed(&mob.uuid, mind.random.seed);
-    let Some(mind) = mob.body.mob.ai.as_mut() else {
-        return Vec::new();
-    };
-    splash_sound(facts, kind, ty.id, &mut mind.random, volume, width)
-        .map(|e| with_seed(e, seed))
-        .into_iter()
-        .collect()
-}
-
-// A sound seed outside a turn (no gameplay reads it).
-fn mob_seed(uuid: &Uuid, state: u64) -> i64 {
-    let a = u64::from_be_bytes(uuid[0..8].try_into().unwrap_or([0; 8]));
-    (a ^ state.rotate_left(17)).wrapping_mul(0x9E37_79B9_7F4A_7C15) as i64
-}
-
 /// `AI.hurt/3` on a mob's live mind (`combat::AiMind` runs it on hurts).
 pub fn hurt(mob: &mut NativeMob, attacker: Option<Ref>, source: u16) {
     if let Some(s) = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut()) {
@@ -1740,11 +1699,6 @@ impl<'s, 'w> SectionAi<'s, 'w> {
             moves,
             outside.map(|o| o as &mut dyn Outside),
         )
-    }
-
-    /// The move's splash (`move_sounds/3`).
-    pub fn move_sounds(&self, mob: &mut NativeMob, splash: Option<[f64; 3]>) -> Vec<Effect> {
-        move_sounds(&self.ctx, mob, splash)
     }
 
     /// `AI.resense_entry/3`: a native mob sensed again where it is now.

@@ -62,7 +62,9 @@ defmodule Valimc.World.Projectiles do
   alias Valimc.World.Portal.Contact
   alias Valimc.World.Scoreboard.Allies
 
+  @balls ~w(minecraft:snowball minecraft:ice_ball)
   @arrow "minecraft:arrow"
+  @fireball "minecraft:fireball"
   @spectral "minecraft:spectral_arrow"
   @trident "minecraft:trident"
   @eye "minecraft:eye_of_ender"
@@ -106,15 +108,24 @@ defmodule Valimc.World.Projectiles do
 
     shots = for %{type: type} = target <- targets, Projectile.hittable?(type), do: target
 
+    wholes =
+      for %{dragon_part: 0, whole: {id, box}} = part <- targets, do: %{part | id: id, box: box}
+
     inputs =
       Enum.map(bodies, fn {_, %{entity: e, body: body}} ->
         random = {float(), float(), float()}
-        passed = spared(body, targets) ++ passed_shots(e.entity_id, body, shots)
-        Projectile.input(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0}, random, passed)
+        own = own(body, targets, wholes)
+
+        passed =
+          spared(body, targets) ++
+            passed_shots(e.entity_id, body, shots) ++
+            for(%{id: id} <- wholes, id not in own, do: id)
+
+        Projectile.input(body, {e.x * 1.0, e.y * 1.0, e.z * 1.0}, random, passed, own)
       end)
 
     kernel_targets =
-      for %{id: id, position: {x, y, z}, box: box} <- targets,
+      for %{id: id, position: {x, y, z}, box: box} <- wholes ++ targets,
           do:
             {id, {x * 1.0, y * 1.0, z * 1.0},
              box |> Tuple.to_list() |> Enum.map(&(&1 * 1.0)) |> List.to_tuple()}
@@ -124,6 +135,33 @@ defmodule Valimc.World.Projectiles do
 
     for({{id, entry}, result} <- Enum.zip(bodies, results), do: {id, entry, result}) ++
       for {id, entry} <- loyal, do: {id, entry, return_step(entry, targets)}
+  end
+
+  # Whom one that has not left its owner flies past, and whose boxes it has to
+  # leave (`Projectile.checkLeftOwner`, `canHitEntity`): the owner's vehicle
+  # and all in it, a dragon's parts (`isPartOfSameEntityGraph`).
+  defp own(%Body{data: %{left_owner: false, owner: %{id: id}}}, targets, wholes) do
+    parts = for %{whole: {^id, _}, id: part} <- targets, do: part
+
+    if parts != [],
+      do: [id | parts],
+      else: aboard([root(id, targets)], targets) -- Enum.map(wholes, & &1.id)
+  end
+
+  defp own(_body, _targets, _wholes), do: []
+
+  defp root(id, targets) do
+    case Enum.find(targets, &(id in Map.get(&1, :riders, []))) do
+      %{id: vehicle} when vehicle != id -> root(vehicle, targets)
+      _ -> id
+    end
+  end
+
+  defp aboard([], _targets), do: []
+
+  defp aboard(ids, targets) do
+    riders = for %{id: id, riders: riders} <- targets, id in ids, rider <- riders, do: rider
+    ids ++ aboard(riders, targets)
   end
 
   # A rocket attached to a glider goes where its hand is, as fast
@@ -262,9 +300,9 @@ defmodule Valimc.World.Projectiles do
           y < Grid.min_y() - 64 ->
             {:remove, []}
 
-          # `AbstractWindCharge.tick` far above the world.
-          body.type in @charges and floor(e.y) > top() + 30 ->
-            burst(body, old)
+          # `AbstractHurtingProjectile.killIfTooHigh`: far above the world.
+          Projectile.fireball?(body.type) and floor(e.y) > top() + 30 ->
+            lost(body, old, context)
 
           deflector = deflector(body, hit, targets) ->
             deflected(body, hit, deflector)
@@ -385,6 +423,29 @@ defmodule Valimc.World.Projectiles do
     end
 
     Projectile.burn(body, steps, rain)
+  end
+
+  # `killFromHeight`: a ghast's fireball, a skull and a wind charge go off, the others are gone.
+  defp lost(%Body{type: type} = body, at, _context) when type in @charges, do: burst(body, at)
+  defp lost(%Body{type: @fireball} = body, at, context), do: fireball_blast(body, at, context)
+
+  defp lost(%Body{type: @skull} = body, at, context),
+    do: {:remove, [{:explode, skull_blast(body, at, context)}]}
+
+  defp lost(_body, _at, _context), do: {:remove, []}
+
+  defp fireball_blast(body, at, context) do
+    {:remove,
+     [
+       {:explode,
+        %{
+          Valimc.World.Explosion.tnt(at)
+          | radius: body.data.power * 1.0,
+            interacts: context.mob_griefing,
+            fire: context.mob_griefing,
+            frees_bees: false
+        }}
+     ]}
   end
 
   # `Level.getMaxY`.
@@ -561,8 +622,9 @@ defmodule Valimc.World.Projectiles do
   ## Thrown items
 
   defp planned(%Body{type: type} = body, old, position, hit, _loosened, targets, context)
-       when type in ~w(minecraft:snowball minecraft:egg minecraft:ender_pearl minecraft:splash_potion
-                       minecraft:lingering_potion minecraft:experience_bottle) do
+       when type in ~w(minecraft:snowball minecraft:ice_ball minecraft:egg minecraft:ender_pearl
+                       minecraft:splash_potion minecraft:lingering_potion
+                       minecraft:experience_bottle) do
     case hit do
       nil ->
         {:keep, body, position, []}
@@ -581,12 +643,8 @@ defmodule Valimc.World.Projectiles do
             thrown(body, old, at, context)
 
           target ->
-            damage =
-              if type == "minecraft:snowball" and target.type == "minecraft:blaze",
-                do: 3.0,
-                else: 0.0
-
-            hit = projectile_hit(body, context.me, at, :thrown, damage)
+            damage = ball_damage(body, target)
+            hit = body |> projectile_hit(context.me, at, :thrown, damage) |> ball(body)
             {:hurt, target, hit, fn _ -> thrown(body, old, at, context) end}
         end
 
@@ -693,20 +751,8 @@ defmodule Valimc.World.Projectiles do
     end
   end
 
-  defp planned(%Body{type: "minecraft:fireball"} = body, _old, position, hit, _, targets, context) do
-    explode = fn at ->
-      {:remove,
-       [
-         {:explode,
-          %{
-            Valimc.World.Explosion.tnt(at)
-            | radius: body.data.power * 1.0,
-              interacts: context.mob_griefing,
-              fire: context.mob_griefing,
-              frees_bees: false
-          }}
-       ]}
-    end
+  defp planned(%Body{type: @fireball} = body, _old, position, hit, _, targets, context) do
+    explode = &fireball_blast(body, &1, context)
 
     case hit do
       nil ->
@@ -733,16 +779,15 @@ defmodule Valimc.World.Projectiles do
          position,
          hit,
          _,
-         targets,
+         _,
          _
        ) do
     case hit do
       nil ->
         {:keep, body, position, []}
 
-      # `DragonFireball.onHit` passes over its owner.
-      {:entity, id, at} ->
-        if owner?(body, targets[id]), do: {:keep, body, position, []}, else: breath(body, at)
+      {:entity, _, at} ->
+        breath(body, at)
 
       {:block, _, _, _, _, _} ->
         breath(body, position)
@@ -1018,8 +1063,49 @@ defmodule Valimc.World.Projectiles do
 
   ## Thrown hits
 
+  @doc """
+  What a thrown item's hit does (`ThrowableBallProjectile.getDamage`): a snowball hurts a blaze,
+  an ice ball anything by its speed.
+  """
+  def ball_damage(%{type: "minecraft:snowball"}, %{type: "minecraft:blaze"}), do: 3.0
+
+  def ball_damage(%{type: "minecraft:ice_ball", velocity: {x, y, z}}, _target) do
+    speed = Float32.round(:math.sqrt(x * x + y * y + z * z))
+    ceil(min(Float32.round(speed * Float32.round(1.3)), 2_147_483_647.0)) * 1.0
+  end
+
+  def ball_damage(_body, _target), do: 0.0
+
+  # A ball is its own weapon (`getWeaponItem`): one that hurt brings what its enchantments do
+  # after an attack, and one of `#knocks_back_players_even_with_zero_damage` pushes a player.
+  defp ball(hit, %Body{type: type} = body) when type in @balls do
+    stack = Projectile.stack(body)
+    hit = if pushes?(stack), do: Map.put(hit, :pushes, true), else: hit
+
+    cond do
+      hit.amount == 0.0 -> hit
+      body.data.owner == nil -> Map.put(hit, :post_attack, true)
+      true -> hit |> put_in([:attacker, :mainhand], stack) |> Map.put(:post_attack, true)
+    end
+  end
+
+  defp ball(hit, _body), do: hit
+
+  defp pushes?(nil), do: false
+
+  defp pushes?(%ItemStack{item_id: id}), do: id in pushing()
+
+  tagged(pushing(tags), do: ids(tags, "item", "knocks_back_players_even_with_zero_damage"))
+
   defp thrown(%Body{type: "minecraft:snowball"}, _old, at, _context),
     do: {:remove, [{:event, 3, at}]}
+
+  defp thrown(%Body{type: "minecraft:ice_ball"}, _old, at, _context) do
+    pitch = Float32.round(0.4 / Float32.round(Float32.round(float() * 0.4) + 0.8))
+
+    {:remove,
+     [{:event, 3, at}, {:sound, "minecraft:entity.ice_ball.break", "neutral", at, 0.5, pitch}]}
+  end
 
   defp thrown(%Body{type: "minecraft:egg"} = body, _old, at, _context) do
     count =
@@ -1163,9 +1249,6 @@ defmodule Valimc.World.Projectiles do
     }
     |> Valimc.World.Explosion.caused_by(body.data.owner && hit.attacker)
   end
-
-  defp owner?(%Body{data: %{owner: %{uuid: uuid}}}, %{uuid: uuid}), do: true
-  defp owner?(_body, _target), do: false
 
   # `AbstractThrownPotion.onHitBlock`, before its splash: a potion that
   # douses fire (`#douses_fire`, water) puts out what burns on the face it

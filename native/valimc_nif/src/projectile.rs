@@ -10,9 +10,10 @@
 //!   target}` (`target` nil or a point) or
 //!   `{:rocket, shot_at_angle}` (a firework rocket's `in_ground` is its
 //!   horizontal collision, VMC-044e6);
-//! - `size` `{width, height}`, `random` three floats in [0, 1), `owner` the
-//!   owner's network id or nil, or `{owner, ignored}` with the ids it does
-//!   not hit (a piercing arrow's).
+//! - `size` `{width, height}`, `random` three floats in [0, 1), `owner`
+//!   `{own, ignored}`, the network ids of its owner and what is one with it
+//!   (not hit until it left them) and those it does not hit (a piercing
+//!   arrow's).
 //!
 //! Targets are `{id, position, box}`. Each result is `{:ok, state, hit,
 //! {water, lava, steps, bubbles}, loosened}` (the fluid depths, the fire and
@@ -40,17 +41,9 @@ type ProjectileT<'a> = (
     (Atom, Term<'a>),
     (f32, f32),
     (f32, f32, f32),
-    Term<'a>,
+    (Vec<i32>, Vec<i32>),
 );
 
-/// The owner's network id (or nil), or `{owner, ignored}` with the network
-/// ids a piercing arrow passes (`piercingIgnoreEntityIds`, VMC-037q).
-fn owner_of(term: Term) -> NifResult<(Option<i32>, Vec<i32>)> {
-    match term.decode::<(Option<i32>, Vec<i32>)>() {
-        Ok(pair) => Ok(pair),
-        Err(_) => Ok((term.decode::<Option<i32>>()?, Vec::new())),
-    }
-}
 pub(crate) type TargetT = (i32, Vec3, BoxT);
 
 fn kind(tag: Atom, arg: Term) -> NifResult<Kind> {
@@ -194,7 +187,6 @@ fn run<'a>(
         owner,
     ) in projectiles
     {
-        let owner = owner_of(owner)?;
         let projectile = Projectile {
             position: v3(p),
             velocity: v3(v),
@@ -252,7 +244,7 @@ fn run<'a>(
                     id,
                     position,
                     bbox,
-                    owner: Some(id) == *owner,
+                    owner: owner.contains(&id),
                 })
                 .collect();
             let around = Surroundings {

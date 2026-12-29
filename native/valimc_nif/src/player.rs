@@ -91,6 +91,7 @@ pub(crate) struct PlayerT {
     gliding: bool,
     glider: bool,
     rockets: u32,
+    pub fast_lava: bool,
 }
 
 pub(crate) fn path(p: &PathT) -> Path {
@@ -436,6 +437,7 @@ pub struct Asked {
     target: Option<[f64; 3]>,
     flags: u8,
     region: Aabb,
+    fast_lava: bool,
 }
 
 #[rustler::resource_impl]
@@ -474,6 +476,7 @@ fn physics_player_ask<'a>(
             target,
             flags,
             region,
+            fast_lava: p.fast_lava,
         };
         (
             (low[0], low[1], low[2], high[0], high[1], high[2]),
@@ -511,6 +514,7 @@ fn physics_player_answer<'a>(
         facts,
         border: border(border_t),
         entities: &entities,
+        fast_lava: asked.fast_lava,
     };
     let p = &asked.player;
     Ok(match asked.target {

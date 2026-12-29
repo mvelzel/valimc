@@ -212,33 +212,41 @@ pub fn cos(x: f64) -> f64 {
     }
 }
 
-/// `Mth.SIN`: 65,536 sines of a full turn, as floats.
+/// `Mth.SIN`: 65,536 sines of a full turn, as floats, those of the quarters
+/// exact.
 static SINES: LazyLock<Box<[f32; 65_536]>> = LazyLock::new(|| {
-    let sines: Vec<f32> = (0..65_536)
+    let mut sines: Vec<f32> = (0..65_536)
         .map(|i| sin(i as f64 / MTH_SCALE) as f32)
         .collect();
+    for (quarter, sine) in [0.0, 1.0, 0.0, -1.0].into_iter().enumerate() {
+        sines[quarter * 16_384] = sine;
+    }
     sines.try_into().expect("65,536 sines")
 });
 
 /// `Mth.SIN_SCALE`: entries of the table in a radian.
-pub const MTH_SCALE: f64 = 10_430.378350470453;
+const MTH_SCALE: f64 = 10_430.378350470453;
 
 /// The entry of `Mth`'s sine table at `index`, which goes round.
 #[inline]
-pub fn mth_sine(index: i64) -> f32 {
+fn mth_sine(index: i64) -> f32 {
     SINES[(index & 65_535) as usize]
 }
 
-/// `Mth.sin` of `value` radians.
+/// `Mth.sin` of `value` radians: the nearest entry's.
 #[inline]
 pub fn mth_sin(value: f64) -> f32 {
-    mth_sine((value * MTH_SCALE) as i64)
+    if value >= 0.0 {
+        mth_sine((value * MTH_SCALE + 0.5) as i64)
+    } else {
+        -mth_sine((-value * MTH_SCALE + 0.5) as i64)
+    }
 }
 
 /// `Mth.cos` of `value` radians.
 #[inline]
 pub fn mth_cos(value: f64) -> f32 {
-    mth_sine((value * MTH_SCALE + 16_384.0) as i64)
+    mth_sine((value.abs() * MTH_SCALE + 16_384.0 + 0.5) as i64)
 }
 
 /// `StrictMath.asin` (fdlibm's `__ieee754_asin`).
@@ -530,7 +538,7 @@ mod tests {
         // SHA-256 of vanilla's Mth.SIN (big-endian float bits).
         assert_eq!(
             hex,
-            "87a67a39fff59636acb04edcda4ef622831037291f11fb61586c57596771dac2"
+            "658bae2969c36e4b7dcc454ccb4391ae218285ce97517839603720e4385b6195"
         );
     }
 }

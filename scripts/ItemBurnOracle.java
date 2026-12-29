@@ -74,6 +74,12 @@ public class ItemBurnOracle {
   public DamageSources damageSources(){return sources;}
   public GameRules getGameRules(){return rules;}
   public boolean isRainingAt(BlockPos p){return rain.test(p);}
+  public net.minecraft.world.attribute.EnvironmentAttributeSystem environmentAttributes(){return MinecartOracle.World.env;}
+  long time;
+  public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event,Vec3 at,net.minecraft.world.level.gameevent.GameEvent.Context c){}
+  public long getGameTime(){return time;}
+  public void playSound(Entity e,double x,double y,double z,net.minecraft.sounds.SoundEvent s,net.minecraft.sounds.SoundSource source,float volume,float pitch){
+   if(s==net.minecraft.sounds.SoundEvents.GENERIC_EXTINGUISH_FIRE)heard.add("hiss");}
  }
  static class Item extends ItemEntity {
   EntityFluidInteraction contact=new EntityFluidInteraction();
@@ -89,7 +95,6 @@ public class ItemBurnOracle {
   public double getFluidHeight(TagKey<Fluid> tag){return contact.getFluidHeight(tag);}
   // Heard, but not drawn for (the pitches).
   protected boolean shouldPlayLavaHurtSound(){if(super.shouldPlayLavaHurtSound())heard.add("sizzle");return false;}
-  protected void playEntityOnFireExtinguishedSound(){heard.add("hiss");}
   protected void checkFallDamage(double y,boolean ground,BlockState state,BlockPos p){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event,Entity cause){}
@@ -106,26 +111,17 @@ public class ItemBurnOracle {
   }
   // Heard, but not drawn for (the pitches).
   protected boolean shouldPlayLavaHurtSound(){if(super.shouldPlayLavaHurtSound())heard.add("sizzle");return false;}
-  protected void playEntityOnFireExtinguishedSound(){heard.add("hiss");}
   protected void checkFallDamage(double y,boolean ground,BlockState state,BlockPos p){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event){}
   public void gameEvent(Holder<net.minecraft.world.level.gameevent.GameEvent> event,Entity cause){}
  }
  static List<String> heard=new ArrayList<>();
- static int floatCalls;
- static RandomSource tape(int[] floats){
-  int[] calls={0};
-  return (RandomSource)Proxy.newProxyInstance(RandomSource.class.getClassLoader(),new Class<?>[]{RandomSource.class},(proxy,method,args)->{
-   if(method.getName().equals("nextFloat")){floatCalls++;return floats[calls[0]++]/16777216f;}
-   throw new AssertionError("Unexpected RNG call: "+method.getName());
-  });
- }
  static Field field(Class<?> c,String n)throws Exception{var f=c.getDeclaredField(n);f.setAccessible(true);return f;}
  static JsonArray vec(Vec3 v){var a=new JsonArray();a.add(v.x);a.add(v.y);a.add(v.z);return a;}
  static JsonObject snapshot(Entity e)throws Exception{
   var o=new JsonObject();o.add("position",vec(e.position()));o.add("velocity",vec(e.getDeltaMovement()));o.addProperty("on_ground",e.onGround());
   o.addProperty("health",field(e instanceof ExperienceOrb?ExperienceOrb.class:ItemEntity.class,"health").getInt(e));
-  o.addProperty("fire",e.getRemainingFireTicks());o.addProperty("removed",e.isRemoved());
+  o.addProperty("quiet",Math.max(field(Entity.class,"extinguishSoundCooldown").getInt(e),0));o.addProperty("fire",e.getRemainingFireTicks());o.addProperty("removed",e.isRemoved());
   var flag=Entity.class.getDeclaredMethod("getSharedFlag",int.class);flag.setAccessible(true);o.addProperty("on_fire",(boolean)flag.invoke(e,0));
   if(e instanceof ItemEntity item){o.addProperty("age",field(ItemEntity.class,"age").getInt(item));o.addProperty("pickup_delay",field(ItemEntity.class,"pickupDelay").getInt(item));o.addProperty("water",item.isInWater());}
   return o;
@@ -178,11 +174,8 @@ public class ItemBurnOracle {
      for(int tick=0;tick<200&&!e.isRemoved()&&resting<3&&e.getY()>=63;tick++){
       // ServerLevel.tickNonPassenger: the old position is where the tick starts.
       e.setOldPosAndRot();e.tickCount=2+4*tick;if(e instanceof ItemEntity)field(ItemEntity.class,"age").setInt(e,e.tickCount-1);heard.clear();world.queries.clear();var row=new JsonObject();row.addProperty("kind",kinds[kind]);row.addProperty("layout",layout);row.addProperty("tick",tick);row.add("before",snapshot(e));
-      int[] draws={random.nextInt(1<<24),random.nextInt(1<<24),random.nextInt(1<<24),random.nextInt(1<<24)};
-      floatCalls=0;
-      if(e instanceof Orb){field(Entity.class,"random").set(e,tape(draws));row.add("draws",new Gson().toJsonTree(draws));}
+      world.time=random.nextLong();row.addProperty("uuid",Long.toString(e.getUUID().getLeastSignificantBits()));row.addProperty("time",Long.toString(world.time));
       e.tick();
-      if(e instanceof Orb&&floatCalls!=0&&floatCalls!=4)throw new AssertionError("Lava draws "+floatCalls+" "+row);
       row.add("after",snapshot(e));row.add("heard",new Gson().toJsonTree(heard));
       var states=new JsonArray();for(var p:world.queries){var s=new JsonObject();s.add("position",vec(new Vec3(p.getX(),p.getY(),p.getZ())));s.addProperty("state",Block.getId(world.blocks.getOrDefault(p,Blocks.AIR.defaultBlockState())));states.add(s);}
       row.add("states",states);rows.add(row);

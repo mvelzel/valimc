@@ -40,10 +40,11 @@ use crate::mobs::facts::MobFacts;
 use crate::mobs::kinds::{Kind, NavSpec, Registered, Registration};
 use crate::mobs::level::{Difficulty, Level};
 use crate::mobs::model::{
-    Body, Control, FamilyData, Impulse, Mob, MotionSet, Slot, Travel, TravelKind,
+    Body, Control, FamilyData, Impulse, Mob, MotionSet, NativeMob, Slot, Travel, TravelKind,
 };
 use crate::mobs::sensing::{Entity, Ref};
 use crate::mobs::term::{Atom, Map, Value};
+use crate::physics::mob::Ticked;
 
 /// The flag bit of a block with a full top face (`collision_up`).
 const COLLISION_UP: u32 = 18;
@@ -140,7 +141,7 @@ impl Drowned {
     // `travelInWater`: underwater and wanting to swim, it travels as a fish
     // does (no sinking).
     fn travel(&self, t: &mut Turn) {
-        let travel = (t.mob.body.mob.motion.eye_water && wants_to_swim(t)).then_some(Travel {
+        let travel = (t.mob.body.mob.motion.eye.water && wants_to_swim(t)).then_some(Travel {
             kind: TravelKind::Fish,
             sink: false,
         });
@@ -198,7 +199,7 @@ impl Drowned {
         let throw = Map::from_atoms([
             ("stack", stack),
             ("from", Value::vec3([t.x(), from_y, t.z()])),
-            ("direction", Value::vec3([xd, yd + dist * f(0.2), zd])),
+            ("direction", Value::vec3([xd, yd + dist * 0.2, zd])),
             ("velocity", Value::Float(1.6)),
             ("uncertainty", Value::Float((14 - level * 4) as f64)),
         ]);
@@ -440,7 +441,7 @@ impl Kind for Drowned {
 
     /// `updateSwimming`: underwater and wanting to swim it swims.
     fn before_ai(&self, t: &mut Turn) {
-        let swimming = t.mob.body.mob.motion.eye_water && wants_to_swim(t);
+        let swimming = t.mob.body.mob.motion.eye.water && wants_to_swim(t);
         t.mob.body.data.set("swimming", Value::bool(swimming));
     }
 
@@ -499,6 +500,16 @@ impl Kind for Drowned {
             .get(Slot::Offhand)
             .and_then(item_id)
             != Some(self.shell)
+    }
+
+    /// Powder snow makes a zombie of it.
+    fn after_move(&self, mob: &mut NativeMob, ticked: &Ticked) -> Vec<Effect> {
+        let p = &self.parts;
+        p.converts(mob, ticked, None, Some((p.zombie, 1058)))
+    }
+
+    fn after_conversion(&self, facts: &MobFacts, body: &mut Body, _from: u16, special: f64) {
+        zombie::converted(facts, self.parts.drowned, body, special);
     }
 
     fn preferred_weapons(&self, _body: &Body) -> Option<&[i32]> {

@@ -555,6 +555,12 @@ pub struct Living {
     pub fire_ticks: i32,
     pub air_supply: i32,
     pub freezing: Freezing,
+    /// `extinguishSoundCooldown` (not saved): ticks until its hiss is heard
+    /// again.
+    pub quiet: i32,
+    /// The sound of an effect just given (`MobEffect.onEffectAdded`), heard
+    /// as its next tick starts (not saved).
+    pub gained: Option<i32>,
 }
 
 /// `Valimc.Living.Health`: values are canonical `f32`s.
@@ -651,7 +657,6 @@ pub struct MobMotion {
     pub next_step: f64,
     /// A ghast's float control.
     pub float: Option<FloatControl>,
-    pub eye_water: bool,
     /// The block state it stands on after its last move.
     pub support: Option<i32>,
 }
@@ -684,7 +689,6 @@ impl Default for MobMotion {
             move_dist: 0.0,
             next_step: 1.0,
             float: None,
-            eye_water: false,
             support: None,
         }
     }

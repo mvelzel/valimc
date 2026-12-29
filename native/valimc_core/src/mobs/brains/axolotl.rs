@@ -778,7 +778,7 @@ impl Trigger for TryFindLiquid {
     fn trigger(&mut self, t: &mut Turn) -> bool {
         let at = t.block();
         let wanted = t.level.facts.tags.fluids("axolotl_tries_to_find");
-        if t.level.fluid_in(at, wanted) {
+        if t.level.source_in(at, wanted) {
             return false;
         }
         let now = t.level.time;
@@ -801,7 +801,7 @@ impl Trigger for TryFindLiquid {
                 .block(pos)
                 .and_then(|s| blocks.block_id(s))
                 .is_some_and(|id| own.contains(&Some(id)));
-            if !liquid || !t.level.fluid_in(pos, wanted) {
+            if !liquid || !t.level.source_in(pos, wanted) {
                 continue;
             }
             if t.level.air([x, y + 1, z]) {

@@ -46,7 +46,7 @@ defmodule Valimc.Entity.Cart do
   @fuse 80
   @hard Float32.round(0.01)
 
-  @kept [:flipped, :stuck, :fall, :wet, :first]
+  @kept [:flipped, :stuck, :fall, :wet, :lava, :first]
   @no_output {:string, ""}
 
   @doc "Every minecart type that is modelled, with its facts."
@@ -78,6 +78,7 @@ defmodule Valimc.Entity.Cart do
         stuck: {0.0, 0.0, 0.0},
         fall: 0.0,
         wet: false,
+        lava: false,
         # `Entity.firstTick`: water it is made in makes no splash.
         first: true,
         display: nil,
@@ -267,8 +268,15 @@ defmodule Valimc.Entity.Cart do
   defp blown(data, _explodes), do: {:ok, data}
 
   # `MinecartTNT.causeFallDamage`.
-  defp fell(%{fuse: _} = data, {_block, distance}, explodes) when distance >= 3.0,
-    do: with({:ok, _} <- explode(data, :math.pow(distance / 10.0, 2), explodes), do: :ok)
+  defp fell(%{fuse: _} = data, fell, explodes) do
+    with {_block, distance} <- Enum.find(fell, &(elem(&1, 1) >= 3.0)),
+         {:ok, _} <- explode(data, :math.pow(distance / 10.0, 2), explodes),
+         do: :ok,
+         else: (
+           nil -> :ok
+           done -> done
+         )
+  end
 
   defp fell(_data, _fell, _explodes), do: :ok
 

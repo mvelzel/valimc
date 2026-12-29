@@ -11,11 +11,12 @@ defmodule Valimc.Entity.ItemBurning do
   miss it. Fire-immune items (netherite) take no fire damage.
 
   What is heard of it (VMC-097j): `:hiss` as the blocks or the rain put it out
-  (`playEntityOnFireExtinguishedSound`), `:sizzle` for each hurt of lava
+  (`playEntityOnFireExtinguishedSound`, once a second at most, of a minecart once), `:sizzle` for each hurt of lava
   (`lavaHurt`), `:scorch` for the one that took the last of it.
   """
   alias Valimc.Data.Float32
   alias Valimc.Living.Burning
+  @quiet 20
 
   @doc """
   `{motion, dead, on_fire, doused, sounds}` for `motion` (health and fire ticks) after one
@@ -38,6 +39,7 @@ defmodule Valimc.Entity.ItemBurning do
   """
   def burn(state, immune, lava, passes, rain, hurt) do
     {:ok, burned} = Burning.tick(state.fire_ticks, immune, lava)
+    state = calm(state)
     acc = take({%{state | fire_ticks: burned.ticks}, false, []}, burned.damage, :on_fire, hurt)
 
     # One gone in `baseTick` skips the block effects (`isAffectedByBlocks`).
@@ -92,8 +94,21 @@ defmodule Valimc.Entity.ItemBurning do
         do: %{after_effects | fire_ticks: 0},
         else: after_effects
 
-    out = state.fire_ticks > 0 and after_effects.fire_ticks <= 0
-    {settle(after_effects, state, immune), gone, if(out, do: [:hiss | doused], else: doused)}
+    settled = settle(after_effects, state, immune)
+
+    if state.fire_ticks > 0 and after_effects.fire_ticks <= 0 and quiet(state) == 0,
+      do: {Map.put(settled, :quiet, @quiet), gone, [:hiss | doused]},
+      else: {settled, gone, doused}
+  end
+
+  # `extinguishSoundCooldown`: ticks until its hiss is heard again (not saved).
+  defp quiet(state), do: Map.get(state, :quiet, 0)
+
+  defp calm(state) do
+    case quiet(state) do
+      0 -> state
+      ticks -> Map.put(state, :quiet, ticks - 1)
+    end
   end
 
   @doc """

@@ -1659,10 +1659,10 @@ STAGES = [
         ('java', 'BreezeOracle', 'cases', '@breeze.json'),
         ('check', 'check_mob_ai.exs', '@breeze.json', '19'),
     ]),
-    # Mobs freezing in powder snow.
+    # Mobs freezing in powder snow and under the Freezing effect.
     ('frost', [
         ('java', 'FrostOracle', 'cases', '@frost.json'),
-        ('check', 'check_mob_ai.exs', '@frost.json', '14'),
+        ('check', 'check_mob_ai.exs', '@frost.json', '22'),
     ]),
     # VMC-043m4: creakings.
     ('creaking', [
@@ -1687,7 +1687,7 @@ STAGES = [
     # VMC-043m6: sulfur cubes.
     ('sulfur_cube', [
         ('java', 'SulfurCubeOracle', 'cases', '@sulfur-cube.json'),
-        ('check', 'check_mob_ai.exs', '@sulfur-cube.json', '69'),
+        ('check', 'check_mob_ai.exs', '@sulfur-cube.json', '71'),
     ]),
     # VMC-044d: illagers and raiders with their goals and patrols; the
     # evoker's spells, its vexes and fangs.
@@ -1737,7 +1737,7 @@ STAGES = [
     ]),
     ('hostile_ai', [
         ('java', 'HostileOracle', 'cases', '@hostile-ai.json'),
-        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '63'),
+        ('check', 'check_mob_ai.exs', '@hostile-ai.json', '75'),
     ]),
     # VMC-044a: the village's facts (POI types, professions, the schedule) and
     # villagers living a day by their brains over beds, job sites and bells.

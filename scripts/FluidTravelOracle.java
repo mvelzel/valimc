@@ -24,7 +24,7 @@ public class FluidTravelOracle {
     public FluidState getFluidState(BlockPos pos){return Fluids.EMPTY.defaultFluidState();}
   }
   private static class ProbePlayer extends Player {
-    ProbeLevel world; Abilities abilities; boolean water,sprint,ground,dolphin,climb,free,shallow,slow;
+    ProbeLevel world; Abilities abilities; boolean water,sprint,ground,dolphin,climb,free,shallow,slow,leaps;
     double efficiency,gravity,dy; Vec3 resolved,escape;
     private ProbePlayer(){super(null,null);}
     public ServerLevel level(){return world;}
@@ -32,6 +32,7 @@ public class FluidTravelOracle {
     public GameType gameMode(){return GameType.CREATIVE;}
     public boolean isPassenger(){return false;}
     public boolean isSwimming(){return false;}
+    public boolean isJumping(){return leaps;}
     public boolean isFallFlying(){return false;}
     public boolean isInLiquid(){return true;}
     public boolean isInWater(){return water;}
@@ -62,7 +63,7 @@ public class FluidTravelOracle {
     c.addProperty("on_ground",p.ground);c.addProperty("sprint",p.sprint);c.addProperty("dolphins_grace",p.dolphin);
     c.addProperty("water_efficiency",p.efficiency);c.addProperty("gravity",p.gravity);c.addProperty("horizontal_collision",p.horizontalCollision);
     c.addProperty("slow_falling",p.slow);
-    c.addProperty("climbable",p.climb);c.addProperty("shallow",p.shallow);c.addProperty("old_y",oldY);c.addProperty("new_y",p.getY());c.addProperty("free",p.free);
+    c.addProperty("climbable",p.climb);c.addProperty("shallow",p.shallow);c.addProperty("escapes",p.leaps);c.addProperty("old_y",oldY);c.addProperty("new_y",p.getY());c.addProperty("free",p.free);
     c.add("escape_query",p.escape==null?JsonNull.INSTANCE:vec(p.escape));c.add("velocity",vec(p.getDeltaMovement()));return c;
   }
   public static void main(String[] args)throws Exception{
@@ -77,10 +78,10 @@ public class FluidTravelOracle {
           p.water=water;p.sprint=sprint;p.shallow=shallow;p.gravity=gravity;p.efficiency=efficiency;p.ground=ground;p.dolphin=dolphin;
           p.slow=slow;p.horizontalCollision=false;p.climb=false;p.free=false;var v=new Vec3(.2,y,-.3);cases.add(run(p,v,v,64,y));
         }
-    for(boolean water:new boolean[]{false,true})for(boolean climb:new boolean[]{false,true})for(boolean free:new boolean[]{false,true})
+    for(boolean water:new boolean[]{false,true})for(boolean climb:new boolean[]{false,true})for(boolean free:new boolean[]{false,true})for(boolean leaps:new boolean[]{false,true})
       for(boolean shallow:new boolean[]{false,true})for(double y:new double[]{-1,0,.3})for(double oldY:new double[]{0,64,30000000}){
         p.water=water;p.sprint=false;p.shallow=shallow;p.gravity=.08;p.slow=true;p.efficiency=0;p.ground=false;p.dolphin=false;
-        p.horizontalCollision=true;p.climb=climb;p.free=free;
+        p.horizontalCollision=true;p.climb=climb;p.free=free;p.leaps=leaps;
         cases.add(run(p,new Vec3(.2,y,-.3),new Vec3(0,y,-.3),oldY,y*.5));
       }
     // Fluid gravity is captured before a collision can reverse vertical motion.

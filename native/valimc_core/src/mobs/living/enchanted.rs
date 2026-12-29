@@ -33,6 +33,22 @@ fn planned(mob: &NativeMob, wanted: impl Fn(&str, Slot) -> bool) -> Planned {
         .collect()
 }
 
+/// What the block a sulfur cube holds does to those about it (`SulfurCubeArchetype`'s
+/// `locationBasedEffects`), as levels of enchantments on it.
+fn held<'a>(rules: &'a Rules, ty: Type, stack: Option<&Value>) -> Vec<(&'a str, i32)> {
+    let cubes = rules.facts.ai.cubes.as_ref();
+    let Some(cubes) = cubes.filter(|_| rules.facts.entities.id("sulfur_cube") == Some(ty.id))
+    else {
+        return Vec::new();
+    };
+    let traits = cubes.of(stack.and_then(items::item_id));
+    traits
+        .effects
+        .iter()
+        .map(|name| (name.as_str(), 1))
+        .collect()
+}
+
 fn borrowed(levels: &[(String, i32)]) -> Vec<(&str, i32)> {
     levels.iter().map(|(n, l)| (n.as_str(), *l)).collect()
 }
@@ -120,10 +136,14 @@ fn asks(rules: &Rules, mob: &mut NativeMob, moves: bool) -> bool {
         return false;
     }
     let equipment = &mob.body.mob.equipment;
-    let stacks = Slot::ALL.into_iter().filter_map(|s| equipment.get(s));
+    let of = &mob.body.entity_type;
+    let own = rules
+        .of(of)
+        .map(|ty| held(rules, ty, equipment.get(Slot::Body)));
+    let worn = Slot::ALL.into_iter().filter_map(|s| equipment.get(s));
     let mut questions: Vec<Value> = Vec::new();
-    for stack in stacks {
-        questions.extend(engine.questions(&levels(stack)).map(|(q, level)| {
+    for levels in worn.map(levels).chain(own) {
+        questions.extend(engine.questions(&levels).map(|(q, level)| {
             Value::tuple([
                 Value::Int(q.number as i64),
                 Value::Int(level.into()),
@@ -171,18 +191,34 @@ pub fn moved(
     let engine = &rules.living.enchant;
     let mut actions: Vec<(Slot, Action)> = Vec::new();
     let mut active = Vec::new();
+    let mut own = held(rules, ty, mob.body.mob.equipment.get(Slot::Body));
     if let Some(looked) = mob.body.mob.looked.take() {
         active = looked.active;
+        // Another block of the same archetype does nothing new where the cube is.
+        if !landed && looked.block == block {
+            let before = held(rules, ty, looked.worn.get(Slot::Body));
+            own.retain(|now| !before.contains(now));
+        }
         // What it no longer wears stops.
         for slot in Slot::ALL {
             let (old, new) = (looked.worn.get(slot), mob.body.mob.equipment.get(slot));
             if let Some(old) = old.filter(|old| Some(*old) != new && !active.is_empty()) {
-                let stopped = engine.stop_location(slot, &levels(old), &mut active);
+                let mut old = levels(old);
+                if slot == Slot::Body {
+                    old.extend(held(rules, ty, looked.worn.get(slot)));
+                }
+                let stopped = engine.stop_location(slot, &old, &mut active);
                 actions.extend(stopped.into_iter().map(|action| (slot, action)));
             }
         }
     }
-    let planned = planned(mob, |name, _| engine.changes_location(name));
+    let mut planned = planned(mob, |name, _| engine.changes_location(name));
+    if !own.is_empty() {
+        let own = own
+            .into_iter()
+            .map(|(name, level)| (name.to_owned(), level));
+        planned.push((Slot::Body, own.collect()));
+    }
     if !planned.is_empty() {
         let this = view(rules, ty, mob, level);
         let ctx = Context {

@@ -160,7 +160,10 @@ public class SpawnEggOracle {
     if (n == 1) tag.put("Owner", ints(9, 8, 7, 6)); else tag.remove("Owner");
   }
 
-  static Mob mob(String type) { return MobAiOracle.mob(type, level); }
+  // A zombie as it is: the AI scenes' own never drowns, and saves nothing of it.
+  static Mob mob(String type) {
+    return type.equals("minecraft:zombie") ? new net.minecraft.world.entity.monster.zombie.Zombie(level) : MobAiOracle.mob(type, level);
+  }
 
   static JsonObject row(String type, CompoundTag save) {
     var o = new JsonObject(); o.addProperty("type", type); o.addProperty("save", hex(save)); return o;

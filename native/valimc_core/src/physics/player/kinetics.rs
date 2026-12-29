@@ -154,7 +154,7 @@ impl World<'_> {
             body,
             velocity,
             pushed,
-            false,
+            self.fast_lava,
             Pushed::Player,
         )?
         .ok_or(Fault::Limit("invalid_fluid_box"))?;
@@ -224,15 +224,10 @@ pub fn apply(motion: &Motion, k: &Kinetics) -> Motion {
     m.stuck_multiplier = k.stuck_multiplier;
     m.stride = k.stride;
     m.wet = Some(k.wet);
-    if k.water || k.reset_fall {
+    if k.reset_fall {
         m.fall_distance = 0.0;
-    } else {
-        if k.lava {
-            m.fall_distance *= 0.5;
-        }
-        if k.slow_fall {
-            m.fall_distance = m.fall_distance.min(1.0);
-        }
+    } else if k.slow_fall {
+        m.fall_distance = m.fall_distance.min(1.0);
     }
     m
 }
@@ -710,6 +705,7 @@ impl Player {
                     spectator: self.spectator(),
                     weaving: self.weaving,
                     unpricked: false,
+                    snowproof: false,
                     sinking: false,
                 },
                 grounded: motion.stride.ground,
@@ -828,6 +824,7 @@ impl Player {
                     horizontal_collision: horizontal,
                     climbable: climbing,
                     shallow: depths.lava <= 0.4,
+                    escapes: self.jump_held() || motion.swimming,
                     old_y: position[1],
                     new_y: moved[1],
                     ..FluidMotion::default()
@@ -890,6 +887,7 @@ impl Player {
                 spectator,
                 weaving: self.weaving,
                 unpricked: false,
+                snowproof: false,
                 sinking: contacts::sinks(grounded, next[1]),
             },
         )?;
@@ -904,7 +902,11 @@ impl Player {
             bounced,
             water: depths.water > 0.0,
             lava: depths.lava > 0.0,
-            reset_fall: reset_fall || climb_reset || last.is_some() || honey.is_some(),
+            reset_fall: reset_fall
+                || climb_reset
+                || last.is_some()
+                || honey.is_some()
+                || touched.caught,
             slow_fall,
             gliding: gliding && !climbing,
             wall,

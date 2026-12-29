@@ -61,10 +61,11 @@ pub struct Motion {
 }
 
 impl Motion {
-    /// `PlayerMotion.accept`: a packet's movement and its client flags.
-    pub fn accept(&self, movement: [f64; 3], flags: u8, flying: bool) -> Motion {
+    /// `PlayerMotion.accept`: a packet's movement and its client flags, `eased`
+    /// what fluids leave of its fall.
+    pub fn accept(&self, movement: [f64; 3], flags: u8, flying: bool, eased: f64) -> Motion {
         let ground = flags & 1 != 0;
-        let (distance, _) = rules::fall_step(self.fall_distance, movement[1], ground, false);
+        let (distance, _) = rules::fall_step(self.fall_distance, movement[1], ground, eased);
         Motion {
             fall_distance: if flying || movement[1] > 0.0 {
                 0.0
@@ -122,6 +123,8 @@ pub struct World<'a> {
     pub facts: &'a Facts,
     pub border: Option<Border>,
     pub entities: &'a [Aabb],
+    /// The Nether's lava, which pushes harder.
+    pub fast_lava: bool,
 }
 
 impl<'a> World<'a> {
@@ -133,6 +136,7 @@ impl<'a> World<'a> {
             facts: self.facts,
             border: self.border,
             entities: if spectator { &[] } else { self.entities },
+            fast_lava: self.fast_lava,
         }
     }
 

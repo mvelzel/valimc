@@ -1,5 +1,5 @@
 # Vanilla projectile flights (ProjectileOracle) against the kernel's
-# projectile tick (VMC-037o): arrows, snowballs, splash potions, small, large
+# projectile tick (VMC-037o): arrows, snowballs, ice balls, splash potions, small, large
 # and dragon fireballs and eyes of ender over block scenes with zombies to
 # hit. Each tick's position, velocity, rotation and water, ground and owner
 # flags are compared bit for bit, and each hit (block, face, cell, point,
@@ -69,6 +69,7 @@ type_of = fn c ->
     [
       {"arrow", "arrow"},
       {"snowball", "snowball"},
+      {"ice_ball", "ice_ball"},
       {"potion", "splash_potion"},
       {"pearl", "ender_pearl"},
       {"spit", "llama_spit"},
@@ -131,7 +132,7 @@ end
           {:ok, [result]} =
             Native.physics_projectiles(
               window.(scene, position, velocity),
-              [{state, kind, size, random, c["owner"]}],
+              [{state, kind, size, random, {List.wrap(c["owner"]), []}}],
               targets,
               border,
               false
@@ -291,7 +292,7 @@ pushes =
             window.(scene, at, pushed),
             [
               {{at, pushed, rotation, age, flags, -1}, {:rocket, :attached},
-               {float.(p["width"]), float.(p["height"])}, {0.0, 0.0, 0.0}, p["id"]}
+               {float.(p["width"]), float.(p["height"])}, {0.0, 0.0, 0.0}, {[p["id"]], []}}
             ],
             [{p["id"], at, box}],
             nil,
@@ -323,6 +324,17 @@ pushes =
       pushes + length(p["ticks"])
   end
 
+balls = fixtures["balls"]
+unless length(balls) >= 20, do: raise("Incomplete ice ball hits")
+
+for ball <- balls do
+  body = %{type: "minecraft:ice_ball", velocity: vector.(ball["velocity"])}
+  damage = Valimc.World.Projectiles.ball_damage(body, %{type: "minecraft:zombie"})
+
+  if damage != ball["damage"],
+    do: raise("an ice ball of #{inspect(body.velocity)} hurts #{damage}, not #{ball["damage"]}")
+end
+
 IO.puts(
-  "PASS: #{length(pulls)} rockets pushed a glider #{pushes} times and #{flights} projectile flights, #{ticks} ticks and #{hits} hits equal vanilla's (arrows, thrown items, fireballs, eyes of ender, firework rockets)."
+  "PASS: #{length(balls)} ice balls' damages, #{length(pulls)} rockets pushed a glider #{pushes} times and #{flights} projectile flights, #{ticks} ticks and #{hits} hits equal vanilla's (arrows, thrown items, fireballs, eyes of ender, firework rockets)."
 )

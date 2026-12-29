@@ -121,7 +121,7 @@ public class MinecartOracle {
   public Vec3 getLastClientMoveIntent(){return intent;}
   public boolean causeFallDamage(double d,float m,DamageSource s){return false;}
  }
- static Field passengers,vehicle,stuck,wet,first,fuel,fuse;
+ static Field passengers,vehicle,stuck,first,fuel,fuse;
  static JsonArray vec(Vec3 v){var a=new JsonArray();a.add(v.x);a.add(v.y);a.add(v.z);return a;}
  static JsonArray cell(BlockPos p){var a=new JsonArray();a.add(p.getX());a.add(p.getY());a.add(p.getZ());return a;}
  static JsonObject state(AbstractMinecart c)throws Exception{
@@ -129,7 +129,7 @@ public class MinecartOracle {
   o.addProperty("yaw",(double)c.getYRot());o.addProperty("flipped",c.isFlipped());
   o.addProperty("on_ground",c.onGround());o.addProperty("no_gravity",c.isNoGravity());
   o.add("stuck",vec((Vec3)stuck.get(c)));o.addProperty("fall",(double)c.fallDistance);
-  o.addProperty("wet",wet.getBoolean(c));o.addProperty("first",first.getBoolean(c));
+  o.addProperty("wet",BoatOracle.wet(c));o.addProperty("lava",c.isInLava());o.addProperty("quiet",Math.max(BoatOracle.field(Entity.class,"extinguishSoundCooldown").getInt(c),0));o.addProperty("first",first.getBoolean(c));
   o.add("push",c instanceof MinecartFurnace f?vec(f.push):JsonNull.INSTANCE);
   if(c instanceof MinecartFurnace f)o.addProperty("fuel",fuel.getInt(f));
   if(c instanceof MinecartHopper h)o.addProperty("enabled",h.isEnabled());
@@ -216,7 +216,7 @@ public class MinecartOracle {
  public static void main(String[] args)throws Exception{
   MiningToolOracle.initialize();BoatOracle.tags(BuiltInRegistries.FLUID);BoatOracle.tags(BuiltInRegistries.ENTITY_TYPE);
   passengers=BoatOracle.field(Entity.class,"passengers");vehicle=BoatOracle.field(Entity.class,"vehicle");stuck=BoatOracle.field(Entity.class,"stuckSpeedMultiplier");
-  wet=BoatOracle.field(Entity.class,"wasTouchingWater");first=BoatOracle.field(Entity.class,"firstTick");fuel=BoatOracle.field(MinecartFurnace.class,"fuel");fuse=BoatOracle.field(MinecartTNT.class,"fuse");
+  first=BoatOracle.field(Entity.class,"firstTick");fuel=BoatOracle.field(MinecartFurnace.class,"fuel");fuse=BoatOracle.field(MinecartTNT.class,"fuse");
   u=(sun.misc.Unsafe)BoatOracle.field(sun.misc.Unsafe.class,"theUnsafe").get(null);
   world=(World)u.allocateInstance(World.class);world.border=new WorldBorder();
   world.server=(BoatOracle.Server)u.allocateInstance(BoatOracle.Server.class);world.server.subscribers=new net.minecraft.util.debug.ServerDebugSubscribers(world.server);

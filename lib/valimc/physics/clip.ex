@@ -17,7 +17,7 @@ defmodule Valimc.Physics.Clip do
   """
   use Valimc.Data.Facts, "physics/outlines.json"
   import Bitwise
-  alias Valimc.Data.{BlockFacts, Float32}
+  alias Valimc.Data.{BlockFacts, Float32, Mth}
 
   shape = fn %{"axes" => axes, "sizes" => sizes, "bits" => bits, "boxes" => boxes} ->
     %{
@@ -448,15 +448,8 @@ defmodule Valimc.Physics.Clip do
     radians = Float32.round(:math.pi() / 180.0)
     x_rot = Float32.round(Float32.round(pitch) * radians)
     y_rot = Float32.round(-Float32.round(yaw) * radians)
-    {y_cos, y_sin} = {mth_cos(y_rot), mth_sin(y_rot)}
-    {x_cos, x_sin} = {mth_cos(x_rot), mth_sin(x_rot)}
+    {y_cos, y_sin} = {Mth.cos(y_rot), Mth.sin(y_rot)}
+    {x_cos, x_sin} = {Mth.cos(x_rot), Mth.sin(x_rot)}
     {Float32.round(y_sin * x_cos), -x_sin, Float32.round(y_cos * x_cos)}
   end
-
-  # `Mth.sin` and `Mth.cos`: a 65,536-entry table of float sines, indexed in
-  # double arithmetic.
-  @scale 10430.378350470453
-  defp mth_sin(v), do: sine(trunc(v * @scale))
-  defp mth_cos(v), do: sine(trunc(v * @scale + 16384.0))
-  defp sine(i), do: Float32.round(:math.sin(band(i, 65535) / @scale))
 end

@@ -75,9 +75,8 @@ defmodule Valimc.Player.Movement do
     end
   end
 
-  @doc "What the cold takes off the player's speed, while they stand on something or in the snow."
-  def frost(%{living: %{freezing: cold}, motion: motion}),
-    do: Valimc.Living.Freezing.modifiers(cold, motion.on_ground or cold.powder_snow)
+  @doc "What the cold takes off the player's speed."
+  def frost(%{living: %{freezing: cold}}), do: Valimc.Living.Freezing.modifiers(cold)
 
   @doc false
   def publish_jump_boost(state) do

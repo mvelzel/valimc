@@ -59,6 +59,10 @@ defmodule Valimc.Protocol.RegistryFormats.Enchantment do
     ])
   end
 
+  @doc "What an enchantment, or a sulfur cube archetype, does as its bearer comes to another block."
+  def location_effects(json, requirement),
+    do: conditional(json, &location_effect/1, :location, requirement)
+
   defp cost(json),
     do: object(json, [{"base", :required, &int/1}, {"per_level_above_first", :required, &int/1}])
 
@@ -79,7 +83,7 @@ defmodule Valimc.Protocol.RegistryFormats.Enchantment do
     do: conditional(json, &entity_effect/1, @entities[name], requirement)
 
   defp component("location_changed", json, requirement),
-    do: conditional(json, &location_effect/1, :location, requirement)
+    do: location_effects(json, requirement)
 
   defp component("damage_immunity", json, requirement),
     do: conditional(json, &object(&1, []), :damage, requirement)

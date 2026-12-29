@@ -51,9 +51,10 @@ step = fn view, kind, %{"before" => b, "draws" => draws} = row ->
            do: {to, v, ground, slowed, wet, fallen, nil, met || nothing}
 
     "orb" ->
-      jump = if length(draws) >= 4, do: List.to_tuple(Enum.take(draws, 4)), else: {0, 0, 0, 0}
-      push = if length(draws) in [1, 5], do: List.last(draws), else: 0
-      flags = {b["on_ground"], b["no_gravity"], b["wet"], b["first"]}
+      [low, time] = for key <- ~w(uuid time), do: String.to_integer(row[key])
+      jump = Valimc.Entity.OrbMotion.hop(<<0::64, low::64>>, time)
+      push = List.first(draws, 0)
+      flags = {b["on_ground"], b["no_gravity"], b["wet"]}
       orb = {position, velocity, flags, slows, b["fall"], vec.(row["target"]), jump}
       {:ok, [result]} = Kernel.orbs(view, [orb], nil, {false, push})
 
@@ -61,11 +62,13 @@ step = fn view, kind, %{"before" => b, "draws" => draws} = row ->
            do: {to, v, ground, slowed, wet, fallen, nil, met || nothing}
 
     _ ->
-      flags = {b["on_ground"], b["no_gravity"], b["wet"]}
+      flags = {b["on_ground"], b["no_gravity"], {b["wet"], b["lava"]}}
       body = {position, velocity, flags, slows, b["fall"], String.to_existing_atom(kind)}
       {:ok, [result]} = Kernel.block_bodies(view, [body], nil)
 
-      with {:ok, to, v, {ground, _, fallen, fell, wet}, slowed, met} <- result do
+      with {:ok, to, v, {ground, _, fallen, fell, {wet, lava}}, slowed, met} <- result do
+        # Lava counts for the TNT alone, which looks.
+        ^lava = row["after"]["lava"]
         {to, v, ground, slowed, wet, fallen, landing.(fell), met || nothing}
       end
   end

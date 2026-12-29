@@ -36,6 +36,7 @@ use crate::mobs::kinds::{
     self, Interaction, Kind, Outcome as Interacted, Registered, Registration,
 };
 use crate::mobs::level::Level;
+use crate::mobs::living::enchant::{Draws, Own};
 use crate::mobs::living::facts::tag;
 use crate::mobs::living::{body as living_body, health, items, mob as living_mob};
 use crate::mobs::model::{Body, FamilyData, Mob, MotionSet, NativeMob, Number, Slot};
@@ -445,7 +446,8 @@ impl SulfurCube {
             let up = if t.on_ground() { left * f(0.3) } else { 0.0 };
             let v = [away[0] * left * speed, up * speed, away[2] * left * speed];
             let loud = (traits.push_threshold * traits.push_threshold) as f64;
-            if v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > loud && int(t.data(), "push_wait") <= 0 {
+            let hard = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > loud;
+            if hard && traits.push_sound >= 0 && int(t.data(), "push_wait") <= 0 {
                 let wait = (traits.push_cooldown * 20.0) as i64;
                 t.mob.body.data.set("push_wait", Value::Int(wait));
                 t.sound_id(traits.push_sound, 1.0, 1.0);
@@ -487,6 +489,23 @@ impl SulfurCube {
                 });
             }
             let sound = self.light(i.rules, i.mob, false);
+            // `FlintAndSteelItem.playSound`, `FireChargeItem.playSound`.
+            let mut draws = Own::default();
+            let tool = if id == self.flint_and_steel {
+                InteractEvent::SoundBlock {
+                    sound: i.sound("minecraft:item.flintandsteel.use"),
+                    source: "player",
+                    volume: 1.0,
+                    pitch: f64::from(draws.float() * 0.4 + 0.8),
+                }
+            } else {
+                InteractEvent::SoundBlock {
+                    sound: i.sound("minecraft:item.firecharge.use"),
+                    source: "block",
+                    volume: 1.0,
+                    pitch: f64::from((draws.float() - draws.float()) * 0.2 + 1.0),
+                }
+            };
             return Interacted::Done(Done {
                 hand: Some(if id == self.flint_and_steel {
                     Hand::Wear(1)
@@ -505,6 +524,7 @@ impl SulfurCube {
                         }),
                         _ => None,
                     })
+                    .chain([tool])
                     .collect(),
                 ..Done::default()
             });
@@ -651,6 +671,11 @@ impl Family for SulfurCube {
         } else {
             1 + combat::random(&mut body.mob, uuid).int(2)
         })
+    }
+
+    /// `canFreeze`: not with a block.
+    fn freezes(&self, body: &Body) -> bool {
+        block(&body.mob).is_none()
     }
 
     /// `canBreatheUnderwater` with a block.
@@ -1090,10 +1115,10 @@ impl Kind for SulfurCube {
     }
 
     /// `mobInteract`: a baby eats and grows faster, or has its age locked;
-    /// an adult is lit, sheared or fed a block, a lit one only by a dispenser.
+    /// an adult that is not lit is lit, sheared or fed a block.
     /// (Buckets are its owner's.)
     fn interact(&self, i: &mut Interaction) -> Interacted {
-        if primed(&i.mob.body.data) && i.request.player.is_some() {
+        if primed(&i.mob.body.data) {
             return Interacted::Pass;
         }
         let Some(id) = i.request.item_id() else {

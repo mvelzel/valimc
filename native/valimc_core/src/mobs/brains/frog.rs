@@ -902,7 +902,7 @@ impl Trigger for TryFindShore {
 
     fn trigger(&mut self, t: &mut Turn) -> bool {
         let water = t.level.facts.tags.fluids("frog_tries_to_find_land_near");
-        if t.level.fluid_in(t.block(), water) {
+        if t.level.source_in(t.block(), water) {
             return false;
         }
         let now = t.level.time;
@@ -913,7 +913,7 @@ impl Trigger for TryFindShore {
                     && below.is_some_and(|b| !b.is_empty())
                     && SIDES.iter().any(|[dx, _, dz]| {
                         level.air([x + dx, y, z + dz])
-                            && level.fluid_in([x + dx, y - 1, z + dz], water)
+                            && level.source_in([x + dx, y - 1, z + dz], water)
                     })
             });
             if let Some(pos) = found {

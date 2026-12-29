@@ -237,6 +237,17 @@ defmodule Valimc.PlayerUseConnectionTest do
     if name == last, do: {Enum.reverse(names), client}, else: heard(client, last, names)
   end
 
+  # That no sound comes before the packet `name`.
+  defp unheard(client, name) do
+    {id, _body, client} = Client.read(client)
+
+    case Valimc.Protocol.Data.name(:play, :clientbound, id) do
+      "sound" -> false
+      ^name -> true
+      _ -> unheard(client, name)
+    end
+  end
+
   test "suspicious stew gives its flower's effect, a burp, and is heard being eaten", ctx do
     food = %Food{level: 10, saturation: 0.0}
     stew = ItemStack.new("suspicious_stew")
@@ -256,8 +267,8 @@ defmodule Valimc.PlayerUseConnectionTest do
     ticks(pid, 32)
     burp = "minecraft:entity.player.burp"
     eat = "minecraft:entity.generic.eat"
-    # The eater hears the swallow and the burp, its client chews by itself.
-    assert {[^eat, ^burp], _client} = heard(client, burp)
+    # The eater's client plays all of it by itself.
+    assert unheard(client, "update_mob_effect")
     # Every fourth tick once a fifth is eaten, the last bite and the swallow.
     {sounds, _} = heard(watcher, burp)
     assert Enum.count(sounds, &(&1 == eat)) == 8

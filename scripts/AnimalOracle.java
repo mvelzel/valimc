@@ -1731,6 +1731,8 @@ public class AnimalOracle {
       public com.mojang.serialization.MapCodec<? extends net.minecraft.world.item.enchantment.providers.EnchantmentProvider> codec() { throw new UnsupportedOperationException(); }
     }, net.minecraft.core.RegistrationInfo.BUILT_IN);
     registries.add(providers.freeze());
+    var sounds = MobAiOracle.registry(Registries.BLOCK_SOUND_SET, lookup);
+    registries.add(sounds);
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
         List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
@@ -1739,6 +1741,7 @@ public class AnimalOracle {
       MobAiOracle.bind(resources, BuiltInRegistries.ENTITY_TYPE);
       MobAiOracle.bind(resources, BuiltInRegistries.ITEM);
       MobAiOracle.bind(resources, damage);
+      MobAiOracle.bind(resources, sounds);
     }
     var access = new RegistryAccess.ImmutableRegistryAccess(registries).freeze();
     var level = MobAiOracle.probe(Farm.class, lookup, access, null);

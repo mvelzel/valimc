@@ -85,7 +85,7 @@ defmodule Valimc.World.Section.Carts do
          {:moved, id, %{entity: %{x: x, y: y, z: z}, body: %{passengers: []} = before}, at, body,
           %{
             heard: [],
-            fell: nil,
+            fell: [],
             activated: nil,
             lava: false,
             slid: false,
@@ -254,8 +254,8 @@ defmodule Valimc.World.Section.Carts do
   defp boards?(_body), do: false
 
   # `Entity.propagateFallToPassengers`.
-  defp landed(state, _entry, nil), do: state
-  defp landed(state, %{body: %{passengers: riders}}, fell), do: Riding.landed(state, riders, fell)
+  defp landed(state, %{body: %{passengers: riders}}, fell),
+    do: Enum.reduce(fell, state, &Riding.landed(&2, riders, &1))
 
   # `Minecart.activateMinecart` with power.
   defp activated(state, entry, position, %{type: type} = body, true) do

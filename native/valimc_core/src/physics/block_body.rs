@@ -8,7 +8,7 @@
 
 use super::border::Border;
 use super::facts::Facts;
-use super::fluid::{Pushed, current};
+use super::fluid::{Depths, Pushed, current};
 use super::item::ItemFault;
 use super::loose::{Met, Mover, bounded, f32r, position_ok};
 use super::player::pose::Dimensions;
@@ -32,8 +32,10 @@ pub struct BlockBody {
     pub stuck: [f64; 3],
     /// How far it has fallen.
     pub fall: f64,
-    /// Whether a TNT was in water after its last tick.
+    /// Whether a TNT was in water and in lava after its last tick; a
+    /// falling block only knows water it passed.
     pub wet: bool,
+    pub lava: bool,
 }
 
 /// A step's result: the body, how far it moved up, the block it landed on
@@ -83,11 +85,17 @@ pub fn step(
         [x, y - gravity, z],
         &mut stuck,
         &mut fall,
-        body.wet,
+        Depths {
+            water: f64::from(body.wet),
+            lava: f64::from(body.lava),
+        },
         &mut met,
     )?;
     let mut velocity = m.velocity.map(|c| c * f32r(0.98));
-    let mut wet = false;
+    // A falling block never looks what fluid it is in: water it passed once
+    // breaks its fall for good (`touchedWhileMoving`).
+    let mut wet = body.wet || m.touched.water;
+    let mut lava = false;
     if kind == Kind::Tnt {
         if m.on_ground {
             velocity = [velocity[0] * 0.7, velocity[1] * -0.5, velocity[2] * 0.7];
@@ -100,9 +108,7 @@ pub fn step(
                 .ok_or(ItemFault::Limit)?;
         velocity = pushed;
         wet = depths.water > 0.0;
-        if wet {
-            fall = 0.0;
-        }
+        lava = depths.lava > 0.0;
     }
     if !bounded(velocity) {
         return Err(ItemFault::Limit);
@@ -115,6 +121,7 @@ pub fn step(
             stuck,
             fall,
             wet,
+            lava,
             no_gravity: body.no_gravity,
         },
         moved_y: m.actual[1],

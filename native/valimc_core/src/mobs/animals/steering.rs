@@ -1,8 +1,8 @@
 //! What a pig and a strider share under a saddle (VMC-046d1,
 //! `ItemBasedSteering`): a rider steers one only with its stick in a hand,
 //! and spurs it on by using it. How long a spurt lasts is its data
-//! (`boost_time`, which clients see), how far it is its mind's: neither is
-//! saved. How fast it runs is its rider's client's to reckon.
+//! (`boost_time`, which clients see), as is how far it is; it is saved in one.
+//! How fast it runs is its rider's client's to reckon.
 
 use super::{Species, age};
 use crate::mobs::ai::fmath::f;
@@ -15,21 +15,28 @@ use crate::mobs::model::{Body, FamilyData, NativeMob, Slot};
 use crate::mobs::term::{Atom, Value};
 
 const BOOST_TIME: &str = "boost_time";
-/// `MIN_BOOST_TIME`, and one more than what is drawn beyond it.
+/// Whether one lasts, and for how long it has.
+const BOOSTING: &str = "boosting";
+const BOOSTED: &str = "boosted";
+/// `MIN_BOOST_TIME`, and how many times are drawn from there to `MAX_BOOST_TIME`.
 const LEAST: i32 = 140;
-const MORE: i32 = 841;
-
-/// How long its spurt has lasted, none once it is over.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Spurt(Option<i32>);
+const TIMES: i32 = 561;
 
 /// `boostTimeTotal`.
 fn total(data: &FamilyData) -> i64 {
     data.get(BOOST_TIME).and_then(Value::as_int).unwrap_or(0)
 }
 
-pub fn default() -> (Atom, Value) {
-    (Atom::from_static(BOOST_TIME), Value::Int(0))
+pub fn defaults() -> [(Atom, Value); 3] {
+    [
+        (Atom::from_static(BOOST_TIME), Value::Int(0)),
+        (Atom::from_static(BOOSTING), Value::bool(false)),
+        (Atom::from_static(BOOSTED), Value::Int(0)),
+    ]
+}
+
+fn boosting(data: &FamilyData) -> bool {
+    data.get(BOOSTING).is_some_and(Value::truthy)
 }
 
 /// Its entity data `field`.
@@ -45,17 +52,15 @@ pub fn steered(body: &Body, stick: i32) -> bool {
 
 /// `boost`: unless a spurt still lasts.
 pub fn boost(mob: &mut NativeMob) -> bool {
-    let uuid = mob.uuid;
-    let mind = mob.body.mob.ai.as_mut().and_then(|m| m.state.as_mut());
-    let Some(own) = mind.map(|state| &mut state.own) else {
-        return false;
-    };
-    if matches!(own.family(), Some(Spurt(Some(_)))) {
+    if boosting(&mob.body.data) {
         return false;
     }
-    own.family = Some(Box::new(Spurt(Some(0))));
-    let time = combat::random(&mut mob.body.mob, &uuid).int(MORE) + LEAST;
-    mob.body.data.set(BOOST_TIME, Value::Int(time.into()));
+    let uuid = mob.uuid;
+    let time = combat::random(&mut mob.body.mob, &uuid).int(TIMES) + LEAST;
+    let data = &mut mob.body.data;
+    data.set(BOOSTING, Value::bool(true));
+    data.set(BOOSTED, Value::Int(0));
+    data.set(BOOST_TIME, Value::Int(time.into()));
     true
 }
 
@@ -68,18 +73,14 @@ pub fn ridden(t: &mut Turn, yaw: f64, pitch: f64) {
     body.head_yaw = yaw;
     body.pitch = f64::from(pitch as f32 * 0.5 % 360.0);
     t.mind.body_yaw = yaw;
-    let total = total(t.data());
-    if let Some(Spurt(spurt)) = t.mind.own.family_mut() {
-        *spurt = spurt
-            .filter(|&time| i64::from(time) <= total)
-            .map(|time| time + 1);
-    }
-}
-
-/// One that was loaded in a spurt is in none.
-pub fn tick_start(t: &mut Turn) {
-    if total(t.data()) != 0 && t.mind.own.family::<Spurt>().is_none() {
-        t.mob.body.data.set(BOOST_TIME, Value::Int(0));
+    let data = &mut body.data;
+    if boosting(data) {
+        let time = data.get(BOOSTED).and_then(Value::as_int).unwrap_or(0);
+        data.set(BOOSTED, Value::Int(time + 1));
+        if time > total(data) {
+            data.set(BOOSTING, Value::bool(false));
+            data.set(BOOST_TIME, Value::Int(0));
+        }
     }
 }
 

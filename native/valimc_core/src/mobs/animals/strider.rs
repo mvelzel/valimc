@@ -187,10 +187,9 @@ impl Species for Strider {
     }
 
     fn defaults(&self) -> Vec<(Atom, Value)> {
-        vec![
-            (Atom::from_static("suffocating"), Value::bool(false)),
-            steering::default(),
-        ]
+        let mut data = vec![(Atom::from_static("suffocating"), Value::bool(false))];
+        data.extend(steering::defaults());
+        data
     }
 
     fn fields(&self, _a: &Animal<Self>, data: &FamilyData) -> Vec<(Atom, Value, Value)> {
@@ -259,7 +258,6 @@ impl Species for Strider {
     /// `Strider.tick` before its super: tempted, a happy sound one tick in
     /// 140; panicking, a retreat one tick in 60; then whether it shivers.
     fn tick_start(&self, _a: &Animal<Self>, t: &mut Turn) {
-        steering::tick_start(t);
         let sound = match tempted_or_panicking(t) {
             (true, _) => (t.int(140) == 0).then_some(self.happy),
             (false, true) => (t.int(60) == 0).then_some(self.retreat),

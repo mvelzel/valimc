@@ -43,8 +43,7 @@ defmodule Valimc.Entity.MobMotion do
             water: 0.0,
             lava: 0.0,
             powder_snow: false,
-            # Its eye's water and block where the last move left it (what the
-            # next base tick reads: `isEyeInFluid`).
+            # Its eye's water and block as its tick began (`isEyeInFluid`).
             eye: {false, 0},
             hop: nil,
             vertical_collision: false,
@@ -55,8 +54,6 @@ defmodule Valimc.Entity.MobMotion do
             move_dist: 0.0,
             next_step: 1.0,
             float: nil,
-            # Its eyes in water after its last move (`isEyeInFluid(WATER)`).
-            eye_water: false,
             support: nil
 
   def valid?(%__MODULE__{} = m),

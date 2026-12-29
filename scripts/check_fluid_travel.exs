@@ -6,7 +6,7 @@ alias Valimc.Data.{Box, PlayerPose}
 data = path |> File.read!() |> :json.decode()
 
 fields =
-  ~w(on_ground sprint dolphins_grace water_efficiency horizontal_collision climbable shallow old_y new_y)a
+  ~w(on_ground sprint dolphins_grace water_efficiency horizontal_collision climbable shallow escapes old_y new_y)a
 
 bits = fn v -> for n <- Tuple.to_list(v), do: <<n::float-64>> end
 float = fn v -> if is_number(v), do: v * 1.0, else: v end

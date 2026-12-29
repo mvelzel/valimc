@@ -423,6 +423,7 @@ public class EntityOracle {
     fields.put("zombie_baby", field(Zombie.class, "DATA_BABY_ID"));
     fields.put("zombie_special_type", field(Zombie.class, "DATA_SPECIAL_TYPE_ID"));
     fields.put("zombie_drowned_conversion", field(Zombie.class, "DATA_DROWNED_CONVERSION_ID"));
+    fields.put("zombie_frostbite_conversion", field(Zombie.class, "DATA_FROSTBITE_CONVERSION_ID"));
     // VMC-043b: the overworld hostiles.
     fields.put("zombie_villager_converting", field(net.minecraft.world.entity.monster.zombie.ZombieVillager.class, "DATA_CONVERTING_ID"));
     fields.put("zombie_villager_data", field(net.minecraft.world.entity.monster.zombie.ZombieVillager.class, "DATA_VILLAGER_DATA"));

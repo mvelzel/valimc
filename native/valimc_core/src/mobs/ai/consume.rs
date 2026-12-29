@@ -103,20 +103,20 @@ fn emits(duration: i32, remaining: i32) -> bool {
     used > (duration as f32 * 0.21875f32) as i32 && remaining % 4 == 0
 }
 
-/// `emitParticlesAndSounds`: an eat's volume and pitch, then a drink's, of
-/// which a drink plays its own (0.5, 0.9 to 1.0).
+/// `emitParticlesAndSounds` of a drink (0.5, 0.9 to 1.0).
 fn sound(kind: &dyn Kind, t: &mut Turn, consumable: &Consumable, stack: &Value) {
-    t.boolean();
-    t.float();
-    t.float();
-    let c = t.float();
-    let range = f(f(1.0) - f(0.9));
-    let pitch = f(f(c * range) + f(0.9));
+    let pitch = drunk(t);
     let own = items::item_id(stack).and_then(|id| kind.consume_sound(id));
     match own {
         Some(id) => t.sound_id(id, 0.5, pitch),
         None => t.sound(&consumable.sound, 0.5, pitch),
     }
+}
+
+/// A drink's pitch, 0.9 to 1.0.
+fn drunk(t: &mut Turn) -> f64 {
+    let c = t.float();
+    f(f(c * f(f(1.0) - f(0.9))) + f(0.9))
 }
 
 /// `Consumable.onConsume` and the use remainder in its hand
@@ -175,16 +175,17 @@ pub fn eat(t: &mut Turn, slot: Slot, stack: &Value) {
         return;
     };
     let drink = consumable.animation == "drink";
-    let volume = if t.boolean() { 0.5 } else { 1.0 };
-    let pitch = triangle(t, 0.2);
-    let c = t.float();
-    let drunk = f(f(c * f(f(1.0) - f(0.9))) + f(0.9));
     if consumable.particles {
         for _ in 0..16 * 4 {
             t.float();
         }
     }
-    let (volume, pitch) = if drink { (0.5, drunk) } else { (volume, pitch) };
+    let (volume, pitch) = if drink {
+        (0.5, drunk(t))
+    } else {
+        let volume = if t.boolean() { 0.5 } else { 1.0 };
+        (volume, triangle(t, 0.2))
+    };
     t.sound(&consumable.sound, volume, pitch);
     let pitch = triangle(t, 0.4);
     if let Some(id) = facts.sounds.id(&consumable.sound) {

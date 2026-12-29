@@ -282,7 +282,6 @@ defmodule Valimc.World.Section.Hangings do
     with [_ | _] = ids <- Spatial.checks(state.entities.store.spatial, turn),
          nil <- write_busy(state) do
       view = View.new(state.dimension)
-      border = Clock.border_snapshot(state.dimension)
       held = Map.get(state.hangings_held, turn, %{})
       entries = state.entities.store.entries
 
@@ -295,8 +294,8 @@ defmodule Valimc.World.Section.Hangings do
             at = {e.x, e.y, e.z}
             box = Attached.box(body, at)
             view = View.load(view, box)
-            by = {border, box, around(view, box)}
-            blocks = if held[id] == by, do: true, else: held?(view, border, body, at)
+            by = {box, around(view, box)}
+            blocks = if held[id] == by, do: true, else: held?(view, nil, body, at)
 
             cond do
               is_atom(blocks) and blocks not in [true, false, :unknown] ->
@@ -342,9 +341,9 @@ defmodule Valimc.World.Section.Hangings do
   end
 
   @doc """
-  Whether `body` hangs where it is (`survives`) by the blocks of `view`, the
+  Whether `body` may be hung where it is (`canBePlaced`) by the blocks of `view`, the
   `border` and the hanging bodies `others` near it: a boolean, or `:unknown`
-  where a block cannot be read.
+  where a block cannot be read. The border does not matter to one that hangs (nil).
   """
   def stands(view, border, body, others) do
     case held?(view, border, body, nil) do

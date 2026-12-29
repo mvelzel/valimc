@@ -85,6 +85,14 @@ defmodule Valimc.Player.Explosions do
     end
   end
 
+  @doc "Tells the client of an explosion's `impulse` on `mount`, which it moves itself."
+  def mount_pushed(%{phase: :play} = state, mount, impulse) do
+    send_packets(state, [EntityPackets.add_motion(mount, impulse)])
+    state
+  end
+
+  def mount_pushed(state, _mount, _impulse), do: state
+
   defp thrown(state, impulse) do
     send_packets(state, [EntityPackets.add_motion(state.player.entity_id, impulse)])
     push(state, impulse)

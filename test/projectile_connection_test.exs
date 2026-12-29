@@ -148,10 +148,12 @@ defmodule Valimc.ProjectileConnectionTest do
     {client, pid} = TestPlayer.login(ctx)
     down = [Wire.varint(0), Wire.varint(1), <<-90.0::float-32, 90.0::float-32>>]
     Client.send_packet(client, :play, "use_item", IO.iodata_to_binary(down))
+    {motion, client} = Client.await(client, :play, "add_entity_motion", 5_000)
+    {_, motion} = Wire.take_varint(motion)
+    {:ok, {_, ky, _}} = Valimc.Protocol.PackedVelocity.decode(motion)
     {body, client} = Client.await(client, :play, "explode", 5_000)
 
-    <<_x::float-64, y::float-64, _z::float-64, radius::float-32, _count::signed-32, 1,
-      _kx::float-64, ky::float-64, _kz::float-64, _rest::binary>> = body
+    <<_x::float-64, y::float-64, _z::float-64, radius::float-32, _::binary>> = body
 
     assert_in_delta y, 64.25, 1.0e-9
     assert_in_delta radius, 1.2, 1.0e-6

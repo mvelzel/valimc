@@ -13,12 +13,11 @@ pub fn f32r(v: f64) -> f64 {
     v as f32 as f64
 }
 
-pub(crate) use java::MTH_SCALE as SIN_SCALE;
 pub const EPSILON: f64 = 9.999999747378752e-6;
 
-/// `Mth.sin` of a table index.
-pub(crate) fn trig(index: i64) -> f64 {
-    java::mth_sine(index) as f64
+/// `Mth.sin` and `Mth.cos` of an angle in radians.
+pub(crate) fn sin_cos(angle: f64) -> (f64, f64) {
+    (java::mth_sin(angle) as f64, java::mth_cos(angle) as f64)
 }
 
 pub(crate) fn angle(degrees: f64) -> f64 {
@@ -62,9 +61,7 @@ pub fn jump(
     Ok(if power <= EPSILON {
         v
     } else if sprint {
-        let a = angle(yaw);
-        let sin = trig((a * SIN_SCALE) as i64);
-        let cos = trig((a * SIN_SCALE + 16_384.0) as i64);
+        let (sin, cos) = sin_cos(angle(yaw));
         [x + -sin * 0.2, y.max(power) + 0.0, z + cos * 0.2]
     } else {
         [x, y.max(power), z]
@@ -198,7 +195,8 @@ pub fn fluid_controls(v: [f64; 3], f: &FluidControls) -> Result<([f64; 3], bool)
         y -= PUSH;
     }
     let [x, y, z] = normalize([x, y, z]);
-    let depth = if f.lava > 0.0 { f.lava } else { f.water };
+    // `getFluidsToJumpIn`: any fluid as it floats, a deep one as it stands.
+    let least = if f.on_ground { f.threshold } else { 0.0 };
     #[derive(PartialEq)]
     enum Action {
         None,
@@ -207,11 +205,9 @@ pub fn fluid_controls(v: [f64; 3], f: &FluidControls) -> Result<([f64; 3], bool)
     }
     let action = if !f.jump || f.flying {
         Action::None
-    } else if (f.water > 0.0 && depth > 0.0 && (!f.on_ground || depth > f.threshold))
-        || (f.lava > 0.0 && (!f.on_ground || f.lava > f.threshold))
-    {
+    } else if f.water > least || f.lava > least {
         Action::Float
-    } else if f.on_ground || (f.water > 0.0 && depth <= f.threshold) {
+    } else if f.on_ground {
         Action::Ground
     } else {
         Action::None
@@ -238,6 +234,8 @@ pub struct FluidMotion {
     pub horizontal_collision: bool,
     pub climbable: bool,
     pub shallow: bool,
+    /// It jumps, swims or is ridden: what is in its way lifts it out.
+    pub escapes: bool,
     pub old_y: f64,
     pub new_y: f64,
 }
@@ -256,6 +254,7 @@ impl Default for FluidMotion {
             horizontal_collision: false,
             climbable: false,
             shallow: false,
+            escapes: true,
             old_y: 0.0,
             new_y: 0.0,
         }
@@ -315,7 +314,7 @@ pub fn fluid_motion(v: [f64; 3], f: &FluidMotion) -> Result<([f64; 3], Option<[f
         };
         [x * drag, sinking(y * f32r(0.8), f), z * drag]
     };
-    let escape = f.horizontal_collision.then(|| {
+    let escape = (f.horizontal_collision && f.escapes).then(|| {
         [
             next[0],
             next[1] + 0.6000000238418579 - f.new_y + f.old_y,
@@ -393,20 +392,13 @@ pub fn look_y(pitch: f64) -> Result<f64, Fault> {
     if pitch.abs() > 1_000_000.0 {
         return Err(Fault::Limit("invalid_swim_pitch"));
     }
-    let a = angle(pitch);
-    Ok(-trig((a * SIN_SCALE) as i64))
+    Ok(-sin_cos(angle(pitch)).0)
 }
 
 /// `Entity.calculateViewVector`: where a head at `pitch` and `yaw` looks.
 pub fn view_vector(pitch: f64, yaw: f64) -> [f64; 3] {
-    let turn = |a: f64| {
-        (
-            trig((a * SIN_SCALE) as i64),
-            trig((a * SIN_SCALE + 16_384.0) as i64),
-        )
-    };
-    let (pitch_sin, pitch_cos) = turn(angle(pitch));
-    let (yaw_sin, yaw_cos) = turn(angle(-yaw));
+    let (pitch_sin, pitch_cos) = sin_cos(angle(pitch));
+    let (yaw_sin, yaw_cos) = sin_cos(angle(-yaw));
     [
         f32r(yaw_sin * pitch_cos),
         -pitch_sin,
@@ -441,7 +433,7 @@ pub fn glide(v: [f64; 3], pitch: f64, yaw: f64, gravity: f64) -> [f64; 3] {
         ];
     }
     if lean < 0.0 && ahead > 0.0 {
-        let c = speed * -trig((lean * SIN_SCALE) as i64) * 0.04;
+        let c = speed * -sin_cos(lean).0 * 0.04;
         m = [
             m[0] + -look[0] * c / ahead,
             m[1] + c * 3.2,
@@ -662,14 +654,12 @@ pub fn rejected(no_physics: bool, wrongly: bool, old_clear: bool, new_collision:
     !no_physics && ((wrongly && old_clear) || new_collision)
 }
 
-/// The fall step: each downward delta counts as a float (`fallDistance`),
-/// water resets it, ground lands it: `(distance, landed)`.
-pub fn fall_step(distance: f64, dy: f64, ground: bool, water: bool) -> (f64, Option<f64>) {
-    let distance = if dy < 0.0 && !water {
-        distance - f32r(dy)
-    } else {
-        distance
-    };
+/// `Entity.updateFallDistanceAndCheckFallDamage`: a downward move adds to the
+/// fall, the fluids it is in leave `eased` of it (`fluid::eases`), and ground
+/// lands it: `(distance, landed)`.
+pub fn fall_step(distance: f64, dy: f64, ground: bool, eased: f64) -> (f64, Option<f64>) {
+    let far = if dy < 0.0 { distance - dy } else { distance };
+    let distance = far * eased;
     let landed = (ground && distance > 0.0).then_some(distance);
     (if ground { 0.0 } else { distance }, landed)
 }

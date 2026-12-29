@@ -317,7 +317,7 @@ fn push_draw(seed: u32, i: usize) -> u32 {
 type OrbT = (
     Vec3,
     Vec3,
-    (bool, bool, bool, bool),
+    (bool, bool, bool),
     Option<Vec3>,
     f64,
     Option<Vec3>,
@@ -325,7 +325,7 @@ type OrbT = (
 );
 
 /// One tick for each orb `{position, velocity, {on_ground, no_gravity,
-/// wet, first}, stuck,
+/// wet}, stuck, fallen,
 /// target, draws}` (`ExperienceOrb.tick` with `Entity.move`, pulled toward
 /// `target` when it follows a player; `draws` are the jump in lava's four
 /// 24-bit float draws): results as `physics_items`'.
@@ -363,7 +363,7 @@ fn orbs_step<'a>(
     let bodies: Vec<(OrbBody, Option<[f64; 3]>, [u32; 4])> = orbs
         .into_iter()
         .map(
-            |(p, v, (on_ground, no_gravity, wet, first), slows, fall, target, (a, b, c, d))| {
+            |(p, v, (on_ground, no_gravity, wet), slows, fall, target, (a, b, c, d))| {
                 (
                     OrbBody {
                         fall,
@@ -373,7 +373,6 @@ fn orbs_step<'a>(
                         no_gravity,
                         stuck: stuck(slows),
                         wet,
-                        first,
                     },
                     target.map(v3),
                     [a, b, c, d],
@@ -630,7 +629,6 @@ pub(crate) struct TickedT {
     lava: bool,
     eye_water: bool,
     eye_state: u16,
-    eye_after: (bool, u16),
     pre_swim: Option<f64>,
     step: bool,
     on_block: Option<((i32, i32, i32), u16)>,
@@ -645,8 +643,6 @@ pub(crate) struct TickedT {
     swim: Option<f64>,
     /// The block it stands on after the move (`getBlockStateOnLegacy`).
     support: u16,
-    /// Its motion as it splashed into water during the move.
-    splash: Option<(f64, f64, f64)>,
 }
 
 #[cfg(feature = "parity")]
@@ -747,6 +743,7 @@ pub(crate) fn mob(m: &MobT) -> NifResult<valimc_core::physics::mob::Mob> {
         no_gravity: m.no_gravity,
         weaving: false,
         unpricked: false,
+        snowproof: false,
         unstuck: false,
         slow_falling: m.slow_falling,
         levitation: m.levitation,
@@ -1098,7 +1095,6 @@ pub(crate) fn ticked_t(t: &valimc_core::physics::mob::Ticked) -> TickedT {
         lava: t.lava,
         eye_water: t.eye_water,
         eye_state: t.eye_state,
-        eye_after: t.eye_after,
         pre_swim: t.pre_swim.map(|v| v as f64),
         step: t.step.is_some(),
         on_block: t.on_block.map(|(p, s)| ((p[0], p[1], p[2]), s)),
@@ -1110,7 +1106,6 @@ pub(crate) fn ticked_t(t: &valimc_core::physics::mob::Ticked) -> TickedT {
         depths: (t.depths.water, t.depths.lava),
         swim: t.swim.map(|v| v as f64),
         support: t.support,
-        splash: t.splash.map(|v| (v[0], v[1], v[2])),
     }
 }
 
@@ -1165,6 +1160,7 @@ fn ticker_step<'a>(
         facts,
         border: crate::player::border(*border),
         entities: &[],
+        fast_lava: false,
     };
     let (result, pushed) = ticker.step(&world, index, input, players);
     let result = match &result {
@@ -1200,6 +1196,7 @@ fn physics_mobs_displace<'a>(
         facts,
         border: crate::player::border(state.border),
         entities: &[],
+        fast_lava: false,
     };
     Ok(
         match state.ticker.displace(&world, index, input, v3(delta)) {
@@ -1230,6 +1227,7 @@ fn physics_mobs_goal_position<'a>(
         facts,
         border: crate::player::border(state.border),
         entities: &[],
+        fast_lava: false,
     };
     Ok(match state.ticker.goal_position(&world, index, &input) {
         Ok(at) => ok(env, t3(at)),
@@ -1344,7 +1342,14 @@ fn physics_exposure<'a>(
 
 /// `{position, velocity, {on_ground, no_gravity, wet}, stuck, fallen, kind}`, kind
 /// `:tnt` or `:falling_block`.
-type BlockBodyT<'a> = (Vec3, Vec3, (bool, bool, bool), Option<Vec3>, f64, Atom);
+type BlockBodyT<'a> = (
+    Vec3,
+    Vec3,
+    (bool, bool, (bool, bool)),
+    Option<Vec3>,
+    f64,
+    Atom,
+);
 
 mod kinds {
     rustler::atoms! { tnt, falling_block }
@@ -1352,7 +1357,7 @@ mod kinds {
 
 /// One tick for each primed TNT or falling block (VMC-050a): `{:ok,
 /// results}` in input order, each `{:ok, position, velocity, {on_ground,
-/// moved_y, fallen, fell, wet}, stuck, met}`, `{:unreadable, pos}` or `:limit` (the body keeps its
+/// moved_y, fallen, fell, {wet, lava}}, stuck, met}`, `{:unreadable, pos}` or `:limit` (the body keeps its
 /// state).
 #[rustler::nif]
 fn physics_block_bodies<'a>(
@@ -1386,7 +1391,7 @@ fn block_bodies_step<'a>(
 ) -> NifResult<Term<'a>> {
     let facts = facts()?;
     let mut inputs = Vec::with_capacity(bodies.len());
-    for (p, v, (on_ground, no_gravity, wet), slows, fall, kind) in bodies {
+    for (p, v, (on_ground, no_gravity, (wet, lava)), slows, fall, kind) in bodies {
         let kind = if kind == kinds::tnt() {
             block_body::Kind::Tnt
         } else if kind == kinds::falling_block() {
@@ -1402,6 +1407,7 @@ fn block_bodies_step<'a>(
             stuck: stuck(slows),
             fall,
             wet,
+            lava,
         };
         inputs.push((body, kind));
     }
@@ -1435,7 +1441,13 @@ fn block_bodies_step<'a>(
                     atoms::ok(),
                     t3(s.body.position),
                     t3(s.body.velocity),
-                    (s.body.on_ground, s.moved_y, s.body.fall, s.fell, s.body.wet),
+                    (
+                        s.body.on_ground,
+                        s.moved_y,
+                        s.body.fall,
+                        s.fell,
+                        (s.body.wet, s.body.lava),
+                    ),
                     stuck_t(s.body.stuck),
                     met_t(&s.met),
                 )
@@ -1526,6 +1538,7 @@ fn physics_displace<'a>(
         facts,
         border: crate::player::border(border),
         entities: &boxes,
+        fast_lava: false,
     };
     let ctx = valimc_core::physics::table::Context {
         entity: true,

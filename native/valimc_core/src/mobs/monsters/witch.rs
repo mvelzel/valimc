@@ -217,7 +217,7 @@ impl Witch {
                 continue;
             }
             let ok = match i {
-                0 => t.mob.body.mob.motion.eye_water && !has(t, self.water_breathing),
+                0 => t.mob.body.mob.motion.eye.water && !has(t, self.water_breathing),
                 1 => self.burning(t) && !has(t, self.fire_resistance),
                 2 => t.mob.body.mob.living.health.value < t.attribute("minecraft:max_health"),
                 _ => target.as_ref().is_some_and(|tg| {

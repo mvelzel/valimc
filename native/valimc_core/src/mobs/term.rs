@@ -141,7 +141,6 @@ pub const KNOWN_ATOMS: &[&str] = &[
     "effects",
     "equipment",
     "eye",
-    "eye_water",
     "fall_distance",
     "false",
     "feet",

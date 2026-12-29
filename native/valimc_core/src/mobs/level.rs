@@ -539,6 +539,11 @@ impl<'a> Level<'a> {
             .is_some_and(|s| set.holds(self.physics.fluid(s)))
     }
 
+    /// `FluidState.isSourceOfType`.
+    pub fn source_in(&self, p: [i32; 3], set: FluidSet) -> bool {
+        self.fluid_in(p, set) && self.block(p).is_some_and(|s| self.source(s))
+    }
+
     /// Whether a state's fluid is a source.
     pub fn source(&self, state: u16) -> bool {
         self.physics.fluid(state).source

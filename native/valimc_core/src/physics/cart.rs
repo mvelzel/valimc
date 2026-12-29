@@ -8,9 +8,9 @@ use super::aabb::Aabb;
 use super::border::Border;
 use super::collide::{Extra, collide_with, colliders, scan_cells};
 use super::facts::Facts;
-use super::fluid::{Pushed, contacts, current_in, normalize};
+use super::fluid::{Depths, Pushed, contacts, current_in, normalize};
 use super::item::ItemFault;
-use super::loose::{MAX_SCAN, bounded, breaks_fall, f32r, position_ok, translated};
+use super::loose::{MAX_SCAN, bounded, f32r, fallen, position_ok, translated};
 use super::mob::{atan2, push};
 use super::passage::{Passed, Passer, falling, pass};
 use super::player::contacts::Touched;
@@ -72,6 +72,8 @@ pub struct Cart {
     pub fall: f64,
     /// Whether its last fluid sample found water around it.
     pub wet: bool,
+    /// Whether it was in lava after its last tick.
+    pub lava: bool,
     /// Whether it has yet to tick once (`firstTick`): water makes no splash.
     pub first: bool,
     pub kind: Kind,
@@ -117,9 +119,12 @@ pub struct Outcome {
     /// with, before the next ones push it.
     pub hit: bool,
     pub speed: [f64; 3],
-    /// The block it landed on and how far it fell.
-    pub fell: Option<(u16, f64)>,
+    /// The blocks it landed on and how far it fell: off its track once with
+    /// what it had fallen, then with its last step.
+    pub fell: Vec<(u16, f64)>,
     pub lava: bool,
+    /// The fluids it was in as its tick began.
+    pub fluids: Depths,
     /// Whether it slid down honey (a sound and particles, by chance).
     pub slid: bool,
     /// The open tops of bubble columns it was in.
@@ -361,9 +366,6 @@ fn travel(
         &extra,
     )?;
     let actual = collide_with(&b, &shapes, requested);
-    if cart.fall != 0.0 && breaks_fall(w.source, w.facts, from, actual)? {
-        cart.fall = 0.0;
-    }
     cart.position = translated(from, requested, actual);
     let apart = |i: usize| (requested[i] - actual[i]).abs() >= 9.999999747378752e-6;
     let (x_collision, z_collision) = (apart(0), apart(2));
@@ -374,16 +376,6 @@ fn travel(
     cart.on_ground = vertical && requested[1] < 0.0;
     let support = support(w, cart, actual)?;
     let legacy = on_pos(w.source, w.facts, support, cart.position, 0.2f32)?;
-    // `checkFallDamage`.
-    if !cart.wet && actual[1] < 0.0 {
-        cart.fall -= f32r(actual[1]);
-    }
-    if cart.on_ground {
-        if cart.fall > 0.0 {
-            out.fell = Some((w.state(legacy)?, cart.fall));
-        }
-        cart.fall = 0.0;
-    }
     if vertical || x_collision || z_collision {
         let ground = *motion_at(w.source, w.facts, legacy)?;
         cart.velocity = respond(
@@ -409,7 +401,24 @@ fn travel(
         cart.velocity[1],
         cart.velocity[2] * speed,
     ];
-    block_effects(w, cart, support, out)
+    // Once more with the way it went (`AbstractMinecart.move`).
+    let water = block_effects(w, cart, support, out)?;
+    let passed = Touched {
+        water,
+        ..Touched::default()
+    };
+    let dy = cart.position[1] - from[1];
+    let landed = fallen(
+        &mut cart.fall,
+        dy,
+        cart.on_ground,
+        out.fluids,
+        (&passed, false),
+    );
+    if let Some(distance) = landed {
+        out.fell.push((w.state(legacy)?, distance));
+    }
+    Ok(())
 }
 
 fn gravity(cart: &Cart) -> f64 {
@@ -450,13 +459,13 @@ fn support(w: &World, cart: &Cart, moved: [f64; 3]) -> Result<Option<[i32; 3]>, 
     )?)
 }
 
-/// `applyEffectsFromBlocks(position, position)`.
+/// `applyEffectsFromBlocks(position, position)`: whether it touched water.
 fn block_effects(
     w: &World,
     cart: &mut Cart,
     support: Option<[i32; 3]>,
     out: &mut Outcome,
-) -> Result<(), ItemFault> {
+) -> Result<bool, ItemFault> {
     let on = if cart.on_ground {
         let on = on_pos(w.source, w.facts, support, cart.position, 0.2f32)?;
         Some(w.state(on)?)
@@ -477,13 +486,21 @@ fn block_effects(
         stuck: &mut cart.stuck,
     };
     let touched = pass(w.source, w.facts, &mut passer, &here, &mut met)?;
+    let landed = fallen(
+        &mut cart.fall,
+        0.0,
+        cart.on_ground,
+        out.fluids,
+        (&touched, met.caught),
+    );
+    if let (Some(on), Some(distance)) = (on, landed) {
+        out.fell.push((on, distance));
+    }
+    let water = touched.water;
     out.touched.push(touched);
     out.slid |= met.slid;
     out.bubbles.append(&mut met.bubbles);
-    if met.caught {
-        cart.fall = 0.0;
-    }
-    Ok(())
+    Ok(water)
 }
 
 /// `OldMinecartBehavior.moveAlongTrack`.
@@ -670,6 +687,10 @@ fn step(w: &World, cart: &mut Cart, solids: &[Aabb], out: &mut Outcome) -> Resul
         return Err(ItemFault::Limit);
     }
     let from = cart.position;
+    out.fluids = Depths {
+        water: f64::from(cart.wet),
+        lava: f64::from(cart.lava),
+    };
     cart.velocity[1] -= gravity(cart);
     let cell = w.track_cell(from)?;
     match w.rail(cell)? {
@@ -706,15 +727,13 @@ fn fluids(w: &World, cart: &mut Cart, out: &mut Outcome) -> Result<(), ItemFault
         Pushed::Item,
     )?;
     let wet = depths.water > 0.0;
-    if wet {
-        cart.fall = 0.0;
-        if !cart.wet && !cart.first {
-            out.splash = Some(hit);
-        }
+    if wet && !cart.wet && !cart.first {
+        out.splash = Some(hit);
     }
     cart.velocity = pushed;
     cart.wet = wet;
-    out.lava = depths.lava > 0.0 && !cart.first;
+    cart.lava = depths.lava > 0.0;
+    out.lava = cart.lava;
     if out.lava {
         cart.fall *= 0.5;
     }

@@ -69,7 +69,8 @@ pub enum Effect {
 /// motion hooks its family gives; every default is a family without them.
 pub trait MotionHooks: Sync {
     /// `step_gap`, `fixed`, `pushable`, `pushes`, `fluid_pushed`, `travel`,
-    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked`, `wades`,
+    /// `emits`, `lava_walker`, `no_physics`, `slow_down`, `unpricked`, `snowproof`,
+    /// `wades`,
     /// `unstuck` and `liquid_jump` of the type.
     fn kind(&self, _ty: Type) -> Kind {
         Kind::default()
@@ -121,6 +122,8 @@ pub struct Kind {
     pub no_physics: bool,
     pub slow_down: f64,
     pub unpricked: bool,
+    /// Powder snow does not hold it back (a frostbite).
+    pub snowproof: bool,
     pub wades: bool,
     pub pushable_ridden: bool,
     pub unstuck: bool,
@@ -143,6 +146,7 @@ impl Default for Kind {
             no_physics: false,
             slow_down: 0.8,
             unpricked: false,
+            snowproof: false,
             wades: false,
             pushable_ridden: true,
             unstuck: false,
@@ -318,6 +322,7 @@ impl MotionHooks for Families<'_> {
             no_physics: m.no_physics,
             slow_down: m.slow_down,
             unpricked: m.unpricked,
+            snowproof: m.snowproof,
             wades: m.wades,
             pushable_ridden: m.pushable_ridden,
             unstuck: m.unstuck,
@@ -730,6 +735,7 @@ pub fn kernel_input(
         discard_friction: state.is_some_and(|s| s.discard_friction),
         slow_down: kind.slow_down,
         unpricked: kind.unpricked,
+        snowproof: kind.snowproof,
         wades: kind.wades,
         // `Mob.jumpInLiquid`: one whose navigation does not float leaps.
         liquid_jump: match kind.liquid_jump {
@@ -810,8 +816,8 @@ pub fn apply_ticked(mob: &mut NativeMob, t: &Ticked) {
         lava: t.depths.lava,
         powder_snow: t.powder_snow,
         eye: Eye {
-            water: t.eye_after.0,
-            state: t.eye_after.1 as i32,
+            water: t.eye_water,
+            state: t.eye_state as i32,
         },
         hop: m.hop.as_ref().map(|h| Hop {
             jumping: h.jumping,
@@ -833,7 +839,6 @@ pub fn apply_ticked(mob: &mut NativeMob, t: &Ticked) {
             duration: fl.duration,
         }),
         support: Some(t.support as i32),
-        eye_water: t.eye_water,
         ..Default::default()
     };
     // The float control drew on the mind's random.
@@ -945,49 +950,10 @@ fn snowflakes(facts: &MobFacts, t: &Ticked, random: &mut LegacyRandom) -> Vec<Ev
     flakes
 }
 
-/// `AI.move_sounds/2`: the splash of a mob that fell into water during its
-/// move (`doWaterSplashEffect`), pitched from its own random, with the
-/// particles' draws.
-pub fn splash(rules: &Rules, ty: Type, mob: &mut NativeMob, velocity: [f64; 3]) -> Event {
-    let [width, _, _] = living_body::dimensions(rules, ty, &mob.body);
-    let volume = mob.body.mob.riding.splash_volume(velocity);
-    let uuid = mob.uuid;
-    let random = combat::random(&mut mob.body.mob, &uuid);
-    let a = random.float() as f64;
-    let b = random.float() as f64;
-    let pitch = f(1.0 + f(f(a - b) * f(0.4)));
-    let bound = f(1.0 + f(width * 20.0));
-    let count = if bound == bound.trunc() {
-        bound as i64
-    } else {
-        bound as i64 + 1
-    };
-    for _ in 0..count.max(0) {
-        for _ in 0..3 {
-            random.double();
-        }
-    }
-    for _ in 0..count.max(0) {
-        for _ in 0..2 {
-            random.double();
-        }
-    }
-    let name = if rules.facts.hostile_sounds(ty.id) {
-        "minecraft:entity.hostile.splash"
-    } else {
-        "minecraft:entity.generic.splash"
-    };
-    Event::Sound {
-        sound: SoundRef::Id(rules.facts.sounds.id(name).unwrap_or(-1)),
-        source: rules.facts.combat.mob_sounds(ty.id).source,
-        volume,
-        pitch,
-    }
-}
-
 /// `Zombie.class` and its kinds never crack eggs falling (`fallOn`).
-const ZOMBIES: [&str; 5] = [
+const ZOMBIES: [&str; 6] = [
     "minecraft:zombie",
+    "minecraft:frostbite",
     "minecraft:husk",
     "minecraft:drowned",
     "minecraft:zombie_villager",
@@ -1845,6 +1811,7 @@ impl Tick {
                     facts: tw.world.facts,
                     border: tw.world.border,
                     entities: tw.world.entities,
+                    fast_lava: tw.world.fast_lava,
                 };
                 &set
             }
@@ -1883,16 +1850,6 @@ impl Tick {
             vitals::hurt(rules, mob, &mut out.events, source, 6.0);
         }
         ticker.current[i].alive = !turned && living_mob::alive(&mob.body.mob);
-        // The move's splash into water comes before the rest of its tick.
-        let splashed: Vec<Event> = if tw.kinds.kind(ty.id).is_some() {
-            let mut sink = Turned::default();
-            split(ai.move_sounds(mob, t.splash), &mut sink)
-        } else {
-            t.splash
-                .map(|v| splash(rules, ty, mob, v))
-                .into_iter()
-                .collect()
-        };
         // What it landed and stepped on (the level random): farmland, eggs.
         let mut ground = Turned::default();
         trample(rules, ty, mob, &t, ai.level, &mut ground);
@@ -1958,7 +1915,6 @@ impl Tick {
             .landing
             .and_then(|_| ai.level.block(vitals::under(position)))
             .filter(|&s| !ai.level.state_flag(s, crate::mobs::level::AIR));
-        moved.footing = !ai.level.state_flag(t.support, crate::mobs::level::AIR);
         if !moved.water && vitals::water_sensitive(rules, ty) {
             let [_, height, _] = super::living::body::dimensions(rules, ty, &mob.body);
             moved.rain = ai.level.rain(position, position[1] + height);
@@ -1996,7 +1952,6 @@ impl Tick {
             });
         }
         out.events.extend(made_events);
-        out.events.extend(splashed);
         out.events.extend(flakes);
         out.events.extend(dust);
         out.events.extend(vital);
