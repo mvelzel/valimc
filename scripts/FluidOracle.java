@@ -90,7 +90,9 @@ public class FluidOracle {
 
   static class Probe extends ServerLevel {
     // Only a bucket's pickup asks: for the item a fluid names.
-    @Override public net.minecraft.core.RegistryAccess registryAccess(){return net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);}
+    /** What is built in, and what blocks sound like. */
+    net.minecraft.core.RegistryAccess access;
+    @Override public net.minecraft.core.RegistryAccess registryAccess(){return access;}
     Map<BlockPos,BlockState> cells;Server server;RandomSource random;GameRules rules;
     LevelTicks<Block> blockTicks;LevelTicks<Fluid> fluidTicks;long time,subTick;boolean fireSpread;net.minecraft.world.attribute.EnvironmentAttributeSystem attributes;
     JsonArray writes=new JsonArray(),events=new JsonArray();
@@ -178,6 +180,8 @@ public class FluidOracle {
     var server=(Server)unsafe.allocateInstance(Server.class);server.registries=new ReloadableServerRegistries.Holder(lookup);
     var probe=kind.cast(unsafe.allocateInstance(kind));probe.server=server;probe.random=RandomSource.create(seed);
     probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);probe.cells=new HashMap<>();
+    probe.access=new net.minecraft.core.RegistryAccess.ImmutableRegistryAccess(java.util.stream.Stream.concat(BuiltInRegistries.REGISTRY.stream(),
+        java.util.stream.Stream.of(NetworkRegistries.mapped(lookup,net.minecraft.core.registries.Registries.BLOCK_SOUND_SET))).toList()).freeze();
     probe.writes=new JsonArray();probe.events=new JsonArray();
     var updater=Level.class.getDeclaredField("neighborUpdater");updater.setAccessible(true);
     updater.set(probe,new CollectingNeighborUpdater(probe,1_000_000));

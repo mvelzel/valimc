@@ -39,6 +39,7 @@ public class HazardGeometryOracle {
     public void makeStuckInBlock(BlockState state,Vec3 multiplier){}
     public boolean isAlive(){return alive;}
     public int getTicksFrozen(){return frozen;}
+    public void onInsideBlock(BlockState state,java.util.function.BooleanSupplier passed){}
     public boolean hurtServer(ServerLevel level,DamageSource source,float amount){
       boolean result=super.hurtServer(level,source,amount);if(deathAt>0&&damage.size()>=deathAt)alive=false;return result;
     }

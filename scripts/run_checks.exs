@@ -77,6 +77,12 @@ for %{"script" => script, "args" => args, "log" => log} = entry <- entries do
     do:
       for(module <- modules, do: :erlang.trace_pattern({module, :_, :_}, :restart, [:call_count]))
 
+  # An earlier stage's checks may have run the same script. It stays until then, as what
+  # it leaves for the end of the run (`System.at_exit/1`) is its own code.
+  name = Module.concat(CompiledCheck, Path.basename(script, ".exs"))
+  :code.purge(name)
+  :code.delete(name)
+
   if entry["app"], do: {:ok, _} = Application.ensure_all_started(:valimc)
 
   {pid, ref} =
@@ -120,11 +126,6 @@ for %{"script" => script, "args" => args, "log" => log} = entry <- entries do
   for {key, _} <- :persistent_term.get(),
       not MapSet.member?(terms, key),
       do: :persistent_term.erase(key)
-
-  # The next stage's checks may run the same script.
-  name = Module.concat(CompiledCheck, Path.basename(script, ".exs"))
-  :code.delete(name)
-  :code.purge(name)
 
   File.close(device)
 

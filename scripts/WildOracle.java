@@ -23,7 +23,6 @@ import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
@@ -364,12 +363,12 @@ public class WildOracle {
     var lookup=FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.BIOME);var types=FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.DIMENSION_TYPE);
     var scenes=new JsonArray();var tally=new TreeMap<String,Integer>();int crossed=0;
     for(int n=0;n<count;n++){
-      int kind=n%KINDS;long levelSeed=random.nextLong(),zoomSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
+      int kind=n%KINDS;long levelSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
       // Mud gives no water in the Nether, where water evaporates and icicles melt.
       var world=(kind==3||kind==7)&&n/KINDS%4==1?"the_nether":"overworld";probe.dimension=world.equals("overworld")?Level.OVERWORLD:Level.NETHER;
       probe.type=types.getOrThrow(ResourceKey.create(Registries.DIMENSION_TYPE,Identifier.parse("minecraft:"+world))).value();
       Holder<Biome> plains=lookup.getOrThrow(ResourceKey.create(Registries.BIOME,Identifier.parse("minecraft:plains")));
-      probe.biomes=new BiomeManager((qx,qy,qz)->plains,zoomSeed);probe.blossoms=TriState.DEFAULT;
+      probe.biomes=pos->plains;probe.blossoms=TriState.DEFAULT;
       probe.attributes=EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).addPositionalLayer(EnvironmentAttributes.EYEBLOSSOM_OPEN,(base,pos,weights)->probe.blossoms)
         .addPositionalLayer(EnvironmentAttributes.CREAKING_ACTIVE,(base,pos,weights)->probe.blossoms==TriState.TRUE).build();
       probe.time=0;probe.subTick=0;probe.entityIds=0;probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);
@@ -469,7 +468,7 @@ public class WildOracle {
           step.add("items",new JsonArray());step.add("writes",probe.writes);step.add("events",probe.events);steps.add(step);
         }
       }
-      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("zoom_seed",zoomSeed);row.addProperty("dimension","minecraft:"+world);
+      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("dimension","minecraft:"+world);
       row.addProperty("difficulty",2);row.addProperty("raining",false);row.addProperty("tnt_explodes",true);row.addProperty("spread_vines",vines);row.addProperty("radius",-1);
       var player=new JsonArray();player.add(probe.player.x);player.add(probe.player.y);player.add(probe.player.z);row.add("player",player);
       var biomeRow=new JsonArray();biomeRow.add("minecraft:plains");biomeRow.add("minecraft:plains");row.add("biomes",biomeRow);

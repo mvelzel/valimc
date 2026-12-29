@@ -350,8 +350,8 @@ public class VibrationOracle {
     probe.type=FluidOracle.PROBE_LOOKUP.lookupOrThrow(net.minecraft.core.registries.Registries.DIMENSION_TYPE).getOrThrow(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION_TYPE,net.minecraft.resources.Identifier.parse("minecraft:overworld"))).value();
     probe.dimension=Level.OVERWORLD;var scenes=new JsonArray();var tally=new TreeMap<String,Integer>();
     for(int n=0;n<count;n++){
-      long levelSeed=random.nextLong(),zoomSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
-      probe.biomes=new net.minecraft.world.level.biome.BiomeManager((qx,qy,qz)->plains,zoomSeed);probe.blossoms=net.minecraft.util.TriState.DEFAULT;
+      long levelSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
+      probe.biomes=pos->plains;probe.blossoms=net.minecraft.util.TriState.DEFAULT;
       probe.attributes=net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).build();
       probe.time=0;probe.subTick=0;probe.entityIds=0;probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);probe.difficulty=Difficulty.NORMAL;probe.radius=-1;probe.player=new Vec3(MIN_X,FLOOR+1,MIN_Z);
       probe.blockTicks=new LevelTicks<>(p->true);probe.fluidTicks=new LevelTicks<>(p->true);
@@ -389,7 +389,7 @@ public class VibrationOracle {
         if(now.isEmpty()&&probe.writes.isEmpty()&&probe.events.isEmpty())continue;
         var step=new JsonObject();step.addProperty("t",t);var acts=new JsonArray();now.forEach(acts::add);step.add("actions",acts);step.add("items",new JsonArray());step.add("writes",probe.writes);step.add("events",probe.events);steps.add(step);
       }
-      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("zoom_seed",zoomSeed);row.addProperty("dimension","minecraft:overworld");
+      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("dimension","minecraft:overworld");
       row.addProperty("difficulty",2);row.addProperty("raining",false);row.addProperty("tnt_explodes",true);row.addProperty("spread_vines",true);row.addProperty("radius",-1);
       var player=new JsonArray();player.add(probe.player.x);player.add(probe.player.y);player.add(probe.player.z);row.add("player",player);
       var biomeRow=new JsonArray();biomeRow.add("minecraft:plains");biomeRow.add("minecraft:plains");row.add("biomes",biomeRow);

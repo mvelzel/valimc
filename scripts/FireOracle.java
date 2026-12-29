@@ -17,7 +17,6 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
@@ -40,18 +39,21 @@ import net.minecraft.world.ticks.LevelTicks;
  *   weather, near a player or not. Each game tick applies its actions (`setBlock(UPDATE_ALL)`,
  *   rain starting or stopping, a random tick of a lava cell), then runs the due block and fluid
  *   ticks. Rain reads the sky light of the tick's start (the light engine runs after the tick), the
- *   motion blocking heights as they are and the biome through `BiomeManager`. Per tick the cell
+ *   motion blocking heights as they are and each block's own biome. Per tick the cell
  *   writes in order, the level events and the TNT primed (event -1).
  *
  * Usage: FireOracle (facts|scenes) OUT [SCENES [SEED]]
  */
 public class FireOracle {
+  /** The biome of each block. */
+  interface Biomes { Holder<Biome> getBiome(BlockPos pos); }
+
   static final int FLOOR_Y=60,MIN_X=120,MAX_X=136,MIN_Z=-8,MAX_Z=8,TOP_Y=76,TICKS=600;
   /** Bare ground around the scene, for the Nether's lava to run out on. */
   static final int EDGE=24;
 
   static class Probe extends FluidOracle.Probe {
-    boolean raining;Difficulty difficulty;ResourceKey<Level> dimension;DimensionType type;BiomeManager biomes;
+    boolean raining;Difficulty difficulty;ResourceKey<Level> dimension;DimensionType type;Biomes biomes;
     int radius,entityIds;Vec3 player;
     /** Per column (z, then x) the lowest cell open to the sky at the tick's start. */
     int[] open;
@@ -208,14 +210,14 @@ public class FireOracle {
     var fire=state(Blocks.FIRE);var scenes=new JsonArray();
     int writes=0,fires=0,aged=0,soul=0,gone=0,burned=0,primed=0,portals=0,crossed=0;
     for(int s=0;s<count;s++){
-      long levelSeed=random.nextLong(),zoomSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
+      long levelSeed=random.nextLong();probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
       var scene=new Scene(random,probe);var world=List.of("overworld","overworld","overworld","the_nether","the_end").get(random.nextInt(5));
       probe.dimension=world.equals("overworld")?Level.OVERWORLD:world.equals("the_nether")?Level.NETHER:Level.END;
       probe.type=FluidOracle.PROBE_LOOKUP.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(ResourceKey.create(Registries.DIMENSION_TYPE,
         net.minecraft.resources.Identifier.parse("minecraft:"+world))).value();
       var names=List.of(biomeNames.get(random.nextInt(biomeNames.size())),biomeNames.get(random.nextInt(biomeNames.size())));
       var pair=names.stream().map(n->(Holder<Biome>)lookup.getOrThrow(ResourceKey.create(Registries.BIOME,net.minecraft.resources.Identifier.parse("minecraft:"+n)))).toList();
-      var biomes=new BiomeManager((qx,qy,qz)->pair.get(qx<128>>2?0:1),zoomSeed);probe.biomes=biomes;
+      Biomes biomes=pos->pair.get(pos.getX()<128?0:1);probe.biomes=biomes;
       var burnout=EnvironmentAttributes.INCREASED_FIRE_BURNOUT;
       probe.attributes=EnvironmentAttributeSystem.builder().addConstantLayer(probe.type.attributes()).addPositionalLayer(burnout,
         (base,pos,weights)->biomes.getBiome(net.minecraft.core.BlockPos.containing(pos.x,pos.y,pos.z)).value().getAttributes().applyModifier(burnout,base)).build();
@@ -307,7 +309,7 @@ public class FireOracle {
           step.add("items",new JsonArray());step.add("writes",probe.writes);step.add("events",probe.events);steps.add(step);
         }
       }
-      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("zoom_seed",zoomSeed);row.addProperty("dimension","minecraft:"+world);
+      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("dimension","minecraft:"+world);
       row.addProperty("difficulty",probe.difficulty.getId());row.addProperty("raining",rain);row.addProperty("tnt_explodes",explodes);
       row.addProperty("radius",probe.radius);var player=new JsonArray();player.add(probe.player.x);player.add(probe.player.y);player.add(probe.player.z);row.add("player",player);
       var biomeRow=new JsonArray();names.forEach(n->biomeRow.add("minecraft:"+n));row.add("biomes",biomeRow);

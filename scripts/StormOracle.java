@@ -23,7 +23,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
@@ -255,7 +254,7 @@ public class StormOracle {
     var scenes=new JsonArray();
     int snow=0,layers=0,ice=0,melted=0,filled=0,strikes=0,hits=0,powered=0,cleaned=0,fires=0,raised=0;
     for(int s=0;s<count;s++){
-      long levelSeed=random.nextLong(),zoomSeed=random.nextLong();
+      long levelSeed=random.nextLong();
       // One scene in four starts with a strike.
       if(s%4==0)while(RandomSource.create(levelSeed).nextInt(100000)!=0)levelSeed=random.nextLong();
       probe.random=RandomSource.create(levelSeed);levelRandom.set(probe,probe.random);
@@ -263,7 +262,7 @@ public class StormOracle {
       var scene=new Scene(random,probe);probe.floor=List.of(60,60,96,170).get(random.nextInt(4));int floor=probe.floor;
       var biomes=List.of(names.get(random.nextInt(names.size())),names.get(random.nextInt(names.size())));
       var pair=biomes.stream().map(n->(Holder<Biome>)lookup.getOrThrow(ResourceKey.create(Registries.BIOME,Identifier.parse("minecraft:"+n)))).toList();
-      probe.biomes=new BiomeManager((qx,qy,qz)->pair.get(qx<128>>2?0:1),zoomSeed);probe.attributes=attributes(probe);
+      probe.biomes=pos->pair.get(pos.getX()<128?0:1);probe.attributes=attributes(probe);
       probe.time=0;probe.subTick=0;probe.entityIds=0;probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);
       int height=List.of(0,1,1,2,4,8,12).get(random.nextInt(7));probe.rules.set(GameRules.MAX_SNOW_ACCUMULATION_HEIGHT,height,null);
       probe.difficulty=Difficulty.values()[random.nextInt(4)];
@@ -358,7 +357,7 @@ public class StormOracle {
         var step=new JsonObject();step.addProperty("t",t);var acts=new JsonArray();now.forEach(acts::add);step.add("actions",acts);
         step.add("items",new JsonArray());step.add("writes",probe.writes);step.add("events",probe.events);steps.add(step);
       }
-      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("zoom_seed",zoomSeed);row.addProperty("dimension","minecraft:overworld");
+      var row=new JsonObject();row.addProperty("seed",levelSeed);row.addProperty("dimension","minecraft:overworld");
       row.addProperty("positions",positions);row.addProperty("random_tick_speed",SPEED);row.addProperty("snow_height",height);row.addProperty("thundering",thunder);
       row.addProperty("difficulty",probe.difficulty.getId());row.addProperty("raining",rain);row.addProperty("tnt_explodes",true);
       row.addProperty("radius",probe.radius);var player=new JsonArray();player.add(probe.player.x);player.add(probe.player.y);player.add(probe.player.z);row.add("player",player);
@@ -391,7 +390,7 @@ public class StormOracle {
       int positions=random.nextInt();set(Level.class,"randValue",probe,positions);
       var biome=random.nextInt(6)==0?"desert":random.nextInt(6)==0?"snowy_plains":"plains";
       var holder=biomes.getOrThrow(ResourceKey.create(Registries.BIOME,Identifier.parse("minecraft:"+biome)));
-      probe.biomes=new BiomeManager((qx,qy,qz)->holder,0L);probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);
+      probe.biomes=pos->holder;probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);
       boolean mobs=random.nextInt(5)!=0;probe.rules.set(GameRules.SPAWN_MOBS,mobs,null);
       // The hardest local difficulty still traps one strike in fifteen.
       var difficulty=Difficulty.values()[random.nextInt(4)];long world=random.nextInt(3_000_000);float moon=random.nextInt(5)/4F;

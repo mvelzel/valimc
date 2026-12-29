@@ -36,6 +36,7 @@ public class GlideOracle {
     public Abilities getAbilities() { return abilities; }
     public boolean isPassenger() { return false; }
     public boolean isSwimming() { return false; }
+    public boolean isSilent() { return false; }
     public boolean isFallFlying() { return true; }
     public boolean isInLiquid() { return false; }
     public boolean onClimbable() { return false; }
