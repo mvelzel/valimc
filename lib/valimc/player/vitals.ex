@@ -1323,8 +1323,18 @@ defmodule Valimc.Player.Vitals do
     put_living(state, fire_ticks: ticks)
   end
 
-  @doc "`extinguishFire`: the flames go out, with their hiss."
+  @doc "`extinguishFire`: the flames go out, with their hiss, at most once in 20 ticks."
   def doused(%{player: %{living: %{fire_ticks: ticks}}} = state) when ticks > 0 do
+    now = state.simulation_clock.tick
+    state = if now >= state.hissed, do: hiss(state, now + 20), else: state
+    state = apply_fire_contact(state, :extinguish)
+    PlayerList.update(state.connection, state.player)
+    state
+  end
+
+  def doused(state), do: state
+
+  defp hiss(state, quiet_until) do
     pitch = 1.6 + (:rand.uniform() - :rand.uniform()) * 0.4
     %{x: x, y: y, z: z} = state.player
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
@@ -1332,12 +1342,8 @@ defmodule Valimc.Player.Vitals do
     packet = World.Sounds.packet(hiss, :player, {x, y, z}, seed, pitch, 0.7)
     Valimc.Player.Movement.broadcast_player_packet(state, packet)
     send_packets(state, [packet])
-    state = apply_fire_contact(state, :extinguish)
-    PlayerList.update(state.connection, state.player)
-    state
+    %{state | hissed: quiet_until}
   end
-
-  def doused(state), do: state
 
   defp burning_time(state), do: OwnAttributes.worn(state).burning_time
 

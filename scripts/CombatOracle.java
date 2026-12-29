@@ -415,7 +415,7 @@ public class CombatOracle {
     level.server.registries = new net.minecraft.server.ReloadableServerRegistries.Holder(lookup);
     level.access = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY).freeze();
     var registries = new ArrayList<Registry<?>>();
-    registries.add(registry(Registries.DAMAGE_TYPE, lookup));
+    registries.add(damageTypes(lookup));
     registries.add(registry(Registries.ENCHANTMENT, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
     level.access = new RegistryAccess.ImmutableRegistryAccess(registries).freeze();
@@ -629,16 +629,7 @@ public class CombatOracle {
     level.rules.set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, null);
     level.rules.set(net.minecraft.world.level.gamerules.GameRules.MOB_DROPS, false, null);
     // The damage types with their tags (`/kill`'s `#bypasses_invulnerability`).
-    var damageRegistry = registry(Registries.DAMAGE_TYPE, lookup);
-    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
-        List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
-      var tags = net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, Registries.DAMAGE_TYPE, (id, required) -> damageRegistry.get(id));
-      var memberships = new HashMap<Holder<net.minecraft.world.damagesource.DamageType>, List<net.minecraft.tags.TagKey<net.minecraft.world.damagesource.DamageType>>>();
-      tags.forEach((tag, holders) -> holders.forEach(h -> memberships.computeIfAbsent(h, k -> new ArrayList<>()).add(tag)));
-      var bind = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class);
-      bind.setAccessible(true);
-      for (var h : damageRegistry.listElements().toList()) bind.invoke(h, memberships.getOrDefault(h, List.of()));
-    }
+    var damageRegistry = damageTypes(lookup);
     var registries = new ArrayList<Registry<?>>();
     registries.add(damageRegistry);
     registries.add(registry(Registries.ENCHANTMENT, lookup));
@@ -716,16 +707,7 @@ public class CombatOracle {
     level.server.registries = new net.minecraft.server.ReloadableServerRegistries.Holder(lookup);
     var registries = new ArrayList<Registry<?>>();
     // The damage types with their tags (a spear's is `#no_knockback`).
-    var damageRegistry = registry(Registries.DAMAGE_TYPE, lookup);
-    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
-        List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
-      var tags = net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, Registries.DAMAGE_TYPE, (id, required) -> damageRegistry.get(id));
-      var memberships = new HashMap<Holder<net.minecraft.world.damagesource.DamageType>, List<net.minecraft.tags.TagKey<net.minecraft.world.damagesource.DamageType>>>();
-      tags.forEach((tag, holders) -> holders.forEach(h -> memberships.computeIfAbsent(h, k -> new ArrayList<>()).add(tag)));
-      var bind = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class);
-      bind.setAccessible(true);
-      for (var h : damageRegistry.listElements().toList()) bind.invoke(h, memberships.getOrDefault(h, List.of()));
-    }
+    var damageRegistry = damageTypes(lookup);
     registries.add(damageRegistry);
     registries.add(registry(Registries.ENCHANTMENT, lookup));
     BuiltInRegistries.REGISTRY.forEach(r -> registries.add(r));
@@ -931,6 +913,21 @@ public class CombatOracle {
       out.addProperty("animate_" + action.toLowerCase(Locale.ROOT), wire(access, new net.minecraft.network.protocol.game.ClientboundAnimatePacket(zombie, type.getField(action).getInt(null))));
     }
     return out;
+  }
+
+  /** The damage types with their tags. */
+  static MappedRegistry<net.minecraft.world.damagesource.DamageType> damageTypes(HolderLookup.Provider lookup) throws Exception {
+    var damageRegistry = registry(Registries.DAMAGE_TYPE, lookup);
+    try (var resources = new net.minecraft.server.packs.resources.MultiPackResourceManager(net.minecraft.server.packs.PackType.SERVER_DATA,
+        List.of(net.minecraft.server.packs.repository.ServerPacksSource.createVanillaPackSource().fullResources()))) {
+      var tags = net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, Registries.DAMAGE_TYPE, (id, required) -> damageRegistry.get(id));
+      var memberships = new HashMap<Holder<net.minecraft.world.damagesource.DamageType>, List<net.minecraft.tags.TagKey<net.minecraft.world.damagesource.DamageType>>>();
+      tags.forEach((tag, holders) -> holders.forEach(h -> memberships.computeIfAbsent(h, k -> new ArrayList<>()).add(tag)));
+      var bind = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class);
+      bind.setAccessible(true);
+      for (var h : damageRegistry.listElements().toList()) bind.invoke(h, memberships.getOrDefault(h, List.of()));
+    }
+    return damageRegistry;
   }
 
   static <T> MappedRegistry<T> registry(ResourceKey<Registry<T>> key, HolderLookup.Provider lookup) {

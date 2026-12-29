@@ -105,6 +105,8 @@ defmodule Valimc.Player.Portals do
   player, the process and whether it is due to travel now.
   """
   def step(player, process, touch) do
+    player = caught(player, touch)
+
     {player, process} =
       if player.game_mode.current == :spectator,
         do: {player, nil},
@@ -155,6 +157,16 @@ defmodule Valimc.Player.Portals do
   end
 
   def credits_done(state), do: state
+
+  # A portal that takes players at once breaks their fall (`isFallDamageResettingPortal`).
+  defp caught(%{motion: %{fall_distance: fallen} = motion} = player, {kind, _})
+       when fallen > 0 do
+    if kind != :nether_portal or GameRules.get(:players_nether_portal_default_delay) == 0,
+      do: %{player | motion: %{motion | fall_distance: 0.0}},
+      else: player
+  end
+
+  defp caught(player, _touch), do: player
 
   # `setAsInsidePortal`.
   defp contact(player, process, nil), do: {player, process}

@@ -87,20 +87,20 @@ met = fn weapon ->
 end
 
 attack_failures =
-  for row <- cases["attacks"],
-      weapon = CheckCombat.stack(row["weapon"]),
-      enchantments = Enchant.levels(weapon),
-      met = met.(weapon),
-      state = row["state"],
-      ground = state != 1,
-      sprint = state == 2,
-      known = if(state == 3, do: {0.3, 0.0, 0.1}, else: {0.05, 0.0, -0.02}),
-      speed = CheckCombat.attribute(weapon, "minecraft:attack_speed"),
-      damage = CheckCombat.attribute(weapon, "minecraft:attack_damage"),
-      strength = Melee.strength(row["ticker"], speed),
-      {:ok, movement} = Attributes.movement_speed(%{}, sprint),
-      reduce: [] do
+  for row <- cases["attacks"], reduce: [] do
     failures ->
+      weapon = CheckCombat.stack(row["weapon"])
+      enchantments = Enchant.levels(weapon)
+      met = met.(weapon)
+      state = row["state"]
+      ground = state != 1
+      sprint = state == 2
+      known = if(state == 3, do: {0.3, 0.0, 0.1}, else: {0.05, 0.0, -0.02})
+      speed = CheckCombat.attribute(weapon, "minecraft:attack_speed")
+      damage = CheckCombat.attribute(weapon, "minecraft:attack_damage")
+      strength = Melee.strength(row["ticker"], speed)
+      {:ok, movement} = Attributes.movement_speed(%{}, sprint)
+
       chest =
         case row["armor"] do
           0 -> %{}
@@ -329,8 +329,10 @@ hit_failures =
 
             fully = plan.blocked > 0.0 and plan.damage <= 0.0
 
+            pushes = not Valimc.Living.DamageSource.is?(hit.source, :no_knockback)
+
             velocity =
-              if selected.notify and not fully,
+              if selected.notify and not fully and pushes,
                 do:
                   Hurt.knockback_velocity(
                     velocity,

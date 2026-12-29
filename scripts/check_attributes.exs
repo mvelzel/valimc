@@ -39,12 +39,13 @@ rows = values |> File.read!() |> JSON.decode!()
 wrong =
   for %{"type" => type, "clocks" => clocks, "values" => changed} = row <- rows,
       moment = %{clocks: clocks, rain: row["rain"], thunder: row["thunder"]},
-      biome = row["biome"] && Registries.id("minecraft:worldgen/biome", row["biome"]),
+      # Bound with `<-`: a nil or false value would filter the row out.
+      biome <- [row["biome"] && Registries.id("minecraft:worldgen/biome", row["biome"])],
       name <- names,
       {kind, start} = AttributeValues.start(name),
-      vanilla = even.(even, Map.get(changed, name, start)),
+      vanilla <- [even.(even, Map.get(changed, name, start))],
       {base, others} = Attributes.everywhere_in(type, name, moment),
-      ours = Map.get(Map.new(others), biome, base),
+      ours <- [Map.get(Map.new(others), biome, base)],
       even.(even, ours) != vanilla or
         ours != Attributes.value_in(type, name, biome, moment) or
         (name == spawns and biome != nil and

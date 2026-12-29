@@ -120,6 +120,8 @@ defmodule Valimc.Net.Connection do
        cooldowns: %{},
        mining: nil,
        mining_water: false,
+       # The tick from which flames that go out hiss again (`Vitals.doused/1`).
+       hissed: 0,
        table_menu: nil,
        chest_lids: %ChestLidReplication{},
        table_counter: 0,

@@ -186,6 +186,24 @@ defmodule Valimc.PlayerMiningConnectionTest do
     assert Valimc.TestBlocks.get(ctx.target) == 0
   end
 
+  test "a block given up too soon still breaks behind the one dug at next", ctx do
+    {x, y, z} = ctx.target
+    other = {x + 1, y, z}
+    seed(ctx, %{36 => ItemStack.new("iron_pickaxe")})
+    :ok = Valimc.TestBlocks.set(other, Data.block("stone"))
+    {client, pid} = login(ctx)
+    action(client, "start_destroy_block", ctx.target, 1)
+    tick_until(pid, fn -> match?(%{attempt: %{phase: :active}}, state(pid).mining) end)
+    action(client, "stop_destroy_block", ctx.target, 2)
+    action(client, "start_destroy_block", other, 3)
+    # The one dug at waits for it, and giving that up leaves it be.
+    wait(fn -> match?(%{position: ^other, behind: %{stopped: true}}, state(pid).mining) end)
+    action(client, "abort_destroy_block", other, 4)
+    tick_until(pid, fn -> finished(pid) and Valimc.TestBlocks.get(ctx.target) == 0 end)
+    assert Valimc.TestBlocks.get(other) == Data.block("stone")
+    assert drops(ctx) == [ItemStack.new("cobblestone")]
+  end
+
   test "nearby peers receive changed cracks and competing attempts commit only one drop and wear",
        ctx do
     tool = ItemStack.new("iron_pickaxe")

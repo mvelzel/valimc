@@ -47,6 +47,19 @@ defmodule Valimc.PortalTest do
     assert {:due, 1, _} = run(player, [true])
   end
 
+  test "a portal that takes a player at once breaks its fall; one that waits does not" do
+    falling = Map.put(player(:survival), :motion, %Valimc.Player.Motion{fall_distance: 30.0})
+
+    fallen = fn player, touch ->
+      {player, _, _} = Portals.step(player, nil, touch)
+      player.motion.fall_distance
+    end
+
+    for kind <- [:end_portal, :end_gateway], do: assert(fallen.(falling, {kind, {0, 64, 0}}) == 0)
+    assert fallen.(falling, {:nether_portal, {0, 64, 0}}) == 30.0
+    assert fallen.(falling, nil) == 30.0
+  end
+
   test "a failed destination ends the cooldown, so a player still in the portal tries again" do
     state = %{player: player(:creative, 10), portal: %{process: nil, last: {0.5, 64.0, 0.5}}}
     state = Portals.failed(state)

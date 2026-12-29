@@ -97,10 +97,12 @@ defmodule Valimc.Player.Mining do
       action == ItemTypes.action_id("change_destroy_direction") ->
         if state.mining, do: %{state | mining: %{state.mining | face: face}}, else: state
 
+      # What the client had done with goes on (`hasDelayedDestroy`).
       action == ItemTypes.action_id("abort_destroy_block") ->
-        cancel_mining(state)
+        if match?(%{stopped: true}, state.mining), do: state, else: give_up(state)
 
       action == ItemTypes.action_id("start_destroy_block") ->
+        {behind, state} = set_behind(state)
         state = state |> cancel_mining() |> ItemUse.stop_item_use()
 
         with true <- mining_allowed?(state, position),
@@ -118,18 +120,20 @@ defmodule Valimc.Player.Mining do
             attempt: nil
           }
 
-          tick_mining(%{state | mining: mining})
+          %{state | mining: mining} |> tick_attempt() |> rejoin(behind)
         else
-          _ -> correct_mining(state, position)
+          _ -> state |> rejoin(behind) |> correct_mining(position)
         end
 
       action == ItemTypes.action_id("stop_destroy_block") ->
         case state.mining do
           %{position: ^position} = mining ->
-            tick_mining(%{state | mining: %{mining | stopped: true}})
+            {behind, mining} = Map.pop(mining, :behind)
+            state = %{state | mining: %{mining | stopped: true}}
+            state |> tick_attempt() |> rejoin(behind)
 
           _ ->
-            state |> cancel_mining() |> correct_mining(position)
+            state |> give_up() |> correct_mining(position)
         end
 
       true ->
@@ -164,9 +168,37 @@ defmodule Valimc.Player.Mining do
       Valimc.Blocks.MiningTools.can_destroy?(Inventory.held(state.inventory, :main), false)
   end
 
-  def tick_mining(%{mining: nil} = state), do: state
+  # A block the client thinks broken still breaks, in its own time, behind the
+  # one dug at next, which waits for it (`hasDelayedDestroy`).
+  defp set_behind(%{mining: %{behind: behind} = mining} = state) when behind != nil,
+    do: {behind, %{state | mining: Map.delete(mining, :behind)}}
 
-  def tick_mining(state) do
+  defp set_behind(%{mining: %{stopped: true} = mining} = state),
+    do: {mining, %{state | mining: nil}}
+
+  defp set_behind(state), do: {nil, state}
+
+  defp rejoin(state, nil), do: state
+  defp rejoin(%{mining: nil} = state, behind), do: %{state | mining: behind}
+  defp rejoin(state, behind), do: %{state | mining: Map.put(state.mining, :behind, behind)}
+
+  defp give_up(state) do
+    {behind, state} = set_behind(state)
+    state |> cancel_mining() |> rejoin(behind)
+  end
+
+  def tick_mining(%{mining: %{behind: behind} = mining} = state) when behind != nil do
+    case tick_attempt(%{state | mining: behind}) do
+      %{mining: nil} = state -> %{state | mining: Map.delete(mining, :behind)}
+      state -> rejoin(%{state | mining: mining}, state.mining)
+    end
+  end
+
+  def tick_mining(state), do: tick_attempt(state)
+
+  defp tick_attempt(%{mining: nil} = state), do: state
+
+  defp tick_attempt(state) do
     mining = state.mining
 
     if mining_allowed?(state, mining.position) do

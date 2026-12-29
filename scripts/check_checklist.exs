@@ -114,7 +114,7 @@ defmodule Valimc.Check.Checklist do
     }
 
     for {"command", name, _, status} <- all,
-        there = is_map_key(ours, Map.get(again, name, name)),
+        there <- [is_map_key(ours, Map.get(again, name, name))],
         there == (is_map_key(status, "missing") or none?(status)),
         do: "the catalog #{if there, do: "has", else: "lacks"} it: command #{name}"
   end
