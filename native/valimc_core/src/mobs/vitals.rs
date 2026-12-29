@@ -25,7 +25,8 @@ use crate::physics::player::contacts::{Source, Touched};
 
 /// `LivingEntity.baseTick`'s burning and `tickEffects`, before the mob
 /// thinks: a second's damage while burning outside lava (the lava its last
-/// move left), counting down; then each periodic effect's heal or hurt from
+/// move left), counting down; its air where that move left its eyes (a type
+/// that does not keep its own); then each periodic effect's heal or hurt from
 /// its duration before it counts down (instant health heals as it ticks),
 /// an ended one removed. An animal hurt loses its love.
 pub fn base_tick(rules: &Rules, mob: &mut NativeMob) -> Vec<Event> {
@@ -43,6 +44,9 @@ pub fn base_tick(rules: &Rules, mob: &mut NativeMob) -> Vec<Event> {
     mob.body.mob.living.fire_ticks = ticks;
     if damage > 0.0 {
         hurt(rules, mob, &mut events, rules.living.damage.on_fire, damage);
+    }
+    if !rules.family(ty).own_air() {
+        breathe(rules, ty, mob, &mut events);
     }
     tick_effects(rules, ty, mob, &mut events);
     actually_hurt(rules, ty, mob, &before);
@@ -190,8 +194,6 @@ fn tick_effects(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<E
 /// What `apply` reads of the kernel's tick.
 #[derive(Clone, Copy, Debug)]
 pub struct Moved<'a> {
-    pub eye_water: bool,
-    pub eye_state: u16,
     /// The landing block and fall distance.
     pub landing: Option<(u16, f64)>,
     /// The block under where it landed (`under`), whose fall sound it makes;
@@ -209,8 +211,6 @@ pub struct Moved<'a> {
 impl<'a> From<&'a Ticked> for Moved<'a> {
     fn from(t: &'a Ticked) -> Moved<'a> {
         Moved {
-            eye_water: t.eye_water,
-            eye_state: t.eye_state,
             landing: t.landing,
             under: None,
             touched: &t.touched,
@@ -221,8 +221,7 @@ impl<'a> From<&'a Ticked> for Moved<'a> {
     }
 }
 
-/// `MobVitals.apply/3`: air (a type that does not keep its own), the
-/// landing's fall damage, the move's contacts in order and water's or rain's
+/// `MobVitals.apply/3`: the landing's fall damage, the move's contacts in order and water's or rain's
 /// hurt to a type sensitive to it (`isInWaterOrRain`). With whether its
 /// passengers fell with it (`landing`).
 pub fn apply(
@@ -239,9 +238,6 @@ pub fn apply(
     let before = mob.body.mob.living.health.clone();
     let quiet = &mut mob.body.mob.living.quiet;
     *quiet = (*quiet - 1).max(0);
-    if !rules.family(ty).own_air() {
-        breathe(rules, ty, mob, &mut events, moved);
-    }
     // `applyEffectsFromBlocks`: what it touched first, then its fall.
     let snowed = contacts(rules, ty, mob, &mut events, moved, doused);
     if let Some((state, distance)) = moved.landing {
@@ -379,9 +375,9 @@ pub fn eyes_under(rules: &Rules, mob: &NativeMob) -> bool {
     )
 }
 
-fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>, moved: &Moved) {
+fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>) {
     let l = rules.living;
-    let submerged = air::submerged(l, &rules.facts.blocks, moved.eye_water, moved.eye_state);
+    let submerged = eyes_under(rules, mob);
     let breathes = rules.family(ty).breathes(&mob.body)
         || l.entity_is(ty.id, entity_tag::CAN_BREATHE_UNDER_WATER)
         || l.entity_is(ty.id, entity_tag::WATER_BREATHER);
@@ -404,6 +400,8 @@ fn breathe(rules: &Rules, ty: Type, mob: &mut NativeMob, events: &mut Vec<Event>
     });
     mob.body.mob.living.air_supply = supply;
     if damage > 0.0 {
+        // The bubbles of one that drowns.
+        events.push(Event::Entity(67));
         hurt(rules, mob, events, l.damage.drown, damage);
     }
 }

@@ -263,7 +263,7 @@ defmodule Valimc.Commands.LootData.Context do
   def stack_components(stack) do
     for name <- ItemStack.supported_components(),
         ItemStack.has_component?(stack, name),
-        value = ItemStack.component(stack, name),
+        value <- [ItemStack.component(stack, name)],
         value != nil and value != :unknown,
         into: %{},
         do: {name, ItemData.component_tag(name, value)}

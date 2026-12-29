@@ -296,7 +296,6 @@ defmodule Valimc.Data.ElementFacts do
       "push_sound" => sound(sounds["push_sound"]),
       "push_threshold" => sounds["push_sound_impulse_threshold"],
       "push_cooldown" => sounds["push_sound_cooldown"],
-      "location_based_effects" => effects(cube["location_based_effects"] || [], tags),
       "explosion" =>
         explosion &&
           %{
@@ -312,6 +311,12 @@ defmodule Valimc.Data.ElementFacts do
             "attributed" => contact["attribute_to_source"]
           }
     }
+    |> Map.merge(
+      case cube["location_based_effects"] do
+        [_ | _] = some -> %{"location_based_effects" => effects(some, tags)}
+        _ -> %{}
+      end
+    )
   end
 
   # The rows under `key` in the order of the registry, each with its element's name

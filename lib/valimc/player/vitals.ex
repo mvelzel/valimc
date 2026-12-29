@@ -414,8 +414,9 @@ defmodule Valimc.Player.Vitals do
           Valimc.Player.Movement.broadcast_player_packet(state, packet)
         end
 
-        if selected.notify and protection == nil,
-          do: hurt_sound(state, if(health.value <= 0, do: nil, else: source))
+        if selected.notify and protection == nil and
+             (health.value <= 0 or not DamageSource.in_tag?(source, "minecraft:no_hurt_sound")),
+           do: hurt_sound(state, if(health.value <= 0, do: nil, else: source))
 
         # The protection's effects follow the damage event, as in `hurtServer`.
         state = if protection, do: protection_effects(state, protection), else: state
@@ -1186,6 +1187,8 @@ defmodule Valimc.Player.Vitals do
     do: %{state | fire_damage_due: false}
 
   def observe_burning(state, fluid, due, _powder) do
+    state = if due, do: %{state | fire_quiet: max(state.fire_quiet - 1, 0)}, else: state
+
     # Burn requests are bounded while geometry is delayed. They are consumed only
     # against this fresh body sample; lava suppresses the concurrent on-fire hit.
     pending = state.fire_damage_due
@@ -1204,6 +1207,7 @@ defmodule Valimc.Player.Vitals do
       %{state | fire_contacts_active: false}
     else
       previous = state.player.living.fire_ticks
+      frozen = state.player.living.freezing.frozen_ticks > 0
       state = %{state | fire_contacts_active: fluid.fire_contacts.active}
       if due, do: snowflakes(state, Map.get(fluid.fire_contacts, :snow, []))
 
@@ -1224,7 +1228,14 @@ defmodule Valimc.Player.Vitals do
             do: apply_fire_contact(state, :extinguish),
             else: state
 
-        ticks = state.player.living.fire_ticks
+        # `applyEffectsFromBlocks`: put out, or thawed by a fire.
+        %{fire_ticks: ticks, freezing: %{frozen_ticks: cold}} = state.player.living
+
+        state =
+          if (previous > 0 and ticks <= 0) or (frozen and cold <= 0),
+            do: hiss(state),
+            else: state
+
         ticks = if ticks <= 0 and ticks <= previous, do: -20, else: ticks
         put_living(state, fire_ticks: ticks)
       else
@@ -1325,16 +1336,17 @@ defmodule Valimc.Player.Vitals do
 
   @doc "`extinguishFire`: the flames go out, with their hiss, at most once in 20 ticks."
   def doused(%{player: %{living: %{fire_ticks: ticks}}} = state) when ticks > 0 do
-    now = state.simulation_clock.tick
-    state = if now >= state.hissed, do: hiss(state, now + 20), else: state
-    state = apply_fire_contact(state, :extinguish)
+    state = state |> hiss() |> apply_fire_contact(:extinguish)
     PlayerList.update(state.connection, state.player)
     state
   end
 
   def doused(state), do: state
 
-  defp hiss(state, quiet_until) do
+  # `playEntityOnFireExtinguishedSound`: heard once a second at most.
+  defp hiss(%{fire_quiet: quiet} = state) when quiet > 0, do: state
+
+  defp hiss(state) do
     pitch = 1.6 + (:rand.uniform() - :rand.uniform()) * 0.4
     %{x: x, y: y, z: z} = state.player
     <<seed::signed-64>> = :crypto.strong_rand_bytes(8)
@@ -1342,7 +1354,7 @@ defmodule Valimc.Player.Vitals do
     packet = World.Sounds.packet(hiss, :player, {x, y, z}, seed, pitch, 0.7)
     Valimc.Player.Movement.broadcast_player_packet(state, packet)
     send_packets(state, [packet])
-    %{state | hissed: quiet_until}
+    %{state | fire_quiet: 20}
   end
 
   defp burning_time(state), do: OwnAttributes.worn(state).burning_time

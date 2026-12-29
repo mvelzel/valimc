@@ -4,7 +4,7 @@
 use super::super::combat::{self, Attacker, Event, Hit, NoFamilies, NoMind, Rules, SoundRef};
 use super::super::facts::MobFacts;
 use super::super::facts::tests::json;
-use super::super::model::{Effects, Health, NativeMob, Rung, Slot};
+use super::super::model::{Effects, Eye, Health, NativeMob, Rung, Slot};
 use super::super::random::LegacyRandom;
 use super::super::term::{Map, Value};
 use super::super::vitals::{self, Moved, Sky};
@@ -809,8 +809,6 @@ fn vitals_burn_fall_drown_and_extinguish() {
 
     let none = Touched::default();
     let moved = |landing| Moved {
-        eye_water: false,
-        eye_state: 0,
         landing,
         under: Some(1),
         touched: &none,
@@ -838,8 +836,6 @@ fn vitals_burn_fall_drown_and_extinguish() {
 
     // Under water a cow drowns after its air; a zombie breathes.
     let under = Moved {
-        eye_water: true,
-        eye_state: 1,
         landing: None,
         under: None,
         touched: &none,
@@ -849,24 +845,21 @@ fn vitals_burn_fall_drown_and_extinguish() {
     };
     let mut cow = fx.mob("minecraft:cow");
     let mut zombie = fx.mob("minecraft:zombie");
-    for _ in 0..320 {
-        vitals::apply(&rules, &mut cow, &under, &mut Vec::new());
-        vitals::apply(&rules, &mut zombie, &under, &mut Vec::new());
+    for mob in [&mut cow, &mut zombie] {
+        mob.body.mob.motion.eye = Eye {
+            water: true,
+            state: 1,
+        };
+        for _ in 0..320 {
+            vitals::base_tick(&rules, mob);
+        }
     }
     assert_eq!(cow.body.mob.living.health.value, 8.0);
     assert_eq!(cow.body.mob.living.air_supply, 0);
     assert_eq!(zombie.body.mob.living.air_supply, 300);
     // A blaze in water takes a drowning hurt.
     let mut blaze = fx.mob("minecraft:blaze");
-    vitals::apply(
-        &rules,
-        &mut blaze,
-        &Moved {
-            eye_water: false,
-            ..under
-        },
-        &mut Vec::new(),
-    );
+    vitals::apply(&rules, &mut blaze, &Moved { ..under }, &mut Vec::new());
     assert_eq!(blaze.body.mob.living.health.value, 19.0);
     // And so does one in rain (`isInWaterOrRain`); a zombie in rain does not.
     let rained = Moved {

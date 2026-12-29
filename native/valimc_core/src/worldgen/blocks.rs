@@ -388,6 +388,11 @@ impl BlockTable {
         self.fluid[state as usize]
     }
 
+    /// How much of its fluid a state holds: 8 of a source or a fall, 0 of none.
+    pub fn fluid_amount(&self, state: u16) -> u8 {
+        self.fluid_level[state as usize] & 15
+    }
+
     /// `getSignal` toward direction `d`; a signal that reads the level (powered
     /// wire, comparators, trapped chests) is 0 here.
     pub fn signal(&self, state: u16, d: usize) -> i32 {

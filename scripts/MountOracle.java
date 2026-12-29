@@ -28,10 +28,15 @@ public final class MountOracle {
     return m instanceof net.minecraft.world.entity.animal.camel.Camel || m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus || m instanceof HappyGhast;
   }
 
-  /** Whether `item` would bring a grown tame nautilus in love, which only a server's own player does. */
+  /**
+   * Whether `item` would bring a grown tame nautilus or a ridden horse in love, which only a server's own
+   * player does.
+   */
   static boolean sated(Mob m, String item) {
-    return item != null && m instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus n && n.isTame() && !n.isBaby() && n.getHealth() >= n.getMaxHealth()
-        && n.isFood(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(item))));
+    if (item == null || !(m instanceof net.minecraft.world.entity.animal.Animal a) || a.isBaby()
+        || !a.isFood(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(item))))) return false;
+    return a instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus n && n.isTame() && n.getHealth() >= n.getMaxHealth()
+        || a instanceof net.minecraft.world.entity.animal.equine.AbstractHorse && a.isVehicle();
   }
 
   /** A nautilus's own (VMC-046d3): a tamable's, its dash and its wait for the next, its variant, its home and gear. */

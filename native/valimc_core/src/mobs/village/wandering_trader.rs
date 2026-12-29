@@ -160,6 +160,11 @@ impl Family for WanderingTrader {
 }
 
 impl Kind for WanderingTrader {
+    /// `AbstractVillager.canShearEquipment`.
+    fn shearable(&self, _body: &Body) -> bool {
+        false
+    }
+
     fn module(&self) -> &'static str {
         "Valimc.AI.Mobs.WanderingTrader"
     }

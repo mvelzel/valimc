@@ -756,6 +756,8 @@ defmodule Valimc.Protocol.ComponentSchema do
     do: {:int, value}
 
   def to_tag(:long, value) when is_integer(value), do: {:long, value}
+  def to_tag(:float, value) when value == 0, do: NBT.float(0)
+  def to_tag(:double, value) when value == 0, do: NBT.double(0)
   def to_tag(:float, value), do: {:float, <<float32_bits(value)::32>>}
   def to_tag(:double, value), do: {:double, <<float64_bits(value)::64>>}
 

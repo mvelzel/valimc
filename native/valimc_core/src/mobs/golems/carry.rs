@@ -92,6 +92,11 @@ impl ChestStates {
             .iter()
             .filter_map(|&id| facts.blocks.block(id as u16))
             .flat_map(|block| block.first..=block.last)
+            // It only looks among chests (`ChestBlockEntity`).
+            .filter(|&state| {
+                let shape = facts.blocks.property(state, "type");
+                matches!(shape, Some("single" | "left" | "right"))
+            })
             .collect::<Vec<u16>>();
         let plain = states(facts, "minecraft:chest")?;
         let trapped = states(facts, "minecraft:trapped_chest")?;

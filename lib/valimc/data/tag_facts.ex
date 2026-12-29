@@ -167,15 +167,15 @@ defmodule Valimc.Data.TagFacts do
 
   # What a tag alone makes of a state (`PathType.isForState`), in the types' order.
   @path_tags [
-    {"open", "open"},
-    {"drop_down", "drop_down"},
-    {"powder_snow", "powder_snow"},
-    {"rail", "rails"},
-    {"damaging", "damaging"},
-    {"leaves", "leaves"},
-    {"sticky", "sticky"},
-    {"avoid_in_air", "avoid_in_air"},
-    {"damage_cautious", "damage_cautious"}
+    {"open", "pathfinding/open"},
+    {"drop_down", "pathfinding/drop_down"},
+    {"powder_snow", "pathfinding/powder_snow"},
+    {"rail", "pathfinding/rails"},
+    {"damaging", "pathfinding/damaging"},
+    {"leaves", "pathfinding/leaves"},
+    {"sticky", "pathfinding/sticky"},
+    {"avoid_in_air", "pathfinding/avoid_in_air"},
+    {"damage_cautious", "pathfinding/damage_cautious"}
   ]
 
   # `WalkNodeEvaluator.getPathTypeFromState`: the first of its tests that holds. Which doors open
@@ -190,7 +190,7 @@ defmodule Valimc.Data.TagFacts do
     [fences, walls, jumped] =
       Enum.map(~w(fences walls frog_prefer_jump_to), &states(tags, &1))
 
-    tagged = for {type, tag} <- @path_tags, do: {type, states(tags, "pathfinding/" <> tag)}
+    tagged = for {type, tag} <- @path_tags, do: {type, states(tags, tag)}
     gates = by_state("_fence_gate", &(&1["open"] == "false"))
 
     path_types =
@@ -320,12 +320,13 @@ defmodule Valimc.Data.TagFacts do
   end
 
   # `LivingEntity.canBeAffected`, in the order of the effects.
-  @immune ~w(regeneration weakness poison wither infested oozing freezing)
+  @immune ~w(immune_to_regeneration immune_to_weakness immune_to_poison immune_to_wither
+             immune_to_infested immune_to_oozing immune_to_freezing)
 
   def patch("registry/hostile_facts.json", facts, tags) do
     immune =
-      for effect <- @immune,
-          do: {"minecraft:" <> effect, names(tags, "entity_type", "immune_to_" <> effect)}
+      for "immune_to_" <> effect = tag <- @immune,
+          do: {"minecraft:" <> effect, names(tags, "entity_type", tag)}
 
     immunities =
       for name <- EntityTypes.names(),

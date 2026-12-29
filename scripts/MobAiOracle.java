@@ -1170,6 +1170,14 @@ public class MobAiOracle {
    * floats, its knockback, sounds, explosion and contact damage; `fallback`:
    * the knockback and sounds of a block of no kind.
    */
+  /** What an archetype does to the blocks about it (VMC-110e), as an enchantment's `location_changed`. */
+  static void locationEffects(JsonObject o, net.minecraft.world.entity.SulfurCubeArchetype a, net.minecraft.core.HolderLookup.Provider access) {
+    if (!a.locationBasedEffects().isEmpty())
+      o.add("location_based_effects", net.minecraft.world.item.enchantment.ConditionalEffect
+          .codec(net.minecraft.world.item.enchantment.effects.EnchantmentLocationBasedEffect.CODEC).listOf()
+          .encodeStart(access.createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), a.locationBasedEffects()).getOrThrow());
+  }
+
   static JsonObject archetypes(Probe level) {
     var facts = new JsonObject(); var none = new JsonObject();
     var power = net.minecraft.world.entity.SulfurCubeArchetype.DEFAULT_KNOCKBACK_MODIFIERS; var usual = net.minecraft.world.entity.SulfurCubeArchetype.DEFAULT_SOUND_SETTINGS;
@@ -1205,11 +1213,7 @@ public class MobAiOracle {
         row.addProperty("amount", constant.value());
         row.addProperty("attributed", c.attributeToSource()); o.add("contact", row);
       }, () -> o.add("contact", JsonNull.INSTANCE));
-      // What it does to the blocks about it (VMC-110e), as an enchantment's `location_changed`.
-      if (!a.locationBasedEffects().isEmpty())
-        o.add("location_based_effects", net.minecraft.world.item.enchantment.ConditionalEffect
-            .codec(net.minecraft.world.item.enchantment.effects.EnchantmentLocationBasedEffect.CODEC).listOf()
-            .encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), a.locationBasedEffects()).getOrThrow());
+      locationEffects(o, a, level.registryAccess());
       out.add(o);
     }
     facts.add("archetypes", out);

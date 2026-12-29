@@ -320,6 +320,7 @@ public class RegistryPack {
         row.add("amount", net.minecraft.util.valueproviders.FloatProviders.CODEC.encodeStart(JsonOps.INSTANCE, c.amount()).getOrThrow());
         row.addProperty("attributed", c.attributeToSource()); return row;
       }).orElse(JsonNull.INSTANCE));
+      MobAiOracle.locationEffects(o, a, access);
       cubes.add(o);
     });
     out.add("archetypes", cubes);

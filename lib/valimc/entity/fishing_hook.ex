@@ -22,7 +22,7 @@ defmodule Valimc.Entity.FishingHook do
 
   # What the kernel keeps in the body's data (`valimc_nif::hook::HookT`).
   @kept ~w(age in_water left_owner stuck fall state life nibble until_lured until_hooked
-    fish_angle open_water out_of_water biting lure hooked deflected random)a
+    fish_angle open_water out_of_water biting lure hooked deflected shared random)a
 
   @doc "The entity type."
   def type, do: @type_name
@@ -52,6 +52,8 @@ defmodule Valimc.Entity.FishingHook do
       lure: 0,
       hooked: nil,
       deflected: nil,
+      # `java.util.Random`'s state of the seed 0.
+      shared: 25_214_903_917,
       random: 0
     }
 
@@ -97,7 +99,7 @@ defmodule Valimc.Entity.FishingHook do
 
   @doc """
   The seed of the random numbers hook `uuid` shares with its clients at
-  `game_time` (`syncronizedRandom`).
+  `game_time` (`synchronizedRandom`).
   """
   def shared(<<_::64, low::signed-64>>, game_time), do: bxor(low, game_time)
 

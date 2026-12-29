@@ -133,13 +133,15 @@ impl Variants {
         set.get(which).copied()
     }
 
-    /// `Variants.combat_sound/3`: its hurt or death sound, by id.
+    /// `Variants.combat_sound/3`: its hurt or death sound, by id; -1 of a
+    /// sound variant that has none.
     pub fn combat_sound(&self, body: &Body, which: SoundKind) -> Option<SoundRef> {
         let key = match which {
             SoundKind::Hurt => "hurt",
             SoundKind::Death => "death",
         };
-        self.sound(&body.data, key).map(SoundRef::Id)
+        let varied = text(&body.data, "sound_variant").is_some_and(|v| self.sets.contains_key(v));
+        varied.then(|| SoundRef::Id(self.sound(&body.data, key).unwrap_or(-1)))
     }
 }
 

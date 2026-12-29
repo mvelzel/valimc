@@ -577,7 +577,10 @@ defmodule Valimc.Player.Riding do
 
     case state do
       %{player: %{vehicle: %{} = vehicle} = player, teleport_pending: false} ->
-        if Input.loaded?(player.input), do: driven(state, player, vehicle, move), else: state
+        input = player.input
+        forward = Input.pressed?(input, :forward) and not Input.pressed?(input, :backward)
+        move = Map.put(move, :forward, forward)
+        if Input.loaded?(input), do: driven(state, player, vehicle, move), else: state
 
       _ ->
         state

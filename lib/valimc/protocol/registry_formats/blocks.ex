@@ -70,6 +70,15 @@ defmodule Valimc.Protocol.RegistryFormats.Blocks do
     typed(kind, take(json, tested(kind)))
   end
 
+  # `StatePropertiesPredicate`: a value of a property, or its bounds. None are not written.
+  defp properties(json) when json == %{}, do: nil
+  defp properties(json), do: map(json, &string/1, &matched/1)
+
+  defp matched(value) when is_binary(value), do: string(value)
+
+  defp matched(json),
+    do: object(json, [{"min", :optional, &string/1}, {"max", :optional, &string/1}])
+
   @here {:default, {:int_array, <<0::96>>}}
 
   defp near, do: {"offset", @here, &offset(&1, 16)}
@@ -80,7 +89,11 @@ defmodule Valimc.Protocol.RegistryFormats.Blocks do
   defp tested("matching_block_tag"), do: [near(), {"tag", :required, &id/1}]
 
   defp tested("matching_fluids"),
-    do: [near(), {"fluids", :required, &holders(&1, "minecraft:fluid")}]
+    do: [
+      near(),
+      {"fluids", :required, &holders(&1, "minecraft:fluid")},
+      {"state", :optional, &properties/1}
+    ]
 
   defp tested("matching_biomes"),
     do: [{"biomes", :required, &holders(&1, "minecraft:worldgen/biome")}]

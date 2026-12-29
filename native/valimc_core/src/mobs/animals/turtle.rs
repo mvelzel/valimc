@@ -280,8 +280,8 @@ impl Species for Turtle {
         {
             let [x, y, z] = t.block();
             if self.on_sand(t.level, [x, y, z]) {
-                let below = t.level.block([x, y - 1, z]).unwrap_or(0);
-                t.breaks([x, y, z], below);
+                let below = t.level.block([x, y - 1, z]).map_or(0, i32::from);
+                t.broke([x, y, z], below);
             }
         }
     }

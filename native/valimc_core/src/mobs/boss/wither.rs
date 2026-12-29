@@ -46,13 +46,14 @@ pub const CHARGE: i64 = 220;
 
 const TAG: Tag = 0;
 
-/// `AbstractArrow`s and the player's `WindCharge`: what a powered one's
-/// armour turns away.
-const TURNED: [&str; 4] = [
+/// `AbstractArrow`s, the player's `WindCharge` and `IceBall`s: what a
+/// powered one's armour turns away.
+const TURNED: [&str; 5] = [
     "minecraft:arrow",
     "minecraft:spectral_arrow",
     "minecraft:trident",
     "minecraft:wind_charge",
+    "minecraft:ice_ball",
 ];
 
 /// A head's target: who, and its network id (its entity data).

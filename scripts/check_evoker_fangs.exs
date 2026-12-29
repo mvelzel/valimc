@@ -4,6 +4,7 @@
 # snap (entity event 4) and the tick it goes; and their save keeps the owner
 # and warmup.
 alias Valimc.Entity.{Body, EvokerFangs, Store}
+alias Valimc.Living.DamageSource
 
 [file] = System.argv()
 raw = file |> File.read!() |> JSON.decode!()
@@ -90,7 +91,9 @@ checked =
                       end
 
                     bites =
-                      for {:hurt, target, type, amount} <- effects do
+                      for {:hurt, target, type, amount} <- effects,
+                          # A pack may make the bite a fire or a fall, which some never feel.
+                          not DamageSource.unfelt?(type, target.type) do
                         by = if f["owner"] == -1, do: -1, else: f["owner"]
                         [index[target.uuid], "minecraft:#{type}", bits32.(amount), by]
                       end

@@ -6,6 +6,13 @@ defmodule Valimc.WorldAttributesTest do
   @activity "minecraft:gameplay/villager_activity"
   @clock "minecraft:overworld"
 
+  test "a biome that turns something off is told apart: no patrols among mushrooms" do
+    biome = Valimc.Data.Registries.id("minecraft:worldgen/biome", "minecraft:mushroom_fields")
+    moment = %{clocks: %{@clock => 200_000}, rain: 0.0, thunder: 0.0}
+    patrols = "minecraft:gameplay/can_pillager_patrol_spawn"
+    assert {true, [{^biome, false}]} = Attributes.everywhere_in(@clock, patrols, moment)
+  end
+
   # What spawns is in the spawn kernel for every turn, and those of a test's
   # own timelines (VMC-053r7) come after the dimension's.
   test "turns with more timelines give what the added ones say, and else what was" do

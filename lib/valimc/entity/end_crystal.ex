@@ -4,7 +4,7 @@ defmodule Valimc.Entity.EndCrystal do
   Its owner removes it before running an explosion, so it cannot hit itself
   again. Explosion damage removes it without a second explosion.
   """
-  alias Valimc.Data.{BlockFacts, Blocks, EntityTypes}
+  alias Valimc.Data.{BlockFacts, Blocks}
   alias Valimc.Living.DamageSource
 
   def type, do: "minecraft:end_crystal"
@@ -59,9 +59,7 @@ defmodule Valimc.Entity.EndCrystal do
   def hurt?(%{data: data}, hit) do
     (not data.invulnerable or DamageSource.is?(hit.source, :bypasses_invulnerability) or
        get_in(hit, [:attacker, :creative]) == true) and
-      not (DamageSource.is?(hit.source, :is_fire) and EntityTypes.fetch(type()).fire_immune) and
-      not (DamageSource.is?(hit.source, :is_fall) and
-             EntityTypes.tag?(type(), "fall_damage_immune")) and
+      not DamageSource.unfelt?(hit.source, type()) and
       get_in(hit, [:attacker, :type]) != "minecraft:ender_dragon"
   end
 

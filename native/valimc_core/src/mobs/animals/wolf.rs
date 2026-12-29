@@ -264,7 +264,7 @@ impl Wolf {
             return match dye {
                 Some(dye) => {
                     body.data.set("collar", Value::Int(dye));
-                    done(Hand::Use(1), Vec::new())
+                    super::sheep::dyed(facts)
                 }
                 None => Outcome::Pass,
             };
@@ -863,15 +863,11 @@ impl Species for Wolf {
         }
     }
 
-    /// What nothing took: its owner's hand makes it sit, or stand up.
+    /// What nothing took, a dye of its collar's colour too: its owner's hand
+    /// makes it sit, or stand up.
     fn use_item(&self, _a: &Animal<Self>, i: &mut Interaction) -> Outcome {
-        let collar = i
-            .request
-            .item_id()
-            .is_some_and(|id| i.rules.facts.item_tag(id, "minecraft:wolf_collar_dyes"));
         let body = &mut i.mob.body;
-        if collar || !tamable::tame(&body.data) || !tamable::owned_by(&body.data, i.request.player)
-        {
+        if !tamable::tame(&body.data) || !tamable::owned_by(&body.data, i.request.player) {
             return Outcome::Pass;
         }
         let sit = !tamable::ordered(&body.data);

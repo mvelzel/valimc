@@ -54,6 +54,11 @@ impl FluidSet {
         self.0 & 1 << fluid.kind != 0
     }
 
+    /// Whether it is one of the two that something is in.
+    pub fn any(self, water: bool, lava: bool) -> bool {
+        water && self.0 & 1 << WATER != 0 || lava && self.0 & 1 << LAVA != 0
+    }
+
     /// How deep something is in the set's fluids that is `water` deep in
     /// water and `lava` in lava.
     pub fn depth(self, water: f64, lava: f64) -> f64 {
@@ -150,6 +155,8 @@ pub struct PlayerFacts {
     pub hazard_states: Vec<u8>,
     pub hazards: Vec<Option<Hazard>>,
     pub poses: Vec<super::player::pose::Dimensions>,
+    /// `#swimmable`.
+    pub swimmable: FluidSet,
 }
 
 impl PlayerFacts {

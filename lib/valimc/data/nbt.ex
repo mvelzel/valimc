@@ -240,7 +240,10 @@ defmodule Valimc.Data.NBT do
 
   ## Tag helpers
 
+  # `FloatTag.valueOf`, `DoubleTag.valueOf`: a zero has no sign.
+  def float(value) when value == 0, do: {:float, <<0::32>>}
   def float(value), do: {:float, <<value::float-32>>}
+  def double(value) when value == 0, do: {:double, <<0::64>>}
   def double(value), do: {:double, <<value::float-64>>}
 
   @doc "Typed sequence with native empty-name wrappers for mixed primitive/compound entries."

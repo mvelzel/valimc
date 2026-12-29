@@ -51,7 +51,7 @@ defmodule Valimc.World.Section.Riding do
     takes nobody more (`canAddPassenger`), or `:refused`, also when the
     player isn't `able` to ride. With `force: true` (`/ride`) none of these.
   - `{:leave, player}`: `{:ok, %{position, size, passengers}}`.
-  - `{:drive, player, %{position, yaw, pitch, on_ground}}`: `{:ok, key, rests}`,
+  - `{:drive, player, %{position, yaw, pitch, on_ground, forward}}`: `{:ok, key, rests}`,
     the section the vehicle is in now, or `{:correct, position, yaw, pitch}`.
   - `{:paddle, player, {left, right}}`: `:ok`.
   - `{:fuel, stack, from}` (VMC-046b2): a player at `from` puts one of

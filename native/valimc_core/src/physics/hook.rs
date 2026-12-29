@@ -63,6 +63,9 @@ pub struct Hook {
     /// The entity it is stuck to, and the last that turned it back.
     pub hooked: Option<i32>,
     pub deflected: Option<i32>,
+    /// The state of the random numbers it shares with its clients
+    /// (`synchronizedRandom`), sown anew each tick a fish bites.
+    pub shared: u64,
     /// The state of its `java.util.Random`.
     pub random: u64,
 }
@@ -88,7 +91,7 @@ pub struct Around<'a> {
     pub rains: bool,
     pub sky: bool,
     /// The seed of the random numbers it shares with the client
-    /// (`syncronizedRandom`).
+    /// (`synchronizedRandom`).
     pub shared: i64,
 }
 
@@ -98,8 +101,6 @@ pub struct World<'a> {
     pub facts: &'a Facts,
     pub border: Option<&'a Border>,
     pub lily_pad: u16,
-    /// The first of the water block's states.
-    pub water: u16,
     pub fast_lava: bool,
 }
 
@@ -219,6 +220,7 @@ pub fn cast(feet: [f64; 3], eye: f64, yaw: f32, tilt: f32, lure: i32, random: u6
         lure: lure.max(0),
         hooked: None,
         deflected: None,
+        shared: Random::legacy(0).legacy_state().unwrap_or(0),
         random: random.legacy_state().unwrap_or(0),
     }
 }
@@ -258,7 +260,7 @@ pub fn step(w: &World, hook: &Hook, around: &Around) -> Result<Stepped, ItemFaul
         around,
         hook: *hook,
         random: Random::legacy_at(hook.random),
-        shared: Random::legacy(around.shared),
+        shared: Random::legacy_at(hook.shared),
         cues: Vec::new(),
         fell: None,
         lava: false,
@@ -271,6 +273,7 @@ pub fn step(w: &World, hook: &Hook, around: &Around) -> Result<Stepped, ItemFaul
     let mut hook = tick.hook;
     hook.age += 1;
     hook.random = tick.random.legacy_state().unwrap_or(0);
+    hook.shared = tick.shared.legacy_state().unwrap_or(0);
     if !bounded(hook.velocity) || !position_ok(hook.position) {
         return Err(ItemFault::Limit);
     }
@@ -482,6 +485,7 @@ impl Tick<'_> {
         }
         self.hook.out_of_water = (self.hook.out_of_water - 1).max(0);
         if self.hook.biting {
+            self.shared = Random::legacy(self.around.shared);
             let pull = -0.1 * self.shared.next_float() as f64 * self.shared.next_float() as f64;
             self.hook.velocity[1] += pull;
         }
@@ -501,10 +505,10 @@ impl Tick<'_> {
             .push(Cue::Particles(kind, at, count, spread, speed));
     }
 
-    /// Whether a fish shows at `at`, a point on the water.
+    /// Whether a fish shows at `at`, a point on the water: any block of it.
     fn shows(&self, [x, y, z]: [f64; 3]) -> bool {
         self.state([x, y - 1.0, z].map(|v| v.floor() as i32))
-            .is_ok_and(|s| (self.w.water..self.w.water + 16).contains(&s))
+            .is_ok_and(|s| self.w.facts.fluid(s).kind == WATER)
     }
 
     /// `catchingFish`.

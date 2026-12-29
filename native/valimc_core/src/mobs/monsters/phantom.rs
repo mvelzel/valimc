@@ -19,6 +19,7 @@
 //!   (`point`), phase and speed, and its tick count. It never lands.
 
 use super::{fields, int};
+use crate::mobs::ai::brain::sensors::line_of_sight;
 use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, emax, emin, f, floor, reduced};
 use crate::mobs::ai::goal::{Goal, MOVE};
@@ -422,8 +423,8 @@ impl Goal for Strategy {
 }
 
 /// `PhantomSweepAttackGoal` (`Phantom.Sweep`): swooping at its target's
-/// middle; touching it (its box grown by 0.2) it bites (level event 1039)
-/// and circles again, as it does after hitting a wall or being hurt. A
+/// middle; touching it (its box grown by 0.2) it bites one it sees (level
+/// event 1039) and circles again, as it does after hitting a wall or being hurt. A
 /// creative or spectating target, or a cat within 16 blocks (looked for
 /// each second), ends it, and its target with it.
 #[derive(Clone, Debug, PartialEq)]
@@ -471,7 +472,7 @@ impl Goal for Sweep {
         );
         if intersects(&inflate(&t.bbox(), 0.2, 0.2, 0.2), &target.bbox) {
             set_phase(t, false);
-            if t.sees(&target.reference) {
+            if line_of_sight(t, &target.reference) {
                 t.effect(Effect::Attack(target.reference));
                 let cell = t.block();
                 t.voices(cell, 1039);

@@ -1114,8 +1114,19 @@ impl<B: Of> Species for Equine<B> {
     }
 
     /// `tickRidden`: it turns as its rider looks, its nose half as far; a
-    /// camel that keeps its place keeps its own.
+    /// camel that keeps its place keeps its own. Not ridden forward, its
+    /// gallop starts over.
     fn ridden(&self, t: &mut Turn, yaw: f64, pitch: f64) {
+        let driven = t.mob.body.mob.riding.driven.as_ref();
+        if driven.is_some_and(|d| !d.forward) {
+            put(
+                t,
+                EquineOwn {
+                    gallop: 0,
+                    ..own(t)
+                },
+            );
+        }
         let (yaw, pitch) = if B::BREED.camel() && camel::stays(t) {
             (t.mob.body.yaw, t.mob.body.pitch as f32)
         } else {

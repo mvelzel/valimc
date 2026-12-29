@@ -20,6 +20,14 @@ defmodule Valimc.TextNumberTest do
     assert Valimc.Text.Snbt.to_string({:float, <<1.0e7::float-32>>}) == "1.0E7f"
   end
 
+  test "a file's numbers as tags: whole ones the smallest that hold them, no zero with a sign" do
+    assert Valimc.Text.from_json(2.0) == {:byte, 2}
+    assert Valimc.Text.from_json(185.0) == {:short, 185}
+    assert Valimc.Text.from_json(0.5) == {:float, <<0.5::float-32>>}
+    assert Valimc.Text.from_json(1.0e30) == Valimc.Data.NBT.double(1.0e30)
+    assert Valimc.Data.NBT.double(-0.0) == {:double, <<0::64>>}
+  end
+
   # `CustomName:"Bess"` is saved as a plain string; commands name the mob with it.
   test "a name saved as a string or a list takes part in messages" do
     alias Valimc.Data.NBT

@@ -714,8 +714,8 @@ impl Species for Fox {
             }
             if is(t, "faceplanted") && spawn::level_float(t) < f(0.2) {
                 let cell = t.block();
-                let block = t.level.block(cell).unwrap_or(0);
-                t.breaks(cell, block);
+                let data = i32::from(t.level.block(cell).unwrap_or(0));
+                t.broke(cell, data);
             }
         }
         let crouching = is(t, "crouching");

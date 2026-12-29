@@ -982,7 +982,8 @@ fn base_tick(ctx: &Ctx, kind: &dyn Kind, t: &mut Turn) {
     t.mind.tick += 1;
     let rules = ctx.rules;
     let living = &t.mob.body.mob.living;
-    if living.fire_ticks > 0 || !living.effects.0.is_empty() {
+    let submerged = t.mob.body.mob.motion.eye.water;
+    if living.fire_ticks > 0 || submerged || !living.effects.0.is_empty() {
         let events = t.attached(|mob| vitals::base_tick(rules, mob));
         t.effects.extend(events.into_iter().map(Effect::Living));
     } else {

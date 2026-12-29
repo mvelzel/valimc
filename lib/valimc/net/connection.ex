@@ -120,8 +120,6 @@ defmodule Valimc.Net.Connection do
        cooldowns: %{},
        mining: nil,
        mining_water: false,
-       # The tick from which flames that go out hiss again (`Vitals.doused/1`).
-       hissed: 0,
        table_menu: nil,
        chest_lids: %ChestLidReplication{},
        table_counter: 0,
@@ -187,6 +185,8 @@ defmodule Valimc.Net.Connection do
        environment_effects: %{},
        fire_damage_due: false,
        fire_contacts_active: false,
+       # Ticks until it is heard going out again (`extinguishSoundCooldown`).
+       fire_quiet: 0,
        armor_view: nil,
        entity_replication: Observer.new(),
        entity_sight: %Valimc.Session.EntitySight{},

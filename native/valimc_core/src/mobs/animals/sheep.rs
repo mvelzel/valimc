@@ -23,7 +23,6 @@ use crate::mobs::kinds::{Registered, Registration};
 use crate::mobs::living::items;
 use crate::mobs::model::FamilyData;
 use crate::mobs::term::{Atom, Value};
-use crate::physics::cells::CellMap;
 
 /// The dye colours by id (`DyeColor`).
 pub const COLORS: [&str; 16] = [
@@ -70,17 +69,32 @@ const COLD: ([(&str, i32); 4], &str) = (
 
 pub struct Sheep {
     shears: Option<i32>,
-    /// Dye item id => colour.
-    dyes: CellMap<i32, i64>,
     shear_sound: i32,
-    dye_sound: i32,
 }
+
+pub const DYE_SOUND: &str = "minecraft:item.dye.use";
 
 /// The colour of dye item `id`.
 pub fn dye(facts: &MobFacts, id: i32) -> Option<i64> {
     let name = facts.items.name(id)?;
     let color = name.trim_start_matches("minecraft:").strip_suffix("_dye")?;
     COLORS.iter().position(|c| *c == color).map(|i| i as i64)
+}
+
+/// What a dye used on an animal does beside its colour: one is spent, and the
+/// others hear it at the animal.
+pub fn dyed(facts: &MobFacts) -> Outcome {
+    Outcome::Done(Done {
+        hand: Some(Hand::Use(1)),
+        others: Some(Other {
+            sound: facts.sounds.id(DYE_SOUND).unwrap_or(0),
+            source: Source::Named("player"),
+            volume: 1.0,
+            pitch: 1.0,
+            at: At::Animal,
+        }),
+        ..Done::default()
+    })
 }
 
 /// `DyeColor.getMixedColor`: the colour `a` and `b` craft, else either's
@@ -98,18 +112,9 @@ impl Sheep {
         if facts.animal.sheep_mixes.is_empty() {
             return Err("no sheep colour mixes in the animal facts".into());
         }
-        let dyes = COLORS
-            .iter()
-            .enumerate()
-            .filter_map(|(i, c)| {
-                Some((super::item(facts, &format!("minecraft:{c}_dye"))?, i as i64))
-            })
-            .collect();
         Ok(Sheep {
             shears: super::item(facts, "minecraft:shears"),
-            dyes,
             shear_sound: facts.sounds.id("minecraft:entity.sheep.shear").unwrap_or(0),
-            dye_sound: facts.sounds.id("minecraft:item.dye.use").unwrap_or(0),
         })
     }
 
@@ -296,40 +301,26 @@ impl Species for Sheep {
     }
 
     /// `Sheep.mobInteract`: shears shear an adult with its wool; on a sheep
-    /// not ready they do nothing more.
+    /// not ready they do nothing more, as a dye of the colour it has.
     fn interact(&self, _a: &Animal<Self>, i: &mut Interaction) -> Outcome {
-        if i.request.item_id().is_none() || i.request.item_id() != self.shears {
-            return Outcome::Pass;
-        }
-        let data = &i.mob.body.data;
-        if Sheep::sheared(data) || age(data) < 0 {
-            Outcome::Consume
-        } else {
-            self.shear(i)
-        }
-    }
-
-    /// `DyeItem.interactLivingEntity`: a dye of another colour dyes a sheep
-    /// that is not sheared; the others hear it at the sheep.
-    fn use_item(&self, _a: &Animal<Self>, i: &mut Interaction) -> Outcome {
-        let Some(&dye) = i.request.item_id().and_then(|id| self.dyes.get(&id)) else {
+        let Some(id) = i.request.item_id() else {
             return Outcome::Pass;
         };
         let data = &i.mob.body.data;
-        if dye == Sheep::color(data) || Sheep::sheared(data) {
+        if self.shears == Some(id) {
+            return if Sheep::sheared(data) || age(data) < 0 {
+                Outcome::Consume
+            } else {
+                self.shear(i)
+            };
+        }
+        if Sheep::sheared(data) || !i.rules.facts.item_tag(id, "minecraft:sheep_wool_dyes") {
             return Outcome::Pass;
         }
+        let Some(dye) = dye(i.rules.facts, id).filter(|&d| d != Sheep::color(data)) else {
+            return Outcome::Consume;
+        };
         i.mob.body.data.set("color", Value::Int(dye));
-        Outcome::Done(Done {
-            hand: Some(Hand::Use(1)),
-            others: Some(Other {
-                sound: self.dye_sound,
-                source: Source::Named("player"),
-                volume: 1.0,
-                pitch: 1.0,
-                at: At::Animal,
-            }),
-            ..Done::default()
-        })
+        dyed(i.rules.facts)
     }
 }

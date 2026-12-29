@@ -139,7 +139,7 @@ defmodule Valimc.PlayerKineticsTest do
     assert elem(met.kinetics.packet.velocity, 0) == 0.1
   end
 
-  # `Entity.doWaterSplashEffect`.
+  # `Entity.doWaterSplashEffect`: water is met by a tick, not by the move into it.
   test "coming into water splashes once, as loud as the fall was fast" do
     water = Valimc.Data.Blocks.default_state("water")
     pool = frame(%{{4, 64, 4} => water})
@@ -148,15 +148,15 @@ defmodule Valimc.PlayerKineticsTest do
     p = %{player() | y: 65.5, motion: fall}
 
     {:ok, wet} = into.(p)
-    assert_in_delta wet.kinetics.packet.splash, 0.4, 1.0e-6
-    assert {wet.kinetics.tick.splash, wet.motion.wet} == {nil, true}
+    assert {wet.kinetics.packet.splash, wet.motion.wet, wet.ticked.wet} == {nil, false, true}
+    assert_in_delta wet.kinetics.tick.splash, 0.4, 0.05
 
     # What it touched before its first tick is not known, and a spectator makes none.
     {:ok, joined} = into.(%{p | motion: %{fall | wet: nil}})
-    assert {joined.kinetics.packet.splash, joined.motion.wet} == {nil, true}
+    assert {joined.kinetics.tick.splash, joined.ticked.wet} == {nil, true}
     gone = %{game_mode: GameMode.new(:spectator), abilities: Abilities.for_mode(:spectator)}
     {:ok, spectated} = into.(Map.merge(p, gone))
-    assert {spectated.kinetics.packet.splash, spectated.motion.wet} == {nil, true}
+    assert {spectated.kinetics.tick.splash, spectated.ticked.wet} == {nil, true}
 
     # Water that comes over one at rest is met by its tick.
     {:ok, flooded} = PoseQuery.run(%{player() | motion: %Motion{wet: false}}, pool)

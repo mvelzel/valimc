@@ -36,6 +36,10 @@ fn grass(t: &Turn, cell: [i32; 3]) -> bool {
 
 fn eat(t: &mut Turn, cell: [i32; 3], how: Eaten) {
     if t.level.rules.mob_griefing {
+        if how == Eaten::Dirt {
+            let grass = t.level.block(cell).map_or(0, i32::from);
+            t.broke(cell, grass);
+        }
         t.effect(Effect::EatBlock { cell, how });
     }
     let hooks = t.hooks;

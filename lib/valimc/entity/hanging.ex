@@ -309,7 +309,7 @@ defmodule Valimc.Entity.Hanging do
         get_in(hit, [:attacker, :creative]) == true
 
     ((Map.get(body.data, :fixed) == true or body.data.invulnerable) and not pierces) or
-      immune?(body.type, hit.source)
+      DamageSource.unfelt?(hit.source, body.type)
   end
 
   @doc "Whether `attacker` is a mob where mobs may not grief."
@@ -324,11 +324,6 @@ defmodule Valimc.Entity.Hanging do
     do:
       attacker[:player] != true and is_binary(attacker[:type]) and
         attacker[:type] != "minecraft:player" and EntityTypes.living?(attacker[:type])
-
-  defp immune?(type, source) do
-    (DamageSource.is?(source, :is_fire) and EntityTypes.fetch(type).fire_immune) or
-      (DamageSource.is?(source, :is_fall) and EntityTypes.tag?(type, "fall_damage_immune"))
-  end
 
   defp empty(body, at, creative, rules) do
     drops = if creative, do: [], else: item_drops(body, at, rules)

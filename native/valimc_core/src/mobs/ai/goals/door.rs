@@ -325,7 +325,7 @@ impl Goal for BreakDoor {
             t.effect(Effect::RemoveBlock(door));
             t.voices(door, 1021);
             // `Block.getId` of what is there after the removal: air.
-            t.breaks(door, 0);
+            t.broke(door, 0);
         }
     }
 

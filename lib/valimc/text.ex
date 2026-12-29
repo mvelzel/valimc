@@ -140,8 +140,8 @@ defmodule Valimc.Text do
   def plain(_), do: ""
 
   @doc """
-  Decoded JSON as a tag (`JsonOps.convertTo`): a whole number as the smallest type that
-  holds it, another as a float if that loses nothing.
+  Decoded JSON as a tag (`JsonOps.convertTo`): a whole number (`2.0` too) as the smallest
+  type that holds it, another as a float if that loses nothing.
   """
   def from_json(text) when is_binary(text), do: {:string, text}
   def from_json(flag) when is_boolean(flag), do: {:byte, if(flag, do: 1, else: 0)}
@@ -159,6 +159,11 @@ defmodule Valimc.Text do
     do: {:long, n}
 
   def from_json(n) when is_integer(n), do: NBT.double(n * 1.0)
+
+  def from_json(n)
+      when is_float(n) and n >= -9.223372036854775808e18 and n < 9.223372036854775808e18 and
+             trunc(n) == n,
+      do: from_json(trunc(n))
 
   def from_json(n) when is_float(n) do
     case <<n::float-32>> do

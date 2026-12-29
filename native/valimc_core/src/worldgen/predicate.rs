@@ -46,7 +46,8 @@ pub enum BlockPredicate {
     AllOf(Vec<BlockPredicate>),
     AnyOf(Vec<BlockPredicate>),
     MatchingBlocks([i32; 3], BlockSet),
-    MatchingFluids([i32; 3], Vec<u8>),
+    /// Fluids, each with the amounts of it that match, a bit for each.
+    MatchingFluids([i32; 3], Vec<(u8, u16)>),
     BelowHeightmap(Heightmap),
     /// By their ids, which whoever has the biomes puts in place of the names.
     MatchingBiomes(Vec<u16>),
@@ -146,7 +147,11 @@ impl BlockPredicate {
                 table.in_tag(place.block(offset(pos, *o)), set)
             }
             BlockPredicate::MatchingFluids(o, fluids) => {
-                fluids.contains(&table.fluid(place.block(offset(pos, *o))))
+                let state = place.block(offset(pos, *o));
+                let (fluid, amount) = (table.fluid(state), table.fluid_amount(state));
+                fluids
+                    .iter()
+                    .any(|&(one, amounts)| one == fluid && amounts & 1 << amount != 0)
             }
             BlockPredicate::BelowHeightmap(kind) => pos[1] < place.height(*kind, pos[0], pos[2]),
             BlockPredicate::MatchingBiomes(biomes) => biomes.contains(&place.biome(pos)),
@@ -173,20 +178,43 @@ impl BlockPredicate {
     }
 }
 
-/// The fluids a `matching_fluids` predicate takes, of its `state` when it asks for one.
-fn matching_fluids(json: &Json, table: &BlockTable) -> Result<Vec<u8>, String> {
-    let mut fluids = table.fluid_set(json.field("fluids")?)?;
-    let Some(state) = json.get("state") else {
-        return Ok(fluids);
-    };
-    for (property, value) in state.entries()? {
-        if property != "source" {
-            return Err(format!("a fluid predicate on {property}"));
+/// The fluids a `matching_fluids` predicate takes, of its `state` when it asks for one
+/// (`StatePropertiesPredicate`): a value of `source` or `level`, or a range of them.
+fn matching_fluids(json: &Json, table: &BlockTable) -> Result<Vec<(u8, u16)>, String> {
+    let mut asked = Vec::new();
+    if let Some(state) = json.get("state") {
+        for (property, value) in state.entries()? {
+            let bound = |key: &str| value.get(key).map(Json::as_str).transpose();
+            asked.push(match value {
+                Json::String(_) => (property, Some(value.as_str()?), Some(value.as_str()?)),
+                _ => (property, bound("min")?, bound("max")?),
+            });
         }
-        let source = value.as_str()? == "true";
-        fluids.retain(|&fluid| fluid != FLUID_EMPTY && is_source(fluid) == source);
     }
-    Ok(fluids)
+    let takes = |fluid: u8, amount: u8| {
+        asked.iter().all(|&(property, low, high)| {
+            let (value, read): (u8, fn(&str) -> Option<u8>) = match property.as_str() {
+                _ if fluid == FLUID_EMPTY => return false,
+                "source" => (is_source(fluid).into(), |text| {
+                    text.parse::<bool>().ok().map(u8::from)
+                }),
+                "level" => (amount, |text| {
+                    text.parse().ok().filter(|level| (1..=8).contains(level))
+                }),
+                _ => return false,
+            };
+            low.is_none_or(|text| read(text).is_some_and(|low| value >= low))
+                && high.is_none_or(|text| read(text).is_some_and(|high| value <= high))
+        })
+    };
+    let fluids = table.fluid_set(json.field("fluids")?)?;
+    Ok(fluids
+        .into_iter()
+        .map(|fluid| {
+            let amounts = (0..=8).filter(|&amount| takes(fluid, amount));
+            (fluid, amounts.fold(0, |bits, amount| bits | 1 << amount))
+        })
+        .collect())
 }
 
 /// Where a predicate or a state provider looks: a chunk region being decorated, or a

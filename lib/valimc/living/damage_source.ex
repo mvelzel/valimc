@@ -6,6 +6,7 @@ defmodule Valimc.Living.DamageSource do
   (`bypasses_armor`, `is_fire`, ...) rather than listing types; the food
   exhaustion, difficulty scaling and death message come from the type's facts.
   """
+  alias Valimc.Data.EntityTypes
   alias Valimc.Protocol.DamageTypes
 
   defstruct [:type, causing: nil, direct: nil]
@@ -30,6 +31,12 @@ defmodule Valimc.Living.DamageSource do
 
   @doc "Whether the source's damage type is in the tag of the whole name `tag`; false for one there is not."
   def in_tag?(source, tag), do: tag in DamageTypes.tags(type(source))
+
+  @doc "Whether an entity of `type` never feels it: fire or a fall it is immune to (`isInvulnerableToBase`)."
+  def unfelt?(source, type) do
+    (is?(source, :is_fire) and EntityTypes.fetch(type).fire_immune) or
+      (is?(source, :is_fall) and EntityTypes.tag?(type, "fall_damage_immune"))
+  end
 
   @doc "Whether it lights a TNT minecart (`MinecartTNT.damageSourceIgnitesTnt`), of what is no projectile."
   def ignites?(source), do: is?(source, :is_fire) or is?(source, :is_explosion)

@@ -108,13 +108,17 @@ impl Parrot {
             return;
         }
         let near = t.bbox().inflate(20.0);
-        let mut mobs = t.mobs_in(Kinds::Types(&self.imitated), &near);
-        mobs.retain(|m| !t.sensing.mob(&m.uuid()).is_some_and(|m| m.silent));
-        if mobs.is_empty() {
+        let types: Vec<u16> = t
+            .mobs_in(Kinds::Types(&self.imitated), &near)
+            .iter()
+            .filter_map(|seen| t.sensing.mob(&seen.uuid()))
+            .filter(|mob| !mob.silent)
+            .map(|mob| mob.type_id)
+            .collect();
+        if types.is_empty() {
             return;
         }
-        let picked = mobs[level_int(t, mobs.len() as i32) as usize];
-        let ty = t.sensing.mob(&picked.uuid()).map_or(0, |m| m.type_id);
+        let ty = types[level_int(t, types.len() as i32) as usize];
         let pitch = t.level.random.voice_pitch(1.0) as f64;
         t.sound_id(self.sound_of(ty), f(0.7), pitch);
     }

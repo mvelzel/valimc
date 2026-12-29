@@ -168,7 +168,8 @@ defmodule Valimc.World.Attributes do
     others =
       for {biome, start} <- steps.biomes,
           start != steps.base,
-          value = now(steps, start, moment),
+          # Bound with `<-`: a false one would filter the biome out.
+          value <- [now(steps, start, moment)],
           value != base,
           do: {biome, value}
 

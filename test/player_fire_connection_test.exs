@@ -190,7 +190,7 @@ defmodule Valimc.PlayerFireConnectionTest do
     seed(ctx, fire: -1, material: "fire")
     roof = {floor(ctx.pose.x), 66, floor(ctx.pose.z)}
     :ok = Valimc.TestRegion.set_published(roof, Data.block("glass"))
-    {_client, pid} = login(ctx)
+    {client, pid} = login(ctx)
     tick(pid)
     assert living(pid).fire_ticks == 160
     assert living(pid).health.value == 19.0
@@ -199,6 +199,11 @@ defmodule Valimc.PlayerFireConnectionTest do
     tick(pid)
     assert living(pid).fire_ticks == -20
     assert state(pid).fire_contacts_active
+    # The fire thawed them with a hiss, so soon after which the rain's is
+    # not heard (`extinguishSoundCooldown`).
+    client = until_sound(client, "minecraft:entity.generic.extinguish_fire")
+    assert state(pid).fire_quiet == 19
+    Client.close(client)
   end
 
   test "a wither rose withers who stands in it", ctx do
@@ -249,6 +254,11 @@ defmodule Valimc.PlayerFireConnectionTest do
     for _ <- 1..70, do: tick(pid)
     assert living(pid).freezing.frozen_ticks == 0
     frost(client, false)
+  end
+
+  defp until_sound(client, name) do
+    {body, client} = Client.await(client, :play, "sound")
+    if :binary.match(body, name) != :nomatch, do: client, else: until_sound(client, name)
   end
 
   # The next movement speed the client hears of that has, or lacks, the frost.
