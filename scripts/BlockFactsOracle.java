@@ -386,8 +386,8 @@ public class BlockFactsOracle {
         if(state.isFaceSturdy(level,ORIGIN,Direction.DOWN,SupportType.CENTER))flags|=1L<<33;
       }catch(IllegalStateException e){levelDependent.add(name);}
       if(block instanceof FallingBlock)flags|=1L<<34;
-      try{if(state.isRedstoneConductor(level,ORIGIN))flags|=1L<<35;}
-      catch(IllegalStateException e){levelDependent.add(name);}
+      // A shulker box conducts while it is shut, as one no lid answers for.
+      if(state.isRedstoneConductor(EmptyBlockGetter.INSTANCE,ORIGIN))flags|=1L<<35;
       if(state.isSignalSource())flags|=1L<<36;
       try{
         // An outline shape asks for the blocks of `#wall_side_shape_override`.

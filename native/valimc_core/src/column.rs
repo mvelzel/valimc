@@ -409,11 +409,7 @@ pub fn sections_between(min_y: i32, max_y: i32) -> std::ops::Range<usize> {
 /// per-section biomes.
 pub fn block_biome(biomes: &[Storage], (x, y, z): (i32, i32, i32)) -> u16 {
     let y = (y - MIN_Y).clamp(0, HEIGHT as i32 - 1) as usize;
-    biomes[y >> 4].get(index(
-        (x & 15) as usize,
-        y & 15,
-        (z & 15) as usize,
-    ))
+    biomes[y >> 4].get(index((x & 15) as usize, y & 15, (z & 15) as usize))
 }
 
 /// Version 3 holds a biome for each block (VMC-110); older images are refused.
@@ -1444,7 +1440,8 @@ impl ColumnStore {
             let corner = [chunk.0 * 16, MIN_Y, chunk.1 * 16];
             let top = [15, HEIGHT as i32 - 1, 15];
             let from: [i32; 3] = std::array::from_fn(|a| min[a].saturating_sub(corner[a]).max(0));
-            let to: [i32; 3] = std::array::from_fn(|a| max[a].saturating_sub(corner[a]).min(top[a]));
+            let to: [i32; 3] =
+                std::array::from_fn(|a| max[a].saturating_sub(corner[a]).min(top[a]));
             for y in from[1]..=to[1] {
                 let cells = &mut biomes[(y >> 4) as usize];
                 for z in from[2]..=to[2] {
@@ -1565,7 +1562,10 @@ mod tests {
             );
         }
         let mut biomes = vec![Storage::Single(3); SECTIONS];
-        biomes[5] = Storage::of_cells(vec![4, 9, 3], Box::new(std::array::from_fn(|i| (i % 3) as u8)));
+        biomes[5] = Storage::of_cells(
+            vec![4, 9, 3],
+            Box::new(std::array::from_fn(|i| (i % 3) as u8)),
+        );
         column.biomes = Some(Arc::new(biomes));
         let image = column.to_image();
         let back = Column::from_image(&image).unwrap();

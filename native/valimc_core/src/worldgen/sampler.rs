@@ -1034,7 +1034,6 @@ impl Sampler {
             }
         }
     }
-
 }
 
 /// Fills `out` from the first of `of` where `choice` is true of the input and
@@ -1052,7 +1051,10 @@ fn fill_either(
     let [mine, other] = if first { of } else { [of[1], of[0]] };
     mine.fill(ctx, out, v);
     // Counted without a branch, so that several are looked at at once.
-    let differ: usize = inputs.iter().map(|&x| usize::from(choice(x) != first)).sum();
+    let differ: usize = inputs
+        .iter()
+        .map(|&x| usize::from(choice(x) != first))
+        .sum();
     if differ == 0 {
         return;
     }

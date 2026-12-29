@@ -19,7 +19,7 @@ use super::player::contacts::{self, Body, Slowing, Touched, Toucher};
 use super::player::kinetics::Material;
 use super::player::paths;
 use super::player::pose::{self, Dimensions};
-use super::player::rules::{self, Air, EPSILON, FluidMotion, SIN_SCALE};
+use super::player::rules::{self, Air, EPSILON, FluidMotion};
 use super::player::{Fault, World};
 use super::response::{self, Response};
 use super::stride::{self, Going, Trod};
@@ -740,9 +740,7 @@ pub fn input_vector(input: [f64; 3], speed: f32, yaw: f32) -> [f64; 3] {
         input
     };
     let m = base.map(|v| v * speed as f64);
-    let a = rules::angle(yaw as f64);
-    let sin = rules::trig((a * SIN_SCALE) as i64);
-    let cos = rules::trig((a * SIN_SCALE + 16_384.0) as i64);
+    let (sin, cos) = rules::sin_cos(rules::angle(yaw as f64));
     [m[0] * cos - m[2] * sin, m[1], m[2] * cos + m[0] * sin]
 }
 

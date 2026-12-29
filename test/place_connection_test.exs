@@ -11,7 +11,13 @@ defmodule Valimc.PlaceConnectionTest do
   defp command(client, input, key) do
     Client.send_packet(client, :play, "chat_command", Wire.string(input))
     {body, client} = Client.await(client, :play, "system_chat")
-    assert :binary.match(body, key) != :nomatch, "#{input}: #{inspect(body)}"
+
+    # A command that does not parse says where on a second line.
+    client = if key =~ "argument.", do: Client.sync(client), else: client
+
+    assert :binary.match(body, key) != :nomatch,
+           "#{input}: #{inspect(body, binaries: :as_strings, limit: :infinity)}"
+
     client
   end
 
@@ -53,11 +59,11 @@ defmodule Valimc.PlaceConnectionTest do
       command(
         client,
         "place jigsaw minecraft:nope minecraft:bottom 2",
-        "commands.place.jigsaw.invalid"
+        "argument.resource.not_found"
       )
 
     client =
-      command(client, "place structure minecraft:nope", "commands.place.structure.invalid")
+      command(client, "place structure minecraft:nope", "argument.resource.not_found")
 
     # An igloo's basement: its stand holds the splash potion its template gives
     # it (VMC-094), in the entry the block got as it was placed.

@@ -52,7 +52,7 @@ Enum.each(cases, fn [creative, before, cursor, [[action, slot, button]], expecte
   end
 end)
 
-unless length(cases) == 9_466 and Enum.count(cases, &(List.last(&1) != [])) == 2_968,
+unless length(cases) == 9_574 and Enum.count(cases, &(List.last(&1) != [])) == 3_004,
   do: raise("Incomplete native result gesture coverage")
 
-IO.puts("PASS:9466 native result gestures, including2968 exact single-output drop plans.")
+IO.puts("PASS:9574 native result gestures, including3004 exact single-output drop plans.")

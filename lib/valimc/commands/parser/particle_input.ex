@@ -49,6 +49,22 @@ defmodule Valimc.Commands.Parser.ParticleInput do
     end
   end
 
+  defp options("minecraft:bubble_column_up", {:compound, fields}, _row) do
+    with {:ok, chance} <-
+           if(fields["pop_chance"], do: float(fields["pop_chance"]), else: {:ok, 0.0}),
+         {:ok, chance} <- within(chance, 0.0, 1.0),
+         do: {:ok, <<chance::float-32>>}
+  end
+
+  defp options("minecraft:current_down", {:compound, fields} = tag, _row) do
+    with :ok <- missing(tag, ["radius"]),
+         {:ok, radius} <- float(fields["radius"]) do
+      if radius >= 0,
+        do: {:ok, <<radius::float-32>>},
+        else: {:error, "Value must be non-negative: #{radius}"}
+    end
+  end
+
   defp options("minecraft:dragon_breath", {:compound, fields}, _row) do
     case fields["power"] do
       nil -> {:ok, <<1.0::float-32>>}
@@ -95,11 +111,13 @@ defmodule Valimc.Commands.Parser.ParticleInput do
   defp channel_value(v), do: v |> Kernel.*(255) |> floor() |> max(0) |> min(255)
 
   defp scale(value) do
-    with {:ok, scale} <- float(value) do
-      if scale >= 0.01 and scale <= 4.0,
-        do: {:ok, scale},
-        else: {:error, "Value must be within range [0.01;4.0]: #{scale}"}
-    end
+    with {:ok, scale} <- float(value), do: within(scale, 0.01, 4.0)
+  end
+
+  defp within(value, least, most) do
+    if value >= least and value <= most,
+      do: {:ok, value},
+      else: {:error, "Value must be within range [#{least};#{most}]: #{value}"}
   end
 
   defp float({:float, <<v::float-32>>}), do: {:ok, v}

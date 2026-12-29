@@ -481,7 +481,11 @@ impl Df {
             }
             "domain_warp" => {
                 let offset = |key| fields.get(key).map_or(Ok(zero()), Df::parse);
-                let offsets = [offset("offset_x")?, offset("offset_y")?, offset("offset_z")?];
+                let offsets = [
+                    offset("offset_x")?,
+                    offset("offset_y")?,
+                    offset("offset_z")?,
+                ];
                 if offsets.iter().all(Df::is_zero) {
                     return Err("a domain_warp without an offset".into());
                 }

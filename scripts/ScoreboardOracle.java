@@ -382,7 +382,7 @@ public class ScoreboardOracle {
           var command = console ? input.substring(8) : input;
           var source = source(console ? null : players.get(0), messages);
           try {
-            row.addProperty("result", CommandTreeOracle.execute(dispatcher, command, source));
+            row.addProperty("result", CommandTreeOracle.execute(dispatcher, lookup, command, source));
           } catch (CommandSyntaxException e) {
             if (e.getCursor() >= 0) throw new AssertionError("parse failure: " + input + ": " + e.getMessage());
             source.sendFailure(ComponentUtils.fromMessage(e.getRawMessage()));

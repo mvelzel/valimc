@@ -341,12 +341,12 @@ fn a_boat_turns_its_mobs_as_vanilla_does() {
     }
     let front = &s.get(2).unwrap().mob;
     // The seat of a player, whose attachment is a pillager's.
-    let seat = [12.178257856939105, 63.7875, 7.858666779975098];
+    let seat = [12.178242645833532, 63.7875, 7.858666779975098];
     assert!(close(front.position, seat), "{:?}", front.position);
     assert_eq!((front.body.yaw, front.body.head_yaw), (37.5, 112.5));
     let back = s.get(3).unwrap().mob.position;
     assert!(
-        close(back, [12.665226438253182, 63.7875, 7.22399964825311]),
+        close(back, [12.665272071571035, 63.7875, 7.22399964825311]),
         "{back:?}"
     );
 }

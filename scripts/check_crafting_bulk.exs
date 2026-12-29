@@ -44,7 +44,7 @@ same_list = fn first, second ->
     Enum.zip(first, second) |> Enum.all?(fn {a, b} -> same.(a, b) end)
 end
 
-unless facts["version"] == Valimc.Data.Version.minecraft() and length(facts["cases"]) == 3_392,
+unless facts["version"] == Valimc.Data.Version.minecraft() and length(facts["cases"]) == 3_446,
   do: raise("Incomplete bulk observations")
 
 Enum.each(facts["cases"], fn row ->
@@ -96,5 +96,5 @@ Enum.each(facts["cases"], fn row ->
 end)
 
 IO.puts(
-  "PASS:3392 native bulk traces through bounded plans; exact inputs/result/cursor/physical storage and drop order."
+  "PASS:3446 native bulk traces through bounded plans; exact inputs/result/cursor/physical storage and drop order."
 )

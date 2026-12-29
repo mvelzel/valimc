@@ -16,9 +16,8 @@ use super::random::Random;
 use super::sampler::Context;
 use super::volume::Volume;
 
-/// A `HashSet<BlockPos>` trace: `add:X,Y,Z` and `remove:X,Y,Z` (whether the
-/// set changed), `poll` (the first element, removed through the iterator, or
-/// `none`) and `order` (the elements in iteration order).
+/// A `HashSet<BlockPos>` trace: `add:X,Y,Z` (whether the set changed) and
+/// `order` (the elements in iteration order).
 fn hash_set(ops: &[String]) -> Result<Vec<String>, String> {
     let mut set = JavaHashSet::new();
     let text = |p: [i32; 3]| format!("{},{},{}", p[0], p[1], p[2]);
@@ -34,8 +33,6 @@ fn hash_set(ops: &[String]) -> Result<Vec<String>, String> {
         };
         out.push(match name {
             "add" => set.insert(pos()?).to_string(),
-            "remove" => set.remove(pos()?).to_string(),
-            "poll" => set.poll_first().map_or("none".to_string(), text),
             "order" => set.iter().map(|p| text(p) + ";").collect(),
             other => return Err(format!("unknown hash set operation {other}")),
         });

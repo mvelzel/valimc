@@ -378,8 +378,7 @@ public class DecorationOracle {
           var chunk = new ProtoChunk(pos, UpgradeData.EMPTY, heights, factory, null);
           ground.biomes(chunk, noiseBiomes);
           ground.terrain(chunk, null);
-          Heightmap.primeHeightmaps(chunk, EnumSet.of(Heightmap.Types.MOTION_BLOCKING,
-              Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.WORLD_SURFACE));
+          TerrainOracle.heightmaps(chunk);
           chunk.setPersistedStatus(ChunkStatus.TERRAIN);
           chunks.put(pos, chunk);
         }
@@ -691,8 +690,7 @@ public class DecorationOracle {
         var chunk = new ProtoChunk(pos, UpgradeData.EMPTY, heights, factory, null);
         steps.biomes(chunk, noiseBiomes);
         steps.terrain(chunk, beards.apply(pos));
-        Heightmap.primeHeightmaps(chunk, EnumSet.of(Heightmap.Types.MOTION_BLOCKING,
-            Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.WORLD_SURFACE));
+        TerrainOracle.heightmaps(chunk);
         chunk.setPersistedStatus(ChunkStatus.TERRAIN);
         chunks.put(pos, chunk);
       }

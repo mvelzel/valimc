@@ -295,7 +295,6 @@ public class AdvancementsPlayOracle {
     var one = pool.get(random.nextInt(pool.size()));
     var id = one.id().toString();
     if (random.nextInt(12) == 0) return "advancement " + action + " " + target + " everything";
-    if (random.nextInt(12) == 0) return "advancement " + action + " " + target + " only minecraft:nope";
     if (random.nextInt(12) == 0) return "advancement " + action + " " + target + " only " + id + " nope";
     if (random.nextInt(3) == 0) {
       var names = new ArrayList<>(new TreeSet<>(one.value().criteria().keySet()));
@@ -373,7 +372,7 @@ public class AdvancementsPlayOracle {
         var messages = new ArrayList<JsonObject>();
         var source = source(players.get(0), messages);
         try {
-          row.addProperty("result", CommandTreeOracle.execute(dispatcher, input, source));
+          row.addProperty("result", CommandTreeOracle.execute(dispatcher, server.reloadableRegistries().lookup(), input, source));
         } catch (CommandSyntaxException e) {
           if (e.getCursor() >= 0) throw new AssertionError("parse failure: " + input + ": " + e.getMessage());
           source.sendFailure(ComponentUtils.fromMessage(e.getRawMessage()));

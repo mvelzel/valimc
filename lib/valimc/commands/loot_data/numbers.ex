@@ -259,14 +259,14 @@ defmodule Valimc.Commands.LootData.Numbers do
     (min == nil or value >= get.(min, context)) and (max == nil or value <= get.(max, context))
   end
 
-  @doc "`IntLimit.clamp`"
+  @doc "`IntLimit.clamp`: the most is at least the least."
   def clamp({min, max}, context, value) do
     min = min && int(min, context)
     max = max && int(max, context)
 
     cond do
       min != nil and value < min -> min
-      max != nil and value > max -> max
+      max != nil and value > max -> if(min != nil and min > max, do: min, else: max)
       true -> value
     end
   end

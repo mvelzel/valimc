@@ -185,17 +185,7 @@ STAGES = [
         ('check', 'check_shape_code.exs', '@shape-code.json'),
     ]),
     ('worldgen_decoration', [
-        ('java', 'DecorationOracle', '@decoration.json',
-         'minecraft:ore,minecraft:disk,minecraft:spring_feature,minecraft:simple_block,minecraft:random_selector,'
-         'minecraft:simple_random_selector,minecraft:weighted_random_selector,minecraft:random_boolean_selector,'
-         'minecraft:sequence,minecraft:block_column,minecraft:lake,minecraft:freeze_top_layer,minecraft:blue_ice,'
-         'minecraft:block_blob,minecraft:tree,minecraft:fallen_tree,minecraft:huge_red_mushroom,'
-         'minecraft:huge_brown_mushroom,minecraft:bamboo,minecraft:vegetation_patch,'
-         'minecraft:waterlogged_vegetation_patch,minecraft:root_system,minecraft:iceberg,minecraft:geode,'
-         'minecraft:large_dripstone,minecraft:speleothem_cluster,minecraft:speleothem,minecraft:fossil,'
-         'minecraft:monster_room,minecraft:spike,minecraft:overlay,minecraft:template,minecraft:no_op,'
-         'minecraft:coral_tree,minecraft:coral_claw,minecraft:underwater_magma,minecraft:multiface_growth,'
-         'minecraft:sculk_patch,minecraft:vines'),
+        ('java', 'DecorationOracle', '@decoration.json', '*'),
         ('check', 'check_decoration.exs', '@decoration.json'),
     ]),
     # VMC-026a: every placed feature of the Nether's and the End's biome sources.
@@ -941,6 +931,9 @@ STAGES = [
         ('same', '@jukebox_songs.json', 'priv/physics/jukebox_songs.json'),
         ('java', 'PotJukeboxOracle', 'cases', '@pot-jukebox-cases.json'),
         ('check', 'check_pot_jukebox.exs', '@pot-jukebox-cases.json'),
+        # VMC-110: the playlist of the chest on it.
+        ('java', 'PotJukeboxOracle', 'playlists', '@jukebox-playlists.json'),
+        ('check', 'check_playlists.exs', '@jukebox-playlists.json'),
     ]),
     # VMC-005e: what a hand does to cakes, flower pots, cauldrons and redstone ore.
     ('hand_use', [
@@ -1126,10 +1119,6 @@ STAGES = [
         ('java', 'CookingTickOracle', '@cooking-tick.json'),
         ('check', 'check_cooking_tick.exs', '@cooking-tick.json'),
         ('check', 'check_cooking_batch.exs', '@cooking-tick.json'),
-    ]),
-    ('cooking_placement', [
-        ('java', 'CookingPlacementOracle', '@cooking-placement.json'),
-        ('check', 'check_cooking_blocks.exs', '@cooking-placement.json'),
     ]),
     ('cooking_menu', [
         ('java', 'CookingMenuOracle', '@cooking-menu.json'),

@@ -17,7 +17,7 @@ defmodule Valimc.CookingLifecycleTest do
 
   test "an occupied processor retires; its slots spill and its stored recipes pay out as orbs" do
     pos = {0, 64, 0}
-    {:ok, block} = CookingBlocks.placement(:furnace, 0.0)
+    block = CookingBlocks.default_state(:furnace)
     {:ok, containers, entry} = Containers.create_cooking(%Containers{}, {0, 0}, pos, :furnace)
 
     {:ok, iron} = Valimc.Blocks.CookingRecipes.find(ItemStack.new("raw_iron"), block)

@@ -25,7 +25,7 @@ defmodule Valimc.CookingRegionRuntimeTest do
       File.rm_rf(base)
     end)
 
-    {:ok, unlit} = CookingBlocks.placement(:furnace, 0.0)
+    unlit = CookingBlocks.default_state(:furnace)
     {:ok, lit} = CookingBlocks.lit(unlit, true)
     %{key: key, base: base, position: position, unlit: unlit, lit: lit}
   end
@@ -156,7 +156,7 @@ defmodule Valimc.CookingRegionRuntimeTest.Serial do
               %{}
             )
 
-          {:ok, block} = CookingBlocks.placement(kind, 0.0)
+          block = CookingBlocks.default_state(kind)
           {:ok, lit} = CookingBlocks.lit(block, true)
           {containers, Map.put(edits, position, lit)}
         end

@@ -87,7 +87,7 @@ defmodule Valimc.NamedContainerRegionTest do
   end
 
   defp occupy(owner, at) do
-    {:ok, block} = Valimc.Blocks.CookingBlocks.placement(:furnace, 0.0)
+    block = Valimc.Blocks.CookingBlocks.default_state(:furnace)
     {:ok, recipe} = Valimc.Blocks.CookingRecipes.find(ItemStack.new("raw_iron"), block)
 
     cooking = %Cooking{
@@ -116,7 +116,7 @@ defmodule Valimc.NamedContainerRegionTest do
 
   test "an occupied furnace spills its slots and pays out its experience once, in survival and creative",
        ctx do
-    {:ok, block} = Valimc.Blocks.CookingBlocks.placement(:furnace, 0.0)
+    block = Valimc.Blocks.CookingBlocks.default_state(:furnace)
     survival = {ctx.x + 20, 64, ctx.z + 20}
     creative = {ctx.x + 24, 64, ctx.z + 20}
 
@@ -166,7 +166,7 @@ defmodule Valimc.NamedContainerRegionTest do
   test "a named container keeps its name through placement, its menu title, a restart and breaking",
        ctx do
     name = {:string, "Ore Store"}
-    {:ok, furnace} = Valimc.Blocks.CookingBlocks.placement(:furnace, 0.0)
+    furnace = Valimc.Blocks.CookingBlocks.default_state(:furnace)
 
     cases = [
       {"chest", Registry.default_state("chest"), :chest},
@@ -349,7 +349,7 @@ defmodule Valimc.NamedContainerRegionTest do
 
   test "every locked container opens for its key alone, and a box keeps its lock (VMC-051f2)",
        ctx do
-    {:ok, furnace} = Valimc.Blocks.CookingBlocks.placement(:furnace, 0.0)
+    furnace = Valimc.Blocks.CookingBlocks.default_state(:furnace)
 
     cases = [
       {"chest", :chest},

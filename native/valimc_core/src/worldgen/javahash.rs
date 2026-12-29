@@ -49,10 +49,8 @@ struct Node {
 #[derive(Clone, Debug)]
 pub struct JavaHashSet {
     nodes: Vec<Node>,
-    free: Vec<u32>,
     heads: Vec<u32>,
     trees: Vec<bool>,
-    size: usize,
     /// Set when Java's order would depend on identity hash codes.
     pub unordered: bool,
     /// How often a bin became a tree (for the parity checks' coverage).
@@ -71,21 +69,19 @@ impl JavaHashSet {
     pub fn new() -> JavaHashSet {
         JavaHashSet {
             nodes: Vec::new(),
-            free: Vec::new(),
             heads: vec![NONE; 16],
             trees: vec![false; 16],
-            size: 0,
             unordered: false,
             treeified: 0,
         }
     }
 
     pub fn len(&self) -> usize {
-        self.size
+        self.nodes.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.size == 0
+        self.nodes.is_empty()
     }
 
     fn bin(&self, hash: i32) -> usize {
@@ -100,19 +96,12 @@ impl JavaHashSet {
         &mut self.nodes[i as usize]
     }
 
-    fn find(&self, pos: [i32; 3]) -> Option<u32> {
+    pub fn contains(&self, pos: [i32; 3]) -> bool {
         let mut e = self.heads[self.bin(spread(block_pos_hash(pos)))];
-        while e != NONE {
-            if self.n(e).pos == pos {
-                return Some(e);
-            }
+        while e != NONE && self.n(e).pos != pos {
             e = self.n(e).next;
         }
-        None
-    }
-
-    pub fn contains(&self, pos: [i32; 3]) -> bool {
-        self.find(pos).is_some()
+        e != NONE
     }
 
     fn alloc(&mut self, pos: [i32; 3], hash: i32) -> u32 {
@@ -126,16 +115,8 @@ impl JavaHashSet {
             right: NONE,
             red: false,
         };
-        match self.free.pop() {
-            Some(i) => {
-                self.nodes[i as usize] = node;
-                i
-            }
-            None => {
-                self.nodes.push(node);
-                (self.nodes.len() - 1) as u32
-            }
-        }
+        self.nodes.push(node);
+        (self.nodes.len() - 1) as u32
     }
 
     /// `add`; whether the set changed.
@@ -171,8 +152,7 @@ impl JavaHashSet {
                 }
             }
         }
-        self.size += 1;
-        if self.size > self.heads.len() * 3 / 4 {
+        if self.nodes.len() > self.heads.len() * 3 / 4 {
             self.resize();
         }
         true
@@ -407,263 +387,6 @@ impl JavaHashSet {
         }
     }
 
-    fn balance_deletion(&mut self, mut root: u32, mut x: u32) -> u32 {
-        loop {
-            if x == NONE || x == root {
-                return root;
-            }
-            let mut xp = self.n(x).parent;
-            if xp == NONE {
-                self.m(x).red = false;
-                return x;
-            }
-            if self.n(x).red {
-                self.m(x).red = false;
-                return root;
-            }
-            let xpl = self.n(xp).left;
-            if xpl == x {
-                let mut xpr = self.n(xp).right;
-                if self.red(xpr) {
-                    self.m(xpr).red = false;
-                    self.m(xp).red = true;
-                    root = self.rotate_left(root, xp);
-                    xp = self.n(x).parent;
-                    xpr = if xp == NONE { NONE } else { self.n(xp).right };
-                }
-                if xpr == NONE {
-                    x = xp;
-                } else {
-                    let (sl, sr) = (self.n(xpr).left, self.n(xpr).right);
-                    if !self.red(sr) && !self.red(sl) {
-                        self.m(xpr).red = true;
-                        x = xp;
-                    } else {
-                        if !self.red(sr) {
-                            if sl != NONE {
-                                self.m(sl).red = false;
-                            }
-                            self.m(xpr).red = true;
-                            root = self.rotate_right(root, xpr);
-                            xp = self.n(x).parent;
-                            xpr = if xp == NONE { NONE } else { self.n(xp).right };
-                        }
-                        if xpr != NONE {
-                            let red = xp != NONE && self.n(xp).red;
-                            self.m(xpr).red = red;
-                            let sr = self.n(xpr).right;
-                            if sr != NONE {
-                                self.m(sr).red = false;
-                            }
-                        }
-                        if xp != NONE {
-                            self.m(xp).red = false;
-                            root = self.rotate_left(root, xp);
-                        }
-                        x = root;
-                    }
-                }
-            } else {
-                let mut xpl = xpl;
-                if self.red(xpl) {
-                    self.m(xpl).red = false;
-                    self.m(xp).red = true;
-                    root = self.rotate_right(root, xp);
-                    xp = self.n(x).parent;
-                    xpl = if xp == NONE { NONE } else { self.n(xp).left };
-                }
-                if xpl == NONE {
-                    x = xp;
-                } else {
-                    let (sl, sr) = (self.n(xpl).left, self.n(xpl).right);
-                    if !self.red(sl) && !self.red(sr) {
-                        self.m(xpl).red = true;
-                        x = xp;
-                    } else {
-                        if !self.red(sl) {
-                            if sr != NONE {
-                                self.m(sr).red = false;
-                            }
-                            self.m(xpl).red = true;
-                            root = self.rotate_left(root, xpl);
-                            xp = self.n(x).parent;
-                            xpl = if xp == NONE { NONE } else { self.n(xp).left };
-                        }
-                        if xpl != NONE {
-                            let red = xp != NONE && self.n(xp).red;
-                            self.m(xpl).red = red;
-                            let sl = self.n(xpl).left;
-                            if sl != NONE {
-                                self.m(sl).red = false;
-                            }
-                        }
-                        if xp != NONE {
-                            self.m(xp).red = false;
-                            root = self.rotate_right(root, xp);
-                        }
-                        x = root;
-                    }
-                }
-            }
-        }
-    }
-
-    /// `TreeNode.removeTreeNode`; `movable` as `HashSet.remove` passes it,
-    /// not an iterator's removal.
-    fn remove_tree_node(&mut self, index: usize, p: u32, movable: bool) {
-        let old_first = self.heads[index];
-        let (succ, pred) = (self.n(p).next, self.n(p).prev);
-        if pred == NONE {
-            self.heads[index] = succ;
-        } else {
-            self.m(pred).next = succ;
-        }
-        if succ != NONE {
-            self.m(succ).prev = pred;
-        }
-        let first = self.heads[index];
-        if first == NONE {
-            self.trees[index] = false;
-            return;
-        }
-        let mut root = self.root_of(old_first);
-        if movable {
-            let rl = self.n(root).left;
-            if self.n(root).right == NONE || rl == NONE || self.n(rl).left == NONE {
-                // Too small: back to a list, in list order.
-                self.trees[index] = false;
-                return;
-            }
-        }
-        let (pl, pr) = (self.n(p).left, self.n(p).right);
-        let replacement = if pl != NONE && pr != NONE {
-            let mut s = pr;
-            while self.n(s).left != NONE {
-                s = self.n(s).left;
-            }
-            let c = self.n(s).red;
-            let pred_red = self.n(p).red;
-            self.m(s).red = pred_red;
-            self.m(p).red = c;
-            let sr = self.n(s).right;
-            let pp = self.n(p).parent;
-            if s == pr {
-                self.m(p).parent = s;
-                self.m(s).right = p;
-            } else {
-                let sp = self.n(s).parent;
-                self.m(p).parent = sp;
-                if sp != NONE {
-                    if s == self.n(sp).left {
-                        self.m(sp).left = p;
-                    } else {
-                        self.m(sp).right = p;
-                    }
-                }
-                self.m(s).right = pr;
-                if pr != NONE {
-                    self.m(pr).parent = s;
-                }
-            }
-            self.m(p).left = NONE;
-            self.m(p).right = sr;
-            if sr != NONE {
-                self.m(sr).parent = p;
-            }
-            self.m(s).left = pl;
-            if pl != NONE {
-                self.m(pl).parent = s;
-            }
-            self.m(s).parent = pp;
-            if pp == NONE {
-                root = s;
-            } else if p == self.n(pp).left {
-                self.m(pp).left = s;
-            } else {
-                self.m(pp).right = s;
-            }
-            if sr != NONE { sr } else { p }
-        } else if pl != NONE {
-            pl
-        } else if pr != NONE {
-            pr
-        } else {
-            p
-        };
-        if replacement != p {
-            let pp = self.n(p).parent;
-            self.m(replacement).parent = pp;
-            if pp == NONE {
-                root = replacement;
-                self.m(replacement).red = false;
-            } else if p == self.n(pp).left {
-                self.m(pp).left = replacement;
-            } else {
-                self.m(pp).right = replacement;
-            }
-            self.m(p).left = NONE;
-            self.m(p).right = NONE;
-            self.m(p).parent = NONE;
-        }
-        let r = if self.n(p).red {
-            root
-        } else {
-            self.balance_deletion(root, replacement)
-        };
-        if replacement == p {
-            let pp = self.n(p).parent;
-            self.m(p).parent = NONE;
-            if pp != NONE {
-                if p == self.n(pp).left {
-                    self.m(pp).left = NONE;
-                } else if p == self.n(pp).right {
-                    self.m(pp).right = NONE;
-                }
-            }
-        }
-        if movable {
-            self.move_root_to_front(index, r);
-        }
-    }
-
-    fn remove_node(&mut self, x: u32, movable: bool) {
-        let index = self.bin(self.n(x).hash);
-        if self.trees[index] {
-            self.remove_tree_node(index, x, movable);
-        } else {
-            let (prev, next) = (self.n(x).prev, self.n(x).next);
-            if prev == NONE {
-                self.heads[index] = next;
-            } else {
-                self.m(prev).next = next;
-            }
-            if next != NONE {
-                self.m(next).prev = prev;
-            }
-        }
-        self.free.push(x);
-        self.size -= 1;
-    }
-
-    /// `remove`; whether the set changed.
-    pub fn remove(&mut self, pos: [i32; 3]) -> bool {
-        match self.find(pos) {
-            Some(x) => {
-                self.remove_node(x, true);
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// The first element in iteration order, removed through the iterator.
-    pub fn poll_first(&mut self) -> Option<[i32; 3]> {
-        let x = *self.heads.iter().find(|&&h| h != NONE)?;
-        let pos = self.n(x).pos;
-        self.remove_node(x, false);
-        Some(pos)
-    }
-
     /// `HashMap.resize`: twice the bins, each bin split in list order.
     fn resize(&mut self) {
         let old = self.heads.len();
@@ -708,11 +431,6 @@ impl JavaHashSet {
         }
     }
 
-    /// The first element in iteration order.
-    pub fn first(&self) -> Option<[i32; 3]> {
-        self.iter().next()
-    }
-
     /// The elements in Java's iteration order.
     pub fn iter(&self) -> impl Iterator<Item = [i32; 3]> + '_ {
         self.heads.iter().flat_map(move |&head| {
@@ -746,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_every_element_through_trees_and_removals() {
+    fn keeps_every_element_through_trees() {
         let mut set = JavaHashSet::new();
         let mut want = std::collections::HashSet::new();
         let mut state = 7u64;
@@ -767,15 +485,7 @@ mod tests {
                     [31 * k, 100 - k, 5]
                 }
             };
-            if next() % 3 == 0 {
-                assert_eq!(set.remove(pos), want.remove(&pos));
-            } else if next() % 5 == 0 {
-                if let Some(p) = set.poll_first() {
-                    assert!(want.remove(&p));
-                }
-            } else {
-                assert_eq!(set.insert(pos), want.insert(pos));
-            }
+            assert_eq!(set.insert(pos), want.insert(pos));
             assert_eq!(set.len(), want.len());
         }
         let got: std::collections::HashSet<_> = set.iter().collect();

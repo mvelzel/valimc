@@ -4,9 +4,7 @@ defmodule Valimc.Entity.ItemDrop do
   random draws (`launch/4`), and a block's popped loot (`pop/2`). No item
   ownership.
   """
-  alias Valimc.Data.Float32
-  import Bitwise
-  @sin_scale 10_430.378350470453
+  alias Valimc.Data.{Float32, Mth}
   @max_random 0.9999999403953552
 
   def launch(%{x: x, y: y, z: z, yaw: yaw, pitch: pitch}, eye, kind, [r0, r1, r2, r3])
@@ -37,17 +35,17 @@ defmodule Valimc.Entity.ItemDrop do
     radius = Float32.round(radius * Float32.round(0.5))
     angle = Float32.round(angle * Float32.round(6.2831855))
 
-    {Float32.round(-sine(angle) * radius), Float32.round(0.2),
-     Float32.round(cosine(angle) * radius)}
+    {Float32.round(-Mth.sin(angle) * radius), Float32.round(0.2),
+     Float32.round(Mth.cos(angle) * radius)}
   end
 
   defp velocity(:directed, yaw, pitch, [angle, radius, up, down]) do
     yaw = Float32.round(Float32.round(yaw) * Float32.round(0.017453292))
     pitch = Float32.round(Float32.round(pitch) * Float32.round(0.017453292))
-    sin_yaw = sine(yaw)
-    cos_yaw = cosine(yaw)
-    sin_pitch = sine(pitch)
-    cos_pitch = cosine(pitch)
+    sin_yaw = Mth.sin(yaw)
+    cos_yaw = Mth.cos(yaw)
+    sin_pitch = Mth.sin(pitch)
+    cos_pitch = Mth.cos(pitch)
     angle = Float32.round(angle * Float32.round(6.2831855))
     radius = Float32.round(Float32.round(0.02) * radius)
     x = Float32.round(Float32.round(-sin_yaw * cos_pitch) * Float32.round(0.3))
@@ -56,10 +54,6 @@ defmodule Valimc.Entity.ItemDrop do
     y = Float32.round(y + Float32.round(Float32.round(up - down) * Float32.round(0.1)))
     {x + :math.cos(angle) * radius, y, z + :math.sin(angle) * radius}
   end
-
-  defp sine(angle), do: trig(trunc(angle * @sin_scale))
-  defp cosine(angle), do: trig(trunc(angle * @sin_scale + 16_384.0))
-  defp trig(index), do: Float32.round(:math.sin((index &&& 65_535) / @sin_scale))
 
   @doc """
   The record of `stack` popped from cell `{x, y, z}` like vanilla

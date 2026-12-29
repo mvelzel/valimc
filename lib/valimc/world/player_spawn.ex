@@ -13,7 +13,7 @@ defmodule Valimc.World.PlayerSpawn do
   first safe column (`SpawnSearch.respawn_y/1`) where a standing player's box
   meets no block and no fluid. Without one, the player stands on the first
   free space at or below the suggestion (`fixupSpawnHeight`). In adventure
-  mode only that last step runs.
+  mode only that last step runs, and a spectator starts at the suggestion.
 
   Columns are read from the regions' published snapshots in the calling
   process (`Valimc.World.View`); chunks that are not loaded or generated yet
@@ -60,6 +60,8 @@ defmodule Valimc.World.PlayerSpawn do
   end
 
   @doc "The search around `suggestion` for a player in `mode`."
+  def search(suggestion, :spectator, _deadline), do: suggestion
+
   def search({sx, _, sz} = suggestion, mode, deadline) do
     if mode == :adventure do
       fixup(suggestion, deadline)

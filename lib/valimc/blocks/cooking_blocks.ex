@@ -1,20 +1,17 @@
 defmodule Valimc.Blocks.CookingBlocks do
-  @moduledoc "The furnaces' kinds, light states that keep their facing, and placement by yaw."
-  alias Valimc.Blocks.ChestPlacement
+  @moduledoc "The furnaces' kinds and the light states that keep their facing."
   alias Valimc.Data.Blocks
 
-  @headings %{2 => "north", 3 => "south", 4 => "west", 5 => "east"}
   @kinds [:furnace, :smoker, :blast_furnace]
   @cells for kind <- @kinds,
-             {heading, facing} <- @headings,
+             facing <- ~w(north south west east),
              do:
-               {kind, heading,
+               {kind,
                 Map.new([true, false], fn lit ->
                   {lit, Blocks.state("#{kind}", %{"facing" => facing, "lit" => "#{lit}"})}
                 end)}
-  @states for {kind, _, pair} <- @cells, {_, state} <- pair, into: %{}, do: {state, kind}
-  @lit for {_, _, pair} <- @cells, {_, state} <- pair, into: %{}, do: {state, pair}
-  @placements Map.new(@cells, fn {kind, heading, pair} -> {{kind, heading}, pair[false]} end)
+  @states for {kind, pair} <- @cells, {_, state} <- pair, into: %{}, do: {state, kind}
+  @lit for {_, pair} <- @cells, {_, state} <- pair, into: %{}, do: {state, pair}
 
   @doc "Every state of a furnace, with its kind."
   def states, do: @states
@@ -30,12 +27,6 @@ defmodule Valimc.Blocks.CookingBlocks do
 
   def lit(_, _), do: {:error, :invalid_cooking_state}
 
-  def placement(kind, yaw) when kind in @kinds do
-    case ChestPlacement.horizontal(yaw) do
-      {:ok, heading} -> {:ok, Map.fetch!(@placements, {kind, heading})}
-      _ -> {:error, :invalid_cooking_yaw}
-    end
-  end
-
-  def placement(_, _), do: {:error, :invalid_cooking_kind}
+  @doc "A furnace of `kind` as it is placed without a player."
+  def default_state(kind) when kind in @kinds, do: Blocks.default_state("#{kind}")
 end

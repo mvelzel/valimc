@@ -301,16 +301,11 @@ impl<'g, 'r> Stores<'g, 'r> {
         sections: &[((i32, i32), &'r Section)],
         locks: &'g [Lock<'r>],
         flags: &'g BlockFlags,
-            plains: u16,
+        plains: u16,
     ) -> Self {
         let regions = sections.iter().map(|(_, s)| &*s.region).collect();
         let chunks = sections.iter().map(|(k, s)| (*k, s.absent));
-        Stores::over(
-            chunks,
-            Blocks::Lazy(regions, locks),
-            flags,
-            plains,
-        )
+        Stores::over(chunks, Blocks::Lazy(regions, locks), flags, plains)
     }
 
     /// `blocks`, the stores of sections with `chunks`, each its key and the
@@ -319,7 +314,7 @@ impl<'g, 'r> Stores<'g, 'r> {
         chunks: impl Iterator<Item = ((i32, i32), u64)> + Clone,
         blocks: Blocks<'g, 'r>,
         flags: &'g BlockFlags,
-            plains: u16,
+        plains: u16,
     ) -> Self {
         Stores {
             index: chunks
@@ -714,12 +709,7 @@ fn resident<T>(
         }
     }
     let locks: Vec<Lock> = sections.iter().map(|_| OnceCell::new()).collect();
-    let level = Stores::of(
-        &sections,
-        &locks,
-        flags,
-        facts.plains,
-    );
+    let level = Stores::of(&sections, &locks, flags, facts.plains);
     let players: Vec<Player> = players
         .iter()
         .map(|&(x, y, z, spectator, creative)| Player {

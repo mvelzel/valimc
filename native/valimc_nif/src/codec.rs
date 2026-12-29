@@ -245,7 +245,8 @@ fn upscale_biomes<'a>(
     around: Vec<Binary<'a>>,
 ) -> Result<Vec<PalettedSpec<'a>>, Atom> {
     let size = sections as usize * 128;
-    let right = |(i, quarts): (usize, &Binary)| quarts.len() == size || (i != 4 && quarts.is_empty());
+    let right =
+        |(i, quarts): (usize, &Binary)| quarts.len() == size || (i != 4 && quarts.is_empty());
     if around.len() != 9 || !around.iter().enumerate().all(right) {
         return Err(atoms::invalid_biomes());
     }

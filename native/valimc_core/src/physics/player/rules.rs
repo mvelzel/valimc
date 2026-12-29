@@ -13,12 +13,11 @@ pub fn f32r(v: f64) -> f64 {
     v as f32 as f64
 }
 
-pub(crate) use java::MTH_SCALE as SIN_SCALE;
 pub const EPSILON: f64 = 9.999999747378752e-6;
 
-/// `Mth.sin` of a table index.
-pub(crate) fn trig(index: i64) -> f64 {
-    java::mth_sine(index) as f64
+/// `Mth.sin` and `Mth.cos` of an angle in radians.
+pub(crate) fn sin_cos(angle: f64) -> (f64, f64) {
+    (java::mth_sin(angle) as f64, java::mth_cos(angle) as f64)
 }
 
 pub(crate) fn angle(degrees: f64) -> f64 {
@@ -62,9 +61,7 @@ pub fn jump(
     Ok(if power <= EPSILON {
         v
     } else if sprint {
-        let a = angle(yaw);
-        let sin = trig((a * SIN_SCALE) as i64);
-        let cos = trig((a * SIN_SCALE + 16_384.0) as i64);
+        let (sin, cos) = sin_cos(angle(yaw));
         [x + -sin * 0.2, y.max(power) + 0.0, z + cos * 0.2]
     } else {
         [x, y.max(power), z]
@@ -393,20 +390,13 @@ pub fn look_y(pitch: f64) -> Result<f64, Fault> {
     if pitch.abs() > 1_000_000.0 {
         return Err(Fault::Limit("invalid_swim_pitch"));
     }
-    let a = angle(pitch);
-    Ok(-trig((a * SIN_SCALE) as i64))
+    Ok(-sin_cos(angle(pitch)).0)
 }
 
 /// `Entity.calculateViewVector`: where a head at `pitch` and `yaw` looks.
 pub fn view_vector(pitch: f64, yaw: f64) -> [f64; 3] {
-    let turn = |a: f64| {
-        (
-            trig((a * SIN_SCALE) as i64),
-            trig((a * SIN_SCALE + 16_384.0) as i64),
-        )
-    };
-    let (pitch_sin, pitch_cos) = turn(angle(pitch));
-    let (yaw_sin, yaw_cos) = turn(angle(-yaw));
+    let (pitch_sin, pitch_cos) = sin_cos(angle(pitch));
+    let (yaw_sin, yaw_cos) = sin_cos(angle(-yaw));
     [
         f32r(yaw_sin * pitch_cos),
         -pitch_sin,
@@ -441,7 +431,7 @@ pub fn glide(v: [f64; 3], pitch: f64, yaw: f64, gravity: f64) -> [f64; 3] {
         ];
     }
     if lean < 0.0 && ahead > 0.0 {
-        let c = speed * -trig((lean * SIN_SCALE) as i64) * 0.04;
+        let c = speed * -sin_cos(lean).0 * 0.04;
         m = [
             m[0] + -look[0] * c / ahead,
             m[1] + c * 3.2,

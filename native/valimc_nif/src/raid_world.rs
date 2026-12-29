@@ -285,12 +285,7 @@ fn tick(
     let resident: Vec<((i32, i32), &sw::Section)> =
         inner.spawn.sections.iter().map(|(&k, s)| (k, s)).collect();
     let locks: Vec<Lock> = resident.iter().map(|_| OnceCell::new()).collect();
-    let stores = Stores::of(
-        &resident,
-        &locks,
-        flags,
-        facts.plains,
-    );
+    let stores = Stores::of(&resident, &locks, flags, facts.plains);
     // Read from their brains now, not from their last turns, so a section
     // just loaded counts its villagers' claims before they first tick (as
     // vanilla's saved `PoiManager` tickets do).

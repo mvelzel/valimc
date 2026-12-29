@@ -10,12 +10,21 @@ defmodule Valimc.Data.Mth do
   @radians 10_430.378350470453
 
   @doc "`Mth.sin` of `value` radians."
-  def sin(value), do: table(trunc(value * @radians))
+  def sin(value) when value >= 0, do: table(trunc(value * @radians + 0.5))
+  def sin(value), do: -table(trunc(-value * @radians + 0.5))
 
   @doc "`Mth.cos` of `value` radians."
-  def cos(value), do: table(trunc(value * @radians + 16_384.0))
+  def cos(value), do: table(trunc(abs(value) * @radians + 16_384.0 + 0.5))
 
-  defp table(index), do: Float32.round(:math.sin(band(index, 65_535) / @radians))
+  # The nearest entry's sine; those of the quarters are exact.
+  defp table(index) do
+    case band(index, 65_535) do
+      16_384 -> 1.0
+      32_768 -> 0.0
+      49_152 -> -1.0
+      index -> Float32.round(:math.sin(index / @radians))
+    end
+  end
 
   @asin Valimc.Data.AiFacts.atan2_table(:asin)
   @cos Valimc.Data.AiFacts.atan2_table(:cos)

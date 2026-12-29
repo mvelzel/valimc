@@ -38,6 +38,8 @@ defmodule Valimc.Protocol.Particles do
   defp option(kind, form) when kind in ~w(entity_effect tinted_leaves flash),
     do: <<form["color"]::32>>
 
+  defp option("bubble_column_up", form), do: <<form["pop_chance"] || 0.0::float-32>>
+  defp option("current_down", form), do: <<form["radius"]::float-32>>
   defp option("sculk_charge", form), do: <<form["roll"]::float-32>>
   defp option("shriek", form), do: Wire.varint(form["delay"])
   defp option(kind, form) when kind in ~w(geyser geyser_plume), do: <<form["water_blocks"]::32>>

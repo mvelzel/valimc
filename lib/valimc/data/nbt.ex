@@ -322,13 +322,11 @@ defmodule Valimc.Data.NBT do
 
   @doc """
   A numeric tag's `byteValue`, `shortValue`, `intValue` or `longValue`
-  (`bits`), nil for another tag: fractions are floored, or cut in a float's
-  long, and what does not fit wraps or, from a fraction, stops at the ends.
+  (`bits`), nil for another tag: a fraction is floored and stops at the ends,
+  a whole number that does not fit wraps.
   """
-  def to_integer({:float, <<value::float-32>>}, 64), do: clamp(trunc(value), 64)
-  def to_integer({:double, <<value::float-64>>}, 64), do: clamp(floor(value), 64)
-  def to_integer({:float, <<value::float-32>>}, bits), do: wrap(clamp(floor(value), 32), bits)
-  def to_integer({:double, <<value::float-64>>}, bits), do: wrap(clamp(floor(value), 32), bits)
+  def to_integer({:float, <<value::float-32>>}, bits), do: clamp(floor(value), bits)
+  def to_integer({:double, <<value::float-64>>}, bits), do: clamp(floor(value), bits)
 
   # An infinity or no number at all.
   def to_integer({:float, <<sign::1, _::8, mantissa::23>>}, bits),
@@ -345,9 +343,8 @@ defmodule Valimc.Data.NBT do
   defp special(_sign, mantissa, _bits) when mantissa != 0, do: 0
 
   defp special(sign, _mantissa, bits) do
-    size = max(bits, 32)
-    limit = Integer.pow(2, size - 1)
-    wrap(if(sign == 1, do: -limit, else: limit - 1), bits)
+    limit = Integer.pow(2, bits - 1)
+    if sign == 1, do: -limit, else: limit - 1
   end
 
   defp clamp(value, bits) do

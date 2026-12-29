@@ -77,9 +77,16 @@ check = fn mode, path ->
           "#{where}: fluid updates differ: #{length(ours)} vs vanilla's #{length(row["fluid_updates"])}"
         )
 
-    unless Enum.flat_map(runs, fn {biome, n} -> [elem(biomes, biome), n] end) ==
-             Map.get(row, "biomes", []),
-           do: raise("#{where}: the blocks' biomes differ")
+    # The biomes go up to the dimension's top, vanilla's here to the noise's.
+    vanilla = row |> Map.get("biomes", []) |> Enum.chunk_every(2)
+
+    {ours, _} =
+      Enum.flat_map_reduce(runs, vanilla |> Enum.map(&List.last/1) |> Enum.sum(), fn
+        _, 0 -> {[], 0}
+        {biome, n}, left -> {[[elem(biomes, biome), min(n, left)]], left - min(n, left)}
+      end)
+
+    unless ours == vanilla, do: raise("#{where}: the blocks' biomes differ")
   end
 
   blocks =

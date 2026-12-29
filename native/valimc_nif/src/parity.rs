@@ -361,7 +361,7 @@ fn worldgen_decorate_structures<'a>(
             area.held()
                 .map(|chunk| decorated_chunk(env, chunk))
                 .collect(),
-            starts.iter().map(|s| s.save(&registry).snbt()).collect(),
+            starts.iter().map(|s| s.save().snbt()).collect(),
         ))
     })())
 }
@@ -607,7 +607,7 @@ fn worldgen_structure_starts(
                     x,
                     z,
                     registry.structures[start.structure].id.clone(),
-                    start.save(registry).snbt(),
+                    start.save().snbt(),
                 ));
             }
         }

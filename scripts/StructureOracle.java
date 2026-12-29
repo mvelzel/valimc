@@ -353,10 +353,28 @@ public class StructureOracle {
           new StructurePieceSerializationContext(registries, templates), ids, level);
     }
 
+    /** `createStructures` on this thread: vanilla's hands the sets with a start in the chunk to a worker's. */
     ProtoChunk createStructures(int x, int z) {
       var chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.EMPTY, heights, factory, null);
-      generator.createStructures(registries, state, manager, chunk, templates, level);
+      var sets = state.possibleStructureSets().stream().filter(set -> set.value().placement().isStructureChunk(state, x, z)).toList();
+      if (sets.isEmpty()) return chunk;
+      try {
+        CREATE_FOR_SETS.invoke(generator, sets, registries, state, manager, chunk, templates, level);
+      } catch (ReflectiveOperationException e) {
+        throw new IllegalStateException(e);
+      }
       return chunk;
+    }
+
+    private static final java.lang.reflect.Method CREATE_FOR_SETS = createForSets();
+
+    private static java.lang.reflect.Method createForSets() {
+      for (var method : net.minecraft.world.level.chunk.ChunkGenerator.class.getDeclaredMethods()) {
+        if (!method.getName().equals("createStructuresForSets")) continue;
+        method.setAccessible(true);
+        return method;
+      }
+      throw new IllegalStateException("no createStructuresForSets");
     }
   }
 

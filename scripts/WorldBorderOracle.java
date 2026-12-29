@@ -269,7 +269,7 @@ public class WorldBorderOracle {
           var messages = new ArrayList<JsonObject>();
           var source = new Capture(level, messages);
           try {
-            row.addProperty("result", CommandTreeOracle.execute(dispatcher, input, source));
+            row.addProperty("result", CommandTreeOracle.execute(dispatcher, RegistryAccess.EMPTY, input, source));
           } catch (CommandSyntaxException e) {
             // Execution failures only: every input parses.
             if (e.getCursor() >= 0) throw new AssertionError("parse failure: " + input);

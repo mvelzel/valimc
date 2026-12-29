@@ -60,7 +60,7 @@ defmodule Valimc.World.ContainerClicks do
   defp menu(%{brewing: true}), do: {:ok, Menu.brewing()}
 
   defp menu(%{kind: kind}) do
-    with {:ok, block} <- CookingBlocks.placement(kind, 0.0), do: {:ok, Menu.cooking(block)}
+    {:ok, Menu.cooking(CookingBlocks.default_state(kind))}
   end
 
   @doc """
@@ -103,7 +103,7 @@ defmodule Valimc.World.ContainerClicks do
          recipe when recipe != nil <- Recipes.get(click.recipe),
          {placed, slots, inventory, drops} when drops == [] or click.drops <-
            RecipePlacement.plan(:cooking, before, inventory, recipe, click.all, click.creative),
-         {:ok, block} <- CookingBlocks.placement(entry.kind, 0.0),
+         block = CookingBlocks.default_state(entry.kind),
          {:ok, cleared} <- Cooking.edit_slots(cooking, {nil, elem(before, 1), nil}, block),
          {:ok, edited} <- Cooking.edit_slots(cleared, slots, block),
          {:ok, containers, _} <-
@@ -143,7 +143,7 @@ defmodule Valimc.World.ContainerClicks do
             award(containers, position, entry, slots, inventory, at)
 
           true ->
-            with {:ok, block} <- CookingBlocks.placement(entry.kind, 0.0),
+            with block = CookingBlocks.default_state(entry.kind),
                  {:ok, edited} <- Cooking.edit_slots(entry.cooking, slots, block),
                  {:ok, next, _} <-
                    Containers.replace_cooking(
@@ -208,7 +208,7 @@ defmodule Valimc.World.ContainerClicks do
       end)
 
     with {:ok, award} <- CookingAwards.plan(entry.recipes, draws),
-         {:ok, block} <- CookingBlocks.placement(entry.kind, 0.0),
+         block = CookingBlocks.default_state(entry.kind),
          {:ok, edited} <- Cooking.edit_slots(entry.cooking, slots, block),
          {:ok, next, _} <-
            Containers.replace_cooking(containers, position, entry.revision, edited, %{}) do

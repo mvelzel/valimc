@@ -14,7 +14,7 @@ defmodule Valimc.CookingRuntimeTest do
     {:ok, containers, _} =
       Containers.replace_cooking(containers, @pos, entry.revision, cooking, %{})
 
-    {:ok, block} = CookingBlocks.placement(kind, 0.0)
+    block = CookingBlocks.default_state(kind)
     {containers, %{@pos => block}}
   end
 
