@@ -12,10 +12,10 @@ defmodule Valimc.World.Section.Enchanted do
   """
   import Valimc.World.Section
   alias Valimc.Data.{EffectTypes, Float32}
-  alias Valimc.Entity.{Body, Creation, EntityData, Store, Tags}
+  alias Valimc.Entity.{Body, Creation, EntityData, Hanging, Store, Tags}
   alias Valimc.Living.{Enchant, Spear}
   alias Valimc.Protocol.{CombatPackets, DamageTypes}
-  alias Valimc.World.{Clock, Explosion, GameEvents, Lightning, View}
+  alias Valimc.World.{Clock, Explosion, GameEvents, GameRules, Lightning, View}
   alias Valimc.World.Scoreboard.Feed
   alias Valimc.World.Section.{Rules, Shots}
 
@@ -184,22 +184,10 @@ defmodule Valimc.World.Section.Enchanted do
     state |> drop_deaths() |> Shots.explode(explosion)
   end
 
-  def act(state, who, at, {:place, %{placer: placer, event: event} = spec}, _by) do
-    cells = Enchant.cells(spec, at)
-
-    input = %{
-      actions: for(cell <- cells, do: {:enchant, cell, placer}),
-      redstone: Rules.redstone_context(state, [], Rules.contact_entities(state))
-    }
-
-    {state, outcome} = Rules.rule_run(state, input)
-
-    if event && outcome do
-      for {cell, 1} <- Enum.zip(cells, outcome.results),
-          do: GameEvents.emit_at(event(event), cell, fn -> GameEvents.attacker(who) end)
-    end
-
-    state
+  def act(state, who, at, {:place, %{disk: disk} = spec}, _by) do
+    # A mob's disk (`ReplaceDisk`) is griefing.
+    griefs = disk != nil and Hanging.griefing?(who, %{mob_griefing: GameRules.get(:mob_griefing)})
+    if griefs, do: state, else: place(state, who, spec, Enchant.cells(spec, at))
   end
 
   def act(state, who, at, {:function, name}, _by) do
@@ -240,6 +228,22 @@ defmodule Valimc.World.Section.Enchanted do
   end
 
   def act(state, _who, _at, _action, _by), do: state
+
+  defp place(state, who, %{placer: placer, event: event}, cells) do
+    input = %{
+      actions: for(cell <- cells, do: {:enchant, cell, placer}),
+      redstone: Rules.redstone_context(state, [], Rules.contact_entities(state))
+    }
+
+    {state, outcome} = Rules.rule_run(state, input)
+
+    if event && outcome do
+      for {cell, 1} <- Enum.zip(cells, outcome.results),
+          do: GameEvents.emit_at(event(event), cell, fn -> GameEvents.attacker(who) end)
+    end
+
+    state
+  end
 
   # What happens to `who` itself: a player's session does it, `fun` a mob of the group.
   defp affect(state, %{player: true} = who, action, by, _fun), do: on(state, who, action, by)

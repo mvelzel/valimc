@@ -1,6 +1,6 @@
 defmodule Valimc.DataFixTest do
   @moduledoc """
-  Older chunks upgraded as vanilla 26.3 upgrades them (VMC-028d). Vanilla
+  Older chunks upgraded as vanilla upgrades them (VMC-028d). Vanilla
   parity over a whole 26.2 world and a case for each fix is stage
   `world_upgrade`.
   """

@@ -49,7 +49,7 @@ defmodule Valimc.WorldSettingsTest do
     assert {:error, {:settings_format_too_old, _}} = Settings.read(dir)
   end
 
-  test "every 26.3 game rule comes from the generated facts with its type, default and bounds (VMC-006d)" do
+  test "every game rule comes from the generated facts with its type, default and bounds (VMC-006d)" do
     alias Valimc.World.GameRules
     assert length(GameRules.names()) == 58
     # Vanilla's default, which the old hand table had as true.

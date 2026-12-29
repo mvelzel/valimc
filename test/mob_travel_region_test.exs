@@ -113,6 +113,15 @@ defmodule Valimc.MobTravelRegionTest do
     {:ok, body} = Body.new("minecraft:husk")
     body = put_in(body.mob.equipment[:feet], boots)
     body = %{body | on_ground: true}
+
+    # Not where mobs may not grief.
+    on_exit(fn -> Valimc.World.GameRules.set(:mob_griefing, true) end)
+    Valimc.World.GameRules.set(:mob_griefing, false)
+    :ok = Region.drop_items(ctx.owner, [Store.body_record(body, <<2::128>>, {x, 64.0, z})])
+    step(ctx, 1)
+    for cell <- cells, do: assert(Valimc.TestBlocks.get(cell) != ice)
+    Valimc.World.GameRules.set(:mob_griefing, true)
+
     :ok = Region.drop_items(ctx.owner, [Store.body_record(body, <<1::128>>, {x, 64.0, z})])
     step(ctx, 1)
 
