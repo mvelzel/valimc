@@ -2,6 +2,7 @@ defmodule Valimc.AuthProfileTest do
   # Untrusted session-server profiles and query construction; pure.
   use ExUnit.Case, async: true
   alias Valimc.Net.Auth.{HTTP, Profile, SessionService}
+  alias Valimc.Protocol.Encryption
   @id "12345678123456781234567812345678"
   defp json(value), do: value |> :json.encode() |> IO.iodata_to_binary()
 
@@ -37,19 +38,22 @@ defmodule Valimc.AuthProfileTest do
 
   test "session query is fixed-origin and failures never return an offline profile" do
     endpoint = "https://sessionserver.mojang.com/session/minecraft/hasJoined"
-    assert {:ok, url} = SessionService.url("OracleOne", "-123abc", nil, endpoint)
+    {public, private} = :crypto.generate_key(:ecdh, :x25519)
+    shared = :crypto.compute_key(:ecdh, public, private, :x25519)
+    digest = Encryption.derive(shared, <<0::64>>, true, "OracleOne", {public, public}).digest
+    assert {:ok, url} = SessionService.url("OracleOne", digest, nil, endpoint)
     assert URI.parse(url).host == "sessionserver.mojang.com"
 
     assert URI.decode_query(URI.parse(url).query) == %{
              "username" => "OracleOne",
-             "serverId" => "-123abc"
+             "serverId" => digest
            }
 
     for {name, digest} <- [
-          {"bad&name", "abc"},
-          {"OracleOne", "ABC"},
-          {"OracleOne", "a&ip=evil"},
-          {"OracleOne", String.duplicate("a", 41)}
+          {"bad&name", digest},
+          {"OracleOne", String.downcase(digest)},
+          {"OracleOne", "&ip=evil" <> binary_part(digest, 0, 32)},
+          {"OracleOne", digest <> "A"}
         ] do
       assert {:error, :invalid_session_request} = SessionService.url(name, digest, nil, endpoint)
     end

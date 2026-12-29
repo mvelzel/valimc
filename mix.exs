@@ -4,7 +4,7 @@ defmodule Valimc.MixProject do
   def project do
     [
       app: :valimc,
-      version: "0.1.0",
+      version: "0.1.1",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
       compilers: [:valimc_native] ++ Mix.compilers(),

@@ -8,6 +8,7 @@ defmodule Valimc.Net.Messages do
   router (`Valimc.Session.Messages`); in play its link uses `info/2` for the
   connection's part (`Valimc.Net.Link`).
   """
+  require Logger
   alias Valimc.Data.Metrics
   alias Valimc.Net.LoginFlow
   alias Valimc.Protocol.Packets
@@ -81,9 +82,11 @@ defmodule Valimc.Net.Messages do
           Valimc.Net.Connection.consume(state, 64)
 
         {:error, :unverified_session} ->
+          Logger.warning("#{state.login_name} tried to join with an invalid session")
           reject(state, "Failed to verify username")
 
-        _ ->
+        other ->
+          Logger.error("Could not verify #{state.login_name}: #{inspect(other)}")
           reject(state, "Authentication servers unavailable; please retry")
       end
     end)

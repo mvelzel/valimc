@@ -1,5 +1,9 @@
 defmodule Valimc.ControlledSessionService do
   def lookup(name, digest, nil, deadline) do
+    # What the login made has to be what the real service may be asked for.
+    endpoint = "https://sessionserver.mojang.com/session/minecraft/hasJoined"
+    {:ok, _} = Valimc.Net.Auth.SessionService.url(name, digest, nil, endpoint)
+
     send(
       Application.fetch_env!(:valimc, :auth_test_owner),
       {:verify_session, self(), name, digest, deadline}

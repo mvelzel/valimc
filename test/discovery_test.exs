@@ -114,12 +114,18 @@ defmodule Valimc.DiscoveryTest do
       refute DiscoveryDocument.valid_endpoint?(uri)
     end
 
-    assert {:ok, url} = SessionService.url("OracleOne", "-abc", nil, @url <> "?feature=current")
+    assert {:ok, url} =
+             SessionService.url(
+               "OracleOne",
+               String.duplicate("4V", 20),
+               nil,
+               @url <> "?feature=current"
+             )
 
     assert URI.decode_query(URI.parse(url).query) == %{
              "feature" => "current",
              "username" => "OracleOne",
-             "serverId" => "-abc"
+             "serverId" => String.duplicate("4V", 20)
            }
   end
 

@@ -2,10 +2,13 @@ defmodule Valimc.Net.Auth.SessionService do
   @moduledoc "Mojang session verification foundation; invoke only in bounded cold workers."
   alias Valimc.Net.Auth.{HTTP, Profile, Discovery, DiscoveryDocument}
 
-  @doc "What to ask of `endpoint`; with `address` it also has to be where `name` signed in from."
+  @doc """
+  What to ask of `endpoint`; with `address` it also has to be where `name` signed in from.
+  `digest` is that of `Valimc.Protocol.Encryption.Keys`: 25 bytes in base 32 with 0-9 and A-V.
+  """
   def url(name, digest, address, endpoint) do
     if Profile.valid_name?(name) and is_binary(digest) and
-         Regex.match?(~r/\A-?[0-9a-f]{1,40}\z/, digest) and
+         Regex.match?(~r/\A[0-9A-V]{40}\z/, digest) and
          DiscoveryDocument.valid_endpoint?(endpoint) do
       uri = URI.parse(endpoint)
       query = %{"username" => name, "serverId" => digest}
