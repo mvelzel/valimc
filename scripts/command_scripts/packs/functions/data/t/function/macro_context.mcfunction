@@ -1,1 +1,1 @@
-$compute default integer {type:"enchantment_level",amount:$(v)}
+$compute default float {type:"enchantment_level",amount:$(v)}

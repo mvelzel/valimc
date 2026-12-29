@@ -209,15 +209,14 @@ defmodule Valimc.Commands.Functions.Reader do
       {:ok, command} ->
         command
 
-      {:error, %{message: message} = error} ->
-        # What loot data asks for in vain is looked at once every line is read.
-        reason =
-          if message == Text.translatable("argument.resource.validation_failed"),
-            do: {"validation", [id, "Failed to validate function '#{id}': #{command}"]},
-            else: {"parse", [id, command, message(error)]}
+      {:error, %{problems: []} = error} ->
+        parts = [id, command, message(error)]
+        throw({:refused, Text.translatable("commands.function.error.parse", parts)})
 
-        {key, arguments} = reason
-        throw({:refused, Text.translatable("commands.function.error.#{key}", arguments)})
+      # What its loot data asks for in vain.
+      {:error, %{problems: problems}} ->
+        found = "Failed to validate function '#{id}':  at : [Error] #{Enum.join(problems, "; ")}"
+        throw({:refused, Text.translatable("commands.function.error.validation", [id, found])})
     end
   end
 

@@ -39,7 +39,6 @@ public class HazardGeometryOracle {
     public void makeStuckInBlock(BlockState state,Vec3 multiplier){}
     public boolean isAlive(){return alive;}
     public int getTicksFrozen(){return frozen;}
-    public void onInsideBlock(BlockState state,java.util.function.BooleanSupplier passed){}
     public boolean hurtServer(ServerLevel level,DamageSource source,float amount){
       boolean result=super.hurtServer(level,source,amount);if(deathAt>0&&damage.size()>=deathAt)alive=false;return result;
     }
@@ -54,7 +53,7 @@ public class HazardGeometryOracle {
     var world=(World)u.allocateInstance(World.class);world.server=server;world.sources=new DamageSources(new RegistryAccess.ImmutableRegistryAccess(List.of(registry)).freeze());
     var body=(Body)u.allocateInstance(Body.class);body.world=world;body.damage=new ArrayList<>();body.mainSupportingBlockPos=Optional.empty();
     FireContactOracle.field(Entity.class,"level").set(body,world);FireContactOracle.field(Entity.class,"type").set(body,EntityTypes.PLAYER);
-    FireContactOracle.field(Entity.class,"visitedBlocks").set(body,new LongOpenHashSet());FireContactOracle.field(Player.class,"abilities").set(body,new Abilities());
+    FireContactOracle.field(Entity.class,"fluidInteraction").set(body,new EntityFluidInteraction());FireContactOracle.field(Entity.class,"visitedBlocks").set(body,new LongOpenHashSet());FireContactOracle.field(Player.class,"abilities").set(body,new Abilities());
     var dimensions=(Map<Pose,EntityDimensions>)FireContactOracle.field(Avatar.class,"POSES").get(null);
     var rows=new JsonArray();
     var paths=List.of(new Vec3[]{v(.5,64,.5),v(.5,64,.5)},new Vec3[]{v(-1,64,.5),v(4,64,.5)},new Vec3[]{v(4,64,.5),v(-1,64,.5)},new Vec3[]{v(.5,64.0625,.5),v(.5,64.0625,.5)},new Vec3[]{v(.5,64.4375,.5),v(.5,64.4375,.5)},new Vec3[]{v(.5,65,.5),v(.5,65,.5)});

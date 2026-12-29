@@ -92,3 +92,6 @@ data modify block 3 90 3 Items[0].count set compute default integer {type:"mul",
 data get block 3 90 3 Items[0]
 kill @e
 data remove storage compute:s n
+# What a command has no enchantment for.
+compute default float {type:"enchantment_level",amount:1}
+compute default float {type:"sum",summands:[1,{type:"enchantment_level",amount:1}]}

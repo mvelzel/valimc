@@ -339,10 +339,10 @@ defmodule Valimc.Commands.LootData do
   def parse(reader, kind, context, known \\ nil) do
     {term, _} = parsed = parse_known(reader, kind, known)
 
-    if Validation.problems(kind, term, context) != [],
-      do: Error.fail!("argument.resource.validation_failed")
-
-    parsed
+    case Validation.problems(kind, term, context) do
+      [] -> parsed
+      found -> Error.throw!(%{Error.new("argument.resource.validation_failed") | problems: found})
+    end
   end
 
   defp parse_known(reader, kind, known) do

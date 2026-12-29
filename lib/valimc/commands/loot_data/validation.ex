@@ -45,13 +45,18 @@ defmodule Valimc.Commands.LootData.Validation do
   defp all(kind, terms, known), do: Enum.map(terms, &whole(kind, &1, known))
 
   defp inside({_, _, id} = name, {allowed, above}, fun) do
-    if name in above, do: "#{id} is recursively called", else: fun.({allowed, [name | above]})
+    if name in above, do: ["#{id} is recursively called"], else: fun.({allowed, [name | above]})
   end
 
   defp asks(params, {allowed, _above}) do
     case Enum.reject(List.wrap(params), &(&1 in allowed)) do
-      [] -> []
-      missing -> "Parameters [#{Enum.join(missing, ", ")}] are not provided in this context"
+      [] ->
+        []
+
+      missing ->
+        [
+          "Parameters [#{Enum.map_join(missing, ", ", &"<parameter minecraft:#{&1}>")}] are not provided in this context"
+        ]
     end
   end
 

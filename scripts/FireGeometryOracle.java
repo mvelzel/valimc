@@ -32,7 +32,7 @@ public class FireGeometryOracle {
     protected AABB makeBoundingBox(Vec3 p){return dimensions.makeBoundingBox(p);}
     public boolean isDescending(){return false;}
     public float getHealth(){return 20.0f;} // No initialized network health field is needed by this probe.
-    public void onInsideBlock(BlockState state){} // Advancement delivery is outside this geometry probe.
+    public void onInsideBlock(BlockState state,java.util.function.BooleanSupplier centre){} // Advancement delivery is outside this geometry probe.
     public void fillCrashReportCategory(net.minecraft.CrashReportCategory category){}
     public boolean canFreeze(){return false;}
     public boolean hasEffect(Holder<net.minecraft.world.effect.MobEffect> effect){return false;}
@@ -54,7 +54,7 @@ public class FireGeometryOracle {
     var world=(Scene)u.allocateInstance(Scene.class);world.sources=sources;
     var body=(Body)u.allocateInstance(Body.class);body.world=world;body.damage=new ArrayList<>();
     var abilities=new Abilities();FireContactOracle.field(Player.class,"abilities").set(body,abilities);
-    FireContactOracle.field(Entity.class,"type").set(body,EntityTypes.PLAYER);FireContactOracle.field(Entity.class,"visitedBlocks").set(body,new LongOpenHashSet());
+    FireContactOracle.field(Entity.class,"type").set(body,EntityTypes.PLAYER);FireContactOracle.field(Entity.class,"fluidInteraction").set(body,new EntityFluidInteraction());FireContactOracle.field(Entity.class,"visitedBlocks").set(body,new LongOpenHashSet());
     var dimensions=(Map<Pose,EntityDimensions>)FireContactOracle.field(Avatar.class,"POSES").get(null);
     var inside=Entity.class.getDeclaredMethod("checkInsideBlocks",List.class,InsideBlockEffectApplier.StepBasedCollector.class);inside.setAccessible(true);
     var movement=Class.forName("net.minecraft.world.entity.Entity$Movement");var linear=movement.getDeclaredConstructor(Vec3.class,Vec3.class);linear.setAccessible(true);var axis=movement.getDeclaredConstructor(Vec3.class,Vec3.class,Vec3.class);axis.setAccessible(true);
