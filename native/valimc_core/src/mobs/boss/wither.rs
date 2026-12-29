@@ -126,11 +126,7 @@ fn head_at(t: &Turn, head: i32) -> [f64; 3] {
 /// toward `at`, a blue one when `dangerous`.
 fn shoot(t: &mut Turn, head: i32, at: [f64; 3], dangerous: bool) {
     let cell = t.block();
-    t.effect(Effect::LevelEvent {
-        cell,
-        kind: 1024,
-        data: 0,
-    });
+    t.voices(cell, 1024);
     let from = head_at(t, head);
     let [x, y, z] = normalize(normalize([
         at[0] - from[0],
@@ -230,11 +226,7 @@ impl Wither {
             ]);
             t.effect(Effect::Explode(Value::Map(blast)));
             let cell = t.block();
-            t.effect(Effect::LevelEvent {
-                cell,
-                kind: 1023,
-                data: 0,
-            });
+            t.voices(cell, 1023);
         }
         t.mob.body.data.set("invul", Value::Int(left));
         if t.mind.tick % 10 == 0 {

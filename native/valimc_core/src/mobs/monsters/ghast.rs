@@ -10,7 +10,6 @@
 
 use super::blaze::{normalize, projectile};
 use super::{fields, flag};
-use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::goal::{Goal, LOOK, MOVE, TARGET};
 use crate::mobs::ai::goals::target::TargetOptions;
@@ -253,11 +252,7 @@ impl Shoot {
         match self.charge {
             10 => {
                 let cell = t.block();
-                t.effect(Effect::LevelEvent {
-                    cell,
-                    kind: 1015,
-                    data: 0,
-                });
+                t.voices(cell, 1015);
             }
             20 => {
                 self.charge = -40;
@@ -289,11 +284,7 @@ fn shoot(t: &mut Turn, target: &Seen) {
     let [dx, dy, dz] = normalize(normalize([xd, yd, zd]));
     let position = [t.x() + vx * 4.0, half + 0.5, t.z() + vz * 4.0];
     let cell = t.block();
-    t.effect(Effect::LevelEvent {
-        cell,
-        kind: 1016,
-        data: 0,
-    });
+    t.voices(cell, 1016);
     let effect = projectile(
         t,
         "minecraft:fireball",

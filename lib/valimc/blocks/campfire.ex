@@ -48,7 +48,20 @@ defmodule Valimc.Blocks.Campfire do
   @doc "Every campfire state."
   def states, do: @states
 
-  @doc "Whether a campfire state is lit (`CampfireBlock.isLitCampfire`)."
+  tagged(smoking(tags),
+    do:
+      for(
+        state <- block_states(tags, "campfires"),
+        {"lit", "true"} in Blocks.properties(state),
+        into: MapSet.new(),
+        do: state
+      )
+  )
+
+  @doc "Whether `state` is a lit one of `#campfires` (`CampfireBlock.isLitCampfire`)."
+  def smokes?(state), do: MapSet.member?(smoking(), state)
+
+  @doc "Whether a campfire state is lit."
   def lit?(state), do: campfire?(state) and property(state, "lit") == "true"
 
   @doc "Whether a held stack puts a lit campfire out (`#douses_campfires`)."

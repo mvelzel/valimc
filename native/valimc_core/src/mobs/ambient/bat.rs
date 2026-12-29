@@ -11,7 +11,6 @@
 //! takes fall damage, and its voice is lower. Resting is its saved flag
 //! (`BatFlags`); its target spot is its own state (`BatSpot`).
 
-use crate::mobs::ai::effect::Effect;
 use crate::mobs::ai::fmath::{self, f};
 use crate::mobs::ai::hooks::Hooks;
 use crate::mobs::ai::turn::{Targeting, Turn};
@@ -58,11 +57,7 @@ impl Bat {
 
     fn wake(t: &mut Turn, cell: [i32; 3]) {
         t.mob.body.data.set("resting", Value::bool(false));
-        t.effect(Effect::LevelEvent {
-            cell,
-            kind: 1025,
-            data: 0,
-        });
+        t.voices(cell, 1025);
     }
 
     /// Resting: its head turns now and then; a player within four blocks or

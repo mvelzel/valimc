@@ -443,7 +443,8 @@ defmodule Valimc.World.Projectiles do
           | radius: body.data.power * 1.0,
             interacts: context.mob_griefing,
             fire: context.mob_griefing,
-            frees_bees: false
+            frees_bees: false,
+            silent: Body.silent?(body)
         }}
      ]}
   end
@@ -1205,8 +1206,10 @@ defmodule Valimc.World.Projectiles do
   ## Fireball hits
 
   # `AbstractWindCharge.explode`.
-  defp burst(%Body{type: type, data: %{owner: owner}}, at),
-    do: {:remove, [{:explode, Valimc.World.Explosion.wind_charge(type, at, owner)}]}
+  defp burst(%Body{type: type, data: %{owner: owner}} = body, at) do
+    burst = Valimc.World.Explosion.wind_charge(type, at, owner)
+    {:remove, [{:explode, %{burst | silent: Body.silent?(body)}}]}
+  end
 
   # `damageSources().fireball(this, owner)`: unattributed without an owner.
   defp fireball_source(%Body{data: %{owner: nil}}), do: :unattributed_fireball
@@ -1245,7 +1248,8 @@ defmodule Valimc.World.Projectiles do
       blocks: context.mob_griefing,
       interacts: context.mob_griefing,
       soft: body.data.dangerous,
-      frees_bees: true
+      frees_bees: true,
+      silent: Body.silent?(body)
     }
     |> Valimc.World.Explosion.caused_by(body.data.owner && hit.attacker)
   end

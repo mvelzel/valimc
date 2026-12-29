@@ -636,6 +636,9 @@ pub trait Kind: Hooks + Family {
     /// `tickRidden` with its driver looking along `yaw` and `pitch`.
     fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
 
+    /// `tickRidden` with a player driving it who does not go forward.
+    fn slowed(&self, _t: &mut Turn) {}
+
     /// `PlayerRideableJumping.handleStartJump`: its driver's client made it
     /// jump. False: it does not.
     fn jumps(&self, _i: &mut interact::Interaction) -> Option<Vec<interact::InteractEvent>> {

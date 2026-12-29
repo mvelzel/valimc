@@ -611,6 +611,27 @@ impl<'t, 'w> Turn<'t, 'w> {
         self.effects.push(effect);
     }
 
+    /// `levelEvent` of what the mob is heard doing, which a silent one is not.
+    pub fn voices(&mut self, cell: [i32; 3], kind: i32) {
+        if !self.mob.body.silent() {
+            self.effect(Effect::LevelEvent {
+                cell,
+                kind,
+                data: 0,
+            });
+        }
+    }
+
+    /// `LevelEvent.playParticlesAndSoundDestroyBlock`: a break of `block`, only seen of a
+    /// silent mob.
+    pub fn breaks(&mut self, cell: [i32; 3], block: u16) {
+        self.effect(Effect::LevelEvent {
+            cell,
+            kind: if self.mob.body.silent() { 2014 } else { 2001 },
+            data: block.into(),
+        });
+    }
+
     /// A sound's seed (`:crypto.strong_rand_bytes` in the Elixir: no
     /// gameplay reads it), from a stream of the turn's own.
     pub fn next_seed(&mut self) -> i64 {

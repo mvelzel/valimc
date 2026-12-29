@@ -281,9 +281,11 @@ impl Kind for CopperGolem {
         true
     }
 
-    /// `thunderHit` after its super: a stage off.
+    /// `thunderHit` after its super: a stage off, unless wax keeps it.
     fn thunder(&self, _facts: &MobFacts, mob: &mut NativeMob, _events: &mut Vec<Event>) -> bool {
-        CopperGolem::younger(&mut mob.body.data);
+        if int(&mob.body.data, "next_weather") != WAXED {
+            CopperGolem::younger(&mut mob.body.data);
+        }
         false
     }
 

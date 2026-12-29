@@ -1948,11 +1948,11 @@ defmodule Valimc.Entity.Store do
 
         # A vehicle breaks (VMC-046a1): what it leaves drops with the deaths.
         {:break, drops} ->
-          %{x: x, y: y, z: z, uuid: uuid} = entry.entity
-          broken = {Map.merge(%{drops: drops, uuid: uuid}, Vehicle.tied(entry.body)), {x, y, z}}
+          broken(state, id, revision, entry, Vehicle.tied(entry.body), drops)
 
-          with {:ok, state} <- remove(state, state.epoch, id, revision),
-               do: {:ok, %{state | deaths: [broken | state.deaths]}}
+        # What hung or stood there, by the hit of `by`.
+        {:break, drops, by} ->
+          broken(state, id, revision, entry, %{type: entry.body.type, by: by}, drops)
 
         # What hung comes off by itself (VMC-051c1), which nobody hears as a death.
         {:discard, drops} ->
@@ -1986,6 +1986,13 @@ defmodule Valimc.Entity.Store do
 
   @doc "The entities removed for good since the last call, and the store without them."
   def take_gone(state), do: {%{state | gone: []}, state.gone}
+
+  defp broken(state, id, revision, %{entity: e}, more, drops) do
+    left = {Map.merge(%{drops: drops, uuid: e.uuid}, more), {e.x, e.y, e.z}}
+
+    with {:ok, state} <- remove(state, state.epoch, id, revision),
+         do: {:ok, %{state | deaths: [left | state.deaths]}}
+  end
 
   @doc """
   The deaths bodies left since the last call, oldest first, each

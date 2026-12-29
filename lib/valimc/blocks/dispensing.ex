@@ -135,6 +135,9 @@ defmodule Valimc.Blocks.Dispensing do
   tagged(muddies(tags), do: MapSet.new(block_states(tags, "convertible_to_mud")))
   @up 1
 
+  @doc "The side a dispenser along `step` sets a block on: the floor's, or its own over air."
+  def side(step, below), do: if(BlockFacts.air?(below), do: face(step), else: @up)
+
   @doc """
   What `kind` of `stack`, dispensed along `step`, makes of the block `front`
   before the dispenser, `below` being the one under that: `:next` where it does nothing with
@@ -144,14 +147,15 @@ defmodule Valimc.Blocks.Dispensing do
         at: :front | :dispenser, left: the item it leaves or nil}
 
   with the sound and the event `at` the changed block or the dispenser. A
-  shulker box also needs the room to be free of bodies.
+  shulker box also needs the room to be free of bodies, and any other block goes
+  as a hand's would (`Placement.dispensed/2`).
   """
   def change(kind, stack, step, front, below)
 
   # `PlaceBlockDispenseBehavior` of a shulker box: it opens along the dispenser, on a floor up.
   # Every box is of stone's sounds (`BlockItem.place`).
-  def change(:place_block, %{item_id: item}, step, front, below) do
-    side = if BlockFacts.air?(below), do: face(step), else: @up
+  def change(:place_block, %{item_id: item}, step, front, below) when is_map_key(@boxes, item) do
+    side = side(step, below)
 
     if Placement.replaced?(front, item, side),
       do: %{

@@ -198,6 +198,7 @@ fn player(n: u8, position: [f64; 3]) -> SensedPlayer {
         perch: Default::default(),
         mount: None,
         drives: None,
+        onward: false,
         root: None,
     }
 }

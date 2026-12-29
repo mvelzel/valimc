@@ -470,14 +470,12 @@ impl Goal for Sweep {
             [target.x(), target.y() + target.height * 0.5, target.z()],
         );
         if intersects(&inflate(&t.bbox(), 0.2, 0.2, 0.2), &target.bbox) {
-            t.effect(Effect::Attack(target.reference));
-            let cell = t.block();
-            t.effect(Effect::LevelEvent {
-                cell,
-                kind: 1039,
-                data: 0,
-            });
             set_phase(t, false);
+            if t.sees(&target.reference) {
+                t.effect(Effect::Attack(target.reference));
+                let cell = t.block();
+                t.voices(cell, 1039);
+            }
         } else if t.mob.body.mob.motion.horizontal_collision
             || t.mob.body.mob.living.health.hurt_ticks > 0
         {

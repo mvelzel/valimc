@@ -489,6 +489,32 @@ defmodule Valimc.DispenserRegionTest do
     assert Enum.any?(entities(ctx.owner, :object), &(&1.body.type == "minecraft:tnt"))
   end
 
+  test "a dispenser sets any block whose item says so, and a cart as its item has it", ctx do
+    {x, z} = {ctx.x + 40, ctx.z + 24}
+    {dispenser, power, front} = {{x, 66, z}, {x, 66, z - 1}, {x + 1, 66, z}}
+    set(ctx.owner, %{dispenser => machine("dispenser", "east")})
+    component = "minecraft:dispense_behavior"
+    places = ItemStack.component(ItemStack.new("red_shulker_box"), component)
+    log = put_in(ItemStack.new("oak_log", 2).components[component], places)
+    fill(ctx.owner, dispenser, [log])
+    fire(ctx.owner, power)
+    # Over air it stands along the dispenser, and nothing goes where one stands.
+    assert Valimc.TestBlocks.get(front) == BlockRegistry.state("oak_log", %{"axis" => "x"})
+    fire(ctx.owner, power)
+    assert hd(slots(ctx.owner, dispenser)).count == 1
+
+    rail = BlockRegistry.default_state("rail")
+    below = {x + 1, 65, z}
+    set(ctx.owner, %{below => BlockRegistry.default_state("stone"), front => rail})
+    data = {:compound, %{"Silent" => {:byte, 1}}}
+    cart = ItemStack.new("minecart")
+    entity = %{"id" => "minecraft:minecart", "data" => data}
+    fill(ctx.owner, dispenser, [put_in(cart.components["minecraft:entity_data"], entity)])
+    fire(ctx.owner, power)
+    assert [%{body: %{type: "minecraft:minecart"} = body}] = entities(ctx.owner, :object)
+    assert Valimc.Entity.Body.silent?(body)
+  end
+
   test "a dispenser puts armour on the mob in front that picks up loot", ctx do
     {x, z} = {ctx.x + 50, ctx.z + 20}
     {dispenser, power, front} = {{x, 66, z}, {x, 66, z - 1}, {x + 1, 66, z}}

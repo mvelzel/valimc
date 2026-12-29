@@ -14,6 +14,7 @@ use super::random::LegacyRandom;
 use crate::column::ColumnStore;
 use crate::facts::StateFacts;
 use crate::physics::Aabb;
+use crate::physics::border::Border;
 use crate::physics::collide;
 use crate::physics::facts::{Facts as PhysicsFacts, FluidSet, LAVA, WATER};
 use crate::physics::source::BlockSource;
@@ -472,6 +473,16 @@ impl<'a> Level<'a> {
     /// Whether the block at `p` gives a signal or gets one.
     pub fn powered(&self, p: [i32; 3]) -> bool {
         self.environment.powered(p)
+    }
+
+    /// The border as a collider.
+    pub fn wall(&self) -> Option<Border> {
+        self.border.map(|[min_x, min_z, max_x, max_z]| Border {
+            min_x,
+            min_z,
+            max_x,
+            max_z,
+        })
     }
 
     /// `World.block/2`: the state at a position, None where unreadable.

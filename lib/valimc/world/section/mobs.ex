@@ -364,8 +364,9 @@ defmodule Valimc.World.Section.Mobs do
     blasts =
       for step <- steps,
           {:explode, blast} <- step.effects,
-          %{entity: e, body: %{type: type}} <- [store.entries[step.id]],
-          do: {%{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type}, blast}
+          %{entity: e, body: %{type: type} = body} <- [store.entries[step.id]],
+          mob = %{uuid: e.uuid, entity_id: e.entity_id, player: false, type: type},
+          do: {mob, Map.put(blast, :silent, Body.silent?(body))}
 
     gone = for step <- steps, :discard <- step.effects, do: step.id
 
@@ -509,7 +510,7 @@ defmodule Valimc.World.Section.Mobs do
           effect <- step.effects,
           edit <- [mob_edit(view, effect)],
           edit != nil,
-          do: edit
+          do: hushed(state, store.entries[step.id], edit)
 
     for step <- steps,
         {:take_block, cell, taken} <- step.effects,
@@ -1325,6 +1326,19 @@ defmodule Valimc.World.Section.Mobs do
     Valimc.World.publish(route_key(state), {:sound, {x, y, z}, 32, packet})
   end
 
+  # An edit of a silent mob: what it breaks is seen and not heard
+  # (`LevelEvent.playParticlesAndSoundDestroyBlock`).
+  defp hushed(state, %{body: body}, {:edit, cell, _, _, broken} = edit) when broken != nil do
+    if Body.silent?(body) do
+      publish_level_events(state, [{cell, 2014, broken}])
+      put_elem(edit, 4, nil)
+    else
+      edit
+    end
+  end
+
+  defp hushed(_state, _entry, edit), do: edit
+
   # What a mob ate as a block-rule edit of the state it reads now: a sheep's
   # grass turns to dirt (`EatBlockGoal`, after grass's break event), the
   # plant it stands in breaks without drops, a raided carrot loses a stage
@@ -1760,25 +1774,31 @@ defmodule Valimc.World.Section.Mobs do
   # `[{position, height, actions}]`.
   def removed(id, entry, killed \\ false)
 
-  def removed(id, %{native: ref, body: %NativeBody{alive: alive}}, killed)
+  def removed(id, %{native: ref, body: %NativeBody{alive: alive} = body}, killed)
       when ref != nil and (killed or not alive) do
     case Native.mob_section_removed(ref, id, Valimc.World.GameRules.get(:mob_griefing)) do
       {_, _, []} -> []
-      {at, height, actions} -> [{at, height, actions}]
+      {at, height, actions} -> [{at, height, Enum.map(actions, &quiet(&1, body))}]
       _ -> []
     end
   end
 
   def removed(_id, _entry, _killed), do: []
 
+  defp quiet({:wind_burst, strength} = burst, body),
+    do: if(Body.silent?(body), do: {:quiet_burst, strength}, else: burst)
+
+  defp quiet(action, _body), do: action
+
   # What a living entity's effects do as it goes (VMC-037p,
   # `MobEffect.onMobRemoved`): Wind Charged's burst at the middle of its box,
   # Weaving's cobwebs, Oozing's slimes.
   def removal_effects(state, {x, y, z} = at, height, actions) do
     Enum.reduce(actions, state, fn
-      {:wind_burst, strength}, state ->
+      {burst, strength}, state when burst in [:wind_burst, :quiet_burst] ->
+        silent = burst == :quiet_burst
         middle = y + Valimc.Data.Float32.round(height / 2.0)
-        Shots.explode(state, Explosion.wind({x, middle, z}, strength))
+        Shots.explode(state, %{Explosion.wind({x, middle, z}, strength) | silent: silent})
 
       {:cobwebs, count, cells}, state ->
         weave(state, count, cells)

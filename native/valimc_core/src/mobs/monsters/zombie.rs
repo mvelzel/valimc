@@ -400,11 +400,7 @@ impl Parts {
             Value::atom("zombify"),
             Value::Binary(target.uuid.to_vec()),
         ])));
-        t.effect(Effect::LevelEvent {
-            cell: t.block(),
-            kind: 1026,
-            data: 0,
-        });
+        t.voices(t.block(), 1026);
     }
 
     /// `ZombieVillager.tick` before its own: converting, it counts down by
@@ -525,15 +521,15 @@ impl Parts {
         let Some((to, event)) = due else {
             return Vec::new();
         };
-        let [x, y, z] = mob.position;
-        vec![
-            Effect::Convert(to),
-            Effect::LevelEvent {
-                cell: [floor(x), floor(y), floor(z)],
+        let mut effects = vec![Effect::Convert(to)];
+        if !mob.body.silent() {
+            effects.push(Effect::LevelEvent {
+                cell: mob.position.map(floor),
                 kind: event,
                 data: 0,
-            },
-        ]
+            });
+        }
+        effects
     }
 
     /// `wantsToPickUp`.

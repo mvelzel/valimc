@@ -220,6 +220,17 @@ defmodule Valimc.HangingTest do
     refute List.keymember?(dropped(ctx.owner), id("item_frame"), 0)
   end
 
+  test "who breaks one is told of it", ctx do
+    assert :ok = hang(ctx.owner, "item_frame", {ctx.x, 73, ctx.z})
+    [entry] = hung(ctx.owner)
+    source = Valimc.Living.DamageSource.new(:player_attack)
+    player = %{creative: false, player: true, type: "minecraft:player", uuid: <<9::128>>}
+    hit = %{source: source, amount: 1.0, attacker: player}
+    resolve = &elem(Valimc.World.Section.Hangings.resolve(entry, &1), 0)
+    assert {:break, [_], ^player} = resolve.(hit)
+    assert {:break, [_]} = resolve.(%{hit | attacker: nil})
+  end
+
   # VMC-051e's game events: what a listener near them hears.
   test "a frame is heard as it is hung, filled, turned, emptied and broken", ctx do
     at = {ctx.x + 1, 72, ctx.z}

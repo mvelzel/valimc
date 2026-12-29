@@ -1071,6 +1071,9 @@ impl Kind for SulfurCube {
                 size / 2,
             );
             new.data.set_age(NEWBORN);
+            // Those of a bucketed one are too (`Bucketable`).
+            let bucketed = Value::bool(flag(&body.data, "from_bucket"));
+            new.data.set("from_bucket", bucketed);
         })
     }
 

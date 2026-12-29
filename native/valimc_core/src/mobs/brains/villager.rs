@@ -220,6 +220,7 @@ impl Villager {
                     "beacon",
                     "sea_lantern",
                     "frosted_ice",
+                    "brittle_ice",
                     "tinted_glass",
                     "glass",
                 ]),

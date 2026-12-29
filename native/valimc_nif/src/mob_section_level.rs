@@ -659,6 +659,7 @@ pub fn player(term: Term) -> NifResult<SensedPlayer> {
             Some(a) if a.as_str() == "nautilus" => Some(Drive::Nautilus),
             _ => None,
         },
+        onward: flag(m, "onward"),
         // nil on a happy ghast.
         root: m.get_atom("root").map_or(Some(position), vec3),
     })

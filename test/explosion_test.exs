@@ -47,6 +47,21 @@ defmodule Valimc.ExplosionTest do
   defp block(name), do: Valimc.Data.Blocks.default_state(name)
   defp store(owner), do: Valimc.TestRegion.section(owner).entities.store
 
+  test "what blew up silently is seen and not heard" do
+    alias Valimc.Protocol.{ExplodePacket, SoundEvents}
+    heard = IO.iodata_to_binary([1, SoundEvents.holder("minecraft:entity.generic.explode")])
+
+    [loud, quiet] =
+      for silent <- [false, true] do
+        {_, wire} = ExplodePacket.packet({0.5, 64.0, 0.5}, 4.0, 9, false, false, silent)
+        IO.iodata_to_binary(wire)
+      end
+
+    assert :binary.replace(loud, heard, <<0>>) == quiet
+    refute loud == quiet
+    assert %{silent: true} = Explosion.crystal({0.0, 64.0, 0.0}, true)
+  end
+
   test "a primed TNT on the line between two owners blows one crater", %{owners: owners} do
     east = owners[{-4099, 9}]
     # Two groups: the crater crosses a group line.

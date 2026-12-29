@@ -283,6 +283,7 @@ pub fn sensed(ctx: &Ctx, id: i32, mob: &NativeMob) -> Option<SensedMob<Extra>> {
         riding: body.mob.riding.vehicle_id.is_some(),
         invulnerable: invulnerable || kind.is_some_and(|k| k.hidden(body)),
         unseen: kind.is_some_and(|k| k.unseen(body)),
+        silent: body.silent(),
         killed_by: body.mob.hurt_by_player,
         panicking: running_panic(mob),
         invisible: body
@@ -799,8 +800,11 @@ fn drive(kind: &dyn Kind, t: &mut Turn) {
         return;
     };
     let look = t.sensing.players.iter().find(|p| p.uuid == driver);
-    if let Some((yaw, pitch)) = look.map(|p| (p.yaw, p.pitch)) {
+    if let Some((yaw, pitch, onward)) = look.map(|p| (p.yaw, p.pitch, p.onward)) {
         kind.ridden(t, yaw, pitch);
+        if !onward {
+            kind.slowed(t);
+        }
     }
 }
 

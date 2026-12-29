@@ -57,7 +57,7 @@ defmodule Valimc.Player.Host do
   alias Valimc.Data.Grid
   require Logger
   alias Valimc.Player.State, as: PlayerState
-  alias Valimc.Player.{Advancements, Inputs, Noise, PlayerList, Statistics, Storage}
+  alias Valimc.Player.{Advancements, Input, Inputs, Noise, PlayerList, Statistics, Storage}
   alias Valimc.Protocol.Codec
   alias Valimc.World.{GameEvents, Outbox, PlayerTracker}
 
@@ -323,6 +323,9 @@ defmodule Valimc.Player.Host do
         mount: mount(ridden(player)),
         # What dolphins follow it on (VMC-043n3).
         drives: Valimc.Player.Riding.drives(player),
+        # Without it the horse under it stops galloping.
+        onward:
+          Input.pressed?(player.input, :forward) and not Input.pressed?(player.input, :backward),
         # What a witch reads of its target (VMC-043b6): its motion, health
         # and effects.
         velocity: player.motion.velocity,

@@ -47,7 +47,7 @@ defmodule Valimc.World.BlockBodies do
   `read` (nil outside it): a list of outcomes, in order,
 
   - `{:moved, id, revision, position, body}` for a body still going,
-  - `{:explode, id, revision, position, lit_by}` for a TNT whose fuse ran out,
+  - `{:explode, id, revision, position, body}` for a TNT whose fuse ran out,
   - `{:land, id, revision, cell, state, events}` for a block placed,
   - `{:drop, id, revision, position, state, events}` for one dropping its item,
   - `{:discard, id, revision, position, events}` for one gone without either,
@@ -95,7 +95,7 @@ defmodule Valimc.World.BlockBodies do
     fuse = body.data.fuse - 1
 
     if fuse <= 0,
-      do: [{:explode, id, revision, position, body.data.lit_by}],
+      do: [{:explode, id, revision, position, body}],
       else: [{:moved, id, revision, position, %{body | data: %{body.data | fuse: fuse}}}]
   end
 
@@ -122,9 +122,18 @@ defmodule Valimc.World.BlockBodies do
 
         true ->
           {hits, data} = fall_damage(data, fell, position)
-          hits ++ [land(id, revision, position, cell, data, read)]
+          hits ++ [quiet(land(id, revision, position, cell, data, read), body)]
       end
     end
+  end
+
+  # The end of a silent block: only suspicious sand is still seen to break.
+  defp quiet(ended, body) do
+    last = tuple_size(ended) - 1
+
+    if Body.silent?(body),
+      do: put_elem(ended, last, for({2001, state} <- elem(ended, last), do: {2014, state})),
+      else: ended
   end
 
   # The first still water concrete powder falling faster than a block a tick

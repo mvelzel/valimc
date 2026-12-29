@@ -31,10 +31,23 @@ defmodule Valimc.World.Section.Hangings do
   def resolve(%{body: %Body{type: type} = body, entity: e}, hit) when type in @types do
     if denied?(body, hit),
       do: {:keep, %{hurt: false}},
-      else: heard(Attached.hit(body, {e.x, e.y, e.z}, hit, rules()), body, {e.x, e.y, e.z})
+      else:
+        body
+        |> Attached.hit({e.x, e.y, e.z}, hit, rules())
+        |> heard(body, {e.x, e.y, e.z})
+        |> credited(hit)
   end
 
   def resolve(entry, hit), do: Combat.resolve(entry, hit)
+
+  @doc """
+  A hit's change and outcome with who dealt it, when it broke what was hit: sculk shriekers and
+  wardens hold the one that struck it for its end (`getLastDamagingEntity`).
+  """
+  def credited({{:break, drops}, outcome}, %{attacker: %{} = by}),
+    do: {{:break, drops, by}, outcome}
+
+  def credited(result, _hit), do: result
 
   # Where a player may change nothing it strikes none off, nor breaks a cushion
   # in any way (`skipAttackInteraction`, `Cushion.isBreakingDeniedAtPosFor`).

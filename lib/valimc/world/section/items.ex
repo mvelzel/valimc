@@ -215,7 +215,9 @@ defmodule Valimc.World.Section.Items do
         case outcome do
           %{crystal: point} = outcome ->
             state =
-              if outcome.explode, do: Shots.explode(state, Explosion.crystal(point)), else: state
+              if outcome.explode,
+                do: Shots.explode(state, Explosion.crystal(point, Body.silent?(entry.body))),
+                else: state
 
             Arena.crystal_destroyed(state, entry.entity, hit)
 

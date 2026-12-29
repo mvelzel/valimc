@@ -12,7 +12,7 @@ defmodule Valimc.World.Sounds do
   @sources ~w(master music record weather block hostile neutral player ambient voice ui)a
 
   @doc """
-  Play sound `id` (`\"minecraft:...\"`) of `source` at the centre of cell `{x, y, z}`
+  Play sound `id` (`\"minecraft:...\"`, or its number) of `source` at the centre of cell `{x, y, z}`
   (at `volume` and `pitch`).
   """
   def play({x, y, z}, id, source, volume \\ 1.0, pitch \\ 1.0),
@@ -28,7 +28,7 @@ defmodule Valimc.World.Sounds do
   @doc "The sound packet of `id` at `{x, y, z}` (volume 1, pitch `pitch`)."
   def packet(id, source, {x, y, z}, seed, pitch \\ 1.0, volume \\ 1.0) do
     Packets.packet("sound", [
-      SoundEvents.direct(id),
+      sound(id),
       Wire.varint(Enum.find_index(@sources, &(&1 == source))),
       <<trunc(x * 8)::signed-32, trunc(y * 8)::signed-32, trunc(z * 8)::signed-32>>,
       <<volume * 1.0::float-32, pitch * 1.0::float-32, seed::signed-64>>
@@ -38,10 +38,13 @@ defmodule Valimc.World.Sounds do
   @doc "`packet/6` that follows entity `entity_id` (`ClientboundSoundEntityPacket`)."
   def packet_from(id, source, entity_id, seed, pitch \\ 1.0, volume \\ 1.0) do
     Packets.packet("sound_entity", [
-      SoundEvents.direct(id),
+      sound(id),
       Wire.varint(Enum.find_index(@sources, &(&1 == source))),
       Wire.varint(entity_id),
       <<volume * 1.0::float-32, pitch * 1.0::float-32, seed::signed-64>>
     ])
   end
+
+  defp sound(name) when is_binary(name), do: SoundEvents.direct(name)
+  defp sound(id), do: SoundEvents.holder(id)
 end

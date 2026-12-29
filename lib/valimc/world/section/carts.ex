@@ -162,7 +162,8 @@ defmodule Valimc.World.Section.Carts do
   defp ended({:explodes, id, entry, position, speed2, primed}, state) do
     power = Cart.power(entry.body.data, speed2, :rand.uniform())
     explosion = Explosion.minecart(position, power, primed, entry.body.data.lit_by)
-    ended({:gone, id}, state) |> Shots.explode(%{explosion | wet: entry.body.data.wet})
+    explosion = %{explosion | wet: entry.body.data.wet, silent: Body.silent?(entry.body)}
+    ended({:gone, id}, state) |> Shots.explode(explosion)
   end
 
   defp ended({:gone, id}, state),

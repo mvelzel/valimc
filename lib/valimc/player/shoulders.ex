@@ -187,8 +187,9 @@ defmodule Valimc.Player.Shoulders do
     sounds = AnimalFacts.parrot_sounds()
 
     near =
-      for {_, %{kind: :mob, type: type, at: at}} <- views,
+      for {_, %{kind: :mob, type: type, at: at, body: body}} <- views,
           name = sounds[type],
+          not Valimc.Entity.Body.silent?(body),
           near?(player, type, at),
           do: name
 

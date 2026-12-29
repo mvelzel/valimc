@@ -642,6 +642,9 @@ pub trait Species: Send + Sync + Sized + 'static {
 
     fn ridden(&self, _t: &mut Turn, _yaw: f64, _pitch: f64) {}
 
+    /// `tickRidden` with a player driving it who does not go forward.
+    fn slowed(&self, _t: &mut Turn) {}
+
     fn jumps(&self, _i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         None
     }
@@ -1675,6 +1678,10 @@ impl<S: Species> Kind for Animal<S> {
         self.species.ridden(t, yaw, pitch);
     }
 
+    fn slowed(&self, t: &mut Turn) {
+        self.species.slowed(t);
+    }
+
     fn jumps(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         self.species.jumps(i)
     }
@@ -1945,14 +1952,15 @@ pub(crate) fn lock_age(i: &mut Interaction, newborn: i64) -> Outcome {
     } else {
         "minecraft:item.golden_dandelion.unuse"
     };
+    let heard = InteractEvent::SoundBlock {
+        sound: i.sound(name),
+        source: "player",
+        volume: 1.0,
+        pitch: 1.0,
+    };
     Outcome::Done(Done {
         hand: Some(Hand::Use(1)),
-        events: vec![InteractEvent::SoundBlock {
-            sound: i.sound(name),
-            source: "player",
-            volume: 1.0,
-            pitch: 1.0,
-        }],
+        events: Vec::from_iter((!i.mob.body.silent()).then_some(heard)),
         ..Done::default()
     })
 }

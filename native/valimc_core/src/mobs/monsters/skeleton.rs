@@ -266,11 +266,7 @@ impl Kind for Skeleton {
         if FREEZING.tick(&mut t.mob.body.data, cold) {
             t.effect(Effect::Convert(self.stray));
             let cell = t.block();
-            t.effect(Effect::LevelEvent {
-                cell,
-                kind: 1048,
-                data: 0,
-            });
+            t.voices(cell, 1048);
         }
     }
 

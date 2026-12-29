@@ -612,7 +612,9 @@ defmodule Valimc.World.Section.Shots do
             case outcome do
               %{crystal: point} = outcome ->
                 state =
-                  if outcome.explode, do: explode(state, Explosion.crystal(point)), else: state
+                  if outcome.explode,
+                    do: explode(state, Explosion.crystal(point, Body.silent?(entry.body))),
+                    else: state
 
                 Arena.crystal_destroyed(state, entry.entity, hit)
 
@@ -802,7 +804,7 @@ defmodule Valimc.World.Section.Shots do
   # A water potion's splash (VMC-032c6d, `AbstractThrownPotion.douseFire`):
   # fire goes, a lit campfire goes out with level event 1009, a candle with
   # its sound.
-  def projectile_effect(state, _entry, {:douse, cells}) do
+  def projectile_effect(state, entry, {:douse, cells}) do
     {edits, events} =
       Enum.reduce(cells, {%{}, []}, fn cell, {edits, events} ->
         block = Map.get(edits, cell) || read_block(state, cell)
@@ -811,8 +813,12 @@ defmodule Valimc.World.Section.Shots do
           not is_integer(block) ->
             {edits, events}
 
+          # `destroyBlock`: seen and heard to break.
           Valimc.Data.Blocks.block_id(block) in fires() ->
-            {Map.put(edits, cell, Valimc.Blocks.after_removal(block)), events}
+            GameEvents.emit_at(:block_destroy, cell, fn -> GameEvents.source(entry) end, block)
+
+            {Map.put(edits, cell, Valimc.Blocks.after_removal(block)),
+             events ++ [{cell, 2001, block}]}
 
           Lightable.lit?(block) and Lightable.candle?(block) ->
             Valimc.World.Sounds.play(cell, "minecraft:block.candle.extinguish", :block)
@@ -1670,6 +1676,7 @@ defmodule Valimc.World.Section.Shots do
       interacts: griefing,
       frees_bees: true,
       beheads: blast[:powered] == true and Valimc.World.GameRules.get(:mob_drops),
+      silent: blast[:silent] == true,
       by: mob.uuid
     }
 

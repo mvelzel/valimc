@@ -65,9 +65,15 @@ fn equip_sound<'f>(
     stack: &Value,
 ) -> Option<&'f str> {
     let item = worn(facts, stack).filter(|item| slot_of(item.slot) == slot)?;
-    let own = kind.and_then(|kind| kind.equip_sound(body, slot));
+    // `Saddleable`: a mob has its own for the sound a saddle comes with.
+    let own = kind
+        .filter(|_| slot != Slot::Saddle || item.sound == SADDLED)
+        .and_then(|kind| kind.equip_sound(body, slot));
     Some(own.unwrap_or(item.sound.as_str()))
 }
+
+/// `Saddleable.DEFAULT_EQUIP_SOUND`.
+const SADDLED: &str = "minecraft:entity.horse.saddle";
 
 /// That sound as the mob's own.
 pub fn equip_event(

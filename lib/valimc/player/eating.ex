@@ -101,14 +101,15 @@ defmodule Valimc.Player.Eating do
   and no block it must avoid is; nil for nowhere.
   """
   def landing(view, player, {x, y, z}) do
-    {x, z} = inside(player.dimension, x, z)
+    border = border(player.dimension)
+    {x, z} = inside(border, x, z)
     {min_y, _} = Dimension.bounds(player.dimension)
 
     with {y, block} <- ground(view, {floor(x), floor(y), floor(z)}, y, min_y),
          false <- avoided?(block),
          at = {x, y, z},
          {:ok, %{box: box}} = PlayerBody.geometry(player, :standing, at),
-         {:ok, false} <- Kernel.colliding?(view, box, CollisionContext.entity(y, false)),
+         {:ok, false} <- colliding(view, box, border, at),
          false <- Enum.any?(cells(box, &(ceil(&1) - 1)), &wet?(view, &1)),
          false <- Enum.any?(cells(box, &floor/1), &avoided?(View.block(view, &1))) do
       at
@@ -117,14 +118,28 @@ defmodule Valimc.Player.Eating do
     end
   end
 
-  defp inside(dimension, x, z) do
-    case BorderSnapshot.bounds(Clock.border_snapshot(dimension)) do
-      {:ok, {x0, z0, x1, z1}} ->
-        {x |> max(x0) |> min(x1 - 1.0e-5), z |> max(z0) |> min(z1 - 1.0e-5)}
+  # `Level.noCollision` for one at `{x, y, z}`, the border's edge too.
+  defp colliding(view, box, border, {_, y, _} = at),
+    do:
+      Kernel.colliding?(
+        view,
+        box,
+        CollisionContext.entity(y, false),
+        Kernel.extra([], border),
+        at
+      )
 
-      _ ->
-        {x, z}
-    end
+  # The border where it has bounds, else nil.
+  defp border(dimension) do
+    border = Clock.border_snapshot(dimension)
+    if match?({:ok, _}, BorderSnapshot.bounds(border)), do: border
+  end
+
+  defp inside(nil, x, z), do: {x, z}
+
+  defp inside(border, x, z) do
+    {:ok, {x0, z0, x1, z1}} = BorderSnapshot.bounds(border)
+    {x |> max(x0) |> min(x1 - 1.0e-5), z |> max(z0) |> min(z1 - 1.0e-5)}
   end
 
   defp ground(view, {bx, by, bz}, y, min_y) when by > min_y do

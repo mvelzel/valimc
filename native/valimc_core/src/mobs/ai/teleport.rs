@@ -55,6 +55,7 @@ pub fn landing(
     };
     let free = !avoided(level, state)
         && level.fits(&b)
+        && level.wall().is_none_or(|w| w.collider(x, z, &b).is_none())
         && !liquid(level, &b)
         && !holds(level, &b, avoided);
     free.then_some([x, y, z])

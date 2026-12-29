@@ -83,8 +83,8 @@ defmodule Valimc.Blocks.Beehive do
       state = read.(cell) || 0
 
       cond do
-        Campfire.lit?(state) -> {:halt, true}
-        stops?(state, cell) -> {:halt, Campfire.lit?(read.({x, y - down - 1, z}) || 0)}
+        Campfire.smokes?(state) -> {:halt, true}
+        stops?(state, cell) -> {:halt, Campfire.smokes?(read.({x, y - down - 1, z}) || 0)}
         true -> {:cont, false}
       end
     end)

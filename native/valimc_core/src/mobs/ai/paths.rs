@@ -10,7 +10,6 @@ use super::fmath::{emax, f};
 use super::turn::Turn;
 use crate::mobs::level::Difficulty;
 use crate::path::{self, Evaluator, Mob, PathNode, Request, types};
-use crate::physics::border::Border;
 
 /// A path being followed (`%{nodes, types, index, target, reached}`).
 #[derive(Clone, Debug, PartialEq)]
@@ -132,12 +131,7 @@ pub fn request_within(
         min_y: level.min_y,
         height: level.max_y - level.min_y + 1,
         sea_level: level.sea_level,
-        border: level.border.map(|[min_x, min_z, max_x, max_z]| Border {
-            min_x,
-            min_z,
-            max_x,
-            max_z,
-        }),
+        border: level.wall(),
         flat: nav.flat,
         home: t.hooks.home(t),
     }

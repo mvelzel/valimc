@@ -498,16 +498,21 @@ defmodule Valimc.World.Section do
 
   defp rose(state, _death, _at), do: state
 
-  defp dead_source(death),
-    do: %{
+  # `by` who struck down what is no mob (`SculkShriekerBlockEntity.getLastDamagingEntity`).
+  defp dead_source(death) do
+    by = GameEvents.attacker(death[:by])
+
+    %{
       uuid: death.uuid,
       kind: death[:type],
       id: nil,
-      player: nil,
+      player: by && by.player,
+      by: by,
       spectator: false,
       careful: false,
       dampens: false
     }
+  end
 
   # The riders of vehicles that are gone lose them (VMC-046a2,
   # `Section.Riding.strand/3`), in the vehicle's section.

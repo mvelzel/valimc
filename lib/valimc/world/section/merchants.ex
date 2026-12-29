@@ -14,10 +14,9 @@ defmodule Valimc.World.Section.Merchants do
 
   @villager "minecraft:villager"
   @trader "minecraft:wandering_trader"
-  @spawn_egg Valimc.Protocol.ItemTypes.id("villager_spawn_egg")
 
   # `Villager.mobInteract` and `WanderingTrader.mobInteract`: a busy,
-  # sleeping or dead merchant (or a spawn egg) passes; a baby villager is
+  # sleeping or dead merchant passes; a baby villager is
   # unhappy; offers are made when first asked; without offers a villager
   # is unhappy (main hand) and the use is taken; otherwise it trades with
   # the player, whose session opens the menu (`merchant` in the reply).
@@ -28,7 +27,7 @@ defmodule Valimc.World.Section.Merchants do
     taken = {:ok, %{hand: :keep, swing: false, others: nil}}
 
     cond do
-      match?(%{item_id: @spawn_egg}, request.item) or not view.alive or view.trading != nil or
+      not view.alive or view.trading != nil or
         (villager and view.sleeping) or (not villager and view.baby) ->
         :pass
 

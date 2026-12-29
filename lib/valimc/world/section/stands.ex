@@ -39,7 +39,10 @@ defmodule Valimc.World.Section.Stands do
         may_build: not player?(attacker) or Map.get(attacker, :may_build, true)
       }
 
-      entry |> Combat.resolve(Map.put(hit, :stand, stand)) |> broken(entry, hit)
+      entry
+      |> Combat.resolve(Map.put(hit, :stand, stand))
+      |> broken(entry, hit)
+      |> Hangings.credited(hit)
     end
   end
 
@@ -54,7 +57,7 @@ defmodule Valimc.World.Section.Stands do
       end
 
     case resolve(state, entry, hit) do
-      {{:break, _}, _} = broken -> broken
+      {change, _} = broken when elem(change, 0) == :break -> broken
       _ -> {Explosion.change(entry, {:push, impulse}), %{}}
     end
   end

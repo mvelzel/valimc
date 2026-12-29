@@ -1016,7 +1016,8 @@ public class RedstoneOracle {
    */
   static void golems(Random random,TreeMap<Integer,List<JsonArray>> scripted){
     var coppers=BuiltInRegistries.BLOCK.stream().filter(b->b.defaultBlockState().is(net.minecraft.tags.BlockTags.COPPER)).toList();
-    var chests=BuiltInRegistries.BLOCK.stream().filter(b->b.defaultBlockState().is(net.minecraft.tags.BlockTags.COPPER_CHESTS)).toList();
+    var chests=BuiltInRegistries.BLOCK.stream().filter(b->b.defaultBlockState().is(net.minecraft.tags.BlockTags.COPPER_CHESTS)
+        &&b instanceof net.minecraft.world.level.block.ChestBlock).toList();
     var sides=List.of(Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST);
     for(int t=2;t<TICKS-10;t+=8){
       if(random.nextInt(2)==0){

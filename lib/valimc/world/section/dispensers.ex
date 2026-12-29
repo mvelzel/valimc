@@ -15,13 +15,13 @@ defmodule Valimc.World.Section.Dispensers do
   use Valimc.Data.Tags
   import Valimc.World.Section
   alias Valimc.Native
-  alias Valimc.Blocks.{Beehive, BlockData, Dispensing, HandUse, Redstone, Transformers}
-  alias Valimc.Data.{BlockFacts, Blocks, FloatProvider, Grid}
-  alias Valimc.Entity.{Creation, ItemDrop, NativeBody, Projectile, Store}
+  alias Valimc.Blocks.{Beehive, BlockData, Dispensing, HandUse, Placement, Redstone, Transformers}
+  alias Valimc.Data.{AiFacts, BlockFacts, Blocks, FloatProvider, Grid}
+  alias Valimc.Entity.{Boat, Cart, Creation, ItemDrop, NativeBody, Projectile, Store}
   alias Valimc.Living.Durability
   alias Valimc.Physics.{CollisionContext, Kernel}
   alias Valimc.Protocol.ItemStack
-  alias Valimc.World.{Explosion, GameEvents, Sounds}
+  alias Valimc.World.{BlockRules, Explosion, GameEvents, Sounds}
 
   alias Valimc.World.Section.{
     Cargo,
@@ -37,6 +37,9 @@ defmodule Valimc.World.Section.Dispensers do
     Stands
   }
 
+  @boxes Map.new(Blocks.classes()["ShulkerBoxBlock"], fn id ->
+           {Valimc.Protocol.ItemTypes.id(Blocks.name(id)), true}
+         end)
   @clicked 1000
   @failed 1001
   @smoke 2000
@@ -297,8 +300,9 @@ defmodule Valimc.World.Section.Dispensers do
     with type when type != nil <- Creation.type(stack),
          width = Valimc.Data.EntityTypes.fetch(type).width,
          {front, below} = seen(state, source),
+         true <- Boat.boat?(type),
          {:ok, at, yaw} <- Dispensing.boat(source.position, source.step, width, front, below) do
-      {:done, vehicle(state, source, type, at, yaw)}
+      vehicle(state, source, type, at, yaw)
     else
       _ -> {:next, state}
     end
@@ -307,8 +311,9 @@ defmodule Valimc.World.Section.Dispensers do
   defp behave(:place_minecart, state, %{stack: stack} = source) do
     with type when type != nil <- Creation.type(stack),
          {front, below} = seen(state, source),
+         true <- Cart.cart?(type),
          {:ok, at} <- Dispensing.cart(source.position, source.step, front, below) do
-      {:done, vehicle(state, source, type, at, 0.0)}
+      vehicle(state, source, type, at, 0.0)
     else
       _ -> {:next, state}
     end
@@ -451,6 +456,35 @@ defmodule Valimc.World.Section.Dispensers do
 
   defp behave(:brush_armadillo, state, source), do: groomed(state, source, @brush)
 
+  # Any block but a shulker box goes in front as a hand would set it there.
+  defp behave(:place_block, state, %{stack: %{item_id: item} = stack, front: target} = source)
+       when not is_map_key(@boxes, item) do
+    {x, y, z} = target
+    side = Dispensing.side(source.step, block(state, {x, y - 1, z}))
+    {stores, absent} = Rules.rule_reach(state)
+    values = Placement.dispensed(Dispensing.face(source.step), side)
+    outputs = Rules.outputs(state)
+
+    with true <-
+           Placement.placeable?(item) and Placement.replaced?(block(state, target), item, side),
+         [_ | _] = writes <-
+           BlockRules.place(state.blocks, stores, item, values, target, absent, outputs),
+         {_, placed} <- List.keyfind(writes, target, 0),
+         true <- roomy?(state, target, placed),
+         edits = Enum.map(Enum.sort_by(writes, &(elem(&1, 0) != target)), &edit(state, &1)),
+         {state, %{results: [result | _]}} when result > 0 <-
+           Rules.rule_run(state, %{actions: edits}) do
+      with {sound, volume, pitch} <- AiFacts.place_sound(placed),
+           do: Sounds.play(target, sound, :block, (volume + 1.0) / 2.0, pitch * 0.8)
+
+      GameEvents.emit_at(:block_place, target, nil, placed)
+      {:done, state |> spent(source) |> given_data(target, placed, stack)}
+    else
+      {%{} = state, _} -> {:next, state}
+      _ -> {:next, state}
+    end
+  end
+
   # Shulker boxes, glowstone on an anchor and water on dirt (VMC-034z): one change of the
   # block in front (`Dispensing.change/5`).
   defp behave(kind, state, source)
@@ -458,6 +492,9 @@ defmodule Valimc.World.Section.Dispensers do
        do: changed(kind, state, source)
 
   # ## What they share
+
+  defp edit(state, {cell, placed}),
+    do: {:edit, cell, block(state, cell), placed, nil, [:updates]}
 
   defp changed(
          kind,
@@ -544,12 +581,16 @@ defmodule Valimc.World.Section.Dispensers do
     end
   end
 
+  # A vehicle as its item leaves it (`createDefaultStackConfig`).
   defp vehicle(state, %{stack: stack} = source, type, at, yaw) do
-    {:ok, body} = Valimc.Entity.Body.new(type)
-    name = stack.components["minecraft:custom_name"]
-    body = %{body | yaw: yaw, head_yaw: yaw, custom_name: name}
-    record = Store.body_record(body, :crypto.strong_rand_bytes(16), at)
-    state |> spent(source) |> Machines.adopt([record])
+    case Creation.from_item(stack, type, :dispenser, yaw, false) do
+      {:ok, body} ->
+        record = Store.body_record(%{body | yaw: yaw}, :crypto.strong_rand_bytes(16), at)
+        {:done, state |> spent(source) |> Machines.adopt([record])}
+
+      _ ->
+        {:next, state}
+    end
   end
 
   # The blocks in front and below that, also where no section holds them.

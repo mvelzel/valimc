@@ -1129,6 +1129,13 @@ impl<B: Of> Species for Equine<B> {
         t.mind.body_yaw = yaw;
     }
 
+    fn slowed(&self, t: &mut Turn) {
+        let o = own(t);
+        if o.gallop != 0 {
+            put(t, EquineOwn { gallop: 0, ..o });
+        }
+    }
+
     /// `handleStartJump`: it rears as its rider's client makes it jump.
     fn jumps(&self, i: &mut Interaction) -> Option<Vec<InteractEvent>> {
         let body = &mut i.mob.body;

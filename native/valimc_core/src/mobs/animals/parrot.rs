@@ -108,7 +108,8 @@ impl Parrot {
             return;
         }
         let near = t.bbox().inflate(20.0);
-        let mobs = t.mobs_in(Kinds::Types(&self.imitated), &near);
+        let mut mobs = t.mobs_in(Kinds::Types(&self.imitated), &near);
+        mobs.retain(|m| !t.sensing.mob(&m.uuid()).is_some_and(|m| m.silent));
         if mobs.is_empty() {
             return;
         }

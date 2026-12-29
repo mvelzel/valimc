@@ -323,17 +323,9 @@ impl Goal for BreakDoor {
         }
         if self.break_time == self.door_time() && self.valid(t) {
             t.effect(Effect::RemoveBlock(door));
-            t.effect(Effect::LevelEvent {
-                cell: door,
-                kind: 1021,
-                data: 0,
-            });
+            t.voices(door, 1021);
             // `Block.getId` of what is there after the removal: air.
-            t.effect(Effect::LevelEvent {
-                cell: door,
-                kind: 2001,
-                data: 0,
-            });
+            t.breaks(door, 0);
         }
     }
 

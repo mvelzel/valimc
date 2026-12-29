@@ -314,11 +314,13 @@ impl Shared {
         t.mind.snapped = Some([x, z]);
         t.effect(Effect::Event(46));
         navigation::stop(t);
-        t.effect(Effect::LevelEvent {
-            cell: old,
-            kind: 2018,
-            data: packed,
-        });
+        if !t.mob.body.silent() {
+            t.effect(Effect::LevelEvent {
+                cell: old,
+                kind: 2018,
+                data: packed,
+            });
+        }
         t.sound_id(self.teleport_sound, 1.0, 1.0);
     }
 }

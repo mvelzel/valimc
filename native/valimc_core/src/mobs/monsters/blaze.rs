@@ -287,11 +287,7 @@ fn shoot(t: &mut Turn, target: &Seen, distance: f64) {
     let [dx, dy, dz] = normalize(normalize([x, yd, z]));
     let position = [t.x(), t.y() + t.height * 0.5 + 0.5, t.z()];
     let cell = t.block();
-    t.effect(Effect::LevelEvent {
-        cell,
-        kind: 1018,
-        data: 0,
-    });
+    t.voices(cell, 1018);
     let effect = projectile(
         t,
         "minecraft:small_fireball",

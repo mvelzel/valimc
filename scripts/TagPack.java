@@ -26,7 +26,10 @@ public class TagPack {
 
   // Nor does a bed become a job: vanilla's villager forgets it without giving it back, and
   // ValiMC counts who remembers a place (VMC-008b5).
-  static final Map<String,String> NEVER=Map.of("point_of_interest_type/acquirable_job_site","minecraft:home");
+  // Nor does a mob float in air: vanilla's path finder looks for the top of what it floats in,
+  // which would have none.
+  static final Map<String,String> NEVER=Map.of("point_of_interest_type/acquirable_job_site","minecraft:home",
+    "fluid/entity_floatable","minecraft:empty");
 
   public static void main(String[] a)throws Exception{
     if(a[0].equals("make"))make(Path.of(a[1]),Long.parseLong(a[2]));

@@ -98,7 +98,8 @@ sources = %{
   "guest" => {:player_attack, Map.put(survivor, :may_build, false)},
   "mob" => {:mob_attack, zombie},
   "explosion" => {:explosion, nil},
-  "player_explosion" => {:player_explosion, survivor},
+  # With no entity that blew up itself (`DamageSources.explosion`).
+  "player_explosion" => {:explosion, survivor},
   "in_fire" => {:in_fire, nil},
   "on_fire" => {:on_fire, nil},
   "lava" => {:lava, nil},
@@ -151,7 +152,8 @@ for %{"bits" => shape} = c <- raw["hits"] do
         {:native, _, row, events} ->
           {%{entry | body: row}, false, for({:event, n} <- events, do: {:event, n})}
 
-        {:break, drops} ->
+        broken when elem(broken, 0) == :break ->
+          drops = elem(broken, 1)
           sounds = for {:sound, _, _, _, _, _} = sound <- outcome.feedback, do: sound
           {entry, true, sounds ++ for({:pop, cell, stack} <- drops, do: {:item, cell, stack})}
       end

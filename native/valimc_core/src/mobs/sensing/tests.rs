@@ -87,6 +87,7 @@ fn player(n: u8, at: [f64; 3]) -> SensedPlayer {
         perch: Default::default(),
         mount: None,
         drives: None,
+        onward: false,
         root: None,
     }
 }
@@ -115,6 +116,7 @@ fn mob(n: u8, type_id: u16, at: [f64; 3]) -> SensedMob {
         in_water: false,
         invulnerable: false,
         unseen: false,
+        silent: false,
         killed_by: None,
         panicking: false,
         invisible: false,

@@ -16,7 +16,6 @@ use crate::mobs::model::{Hand, Slot};
 use crate::mobs::riding::Mount;
 use crate::mobs::sensing::{Entity, GameMode, Kind, Ref, Uuid};
 use crate::mobs::term::Value;
-use crate::physics::border::Border;
 use crate::physics::table::Context;
 use crate::physics::{Aabb, ray};
 
@@ -137,12 +136,7 @@ fn holds(b: &Aabb, p: [f64; 3]) -> bool {
 /// Where a collider ray from `from` toward `to` ends, if a block or the
 /// border stops it.
 fn stopped(t: &Turn, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
-    let border = t.level.border.map(|[min_x, min_z, max_x, max_z]| Border {
-        min_x,
-        min_z,
-        max_x,
-        max_z,
-    });
+    let border = t.level.wall();
     let source = Collider(t.level);
     let context = Context::default();
     ray::clip_including_border(

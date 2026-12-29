@@ -121,6 +121,32 @@ defmodule Valimc.FallingBlockTest do
     assert Valimc.Data.Blocks.class(at(@x, @y, @z)) == "AnvilBlock"
   end
 
+  test "a silent one lands and breaks unheard" do
+    assert run("fill #{@x} #{@y - 1} #{@z} #{@x + 1} #{@y - 1} #{@z + 1} stone") =~
+             "Successfully filled"
+
+    ended = fn name, kept ->
+      body = Body.falling_block(block(name), {@x, @y, @z})
+      data = %{body.data | drops: false, cancel_drop: true}
+      body = %{body | preserved: kept, velocity: {0.0, -0.5, 0.0}, data: data}
+      at = %{x: @x + 0.5, y: @y * 1.0, z: @z + 0.5}
+      entry = %{entity: at, body: body, revision: 1}
+
+      [{:discard, 1, 1, _, events}] =
+        discards(Valimc.World.BlockBodies.tick([{1, entry}], nil, fn _ -> 0 end))
+
+      events
+    end
+
+    sand = block("suspicious_sand")
+    assert ended.("suspicious_sand", nil) == [{2001, sand}]
+    assert ended.("suspicious_sand", "{Silent:1b}") == [{2014, sand}]
+    assert ended.("anvil", nil) == [1029]
+    assert ended.("anvil", "{Silent:1b}") == []
+  end
+
+  defp discards(steps), do: Enum.filter(steps, &(elem(&1, 0) == :discard))
+
   test "a falling block's spawn carries its state and its start" do
     body = Body.falling_block(block("gravel"), {1, 70, 2})
     assert Body.spawn_data(body) == block("gravel")

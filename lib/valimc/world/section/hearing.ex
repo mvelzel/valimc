@@ -231,7 +231,8 @@ defmodule Valimc.World.Section.Hearing do
 
   defp heard_by(state, uuid, %{at: {x, y, z}, source: source}) do
     cell = {floor(x), floor(y), floor(z)}
-    {uuid, cell, living(state, source), source && Map.get(source, :owner)}
+    responsible = (source && source[:by]) || source
+    {uuid, cell, living(state, responsible), source && Map.get(source, :owner)}
   end
 
   defp living(_state, nil), do: nil

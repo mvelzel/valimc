@@ -152,6 +152,8 @@ pub struct SensedPlayer {
     pub mount: Option<Mount>,
     /// What it steers (`getControllingPassenger`), where dolphins follow it.
     pub drives: Option<Drive>,
+    /// Whether it holds forward and not backward (`getLastClientInput`).
+    pub onward: bool,
     /// Where what it rides stands, itself on foot; none on a happy ghast.
     pub root: Option<[f64; 3]>,
 }
@@ -229,6 +231,8 @@ pub struct SensedMob<X = ()> {
     pub invulnerable: bool,
     /// Seen by no one (not `canBeSeenByAnyone`: an invisible armour stand).
     pub unseen: bool,
+    /// `isSilent`.
+    pub silent: bool,
     /// The player who last hurt it.
     pub killed_by: Option<Uuid>,
     pub panicking: bool,

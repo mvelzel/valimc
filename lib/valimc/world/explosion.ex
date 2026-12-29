@@ -106,7 +106,9 @@ defmodule Valimc.World.Explosion do
     # An enchantment's (`enchantment/4`): the only states that stop its rays, or
     # nil, and how clients show it (`ExplodePacket.shown/1`).
     immune: nil,
-    shown: nil
+    shown: nil,
+    # Whether what blew up is silent (`Entity.isSilent`): nobody hears it.
+    silent: false
   ]
 
   # `#blocks_wind_charge_explosions`.
@@ -156,10 +158,11 @@ defmodule Valimc.World.Explosion do
       )
 
   @doc "An End crystal's power-six block explosion (`EndCrystal.hurtServer`)."
-  def crystal(position),
+  def crystal(position, silent \\ false),
     do: %__MODULE__{
       center: position,
       radius: 6.0,
+      silent: silent,
       decay: GameRules.get(:block_explosion_drop_decay)
     }
 
@@ -223,7 +226,8 @@ defmodule Valimc.World.Explosion do
       wind: about.interaction == "trigger",
       knockback: (knockback || 1.0) * 1.0,
       immune: about.immune,
-      shown: about.shown
+      shown: about.shown,
+      silent: about.blames and match?(%{silent: true}, by)
     }
   end
 

@@ -183,6 +183,29 @@ defmodule Valimc.Blocks.Placement do
     ]
   end
 
+  # By the way a dispenser faces: nearest directions, horizontal and rotation of
+  # `DirectionalPlaceContext`, as near as a look's can be. Straight up or down it is north's.
+  @dispensed (for {face, order, horizontal, segment} <- [
+                    {0, [0, 2, 5, 4, 3, 1], 2, 8},
+                    {1, [0, 2, 5, 4, 3, 1], 2, 8},
+                    {2, [0, 2, 5, 4, 3, 1], 2, 8},
+                    {3, [0, 3, 5, 4, 2, 1], 0, 0},
+                    {4, [0, 4, 3, 2, 5, 1], 1, 4},
+                    {5, [0, 5, 3, 2, 4, 1], 3, 12}
+                  ],
+                  into: %{} do
+                {face,
+                 {Map.fetch!(@orders, order), horizontal,
+                  Map.fetch!(@rotations, {segment, horizontal})}}
+              end)
+
+  @doc "`values/2` of a dispenser facing `face` that sets a block on side `side`."
+  def dispensed(face, side) do
+    {order, horizontal, rotation} = Map.fetch!(@dispensed, face)
+    cursor = cursor_class({0.5, 0.0, 0.5})
+    [order, 0, horizontal, rotation, cursor, 0, side, 1, 0, 0, 0, 0, 0]
+  end
+
   # `Direction.fromYRot`, as a 2D data value (south, west, north, east).
   defp from_y_rot(yaw), do: Integer.mod(floor(yaw / 90.0 + 0.5), 4)
 

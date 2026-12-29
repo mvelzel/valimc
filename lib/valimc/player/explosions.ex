@@ -38,7 +38,8 @@ defmodule Valimc.Player.Explosions do
           explosion.radius,
           count,
           Explosion.small?(explosion),
-          explosion.shown || explosion.wind
+          explosion.shown || explosion.wind,
+          explosion.silent
         )
 
       send_packets(state, [packet])

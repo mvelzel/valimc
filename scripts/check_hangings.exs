@@ -151,7 +151,8 @@ hits = %{
   "creative" => {:player_attack, creative},
   "mob" => {:mob_attack, mob},
   "explosion" => {:explosion, nil},
-  "player_explosion" => {:player_explosion, player},
+  # With no entity that blew up itself, which is no player's (`DamageSources.explosion`).
+  "player_explosion" => {:explosion, player},
   "fire" => {:in_fire, nil},
   "thrown" => {:thrown, player},
   "creative_thrown" => {:thrown, creative},
