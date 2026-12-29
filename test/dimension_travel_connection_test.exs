@@ -105,15 +105,14 @@ defmodule Valimc.DimensionTravelConnectionTest do
     end
   end
 
-  # `CommonPlayerSpawnInfo`: dimension type, level, hashed seed, modes, flags,
+  # `CommonPlayerSpawnInfo`: dimension type, level, modes, whether it is flat,
   # death location, portal cooldown, sea level.
   defp spawn_info(body) do
     {type, rest} = Wire.take_varint(body)
     {level, rest} = Wire.take_string(rest)
-    <<_seed::64, rest::binary>> = rest
     {_mode, rest} = Wire.take_varint(rest)
     {_previous, rest} = Wire.take_varint(rest)
-    <<_debug, flat, death, rest::binary>> = rest
+    <<flat, death, rest::binary>> = rest
 
     {death, rest} =
       if death == 1 do

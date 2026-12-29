@@ -145,12 +145,12 @@ defmodule Valimc.PlayerVitalsBoundsTest do
           %{maximum | effects: [{@fire, List.duplicate(rung(), 257)}]},
           %{maximum | effects: List.duplicate({@fire, [rung()]}, 65)},
           %{maximum | effects: [{@fire, []}]},
-          %{maximum | effects: [{40, [rung()]}]},
+          %{maximum | effects: [{99, [rung()]}]},
           %{maximum | effects: [{@fire, [rung(0, 256)]}]},
           %{maximum | effects: [{@fire, [rung(-2_147_483_649)]}]},
           %{maximum | name: String.duplicate("x", 32_768)},
           %{maximum | name: <<255>>},
-          %{maximum | potion: 46},
+          %{maximum | potion: 99},
           %{maximum | color: 2_147_483_648},
           Map.put(maximum, :extra, 0)
         ],
@@ -162,9 +162,9 @@ defmodule Valimc.PlayerVitalsBoundsTest do
 
     invalid = [
       <<2>>,
-      <<1, 46>>,
+      <<1, 99, 0, 0, 0>>,
       <<0, 0, 65>>,
-      <<0, 0, 1, 40>>,
+      <<0, 0, 1, 99>>,
       <<0, 0, 1, 11, 0>>,
       <<0, 0, 1, 11, 0, 1, 2, 1, 1, 0, 0>>,
       IO.iodata_to_binary([<<0, 0, 1, 11>>, List.duplicate(detail, 256)])

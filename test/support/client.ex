@@ -132,6 +132,15 @@ defmodule Valimc.TestClient do
     if left == [], do: {bodies, client}, else: await_all(client, phase, left, bodies, limit - 1)
   end
 
+  @doc "An explosion that pushes the player: the body of its packet, the push and the client."
+  def await_blast(client, limit) do
+    names = ["explode", "add_entity_motion"]
+    {bodies, client} = await_all(client, :play, names, %{}, limit)
+    {_id, impulse} = Wire.take_varint(bodies["add_entity_motion"])
+    {:ok, impulse, <<>>} = Valimc.Protocol.PackedVelocity.take(impulse)
+    {bodies["explode"], impulse, client}
+  end
+
   @doc "Read until the entity `id` spawns."
   def await_spawn(client, id) do
     {body, client} = await(client, :play, "add_entity")

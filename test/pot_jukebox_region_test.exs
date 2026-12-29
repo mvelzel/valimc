@@ -269,7 +269,7 @@ defmodule Valimc.PotJukeboxRegionTest do
     assert elem(entry(ctx.oa, above).slots, 1) == disc
     assert Valimc.TestBlocks.get(at) == Jukebox.with_record(true)
 
-    # A hopper below takes it out into its empty slots.
+    # A hopper below takes it out into its empty slots, once it is silent.
     Valimc.TestRegion.replace_section(ctx.oa, fn section ->
       %{revision: revision} = section.containers.entries[above]
       empty = Tuple.duplicate(nil, 5)
@@ -277,10 +277,13 @@ defmodule Valimc.PotJukeboxRegionTest do
       %{section | containers: containers}
     end)
 
-    set(ctx.oa, %{
-      above => Registry.state("air"),
-      below => Registry.state("hopper", %{"facing" => "east", "enabled" => "true"})
-    })
+    # While it plays it powers what is around it, which locks a hopper.
+    set(ctx.oa, %{above => Registry.state("air")})
+    song = Jukebox.song(disc)
+    put(ctx.oa, at, %{song: {song, Jukebox.facts(song)["length_ticks"] + 19}})
+    {:ok, _} = Region.step(ctx.oa, 2)
+    assert %{slots: {^disc}, song: nil} = entry(ctx.oa, at)
+    set(ctx.oa, %{below => Registry.state("hopper", %{"facing" => "east", "enabled" => "true"})})
 
     {:ok, _} = Region.step(ctx.oa, 20)
     assert %{slots: {nil}, song: nil} = entry(ctx.oa, at)

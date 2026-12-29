@@ -15,7 +15,7 @@ import uuid
 from pinned import PROTOCOL, VERSION
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-INSTALLED = pathlib.Path.home() / "Library/Application Support/minecraft"
+LAUNCHER = pathlib.Path.home() / "Library/Application Support/minecraft"
 TARGET = "127.0.0.1:25565"
 # The test player, and the second one of scenes for two (`--second`).
 PLAYERS = {False: "ValiMCTest", True: "ValiMCPal"}
@@ -35,6 +35,10 @@ def main_checkout(root):
     common = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-common-dir"],
                             capture_output=True, text=True, check=True).stdout.strip()
     return (root / common).resolve().parent
+
+
+# The client's files, by scripts/fetch_minecraft_client.py.
+FILES = main_checkout(ROOT) / ".local/minecraft-files"
 
 
 def input_socket(root, second=False):
@@ -60,7 +64,9 @@ def allowed(entry):
 def command(run, build, bridge, player):
     app = build / "Minecraft Client.app/Contents/MacOS/java"
     sdl = build / "sdl-mouse-build/libSDL3.dylib"
-    metadata = INSTALLED / "versions" / VERSION / (VERSION + ".json")
+    metadata = FILES / "versions" / VERSION / (VERSION + ".json")
+    if not metadata.is_file():
+        raise RuntimeError("Get the client's files with scripts/fetch_minecraft_client.py first")
     jar = metadata.with_suffix(".jar")
     data = json.loads(metadata.read_text())
     if not app.is_file() or not sdl.is_file() or b"ValiMC internal-pointer backend" not in sdl.read_bytes():
@@ -68,7 +74,7 @@ def command(run, build, bridge, player):
                            "scripts/prepare_minecraft_client.py first")
     if hashlib.sha1(jar.read_bytes()).hexdigest() != data["downloads"]["client"]["sha1"]:
         raise RuntimeError("Installed Minecraft client does not match its version metadata")
-    libraries = [INSTALLED / "libraries" / lib["downloads"]["artifact"]["path"]
+    libraries = [FILES / "libraries" / lib["downloads"]["artifact"]["path"]
                  for lib in data["libraries"] if allowed(lib)]
     for path in libraries:
         if not path.is_file():
@@ -76,7 +82,7 @@ def command(run, build, bridge, player):
     offline_uuid = uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + player).encode()).digest(), version=3)
     values = {
         "auth_player_name": player, "version_name": VERSION,
-        "game_directory": str(run / "game"), "assets_root": str(INSTALLED / "assets"),
+        "game_directory": str(run / "game"), "assets_root": str(FILES / "assets"),
         "assets_index_name": data["assetIndex"]["id"], "auth_uuid": offline_uuid.hex,
         "auth_access_token": "0", "clientid": str(uuid.UUID(int=0)), "auth_xuid": "0",
         "version_type": "release",
@@ -96,7 +102,7 @@ def command(run, build, bridge, player):
                 result.append(re.sub(r"\$\{([^}]+)\}", lambda m: values[m[1]], value))
         return result
 
-    logging = INSTALLED / "assets/log_configs" / data["logging"]["client"]["file"]["id"]
+    logging = FILES / "assets/log_configs" / data["logging"]["client"]["file"]["id"]
     if not logging.is_file():
         raise RuntimeError("Missing installed client logging configuration")
     arguments = [str(app), "-Xmx2G", "-Dlog4j.configurationFile=" + str(logging)]

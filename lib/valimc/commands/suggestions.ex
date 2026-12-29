@@ -87,7 +87,7 @@ defmodule Valimc.Commands.Suggestions do
   # The advancements, a registry no client has (VMC-052c).
   defp child(
          %{
-           parser: "minecraft:resource_key",
+           parser: "minecraft:resource",
            properties: %{"registry" => "minecraft:advancement"}
          },
          remaining,
@@ -98,7 +98,7 @@ defmodule Valimc.Commands.Suggestions do
   # The recipes, another one (VMC-008a).
   defp child(
          %{
-           parser: "minecraft:resource_key",
+           parser: "minecraft:resource",
            properties: %{"registry" => "minecraft:recipe"}
          },
          remaining,

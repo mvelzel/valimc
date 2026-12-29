@@ -68,9 +68,9 @@ defmodule Valimc.ConnectionTest do
   end
 
   test "frames before configuration are small; a larger one closes the connection" do
-    # A handshake frame announcing 2 KiB ends the connection before its body (VMC-077a).
+    # A handshake frame announcing 8 KiB ends the connection before its body (VMC-077a).
     big = Client.connect()
-    Client.send_raw(big, Wire.varint(2048) <> :binary.copy(<<0>>, 64))
+    Client.send_raw(big, Wire.varint(8192) <> :binary.copy(<<0>>, 64))
     assert closed?(big)
 
     # A 40 KiB frame in login exceeds the login buffer.

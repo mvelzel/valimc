@@ -85,7 +85,10 @@ defmodule Valimc.AdminConnectionTest do
 
     Client.send_packet(admin, :play, "chat_command", Wire.string("transfer example.com 25566"))
     {body, admin} = Client.await(admin, :play, "transfer")
-    assert body == IO.iodata_to_binary([Wire.string("example.com"), Wire.varint(25566)])
+
+    assert body ==
+             IO.iodata_to_binary([Wire.string("example.com"), Wire.varint(25566), Wire.varint(0)])
+
     _ = Client.await(admin, :play, "system_chat")
   end
 

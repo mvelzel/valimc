@@ -4,7 +4,7 @@ defmodule Valimc.PlayerEffectSnapshotTest do
 
   test "bounded canonical effect payload refuses duplicate IDs, chains, flags and truncation" do
     full_chain = Enum.map(255..0//-1, &{-1, &1, false, true, true})
-    full = Map.new(0..39, &{&1, full_chain})
+    full = Map.new(0..40, &{&1, full_chain})
     assert {:ok, bytes} = Effects.encode(full)
     assert byte_size(bytes) == Effects.max_bytes()
     assert {:ok, ^full, <<7, 8>>} = Effects.take(bytes <> <<7, 8>>)
@@ -13,7 +13,7 @@ defmodule Valimc.PlayerEffectSnapshotTest do
     for bytes <- [
           <<>>,
           <<41>>,
-          <<1, 40, 1::16, 1::signed-32, 0, 6>>,
+          <<1, 41, 1::16, 1::signed-32, 0, 6>>,
           <<1, 11, 0::16>>,
           <<1, 11, 257::16>>,
           <<1, 11, 1::16, -2::signed-32, 0, 6>>,

@@ -759,10 +759,8 @@ defmodule Valimc.CombatConnectionTest do
     behind = <<16::128>>
     # 2.5 west of the player: out of the smash's reach, in the burst's 3.5.
     client = smash(ctx, %{"minecraft:wind_burst" => 1}, <<15::128>>, [{behind, -2.5, 0.0}])
-    {body, _client} = Client.await(client, :play, "explode", 2_000)
-
-    <<x::float-64, _y::float-64, z::float-64, radius::float-32, _count::signed-32, 1,
-      kx::float-64, ky::float-64, kz::float-64, _rest::binary>> = body
+    {body, {kx, ky, kz}, _client} = Client.await_blast(client, 2_000)
+    <<x::float-64, _y::float-64, z::float-64, radius::float-32, _::binary>> = body
 
     assert {x, z, radius} == {ctx.pose.x, ctx.pose.z, 3.5}
     # The player, at the burst's centre, goes straight up.

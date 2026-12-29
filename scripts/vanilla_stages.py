@@ -483,6 +483,7 @@ STAGES = [
     ]),
     ('armor_wear', [
         ('java', 'ArmorWearOracle', '@armor-wear-facts.json', '@armor-wear-cases.json'),
+        ('same', '@armor-wear-facts.json', 'priv/protocol/item_armor_wear.json'),
         ('check', 'check_armor_wear.exs', '@armor-wear-facts.json', '@armor-wear-cases.json'),
     ]),
     ('armor_damage', [

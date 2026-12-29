@@ -177,7 +177,7 @@ defmodule Valimc.Protocol.ItemComponentsTest do
   end
 
   test "tooltip display: unknown IDs, truncation and raw-entry budgets reject" do
-    for invalid <- [-1, 122, 999],
+    for invalid <- [-1, 9_999],
         do:
           assert(
             catch_throw(TooltipDisplay.take(hidden(0, [1, invalid]))) ==

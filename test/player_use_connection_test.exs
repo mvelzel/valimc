@@ -252,13 +252,12 @@ defmodule Valimc.PlayerUseConnectionTest do
     {watcher, _} = Valimc.TestPlayer.login(other)
     watcher = Client.await_spawn(watcher, state(pid).player.entity_id)
 
-    client = use_hand(client, pid)
+    _client = use_hand(client, pid)
     ticks(pid, 32)
     burp = "minecraft:entity.player.burp"
     eat = "minecraft:entity.generic.eat"
-    # The eater hears the swallow and the burp, its client chews by itself.
-    assert {[^eat, ^burp], _client} = heard(client, burp)
-    # Every fourth tick once a fifth is eaten, the last bite and the swallow.
+    # Every fourth tick once a fifth is eaten, the last bite and the swallow; the eater's
+    # client plays its own.
     {sounds, _} = heard(watcher, burp)
     assert Enum.count(sounds, &(&1 == eat)) == 8
 
