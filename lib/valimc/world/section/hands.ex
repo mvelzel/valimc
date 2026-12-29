@@ -17,6 +17,7 @@ defmodule Valimc.World.Section.Hands do
   alias Valimc.World.Section.{BlockData, Composters, Mobs, Rules, Uses}
 
   @egg States.default_state("dragon_egg")
+  @brittle_ice States.id("brittle_ice")
   @tries 1000
   @air States.default_state("air")
   @potion Valimc.Protocol.ItemTypes.id("potion")
@@ -144,7 +145,7 @@ defmodule Valimc.World.Section.Hands do
 
   @doc """
   A player hit (`:punch`) or stood on (`:step`) the block at `position`: a
-  note block plays, ore lights up, a hit dragon egg jumps away.
+  note block plays, ore lights up, a hit dragon egg jumps away, brittle ice cracks.
   """
   def touch(state, position, how, player) do
     block = Blocks.get(state.blocks, position)
@@ -155,6 +156,11 @@ defmodule Valimc.World.Section.Hands do
           {:ok, state} -> state
           :error -> state
         end
+
+      how == :step and States.block_id(block) == @brittle_ice ->
+        if Rules.rests?(state, position),
+          do: state,
+          else: elem(Rules.rule_run(state, %{actions: [{:crack, position}]}), 0)
 
       how == :punch and block == @egg ->
         teleport(state, position)

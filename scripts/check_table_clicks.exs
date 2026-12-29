@@ -110,7 +110,7 @@ packets =
     end
   end)
 
-unless length(cases) == 11_990, do: raise("Incomplete table click coverage:#{length(cases)}")
+unless length(cases) == 12_200, do: raise("Incomplete table click coverage:#{length(cases)}")
 {id, open} = Valimc.Menus.Packets.open_table(17)
 unless id == Data.id(:play, :clientbound, "open_screen"), do: raise("Wrong open table packet ID")
 
@@ -120,5 +120,5 @@ File.write!(
 )
 
 IO.puts(
-  "PASS:11990 actual table click traces across1180 profiles, exact visible/owned results and drops, both permissions and hidden equipment."
+  "PASS:12200 actual table click traces across 1201 profiles, exact visible/owned results and drops, both permissions and hidden equipment."
 )

@@ -55,6 +55,7 @@ public class BundleOracle {
       if(!stack.isEmpty())dropped.add(stack.copy());
       return null;
     }
+    public boolean isSilent() { return false; }
     public boolean isSpectator() { return false; }
     public boolean isCreative() { return false; }
   }

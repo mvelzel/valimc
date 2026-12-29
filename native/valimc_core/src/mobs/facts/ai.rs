@@ -379,7 +379,17 @@ impl AiFacts {
             .as_array()?
             .iter()
             .map(|row| match row.as_array()? {
-                [volume, pitch, wood, step, fall, liquid, crystal, _place] => Ok(Step {
+                [
+                    volume,
+                    pitch,
+                    wood,
+                    step,
+                    fall,
+                    liquid,
+                    crystal,
+                    _place,
+                    _set,
+                ] => Ok(Step {
                     volume: float_bits(volume)?,
                     pitch: float_bits(pitch)?,
                     wood: wood.as_bool()?,

@@ -1,9 +1,10 @@
 defmodule Valimc.Blocks.Jukebox do
   @moduledoc """
   Jukeboxes (`JukeboxBlock`, `JukeboxBlockEntity`, `JukeboxSongPlayer`,
-  VMC-032c6a): an owned holder entry (`Valimc.Blocks.Holders`) of one disc
-  and the song it plays, `nil` or `{song, ticks}` (the song's registry id and
-  `ticksSinceSongStarted`).
+  VMC-032c6a): an owned holder entry (`Valimc.Blocks.Holders`) of one disc,
+  the song it plays, `nil` or `{song, ticks}` (the song's registry id and
+  `ticksSinceSongStarted`), and `playlist`, the slot its last disc came from
+  of the container on it (VMC-110), or nil.
 
   - A use with an item that has `minecraft:jukebox_playable` on a jukebox
     without `has_record` inserts one (`JukeboxPlayable.tryInsertIntoJukebox`);
@@ -15,6 +16,8 @@ defmodule Valimc.Blocks.Jukebox do
   - While it plays, the entry ticks (`JukeboxSongPlayer.tick`): every 20th
     tick a note particle above it, and once the song's length and 20 more
     ticks have passed, it stops.
+  - Under a container of `#jukebox_containers` it is in `playlist_mode`: once
+    a song ends the container's next disc changes places with its disc.
   - A comparator reads the disc's song's `comparator_output`.
 
   The song facts are generated (`PotJukeboxOracle facts`,
@@ -26,6 +29,15 @@ defmodule Valimc.Blocks.Jukebox do
   alias Valimc.Protocol.ItemStack
 
   @states Blocks.states("jukebox")
+  # `{has_record, playlist_mode, without a record, with one}`.
+  @with Map.new(@states, fn state ->
+          values = Map.new(Blocks.properties(state))
+          record = &Blocks.state("jukebox", Map.put(values, "has_record", &1))
+
+          {state,
+           {values["has_record"] == "true", values["playlist_mode"] == "true", record.("false"),
+            record.("true")}}
+        end)
   @playable "minecraft:jukebox_playable"
   @file_name "physics/jukebox_songs.json"
   @external_resource Facts.path(@file_name)
@@ -41,11 +53,14 @@ defmodule Valimc.Blocks.Jukebox do
   def jukebox?(state), do: is_integer(state) and state in @states
 
   @doc "Whether a jukebox state shows `has_record`."
-  def has_record?(state), do: jukebox?(state) and state != Blocks.state("jukebox")
+  def has_record?(state), do: is_map_key(@with, state) and elem(@with[state], 0)
 
-  @doc "The jukebox state with `has_record` set."
-  def with_record(record) when is_boolean(record),
-    do: Blocks.state("jukebox", %{"has_record" => Atom.to_string(record)})
+  @doc "Whether a jukebox state is in `playlist_mode`, a container on it."
+  def playlist_mode?(state), do: is_map_key(@with, state) and elem(@with[state], 1)
+
+  @doc "The jukebox `state` with `has_record` set."
+  def with_record(state \\ Blocks.default_state("jukebox"), record) when is_boolean(record),
+    do: elem(@with[state], if(record, do: 3, else: 2))
 
   @doc "The song a stack plays (`JukeboxSong.fromStack`): its registry id, or nil."
   def song(%ItemStack{} = stack) do
@@ -115,6 +130,23 @@ defmodule Valimc.Blocks.Jukebox do
       do: {nil, [{:level_event, @stop, 0}]},
       else: {{id, ticks + 1}, if(rem(ticks, 20) == 0, do: [:note], else: [])}
   end
+
+  @doc """
+  The next slot of a container's playlist after `last`, -1 to begin
+  (`findNextPlaylistPosition`): nil where nothing in it plays.
+  """
+  def next_slot(slots, last) do
+    size = tuple_size(slots)
+    last = last |> max(-1) |> min(size)
+
+    Enum.find_value(1..size//1, fn offset ->
+      slot = rem(last + offset, size)
+      if playable?(elem(slots, slot)), do: slot
+    end)
+  end
+
+  @doc "Where a disc appears that pops out under a container, above both."
+  def eject_over({x, y, z}), do: {x + 0.5, y + Float32.round(2.2), z + 0.5}
 
   @doc """
   Where an ejected disc appears (`popOutTheItem`): above the block's centre,

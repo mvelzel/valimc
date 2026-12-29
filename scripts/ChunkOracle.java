@@ -27,7 +27,7 @@ import net.minecraft.world.level.chunk.storage.*;
  * pinned server into DIR and records, for every chunk of the overworld region
  * files, its status and, for full chunks, a digest per section of what
  * `SerializableChunkData.parse` loads: the 4,096 block state ids in index order
- * and the 64 biome names. `verify OUT DIR` decodes ValiMC's network section data
+ * and their biome names. `verify OUT DIR` decodes ValiMC's network section data
  * (`chunk-<i>.bin`) with `LevelChunkSection.read` and compares the same digests.
  */
 public class ChunkOracle {
@@ -56,9 +56,9 @@ public class ChunkOracle {
       for (int z = 0; z < 16; z++)
         for (int x = 0; x < 16; x++) out.writeShort(Block.getId(section.getBlockState(x, y, z)));
     var biomes = section.getBiomes();
-    for (int y = 0; y < 4; y++)
-      for (int z = 0; z < 4; z++)
-        for (int x = 0; x < 4; x++) {
+    for (int y = 0; y < 16; y++)
+      for (int z = 0; z < 16; z++)
+        for (int x = 0; x < 16; x++) {
           Holder<Biome> biome = biomes.get(x, y, z);
           out.write((biome.unwrapKey().orElseThrow().identifier().toString() + "\n").getBytes(StandardCharsets.UTF_8));
         }

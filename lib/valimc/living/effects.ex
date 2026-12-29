@@ -23,7 +23,8 @@ defmodule Valimc.Living.Effects do
   @type rung :: {integer(), 0..255, boolean(), boolean(), boolean()}
   @type instance :: [rung()]
   @maximum 2_147_483_647
-  @max_bytes 1 + 40 * (3 + 256 * 6)
+  @count EffectTypes.count()
+  @max_bytes 1 + @count * (3 + 256 * 6)
 
   @periodic Enum.sort(Enum.map(~w(regeneration hunger poison wither), &EffectTypes.id/1))
   @heal EffectTypes.id("instant_health")
@@ -186,7 +187,7 @@ defmodule Valimc.Living.Effects do
 
   def max_bytes, do: @max_bytes
 
-  def valid?(effects) when is_map(effects) and map_size(effects) <= 40,
+  def valid?(effects) when is_map(effects) and map_size(effects) <= @count,
     do:
       Enum.all?(effects, fn {id, instance} ->
         EffectTypes.valid_id?(id) and valid_instance?(instance)
@@ -275,13 +276,13 @@ defmodule Valimc.Living.Effects do
   end
 
   @doc "Read one bounded payload, retaining the enclosing remainder."
-  def take(<<count, rest::binary>>) when count <= 40, do: take_entries(count, rest, %{}, -1)
+  def take(<<count, rest::binary>>) when count <= @count, do: take_entries(count, rest, %{}, -1)
   def take(_), do: {:error, :invalid_player_effects}
 
   defp take_entries(0, rest, effects, _previous), do: {:ok, effects, rest}
 
   defp take_entries(count, <<id, rungs::16, rest::binary>>, effects, previous)
-       when id > previous and id < 40 and rungs in 1..256 do
+       when id > previous and id < @count and rungs in 1..256 do
     bytes = rungs * 6
 
     with <<encoded::binary-size(^bytes), tail::binary>> <- rest,

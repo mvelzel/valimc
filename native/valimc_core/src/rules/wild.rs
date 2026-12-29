@@ -14,12 +14,12 @@
 
 use std::collections::{HashSet, VecDeque};
 
+use super::dripstone::Spike;
 use super::growth::{HORIZONTAL, int, offset, with_int};
 use super::updater::{ALL, CLIENTS, Destroyed, Engine, UPDATE_LIMIT, World};
 use super::{Rules, at};
 use crate::worldgen::blocks::{
-    BlockSet, BlockTable, FLUID_FLOWING_WATER, FLUID_WATER, LIQUID_BLOCK, REPLACEABLE,
-    SOLID_RENDER, STURDY,
+    BlockSet, BlockTable, FLUID_FLOWING_WATER, FLUID_WATER, LIQUID_BLOCK, REPLACEABLE, STURDY,
 };
 use crate::worldgen::multiface::attaches;
 
@@ -61,10 +61,7 @@ pub(super) enum Kind {
     Sponge,
     WetSponge,
     Scaffolding,
-    /// A speleothem, whether it is dripstone.
-    Speleothem {
-        dripstone: bool,
-    },
+    Speleothem(Spike),
     Cauldron,
     Dripleaf,
     /// Any head or skull.
@@ -89,7 +86,7 @@ pub struct Wild {
     leaves: Vec<u8>,
     /// What one more distance adds to a leaf's state id.
     distance_step: u16,
-    /// Mushrooms stand on it in any light.
+    /// Mushrooms spread to it in any light.
     mushroom_ground: BlockSet,
     chorus_ground: BlockSet,
     fire: BlockSet,
@@ -97,6 +94,9 @@ pub struct Wild {
     pub(super) clay: u16,
     pub(super) dripstone_block: u16,
     pub(super) sulfur: u16,
+    pub(super) packed_ice: u16,
+    /// `#melts_icicle_above`.
+    pub(super) melts_icicles: BlockSet,
     pub(super) water: u16,
     sponge: u16,
     wet_sponge: u16,
@@ -156,8 +156,9 @@ impl Wild {
             ("sponge", Kind::Sponge),
             ("wet_sponge", Kind::WetSponge),
             ("scaffolding", Kind::Scaffolding),
-            ("pointed_dripstone", Kind::Speleothem { dripstone: true }),
-            ("sulfur_spike", Kind::Speleothem { dripstone: false }),
+            ("pointed_dripstone", Kind::Speleothem(Spike::Dripstone)),
+            ("sulfur_spike", Kind::Speleothem(Spike::Sulfur)),
+            ("icicle", Kind::Speleothem(Spike::Icicle)),
             ("big_dripleaf", Kind::Dripleaf),
             ("sniffer_egg", Kind::SnifferEgg),
             ("composter", Kind::Composter),
@@ -222,6 +223,8 @@ impl Wild {
             clay: table.default_state("clay")?,
             dripstone_block: table.block("dripstone_block")?,
             sulfur: table.block("sulfur")?,
+            packed_ice: table.block("packed_ice")?,
+            melts_icicles: table.tag("minecraft:melts_icicle_above")?.clone(),
             water: table.block("water")?,
             sponge: table.default_state("sponge")?,
             wet_sponge: table.default_state("wet_sponge")?,
@@ -272,23 +275,11 @@ impl Wild {
         self.leaves[state as usize] & 7
     }
 
-    /// `MushroomBlock.canSurvive` on `below`.
-    pub(super) fn mushroom_stands(
-        &self,
-        table: &BlockTable,
-        below: u16,
-        brightness: impl FnOnce() -> i32,
-    ) -> bool {
-        table.in_tag(below, &self.mushroom_ground)
-            || table.flag(below, SOLID_RENDER) && brightness() < 13
-    }
-
     /// `LeavesBlock.updateShape`: whether a leaf looks at its distance again a
     /// tick after its neighbour became `neighbour`.
     #[inline]
     pub(super) fn leaf_stirs(&self, state: u16, neighbour: u16) -> bool {
-        let through = self.distance(neighbour) + 1;
-        through != 1 || self.distance(state) != through
+        self.distance(state) != self.distance(neighbour) + 1
     }
 
     /// `LeavesBlock.updateDistance`: the leaf `state` one further than its
@@ -399,7 +390,7 @@ impl<W: World> Engine<'_, W> {
         );
     }
 
-    fn empty(&mut self, pos: [i32; 3]) -> bool {
+    pub(super) fn empty(&mut self, pos: [i32; 3]) -> bool {
         let state = self.world.get(pos);
         self.rules.table.is_air(state)
     }
@@ -439,7 +430,7 @@ impl<W: World> Engine<'_, W> {
             Kind::Eyeblossom { open, potted } => {
                 self.turn_blossom(pos, state, open, potted, true);
             }
-            Kind::Speleothem { dripstone } => self.speleothem_random_tick(pos, state, dripstone),
+            Kind::Speleothem(spike) => self.speleothem_random_tick(pos, state, spike),
             Kind::ChorusPlant
             | Kind::Sponge
             | Kind::WetSponge
@@ -499,7 +490,7 @@ impl<W: World> Engine<'_, W> {
                     self.set_block(pos, new, ALL, UPDATE_LIMIT);
                 }
             }
-            Some(Kind::Speleothem { .. }) => self.speleothem_tick(pos, state),
+            Some(Kind::Speleothem(_)) => self.speleothem_tick(pos, state),
             Some(Kind::Cauldron) => self.cauldron_tick(pos, state),
             Some(Kind::Dripleaf) => self.dripleaf_tick(pos, state),
             // `ComposterBlock.tick`: a full one is ready.
@@ -779,12 +770,15 @@ impl<W: World> Engine<'_, W> {
         true
     }
 
-    fn mushroom_stands(&mut self, pos: [i32; 3]) -> bool {
-        let below = self.world.get(at(pos, 0));
+    /// `MushroomBlock.canSpreadTo`: out of bright light, but for some ground.
+    fn mushroom_spreads(&mut self, pos: [i32; 3], state: u16) -> bool {
+        if !self.empty(pos) {
+            return false;
+        }
         let rules = self.rules;
-        rules
-            .wild
-            .mushroom_stands(&rules.table, below, || self.world.brightness(pos))
+        let below = self.world.get(at(pos, 0));
+        rules.table.in_tag(below, &rules.wild.mushroom_ground)
+            || self.world.brightness(pos) < 13 && rules.live_survives(&mut self.world, state, pos)
     }
 
     /// `MushroomBlock.randomTick`: one in 25, a mushroom wanders up to four
@@ -805,12 +799,12 @@ impl<W: World> Engine<'_, W> {
             let mut from = pos;
             let mut next = step(e, from);
             for _ in 0..4 {
-                if e.empty(next) && e.mushroom_stands(next) {
+                if e.mushroom_spreads(next, state) {
                     from = next;
                 }
                 next = step(e, from);
             }
-            (e.empty(next) && e.mushroom_stands(next)).then_some(next)
+            e.mushroom_spreads(next, state).then_some(next)
         });
         if let Some(Some(target)) = target {
             self.set_block(target, state, CLIENTS, UPDATE_LIMIT);

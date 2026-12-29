@@ -35,9 +35,11 @@ defmodule Valimc.Net.Messages do
         {:tcp, socket, <<254, _::binary>> = data},
         %{socket: socket, phase: :handshake, buffer: <<>>} = state
       ) do
-    case Valimc.config(:enable_status) && Valimc.Net.Status.legacy(data) do
-      {:ok, answer} ->
-        :gen_tcp.send(socket, answer)
+    answers? = Valimc.config(:enable_status) and Valimc.config(:enable_legacy_status)
+
+    case answers? && Valimc.Net.Status.legacy(data) do
+      {:ok, answer, host} ->
+        if Valimc.Net.Address.accepted?(host), do: :gen_tcp.send(socket, answer)
         {:stop, :normal, state}
 
       _ ->

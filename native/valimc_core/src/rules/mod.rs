@@ -18,6 +18,7 @@ pub mod golem;
 pub mod growth;
 pub mod heart;
 pub mod ice;
+pub mod jukebox;
 pub mod live;
 pub mod piston;
 pub mod placement;
@@ -201,6 +202,8 @@ pub struct Rules {
     sculk: sculk::SculkRules,
     /// Creaking hearts (VMC-043m4).
     hearts: heart::Hearts,
+    /// Jukeboxes under containers (VMC-110).
+    jukeboxes: jukebox::Jukeboxes,
     /// Substrates of turtle eggs' placement particles (`minecraft:sand`).
     egg_sand: BlockSet,
 }
@@ -253,6 +256,7 @@ impl Rules {
             wild: wild::Wild::new(&table)?,
             sculk: sculk::SculkRules::new(&table)?,
             hearts: heart::Hearts::new(&table)?,
+            jukeboxes: jukebox::Jukeboxes::new(&table)?,
             egg_sand: table.tag("minecraft:sand")?.clone(),
             table,
             support,
@@ -352,7 +356,7 @@ impl Rules {
         target: [i32; 3],
     ) -> Result<Option<Vec<BlockAt>>, String> {
         let placement = self.placement.as_ref().ok_or("no placement facts")?;
-        let fluid = |s: u16| self.table.fluid(s);
+        let fluid = |s: u16| fluid::registry_id(self.table.fluid(s));
         let mut draws = Vec::new();
         let placed = {
             // Draws come after the reads; take them from the access afterwards.
@@ -379,6 +383,12 @@ impl Rules {
             Placed::Writes(writes) => writes,
         };
         let post = placement.post(item);
+        for (pos, state) in writes.iter_mut().filter(|(pos, _)| *pos == target) {
+            if self.jukeboxes.is(&self.table, *state) {
+                let above = access.get(at(*pos, 1));
+                *state = self.jukeboxes.below(&self.table, *state, above);
+            }
+        }
         if post == Post::Lock {
             for (pos, state) in writes.iter_mut().filter(|(pos, _)| *pos == target) {
                 let locked = self.repeater_locked(access, *pos, *state);
@@ -604,22 +614,15 @@ impl Rules {
             access.schedule_block_tick(pos, self.table.block_of(state), FALL_DELAY);
             return Ok(state);
         }
-        // A mushroom goes where it no longer stands: in bright light too.
-        if self.wild.kind(&self.table, state) == Some(wild::Kind::Mushroom) {
-            let below = access.get(at(pos, 0));
-            return if self
-                .wild
-                .mushroom_stands(&self.table, below, || access.brightness(pos))
-            {
-                Ok(state)
-            } else {
-                self.table.default_state("air")
-            };
-        }
         // `CreakingHeartBlock.updateShape`.
         if self.hearts.is_heart(&self.table, state) {
             access.schedule_block_tick(pos, self.table.block_of(state), 1);
             return Ok(state);
+        }
+        // `JukeboxBlock.updateShape`: from the level, whichever side changed.
+        if self.jukeboxes.is(&self.table, state) {
+            let above = access.get(at(pos, 1));
+            return Ok(self.jukeboxes.below(&self.table, state, above));
         }
         // Scaffolding looks at its distance again (`ScaffoldingBlock.updateShape`).
         if self.wild.kind(&self.table, state) == Some(wild::Kind::Scaffolding) {

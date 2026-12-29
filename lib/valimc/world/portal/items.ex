@@ -27,13 +27,12 @@ defmodule Valimc.World.Portal.Items do
   clicked blocks before the acknowledgement.
   """
   alias Valimc.Data.Grid
-  import Bitwise, only: [<<<: 2]
   alias Valimc.World.Portal.{Access, EndPortal, Fire}
   alias Valimc.Blocks.{Lightable, PortalBlocks, PortalShape}
   alias Valimc.Player.Statistics
   alias Valimc.Protocol.{Data, ItemStack}
   alias Valimc.World
-  alias Valimc.World.Region
+  alias Valimc.World.{Region, Sounds}
 
   @flint Data.item("flint_and_steel")
   @charge Data.item("fire_charge")
@@ -42,6 +41,9 @@ defmodule Valimc.World.Portal.Items do
   @doc "Whether a held stack makes portals."
   def item?(%ItemStack{item_id: id}), do: id in [@flint, @charge, @eye]
   def item?(_), do: false
+
+  @doc "Whether it lights fires (flint and steel, a fire charge)."
+  def lighter?(%ItemStack{item_id: id}), do: id in [@flint, @charge]
 
   @doc "Start the use of `command` (from `Valimc.Player.Placement`) in a task."
   def start(command, connection) do
@@ -129,7 +131,7 @@ defmodule Valimc.World.Portal.Items do
         lit = Lightable.with_lit(clicked, true)
 
         case Access.commit([{request.position, lit}]) do
-          :ok -> ignited(dimension, request.position, command, false, :block_change)
+          :ok -> ignited(request.position, command, false, :block_change)
           error -> {:refused, error}
         end
 
@@ -158,7 +160,7 @@ defmodule Valimc.World.Portal.Items do
         case Access.commit(edits) do
           :ok ->
             if portal, do: Valimc.World.Portal.Warm.start(:nether_portal, elem(hd(edits), 0))
-            ignited(dimension, position, command, portal, :block_place)
+            ignited(position, command, portal, :block_place)
 
           error ->
             {:refused, error}
@@ -168,20 +170,20 @@ defmodule Valimc.World.Portal.Items do
     :exit, _ -> {:refused, :region_unavailable}
   end
 
-  # The item's sound at what it lit. Flint and steel's reaches everyone but
-  # its user, whose client played it; a fire charge's reaches everyone.
-  defp ignited(dimension, {x, y, z} = position, command, portal, event) do
-    at = {x + 0.5, y + 0.5, z + 0.5}
-    key = Grid.section(dimension, Grid.chunk_key(x, z))
-
-    {sound, pitch, except} =
-      if command.item == @flint,
-        do: {"minecraft:item.flintandsteel.use", float() * 0.4 + 0.8, command[:connection]},
-        else: {"minecraft:item.firecharge.use", (float() - float()) * 0.2 + 1.0, nil}
-
-    packet = Valimc.World.Sounds.packet(sound, :block, at, :rand.uniform(1 <<< 62), pitch)
-    World.publish(key, {:sound, at, 16.0, packet, except})
+  defp ignited(position, command, portal, event) do
+    used(position, command)
     {:ignited, %{item: command.item, portal: portal, noise: {event, position}}}
+  end
+
+  # The item's sound at what it lit, for everyone, its user too
+  # (`FlintAndSteelItem.playSound`, `FireChargeItem.playSound`).
+  defp used(position, %{item: @flint}),
+    do:
+      Sounds.play(position, "minecraft:item.flintandsteel.use", :player, 1.0, float() * 0.4 + 0.8)
+
+  defp used(position, _command) do
+    pitch = (float() - float()) * 0.2 + 1.0
+    Sounds.play(position, "minecraft:item.firecharge.use", :block, 1.0, pitch)
   end
 
   defp float, do: :rand.uniform(16_777_216) / 16_777_216 - 1 / 16_777_216
@@ -196,7 +198,8 @@ defmodule Valimc.World.Portal.Items do
 
       case Valimc.World.BoxEdit.commit(dimension, %{Grid.region_key(Grid.chunk_key(x, z)) => part}) do
         :ok ->
-          Valimc.World.Sounds.play(position, "minecraft:entity.tnt.primed", :block)
+          Sounds.play(position, "minecraft:entity.tnt.primed", :block)
+          used(position, command)
           {:ignited, %{item: command.item, portal: false, noise: {:prime_fuse, position}}}
 
         error ->

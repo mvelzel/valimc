@@ -337,8 +337,8 @@ defmodule Valimc.Commands.World do
 
   @doc """
   The client's game rule screen sets rules (`set_game_rule`,
-  `handleSetGameRule`): for a gamemaster, each known rule whose text parses is
-  set, and every operator is told; the others are skipped.
+  `handleSetGameRule`): for a gamemaster, each rule whose text parses is set, and
+  every operator is told; the others are skipped, as are those of an experiment.
   """
   def set_game_rules(%Source{} = source, entries) do
     if source.level >= 2 do
@@ -356,7 +356,6 @@ defmodule Valimc.Commands.World do
               Valimc.Admin.Permissions.operator?(player),
               do: Feedback.tell(player, message)
         else
-          nil -> Logger.warning("Received request to set unknown game rule: #{name}")
           _ -> :ok
         end
       end

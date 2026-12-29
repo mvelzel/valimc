@@ -10,7 +10,13 @@ defmodule Valimc.Commands.Facts do
   @item_components MapSet.new(@facts["item_components"])
   @item_predicates MapSet.new(@facts["item_predicates"])
 
+  @contexts @facts["contexts"]
+
   def server_version, do: @facts["server_version"]
+
+  @doc "What may be known in the context `name` of loot data (`ContextKeySet.allowed`)."
+  def context("minecraft:" <> name), do: Map.fetch!(@contexts, name)
+
   def structures, do: @structures
   def particle(id), do: Map.get(@particles, id)
   def item_component?(id), do: MapSet.member?(@item_components, id)

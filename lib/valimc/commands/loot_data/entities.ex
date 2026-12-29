@@ -26,7 +26,7 @@ defmodule Valimc.Commands.LootData.Entities do
   @flags ~w(is_on_ground is_on_fire is_sneaking is_sprinting is_swimming is_flying
             is_in_water is_fall_flying is_baby)
   @movements ~w(x y z speed horizontal_speed vertical_speed fall_distance)
-  @worn ~w(head chest legs feet body mainhand offhand)
+  @worn ~w(head chest legs feet body saddle mainhand offhand)
   @slots %{
     "mainhand" => 98,
     "offhand" => 99,
@@ -34,7 +34,8 @@ defmodule Valimc.Commands.LootData.Entities do
     "legs" => 101,
     "chest" => 102,
     "head" => 103,
-    "body" => 105
+    "body" => 105,
+    "saddle" => 106
   }
   @inputs ~w(forward backward left right jump sneak sprint)
   @modes ~w(survival creative adventure spectator)

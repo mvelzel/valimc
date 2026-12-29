@@ -265,7 +265,7 @@ defmodule Valimc.PlayerMiningConnectionTest do
       | components: %{"minecraft:custom_name" => {:string, "Saved diamonds"}}
     }
 
-    {:ok, chest} = Valimc.Blocks.ChestPlacement.single_state(0.0, 0)
+    chest = Valimc.Data.Blocks.state("chest", %{"facing" => "north"})
     {:ok, containers, entry} = Containers.create(%Containers{}, ctx.key, ctx.target, 3)
 
     {:ok, containers, _} =

@@ -62,7 +62,7 @@ defmodule Valimc.World.Section.Shots do
   @flower Valimc.Data.Blocks.id("chorus_flower")
   @pot Valimc.Data.Blocks.id("decorated_pot")
   @brittle [@flower, @pot]
-  @spikes for name <- ~w(pointed_dripstone sulfur_spike), do: Valimc.Data.Blocks.id(name)
+  @spikes for name <- ~w(pointed_dripstone sulfur_spike icicle), do: Valimc.Data.Blocks.id(name)
   @heads "minecraft:charged_creeper/root"
 
   # Landed falling blocks place in this section's next frame with their
@@ -884,7 +884,7 @@ defmodule Valimc.World.Section.Shots do
   end
 
   # What a projectile breaks (VMC-097b): a chorus flower or a decorated pot,
-  # and dripstone or a sulfur spike under a trident with some speed left,
+  # and a speleothem under a trident with some speed left,
   # while the rules and its owner (`Projectile.mayInteract`, `mayBreak`) let it.
   defp shatters?(block, %{type: type, data: data} = body) do
     broken =

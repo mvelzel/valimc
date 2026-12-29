@@ -477,7 +477,8 @@ fn started(access: &mut dyn BlockAccess, pos: [i32; 3], mode: Option<&str>) -> i
 }
 
 /// `TrappedChestBlock.ownSignal`: how many have it open, which the owner
-/// gives as a comparator's output (VMC-032c7).
+/// gives as a comparator's output (VMC-032c7); and `JukeboxBlock.ownSignal`,
+/// 15 while it plays.
 fn opened(access: &mut dyn BlockAccess, pos: [i32; 3]) -> i32 {
     access.comparator_output(pos).clamp(0, 15)
 }
@@ -540,7 +541,7 @@ impl super::Rules {
         let block = self.table.block_of(state);
         if block == self.redstone.comparator {
             self.comparator_signal(access, pos, state, d)
-        } else if block == self.redstone.trapped_chest {
+        } else if block == self.redstone.trapped_chest || block == self.redstone.jukebox {
             opened(access, pos)
         } else if block == self.redstone.test {
             started(access, pos, self.table.value(state, "mode"))

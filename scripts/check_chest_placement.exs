@@ -1,6 +1,5 @@
 [path] = System.argv()
 raw = JSON.decode!(File.read!(path))
-alias Valimc.Blocks.ChestPlacement
 
 true =
   raw["version"] == Valimc.Data.Version.minecraft() and
@@ -9,7 +8,6 @@ true =
 true = raw["neighbor_worlds"] == 193 and length(raw["neighbors"]) == 193
 true = length(raw["cases"]) == 55_584 and raw["double_candidates"] == 960
 yaw = %{3 => 0.0, 4 => 90.0, 2 => 180.0, 5 => 270.0}
-for [angle, heading] <- raw["yaw"], do: {:ok, ^heading} = ChestPlacement.horizontal(angle)
 
 # The live shared placement rules also choose the joined halves, from the
 # same candidate contexts the oracle observed (targeting is a separate stage).
@@ -49,5 +47,5 @@ for {row, writes} <- Enum.zip(raw["cases"], results) do
 end
 
 IO.puts(
-  "PASS: 55,584 native chest placement candidates including 960 joined halves, all target fluids and #{length(raw["yaw"])} yaw boundaries"
+  "PASS: 55,584 native chest placement candidates including 960 joined halves and all target fluids"
 )

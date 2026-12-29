@@ -33,7 +33,7 @@ defmodule Valimc.World.Tickets do
   (`Valimc.World.Hold`, VMC-097h): the last three are the rings of vanilla's
   `ENDER_PEARL` and `PORTAL` tickets whose level only loads or only ticks.
 
-  `:post_teleport` is the pre-26 vanilla type (26.3 relies on the player's
+  `:post_teleport` is the pre-26 vanilla type (vanilla now relies on the player's
   loading ticket after the move); here it keeps a teleport's destination loaded
   until the player's view ticket arrives.
   """

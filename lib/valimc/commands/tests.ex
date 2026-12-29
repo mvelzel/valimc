@@ -6,7 +6,7 @@ defmodule Valimc.Commands.Tests do
   """
   alias Valimc.Blocks.TestInstance
   alias Valimc.Commands.{Feedback, Source, Structures, TestRun, TestRuns, TestWorld}
-  alias Valimc.Data.{Blocks, Box, GameTests, Grid}
+  alias Valimc.Data.{Blocks, Box, GameTests, Grid, Registries, Tags}
   alias Valimc.Physics.Clip
   alias Valimc.Player.{Look, PlayerList}
   alias Valimc.Protocol.TestBlocks
@@ -24,11 +24,29 @@ defmodule Valimc.Commands.Tests do
   @once {1, true}
 
   @doc "`/test …`."
+  def test(%{"tests" => {:matching, _, _} = tests, literals: [kind | _]} = arguments, source),
+    do: act(kind, %{arguments | "tests" => matching!(tests)}, source)
+
   def test(%{literals: [kind | _]} = arguments, source), do: act(kind, arguments, source)
 
   @doc "The tests there are, as `suggestTestInstanceIds` names them."
   def suggest(_path, _arguments, _source),
     do: {:resources, GameTests.names()}
+
+  # `ResourceSelectorArgument.Result`: all whose name `pattern` fits, at least one.
+  defp matching!({:matching, registry, pattern}) do
+    fits =
+      pattern
+      |> Regex.escape()
+      |> String.replace("\\*", ".*")
+      |> String.replace("\\?", ".")
+      |> then(&Regex.compile!("\\A" <> &1 <> "\\z"))
+
+    case Enum.filter(Registries.names(Tags.current(), registry), &(&1 =~ fits)) do
+      [] -> Error.fail!("argument.resource_selector.not_found", [pattern, registry])
+      names -> names
+    end
+  end
 
   # ---- Running ----
 
@@ -179,7 +197,15 @@ defmodule Valimc.Commands.Tests do
     retry =
       {Map.get(how, "numberOfTimes", 1), Map.get(how, "untilFailed", how["numberOfTimes"] == nil)}
 
-    infos = infos(source, wanted, retry, Map.get(how, "rotationSteps", 0))
+    # Those only run by hand run if there is no other.
+    infos =
+      case Enum.split_with(
+             infos(source, wanted, retry, Map.get(how, "rotationSteps", 0)),
+             & &1.test.manual_only
+           ) do
+        {manual, []} -> manual
+        {_, others} -> others
+      end
 
     if infos == [] do
       Feedback.success(source, Text.translatable("commands.test.no_tests"), false)
@@ -195,9 +221,6 @@ defmodule Valimc.Commands.Tests do
 
   # Those that stand somewhere, then those that are to be placed.
   defp infos(source, {tests, places}, retry, turn) do
-    if tests != [] and turn not in 0..3,
-      do: Error.refuse!("rotationSteps must be a value from 0-3. Got value #{turn}")
-
     Enum.flat_map(places, &standing(source, &1, retry)) ++
       for id <- tests,
           test = GameTests.get(id),

@@ -6,6 +6,7 @@ defmodule Valimc.Player.Hand do
   """
   alias Valimc.Blocks.HandUse
   alias Valimc.Data.{BlockFacts, Grid}
+  alias Valimc.Living.FoodItems
   alias Valimc.Menus.Inventory
 
   alias Valimc.Player.{
@@ -83,6 +84,13 @@ defmodule Valimc.Player.Hand do
     if state.inventory.infinite_materials,
       do: settle(state, {Buckets.filled(state.inventory, hand, stack, new), nil}),
       else: settle(state, Buckets.captured(state.inventory, hand, stack, new))
+  end
+
+  @doc "Use up one of the held stack, which leaves its `use_remainder`; a creative player keeps it."
+  def consume(state, hand) do
+    left = FoodItems.properties(held(state, hand)).remainder
+    {:ok, inventory, rest} = Inventory.consume_hand(state.inventory, hand, left)
+    settle(state, {inventory, List.first(rest)})
   end
 
   @doc "`stack` for the player (`addItem`, else `drop`)."

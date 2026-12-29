@@ -188,10 +188,17 @@ defmodule Valimc.Application do
     with path when is_binary(path) <- Valimc.config(:world_path) do
       case Valimc.Storage.WorldFolder.open(path) do
         {:ok, lock} -> :persistent_term.put({Valimc.Storage.WorldFolder, :lock}, lock)
-        {:error, reason} -> raise "Cannot open the world at #{path}: #{inspect(reason)}"
+        {:error, reason} -> raise "Cannot open the world at #{path}: #{closed(reason)}"
       end
     end
   end
+
+  defp closed({:other_minecraft_version, version}),
+    do:
+      "it is of Minecraft #{version}, and this is #{Valimc.Data.Version.minecraft()}. " <>
+        "Export it with the ValiMC of #{version} and import that (docs/hosting.md)."
+
+  defp closed(reason), do: inspect(reason)
 
   # Vanilla's JVM raises the soft open-files limit toward the hard one; sockets
   # need it (the logs open O(stripes) files, VMC-077f).

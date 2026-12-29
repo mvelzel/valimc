@@ -178,7 +178,11 @@ impl Quarts {
         // Per corner and axis the squares of the distances from the four blocks.
         let mut squares = [[[0.0f64; 4]; 3]; 8];
         for (i, corner) in squares.iter_mut().enumerate() {
-            let fiddle = self.fiddle(corners[i], [i >> 2, i >> 1 & 1, i & 1], [qx, bottom + qy, qz]);
+            let fiddle = self.fiddle(
+                corners[i],
+                [i >> 2, i >> 1 & 1, i & 1],
+                [qx, bottom + qy, qz],
+            );
             for (axis, squares) in corner.iter_mut().enumerate() {
                 let far = (i >> (2 - axis) & 1) as f64;
                 for (step, square) in squares.iter_mut().enumerate() {

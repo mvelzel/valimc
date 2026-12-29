@@ -128,8 +128,7 @@ impl<W: World> Engine<'_, W> {
         which: impl Fn(&BlockAttributes) -> &Attribute<T>,
         pos: [i32; 3],
     ) -> T {
-        *which(&self.level.attributes)
-            .at(|| self.world.biome(pos, self.level.default_biome))
+        *which(&self.level.attributes).at(|| self.world.biome(pos, self.level.default_biome))
     }
 }
 

@@ -223,9 +223,11 @@ pushes; never force-push without permission. Report actual push outcomes.
 1. Compare Mojang's reports of both jars first (`net.minecraft.data.Main --reports --server`):
    packets, registries and data files say how large it is and give the tickets.
 2. Change `priv/version.json` and `research/mojang-version.json`, run `prepare_vanilla.py`, decompile
-   privately, and regenerate every fact file with `check_vanilla.py --regen`. A file still stamped
-   with the old version stops the build.
-3. Repair the oracles until they compile, then stage by stage until all pass. New blocks, entities and
+   privately, and write the fact files anew with `scripts/regenerate_facts.py STAGE…`; a class by
+   class comparison of both sources gives the rules that changed. A file still stamped with the old
+   version stops the build.
+3. Repair the oracles until they compile, then stage by stage until all pass, at last with
+   `--regen`. New blocks, entities and
    screens get tickets of their own.
 4. Add the new data fixes to `Storage.DataFix`, with cases in `DataFixOracle`, and rehearse a world
    with `scripts/rehearse_upgrade.py`.

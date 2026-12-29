@@ -228,12 +228,8 @@ defmodule Valimc.Commands.Blocks do
   def fillbiome(%{"from" => from, "to" => to, "biome" => biome} = arguments, source) do
     {ax, ay, az} = Source.block_in_world!(source, from)
     {bx, by, bz} = Source.block_in_world!(source, to)
-    # `quantize`: down to the corner of the biome cell.
-    q = fn v -> Bitwise.band(v, -4) end
-    min = {q.(min(ax, bx)), q.(min(ay, by)), q.(min(az, bz))}
-    max = {q.(max(ax, bx)), q.(max(ay, by)), q.(max(az, bz))}
-    {x0, y0, z0} = min
-    {x1, y1, z1} = max
+    {x0, y0, z0} = min = {min(ax, bx), min(ay, by), min(az, bz)}
+    {x1, y1, z1} = max = {max(ax, bx), max(ay, by), max(az, bz)}
     volume = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)
     limit = Valimc.World.GameRules.get(:max_block_modifications)
     if volume > limit, do: Error.fail!("commands.fillbiome.toobig", [limit, {:long, volume}])

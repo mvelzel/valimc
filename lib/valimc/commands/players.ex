@@ -372,50 +372,53 @@ defmodule Valimc.Commands.Players do
   def effect(%{literals: ["clear"]} = arguments, source), do: effect_clear(arguments, source)
   def effect(%{literals: ["give" | _]} = arguments, source), do: effect_give(arguments, source)
 
-  defp effect_give(%{"targets" => selector, "effect" => effect} = arguments, source) do
-    id = EffectTypes.id(effect)
-
-    # An instantaneous effect's duration is in ticks, one by default.
-    instant = Valimc.Living.Effects.instantaneous?(id)
-
-    ticks =
-      cond do
-        Map.has_key?(arguments, "seconds") and instant -> arguments["seconds"]
-        Map.has_key?(arguments, "seconds") -> arguments["seconds"] * 20
-        "infinite" in arguments.literals -> -1
-        instant -> 1
-        true -> 600
-      end
-
+  defp effect_give(%{"targets" => selector, "effect" => asked} = arguments, source) do
+    effects = effects(asked)
     amplifier = Map.get(arguments, "amplifier", 0)
     hide = Map.get(arguments, "hideParticles", false)
-    {:ok, incoming} = CommandOps.rung(ticks, amplifier, hide)
     targets = Targets.required_any(source, selector)
-    tracked = effect_targets(targets, {:effect, id, incoming}, {:add, id, incoming})
-    effect_name = Names.effect(effect)
-    seconds = if ticks < 0, do: 0, else: div(ticks, 20)
+    if effects == [], do: Error.fail!("commands.effect.no_effects")
 
-    total =
-      respond(
-        source,
-        Enum.map(tracked, &{elem(&1, 0), value(elem(&1, 1))}),
-        true,
-        zero: Error.new("commands.effect.give.failed"),
-        single:
-          &Text.translatable("commands.effect.give.success.single", [
-            effect_name,
-            name(&1),
-            seconds
-          ]),
-        multiple: fn count, _ ->
-          Text.translatable("commands.effect.give.success.multiple", [effect_name, count, seconds])
-        end
-      )
+    tracked =
+      each_effect(targets, effects, fn id ->
+        {:ok, incoming} = CommandOps.rung(effect_ticks(id, arguments), amplifier, hide)
+        {{:effect, id, incoming}, {:add, id, incoming}}
+      end)
 
-    total
+    respond(source, tracked, true,
+      zero: failed("commands.effect.give.failed", tracked, [length(effects)]),
+      single: &Text.translatable("commands.effect.give.success.single", [&2, name(&1)]),
+      multiple: &Text.translatable("commands.effect.give.success.multiple", [&2, &1])
+    )
+  end
+
+  # An instantaneous effect's duration is in ticks, one by default.
+  defp effect_ticks(id, arguments) do
+    instant = Valimc.Living.Effects.instantaneous?(id)
+
+    case arguments do
+      %{"seconds" => ticks} when instant -> ticks
+      %{"seconds" => seconds} -> seconds * 20
+      %{literals: ["give", "infinite" | _]} -> -1
+      _ when instant -> 1
+      _ -> 600
+    end
   end
 
   # `/effect clear [<targets> [<effect>]]`.
+  defp effect_clear(%{"targets" => selector, "effect" => asked}, source) do
+    effects = effects(asked)
+    targets = Targets.required_any(source, selector)
+    if effects == [], do: Error.fail!("commands.effect.no_effects")
+    tracked = each_effect(targets, effects, &{{:effect, &1, :remove}, {:remove, &1}})
+
+    respond(source, tracked, true,
+      zero: failed("commands.effect.clear.specific.failed", tracked, []),
+      single: &Text.translatable("commands.effect.clear.specific.success.single", [&2, name(&1)]),
+      multiple: &Text.translatable("commands.effect.clear.specific.success.multiple", [&2, &1])
+    )
+  end
+
   defp effect_clear(arguments, source) do
     targets =
       case arguments do
@@ -423,52 +426,41 @@ defmodule Valimc.Commands.Players do
         _ -> [Source.player!(source)]
       end
 
-    case arguments do
-      %{"effect" => effect} ->
-        id = EffectTypes.id(effect)
-        tracked = effect_targets(targets, {:effect, id, :remove}, {:remove, id})
-        effect_name = Names.effect(effect)
+    tracked =
+      for {target, reply} <- effect_targets(targets, :clear_effects, :clear),
+          do: {target, value(reply)}
 
-        total =
-          respond(
-            source,
-            Enum.map(tracked, &{elem(&1, 0), value(elem(&1, 1))}),
-            true,
-            zero: Error.new("commands.effect.clear.specific.failed"),
-            single:
-              &Text.translatable("commands.effect.clear.specific.success.single", [
-                effect_name,
-                name(&1)
-              ]),
-            multiple: fn count, _ ->
-              Text.translatable("commands.effect.clear.specific.success.multiple", [
-                effect_name,
-                count
-              ])
-            end
-          )
-
-        total
-
-      _ ->
-        tracked = effect_targets(targets, :clear_effects, :clear)
-
-        total =
-          respond(
-            source,
-            Enum.map(tracked, &{elem(&1, 0), value(elem(&1, 1))}),
-            true,
-            zero: Error.new("commands.effect.clear.everything.failed"),
-            single:
-              &Text.translatable("commands.effect.clear.everything.success.single", [name(&1)]),
-            multiple: fn count, _ ->
-              Text.translatable("commands.effect.clear.everything.success.multiple", [count])
-            end
-          )
-
-        total
-    end
+    respond(source, tracked, true,
+      zero: Error.new("commands.effect.clear.everything.failed"),
+      single: &Text.translatable("commands.effect.clear.everything.success.single", [name(&1)]),
+      multiple: fn count, _ ->
+        Text.translatable("commands.effect.clear.everything.success.multiple", [count])
+      end
+    )
   end
+
+  # The ids of the effect or of the tag's effects.
+  defp effects({:resource, effect}), do: [EffectTypes.id(effect)]
+  defp effects({:tag, _tag, ids}), do: ids
+
+  # `[{target, how many of the effects changed it}]`.
+  defp each_effect(targets, effects, operation) do
+    effects
+    |> Enum.map(fn id ->
+      {session, section} = operation.(id)
+      effect_targets(targets, session, section)
+    end)
+    |> Enum.zip_with(fn [{target, _} | _] = replies ->
+      {target, Enum.count(replies, &(elem(&1, 1) == true))}
+    end)
+  end
+
+  # Of all targets, as none changed (`ElementType.ANY`).
+  defp failed(key, [{target, _}], arguments),
+    do: Error.new(key <> ".single", arguments ++ [name(target)])
+
+  defp failed(key, tracked, arguments),
+    do: Error.new(key <> ".multiple", arguments ++ [length(tracked)])
 
   defp value(true), do: 1
   defp value(_), do: 0

@@ -34,6 +34,9 @@ defmodule Valimc.Player.Buckets do
     ItemTypes.id("minecraft:powder_snow_bucket") => "minecraft:item.bucket.fill_powder_snow"
   }
 
+  @water Fluids.id("minecraft:water")
+  @lava Fluids.id("minecraft:lava")
+
   @steps {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}
 
   @doc "Whether this item uses the bucket ray: empty, water, lava or a mob's."
@@ -118,7 +121,7 @@ defmodule Valimc.Player.Buckets do
         clicked = read(state.player.dimension, [position])[position] || 0
 
         target =
-          if kind == 2 and BlockFacts.flag?(clicked, :liquid_container),
+          if kind == @water and BlockFacts.flag?(clicked, :liquid_container),
             do: position,
             else: adjacent
 
@@ -148,7 +151,7 @@ defmodule Valimc.Player.Buckets do
   defp poured(%{player: player} = state, stack, {x, y, z} = target) do
     at = {x + 0.5, y + 0.5, z + 0.5}
     content = content(stack.item_id)
-    boils = content == 2 and Valimc.World.Attributes.evaporates?(player.dimension, target)
+    boils = content == @water and Valimc.World.Attributes.evaporates?(player.dimension, target)
     if boils, do: evaporated(state, target)
 
     if Bucketable.type(stack.item_id) do
@@ -163,7 +166,7 @@ defmodule Valimc.Player.Buckets do
       end
     else
       unless boils do
-        emptied = if content == 4, do: "empty_lava", else: "empty"
+        emptied = if content == @lava, do: "empty_lava", else: "empty"
 
         others(
           state,

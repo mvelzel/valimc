@@ -22,7 +22,7 @@ defmodule Valimc.World.Section.Menus do
 
   alias Valimc.World.Maps.Explorer
 
-  alias Valimc.World.Section.Rules
+  alias Valimc.World.Section.{Jukeboxes, Rules}
 
   @menu_containers Valimc.Menus.MenuAccess.containers()
 
@@ -498,6 +498,10 @@ defmodule Valimc.World.Section.Menus do
       case decision do
         {kind, block, entry} when kind in [:cooking, :brewing] ->
           {kind, block, Map.put(entry, :generation, generation)}
+
+        # A lone chest on a jukebox shows its playlist (VMC-110).
+        {:chest, block, %{rows: 3} = view} ->
+          {:chest, block, Map.put(view, :playlist, Jukeboxes.playlist_below(state, position))}
 
         _ ->
           decision

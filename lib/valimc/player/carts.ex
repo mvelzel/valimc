@@ -1,13 +1,13 @@
 defmodule Valimc.Player.Carts do
   @moduledoc """
-  Placing minecarts by hand (`MinecartItem.useOn`, VMC-046b2): on a rail,
-  in its middle, half a block up on a slope; and what a player writes in a
+  Placing minecarts by hand (`MinecartItem.useOn`, VMC-046b2): the one the
+  item's entity data names, on a rail, in its middle, half a block up on a slope; and what a player writes in a
   command block minecart (VMC-046b3).
   """
   alias Valimc.Admin.Permissions
   alias Valimc.Blocks.Rails
   alias Valimc.Data.Grid
-  alias Valimc.Entity.{Body, Cart, Store}
+  alias Valimc.Entity.{Cart, Creation, Store}
   alias Valimc.Player.{Attack, Buckets, Noise}
   alias Valimc.Protocol.{Packets, Wire}
   alias Valimc.World
@@ -25,8 +25,10 @@ defmodule Valimc.Player.Carts do
 
     with %{^position => rail} <- Buckets.read(dimension, [position]),
          true <- Rails.rail?(rail),
-         {:ok, body} <- Body.new(Cart.of_item(stack.item_id)),
-         body = %{body | custom_name: stack.components["minecraft:custom_name"]},
+         type when type != nil <- Creation.type(stack),
+         true <- Cart.cart?(type),
+         operator = Permissions.operator?(state.player),
+         {:ok, body} <- Creation.from_item(stack, type, :dispenser, 0.0, operator),
          rise = if(Rails.slope?(rail), do: 0.5625, else: 0.0625),
          at = {x + 0.5, y + rise, z + 0.5},
          record = Store.body_record(body, :crypto.strong_rand_bytes(16), at),

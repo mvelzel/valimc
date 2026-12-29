@@ -7,6 +7,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.CommandContextBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.*;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Method;
@@ -75,22 +76,15 @@ public class CommandTreeOracle {
   static void initialize() throws Exception {
     SharedConstants.tryDetectVersion();
     Bootstrap.bootStrap();
-    var initial = VanillaRegistries.createWorldLookup();
-    BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(initial).forEach(p -> p.apply());
+    // As a server holds them, tags too: what no tag names is then an error.
+    var world = StructureOracle.serverRegistries();
     try (var resources = new MultiPackResourceManager(PackType.SERVER_DATA,
         List.of(ServerPacksSource.createVanillaPackSource().fullResources()))) {
-      var access = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
-      var pending = net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(resources, access);
-      var statics = net.minecraft.tags.TagLoader.buildUpdatedLookups(access, pending);
-      var staticKeys = statics.stream().map(r -> r.key()).collect(Collectors.toSet());
-      var base = HolderLookup.Provider.create(Stream.concat(
-          initial.listRegistries().filter(r -> !staticKeys.contains(r.key())), statics.stream()));
-      var loaded = RegistryDataLoader.load(resources, base.listRegistries().toList(),
+      var loaded = RegistryDataLoader.load(resources, world.listRegistries().toList(),
           RegistryDataLoader.RELOADABLE_REGISTRIES, Runnable::run).join();
       var keys = loaded.listRegistryKeys().collect(Collectors.toSet());
       lookup = HolderLookup.Provider.create(Stream.concat(
-          base.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
-      for (var tags : pending) tags.apply();
+          world.listRegistries().filter(r -> !keys.contains(r.key())), loaded.listRegistries()));
     }
     var context = CommandBuildContext.simple(FeatureFlags.DEFAULT_FLAGS);
     var commands = new Commands(d -> {
@@ -101,6 +95,15 @@ public class CommandTreeOracle {
     var parsing = CommandBox.class.getDeclaredField("dispatcher");
     parsing.setAccessible(true);
     parsed = (CommandDispatcher<ParseContext>) parsing.get(parser);
+  }
+
+  /** Runs `command` as a server with `holders` does: parsed for what its source may, then executed. */
+  static int execute(CommandDispatcher<CommandSourceStack> dispatcher, HolderLookup.Provider holders, String command,
+      CommandSourceStack source) throws CommandSyntaxException {
+    var context = new ParseContext.Simple(source.permissions(), holders, FeatureFlags.DEFAULT_FLAGS,
+        net.minecraft.commands.arguments.ValidationWrapper.Provider.IMMEDIATE);
+    return ParseBox.fromFullTree(dispatcher).parse(command, context).unpack()
+        .executeAll(source, ExecutionCommandSource.resultConsumer());
   }
 
   static void write(String path, JsonElement json) throws Exception {
@@ -163,7 +166,10 @@ public class CommandTreeOracle {
       row.addProperty("type", rule.valueClass() == Boolean.class ? "bool" : "int");
       row.addProperty("default", serialize(rule));
       // VMC-006d: an integer rule's bounds, as its argument parses them.
-      if (rule.argument() instanceof com.mojang.brigadier.arguments.IntegerArgumentType bounds) {
+      if (net.minecraft.commands.arguments.SerializableArgument.unwrapOrThrow(rule.argument()) instanceof net.minecraft.commands.arguments.IntegerArgument argument) {
+        var original = net.minecraft.commands.arguments.BrigadierWrapperArgument.class.getDeclaredField("original");
+        original.setAccessible(true);
+        var bounds = (com.mojang.brigadier.arguments.IntegerArgumentType) original.get(argument);
         row.addProperty("min", bounds.getMinimum());
         if (bounds.getMaximum() != Integer.MAX_VALUE) row.addProperty("max", bounds.getMaximum());
       }
@@ -191,6 +197,14 @@ public class CommandTreeOracle {
     var predicates = new JsonArray();
     BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE.keySet().stream().map(Object::toString).sorted().forEach(predicates::add);
     out.add("item_predicates", predicates);
+    // What loot data may ask for, by where it is used.
+    var contexts = new JsonObject();
+    BuiltInRegistries.CONTEXT_KEY_SET.keySet().stream().sorted().forEach(id -> {
+      var allowed = new JsonArray();
+      BuiltInRegistries.CONTEXT_KEY_SET.getValue(id).allowed().stream().map(key -> key.name().getPath()).sorted().forEach(allowed::add);
+      contexts.add(id.getPath(), allowed);
+    });
+    out.add("contexts", contexts);
     // Particle types: network id and, for types that need options, vanilla's message for `{}`.
     var particles = new JsonArray();
     for (var type : BuiltInRegistries.PARTICLE_TYPE) {
@@ -279,6 +293,14 @@ public class CommandTreeOracle {
   // ---- parse cases ----
 
   static final String[] INPUTS = {
+    // 26.4: local coordinates along the ground, bounds of times, tags of effects, names at once.
+    "/forceload add ^1 ^2", "/forceload add ^1", "/forceload add ^1 2", "/forceload add 1 ^2", "/forceload query ^ ^0.5",
+    "/spreadplayers ^ ^1 1 2 false @a", "/spreadplayers ^ 1 1 2 false @a", "/worldborder center ^1.5 ^-2", "/worldborder center ^",
+    "/time set 2147483647", "/time set 2147483648", "/time set 1e3d", "/time set 89478.48d", "/time set 89478.5d", "/time add -2147483648",
+    "/time add -2147483649", "/time set 0.5t", "/time set -0.5t", "/time set 1.4999999999999999t", "/schedule function a:b 0t",
+    "/effect give @s #minecraft:nothing", "/effect clear @s #", "/effect give @s minecraft:freezing 5 1 true",
+    "/advancement grant @s only minecraft:nothing", "/recipe give @s minecraft:nothing", "/place structure minecraft:nothing",
+    "/place jigsaw minecraft:nothing minecraft:bottom 2", "/locate structure minecraft:nothing",
     "", " ", "missing", "MISSING", "gamemode", "gamemode ", "gamemode  creative", "gamemode creative",
     "gamemode creative ", "gamemode Creative", "gamemode creative @s", "gamemode creative @s extra",
     "gamemode survival Alice", "gamemode survival @a[", "gamemode survival @a[gamemode=creative]",
@@ -358,7 +380,7 @@ public class CommandTreeOracle {
     "kill @e[nbt={Tags:[\"x\"]},type=item]",
     "setblock 1 2 3 chest{v:1}", "setblock 1 2 3 chest{v:-1}", "setblock 1 2 3 chest{v:+5}", "setblock 1 2 3 chest{v:1b}", "setblock 1 2 3 chest{v:1B}", "setblock 1 2 3 chest{v:1s}", "setblock 1 2 3 chest{v:1L}", "setblock 1 2 3 chest{v:1ub}", "setblock 1 2 3 chest{v:1sb}", "setblock 1 2 3 chest{v:1us}", "setblock 1 2 3 chest{v:1ui}", "setblock 1 2 3 chest{v:1ul}", "setblock 1 2 3 chest{v:255ub}", "setblock 1 2 3 chest{v:256ub}", "setblock 1 2 3 chest{v:-1ub}", "setblock 1 2 3 chest{v:128b}", "setblock 1 2 3 chest{v:127b}", "setblock 1 2 3 chest{v:32768s}", "setblock 1 2 3 chest{v:2147483648}", "setblock 1 2 3 chest{v:2147483648L}", "setblock 1 2 3 chest{v:9223372036854775808L}", "setblock 1 2 3 chest{v:18446744073709551615ul}", "setblock 1 2 3 chest{v:18446744073709551616ul}", "setblock 1 2 3 chest{v:0x}", "setblock 1 2 3 chest{v:0xFF}", "setblock 1 2 3 chest{v:0xffb}", "setblock 1 2 3 chest{v:0xFFFFFFFF}", "setblock 1 2 3 chest{v:0x1_00}", "setblock 1 2 3 chest{v:0x_1}", "setblock 1 2 3 chest{v:0b101}", "setblock 1 2 3 chest{v:0b2}", "setblock 1 2 3 chest{v:0b}", "setblock 1 2 3 chest{v:01}", "setblock 1 2 3 chest{v:00}", "setblock 1 2 3 chest{v:0_1}", "setblock 1 2 3 chest{v:1_000}", "setblock 1 2 3 chest{v:1__0}", "setblock 1 2 3 chest{v:1_}", "setblock 1 2 3 chest{v:_1}", "setblock 1 2 3 chest{v:1.5}", "setblock 1 2 3 chest{v:1.}", "setblock 1 2 3 chest{v:.5}", "setblock 1 2 3 chest{v:.}", "setblock 1 2 3 chest{v:1e3}", "setblock 1 2 3 chest{v:1E-3}", "setblock 1 2 3 chest{v:1e}", "setblock 1 2 3 chest{v:1.5f}", "setblock 1 2 3 chest{v:1.5F}", "setblock 1 2 3 chest{v:1.5d}", "setblock 1 2 3 chest{v:1e3f}", "setblock 1 2 3 chest{v:3.4e39f}", "setblock 1 2 3 chest{v:1e309}", "setblock 1 2 3 chest{v:1.5b}", "setblock 1 2 3 chest{v:1fb}", "setblock 1 2 3 chest{v:-.5}", "setblock 1 2 3 chest{v:+.5e+2}", "setblock 1 2 3 chest{v:1.5e1_0}", "setblock 1 2 3 chest{v:1i}", "setblock 1 2 3 chest{v:1.0i}", "setblock 1 2 3 chest{v:\"a\"}", "setblock 1 2 3 chest{v:'a'}", "setblock 1 2 3 chest{v:\"a'b\"}", "setblock 1 2 3 chest{v:'a\"b'}", "setblock 1 2 3 chest{v:\"a\\\"b\"}", "setblock 1 2 3 chest{v:'a\\'b'}", "setblock 1 2 3 chest{v:\"\\n\\t\\s\\b\"}", "setblock 1 2 3 chest{v:\"\\x41\"}", "setblock 1 2 3 chest{v:\"\\x4\"}", "setblock 1 2 3 chest{v:\"é\"}", "setblock 1 2 3 chest{v:\"\\U0001F600\"}", "setblock 1 2 3 chest{v:\"\\U00110000\"}", "setblock 1 2 3 chest{v:\"\\q\"}", "setblock 1 2 3 chest{v:\"\\N{SPACE}\"}", "setblock 1 2 3 chest{v:\"unterminated}", "setblock 1 2 3 chest{v:''}", "setblock 1 2 3 chest{v:abc}", "setblock 1 2 3 chest{v:true}", "setblock 1 2 3 chest{v:FALSE}", "setblock 1 2 3 chest{v:True}", "setblock 1 2 3 chest{v:bool(1)}", "setblock 1 2 3 chest{v:bool(0)}", "setblock 1 2 3 chest{v:bool(\"x\")}", "setblock 1 2 3 chest{v:bool(1.5)}", "setblock 1 2 3 chest{v:bool(256)}", "setblock 1 2 3 chest{v:bool()}", "setblock 1 2 3 chest{v:bool(1,2)}", "setblock 1 2 3 chest{v:uuid(\"dd12be42-52a9-4a91-a8a1-11c01849e498\")}", "setblock 1 2 3 chest{v:uuid(\"x\")}", "setblock 1 2 3 chest{v:uuid(1)}", "setblock 1 2 3 chest{v:foo(1)}", "setblock 1 2 3 chest{v:foo(}", "setblock 1 2 3 chest{v:1abc}", "setblock 1 2 3 chest{v:[]}", "setblock 1 2 3 chest{v:[1,2,3]}", "setblock 1 2 3 chest{v:[1,\"a\"]}", "setblock 1 2 3 chest{v:[1,]}", "setblock 1 2 3 chest{v:[,]}", "setblock 1 2 3 chest{v:[1 2]}", "setblock 1 2 3 chest{v:[B;1b,2b]}", "setblock 1 2 3 chest{v:[B;1,2]}", "setblock 1 2 3 chest{v:[B;1s]}", "setblock 1 2 3 chest{v:[I;1,2b,3s]}", "setblock 1 2 3 chest{v:[I;1L]}", "setblock 1 2 3 chest{v:[L;1,2L]}", "setblock 1 2 3 chest{v:[B;]}", "setblock 1 2 3 chest{v:[X;1]}", "setblock 1 2 3 chest{v:[B;1}", "setblock 1 2 3 chest{v:[I;1b,]}", "setblock 1 2 3 chest{v:{}}", "setblock 1 2 3 chest{v:{a:1}}", "setblock 1 2 3 chest{v:{a:1,}}", "setblock 1 2 3 chest{v:{\"a b\":1}}", "setblock 1 2 3 chest{v:{'':1}}", "setblock 1 2 3 chest{v:{:1}}", "setblock 1 2 3 chest{v:{a:1,a:2}}", "setblock 1 2 3 chest{v:{a b:1}}", "setblock 1 2 3 chest{v:{a:{b:{c:[1]}}}}", "setblock 1 2 3 chest{v:{ a : 1 }}", "setblock 1 2 3 chest{v:{a:1 b:2}}", "setblock 1 2 3 chest{v:{a}", "setblock 1 2 3 chest{v:{1:2}}", "setblock 1 2 3 chest{v:{+:1}}", "setblock 1 2 3 chest{v:1}", "setblock 1 2 3 chest[facing=east]{v:1}", "setblock 1 2 3 chest{}{}", "setblock 1 2 3 chest[]{", "setblock 1 2 3 chest 1", "setblock 1 2 3 chest{  }",
     "tellraw @s \"hello\"", "tellraw @s 'hi'", "tellraw @s \"\"", "tellraw @s [\"a\",\"b\"]", "tellraw @s {text:\"a\",color:\"#FF0000\"}", "tellraw @s {translate:\"k\",with:[\"a\",1,{text:\"b\"}]}", "tellraw @s {text:\"a\",shadow_color:[1f,0f,0f,1f]}", "tellraw @s {selector:\"@p\"}", "tellraw @s {score:{name:\"*\",objective:\"o\"}}", "tellraw @s {keybind:\"key.jump\"}", "tellraw @s 123", "tellraw @s true", "tellraw @s []", "tellraw @s {}", "tellraw @s {foo:1}", "tellraw @s {text:1}", "tellraw @s {translate:1}", "tellraw @s {selector:\"@q\"}", "tellraw @s {type:\"bogus\",text:\"x\"}", "tellraw @s {type:\"text\"}", "tellraw @s {text:\"a\",color:\"blurple\"}", "tellraw @s {text:\"a\",color:1}", "tellraw @s {text:\"a\",bold:\"yes\"}", "tellraw @s {text:\"a\",extra:[]}", "tellraw @s {text:\"a\",extra:\"b\"}", "tellraw @s {text:\"a\",click_event:{action:\"bogus\"}}", "tellraw @s {text:\"a\",hover_event:{action:\"show_text\",value:1}}", "tellraw @s [1,2]", "tellraw @s hello world", "tellraw @s {text:\"a\"", "tellraw @s {text:a b}", "tellraw @s \"unterminated", "tellraw @s ", "tellraw @s {text:\"a\",bold:2}", "tellraw @s {text:\"a\",foo:1}", "tellraw @s {text:\"a\",click_event:{action:\"open_url\"}}", "tellraw @s {text:\"a\",click_event:{action:\"change_page\",page:0}}", "tellraw @s {text:\"a\",click_event:{action:\"run_command\",command:\"/say hi\"}}", "tellraw @s {text:\"a\",hover_event:{action:\"show_text\",value:\"tip\"}}", "tellraw @s {text:\"a\",color:\"#12345\"}", "tellraw @s [\"a\",1]", "tellraw @s {text:\"a\",extra:[\"b\",{text:\"c\",bold:1b}]}", "tellraw @s {type:\"translatable\",translate:\"x\"}", "tellraw @s {type:\"keybind\"}", "tellraw @s {type:1}", "tellraw @s {text:\"a\",insertion:1}", "tellraw @s {text:\"a\",color:\"red\",italic:true}", "title @s title {text:\"T\"}", "title @s subtitle \"S\"", "title @s actionbar 1", "title @s times 10 70 20", "title @s times 1s 2s 3x", "title @s clear", "title @s reset", "title @a title", "tellraw @a",
-    "particle flame", "particle minecraft:flame ~ ~1 ~", "particle flame ~ ~ ~ 1 1 1 0.1 10", "particle flame ~ ~ ~ 1 1 1 0.1 10 force", "particle flame ~ ~ ~ 1 1 1 0.1 10 normal @a", "particle Flame", "particle nonsense", "particle dust", "particle dust{color:[1f,0f,0f],scale:1f}", "particle dust{color:[1f,0f,0f]}", "particle dust{scale:1f}", "particle dust{color:16711680,scale:5f}", "particle block", "particle block{block_state:\"minecraft:stone\"}", "particle block{block_state:{Name:\"minecraft:oak_log\",Properties:{axis:\"x\"}}}", "particle entity_effect{color:-1}", "particle item", "particle flame{foo:1}", "particle flame {x:1}", "particle dust{", "particle flame ~ ~ ~ 1 1 1 -1 10", "particle flame ~ ~ ~ 1 1 1 0 -1", "particle flame ~ ~ ~ 1 1", "particle dragon_breath{power:2f}", "particle effect{color:[1f,1f,1f],power:2f}", "particle trail", "particle vibration", "playsound minecraft:entity.pig.ambient", "playsound entity.pig.ambient master", "playsound entity.pig.ambient master @s ~ ~ ~ 2 1.5 0.5", "playsound entity.pig.ambient bogus", "playsound entity.pig.ambient player @a ~ ~ ~ -1", "playsound entity.pig.ambient player @a ~ ~ ~ 1 3", "playsound entity.pig.ambient player @a ~ ~ ~ 1 1 2", "playsound Bad", "stopsound @s", "stopsound @s * minecraft:entity.pig.ambient", "stopsound @s music", "stopsound @s music entity.pig.ambient", "stopsound @s bogus", "stopsound @s *", "dialog show @s minecraft:server_links", "dialog show @s nonsense", "dialog show @s {type:\"minecraft:notice\"}", "dialog show @s 123", "dialog clear @s", "dialog clear", "dialog show @s",
+    "particle flame", "particle minecraft:flame ~ ~1 ~", "particle flame ~ ~ ~ 1 1 1 0.1 10", "particle flame ~ ~ ~ 1 1 1 0.1 10 force", "particle flame ~ ~ ~ 1 1 1 0.1 10 normal @a", "particle Flame", "particle nonsense", "particle dust", "particle dust{color:[1f,0f,0f],scale:1f}", "particle dust{color:[1f,0f,0f]}", "particle dust{scale:1f}", "particle dust{color:16711680,scale:5f}", "particle block", "particle block{block_state:\"minecraft:stone\"}", "particle block{block_state:{Name:\"minecraft:oak_log\",Properties:{axis:\"x\"}}}", "particle entity_effect{color:-1}", "particle item", "particle flame{foo:1}", "particle flame {x:1}", "particle dust{", "particle flame ~ ~ ~ 1 1 1 -1 10", "particle flame ~ ~ ~ 1 1 1 0 -1", "particle flame ~ ~ ~ 1 1", "particle dragon_breath{power:2f}", "particle effect{color:[1f,1f,1f],power:2f}", "particle bubble_column_up", "particle bubble_column_up{pop_chance:0.5f}", "particle bubble_column_up{pop_chance:2f}", "particle current_down", "particle current_down{radius:0.5f}", "particle current_down{radius:-1f}", "particle freezing", "particle trail", "particle vibration", "playsound minecraft:entity.pig.ambient", "playsound entity.pig.ambient master", "playsound entity.pig.ambient master @s ~ ~ ~ 2 1.5 0.5", "playsound entity.pig.ambient bogus", "playsound entity.pig.ambient player @a ~ ~ ~ -1", "playsound entity.pig.ambient player @a ~ ~ ~ 1 3", "playsound entity.pig.ambient player @a ~ ~ ~ 1 1 2", "playsound Bad", "stopsound @s", "stopsound @s * minecraft:entity.pig.ambient", "stopsound @s music", "stopsound @s music entity.pig.ambient", "stopsound @s bogus", "stopsound @s *", "dialog show @s minecraft:server_links", "dialog show @s nonsense", "dialog show @s {type:\"minecraft:notice\"}", "dialog show @s 123", "dialog clear @s", "dialog clear", "dialog show @s",
     "posteffect add @s minecraft:invert", "posteffect add @s invert", "posteffect add @s Bad", "posteffect remove @s spider", "posteffect clear @s", "posteffect list @s", "posteffect list @a", "posteffect add", "stopwatch create minecraft:race", "stopwatch create Race", "stopwatch query race", "stopwatch query race 20", "stopwatch query race x", "stopwatch restart race", "stopwatch remove race", "stopwatch create", "tick query", "tick rate 20", "tick rate 0.5", "tick rate 10001", "tick rate x", "tick freeze", "tick unfreeze", "tick step", "tick step 20", "tick step 1s", "tick step 0", "tick step -1", "tick step stop", "tick sprint 100", "tick sprint 1d", "tick sprint stop", "tick sprint", "tick bogus", "forceload add 0 0", "forceload add ~ ~", "forceload add 0", "forceload add 0.5 0", "forceload add 0 0 100 100", "forceload add 0 0 1000 1000", "forceload add ^ ^", "forceload add 0 0 1", "forceload remove 0 0", "forceload remove 0 0 16 16", "forceload remove all", "forceload query", "forceload query 5 5", "forceload query 5", "forceload add 30000000 0", "forceload add x 0", "clone 0 0 0 1 1 1 5 5 5", "clone ~ ~ ~ ~1 ~1 ~1 ~5 ~ ~", "clone 0 0 0 1 1 1 5 5 5 replace", "clone 0 0 0 1 1 1 5 5 5 masked move", "clone 0 0 0 1 1 1 5 5 5 replace force", "clone 0 0 0 1 1 1 5 5 5 filtered stone", "clone 0 0 0 1 1 1 5 5 5 filtered #logs normal", "clone 0 0 0 1 1 1 5 5 5 filtered", "clone 0 0 0 1 1 1 5 5 5 strict", "clone 0 0 0 1 1 1 5 5 5 strict masked", "clone from overworld 0 0 0 1 1 1 5 5 5", "clone from minecraft:the_nether 0 0 0 1 1 1 to overworld 5 5 5", "clone from Bad 0 0 0 1 1 1 5 5 5", "clone from overworld 0 0 0 1 1 1 to nowhere 5 5 5", "clone 0 0 0 1 1 1", "clone 0 0 0 1 1 1 5 5 5 bogus", "clone 0 0 0 1 1 1 5 5 5 replace bogus", "clone 0 0", "clone 0 0 0 1 1 1 5 5 5 masked",
     "fillbiome 0 0 0 4 4 4 minecraft:desert", "fillbiome ~ ~ ~ ~4 ~4 ~4 desert replace minecraft:plains", "fillbiome 0 0 0 4 4 4 desert replace #minecraft:is_forest", "fillbiome 0 0 0 4 4 4 nonsense", "fillbiome 0 0 0 4 4 4", "fillbiome 0 0 0 4 4 4 desert replace", "fillbiome 0 0 0 4 4 4 desert bogus",
     "place feature minecraft:oak", "place feature oak 1 2 3", "place feature minecraft:nonsense", "place feature {type:\"minecraft:tree\"}", "place feature", "place feature Oak", "place jigsaw minecraft:village/plains/town_centers minecraft:bottom 2", "place jigsaw nonsense minecraft:bottom 2", "place jigsaw minecraft:village/plains/town_centers minecraft:bottom 0", "place jigsaw minecraft:village/plains/town_centers minecraft:bottom 21", "place jigsaw minecraft:village/plains/town_centers minecraft:bottom 3 ~ ~ ~", "place structure minecraft:igloo", "place structure igloo 1 2 3", "place structure nonsense", "place structure Bad", "place template minecraft:igloo/top", "place template igloo/top ~ ~ ~ clockwise_90 left_right 0.5 7 strict", "place template igloo/top ~ ~ ~ clockwise_45", "place template igloo/top ~ ~ ~ 180 sideways", "place template igloo/top ~ ~ ~ none none 1.5", "place template igloo/top ~ ~ ~ none none 0.5 x", "place template igloo/top ~ ~ ~ none none 0.5 1 lenient", "place template nonsense", "place bogus",
@@ -414,7 +436,8 @@ public class CommandTreeOracle {
     var vanillaPaths = new IdentityHashMap<CommandNode<ParseContext>, List<String>>();
     collectPaths(parsed.getRoot(), List.of(), vanillaPaths);
     int outside = 0, unsupported = 0;
-    int compared = 0;
+    int compared = 0, wrong = 0;
+    var differing = new ArrayList<String>();
     for (var element : results) {
       var result = element.getAsJsonObject();
       var input = result.get("input").getAsString();
@@ -448,10 +471,13 @@ public class CommandTreeOracle {
         for (var hex : result.getAsJsonArray("messages")) messages.add(componentJson(decode(hex.getAsString())));
         actual.add("messages", messages);
       }
-      if (!expected.equals(actual))
-        throw new AssertionError("Parse differs at level " + level + " for /" + input + "\n vanilla " + expected + "\n valimc  " + actual);
+      if (!expected.equals(actual)) {
+        if (differing.size() < 40) differing.add("level " + level + " /" + input + "\n vanilla " + expected + "\n valimc  " + actual);
+        wrong++;
+      }
       compared++;
     }
+    if (wrong > 0) throw new AssertionError(wrong + " parse outcomes differ:\n" + String.join("\n", differing));
     if (compared + outside + unsupported != INPUTS.length * 2) throw new AssertionError("Missing parse results: " + compared);
     System.out.println("PASS: Mojang decoded ValiMC's graphs (" + nodes + " nodes at levels 0 and 4) as vanilla's "
       + "usable tree pruned to implemented commands; " + compared + " parse outcomes equal vanilla's; " + outside

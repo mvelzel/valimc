@@ -1,7 +1,7 @@
 defmodule Valimc.Data.Version do
   @moduledoc """
-  The pinned Minecraft release: name, data version, protocol and server jar SHA-1,
-  generated into `priv/version.json` by `VersionMetadata`. Generated fact files
+  The pinned Minecraft release: name, data version, protocol, server jar SHA-1 and
+  data pack format, generated into `priv/version.json` by `VersionMetadata`. Generated fact files
   carry the same stamps; their modules check them with `stamped?/2` at compile time.
   """
   @path Path.expand("../../../priv/version.json", __DIR__)
@@ -21,6 +21,9 @@ defmodule Valimc.Data.Version do
   def data_version, do: unquote(@stamps["data_version"])
   def protocol, do: unquote(@stamps["protocol"])
   def server_sha1, do: unquote(@stamps["server_sha1"])
+
+  @doc "`{major, minor}` of the data packs it reads."
+  def data_pack, do: unquote(List.to_tuple(@facts["data_pack"]))
 
   @doc "True when generated `facts` carry this release's value for each stamp key."
   def stamped?(facts, keys \\ ~w(version data_version server_sha1)) when is_map(facts),

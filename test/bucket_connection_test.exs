@@ -212,6 +212,27 @@ defmodule Valimc.BucketConnectionTest do
     assert yaw == 0.0
   end
 
+  test "a boat's entity data says which boat it is, and none that is no boat", ctx do
+    data = &%{"minecraft:entity_data" => %{"id" => &1, "data" => {:compound, %{}}}}
+    pig = %{ItemStack.new("oak_boat") | components: data.("minecraft:pig")}
+    raft = %{ItemStack.new("oak_boat") | components: data.("minecraft:bamboo_raft")}
+    seed(ctx, %Inventory{slots: %{36 => pig, 37 => raft}})
+    {fx, fz} = {trunc(Float.floor(ctx.pose.x)), trunc(Float.floor(ctx.pose.z))}
+    water = BlockRegistry.default_state("water")
+    set(ctx, for(dx <- -1..1, dz <- 1..3, into: %{}, do: {{fx + dx, 64, fz + dz}, water}))
+    {client, pid} = login(ctx)
+    client = use_down(client, 1, 25.0)
+    assert state(pid).inventory.slots[36] == pig
+    Client.send_packet(client, :play, "set_carried_item", <<1::16>>)
+    _client = use_down(client, 2, 25.0)
+    Valimc.TestWait.until(fn -> state(pid).inventory.slots[37] == nil end)
+    {:ok, owner} = Valimc.TestWorld.owner(ctx.key)
+    store = Valimc.TestRegion.section(owner).entities.store
+    types = for {_, %{body: %{type: type}}} <- store.entries, do: type
+    assert "minecraft:bamboo_raft" in types
+    refute "minecraft:pig" in types or "minecraft:oak_boat" in types
+  end
+
   # The M3 gate's disconnect: a pickup that takes nothing (a solid block, or
   # seagrass, which holds water but is no `BucketPickup`) left the session on
   # `{:ok, 0}`.

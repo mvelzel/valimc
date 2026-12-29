@@ -20,6 +20,7 @@ public class PlayerCraftingOracle {
     List<ItemStack> dropped;
     MenuPlayer() { super(null,null); }
     public MenuWorld level() { return world; }
+    public boolean isSilent() { return true; }
     public net.minecraft.world.level.GameType gameMode() {
       return getAbilities().instabuild ? net.minecraft.world.level.GameType.CREATIVE : net.minecraft.world.level.GameType.SURVIVAL;
     }
@@ -246,7 +247,7 @@ public class PlayerCraftingOracle {
       row.add("ingredients",sets);
       rows.add(row);
     }
-    if(rows.size()!=(size==2?476:1180))throw new AssertionError("Changed ordinary recipes: "+rows.size());
+    if(rows.size()!=(size==2?482:1201))throw new AssertionError("Changed ordinary recipes: "+rows.size());
     return rows;
   }
   /** Usage: PlayerCraftingOracle MENU DROPS */

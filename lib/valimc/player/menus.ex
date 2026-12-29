@@ -385,9 +385,13 @@ defmodule Valimc.Player.Menus do
 
     {open, content, properties} =
       case kind do
+        # A chest on a jukebox has its playlist's screen (VMC-110).
         :chest ->
-          {Valimc.Menus.Packets.open_chest(id, view.rows, view[:name]),
-           Valimc.Menus.Packets.chest_inventory(id, view.rows, view.slots, inventory), []}
+          {if(view[:playlist],
+             do: Valimc.Menus.Packets.open_jukebox(id, view[:name]),
+             else: Valimc.Menus.Packets.open_chest(id, view.rows, view[:name])
+           ), Valimc.Menus.Packets.chest_inventory(id, view.rows, view.slots, inventory),
+           Valimc.Menus.Packets.playlist_property(id, view[:playlist])}
 
         :storage ->
           {Valimc.Menus.Packets.open_storage(id, view.kind, view[:name]),
@@ -444,6 +448,7 @@ defmodule Valimc.Player.Menus do
           block: block,
           view: view,
           view_ref: make_ref(),
+          playlist: view[:playlist] != nil,
           dirty: false,
           progress_dirty: false,
           opener: kind in @openers and state.player.game_mode.current != :spectator
@@ -571,6 +576,21 @@ defmodule Valimc.Player.Menus do
           %{state | table_menu: %{menu | view: view, progress_dirty: false}}
         else
           refreshed(state, {:brewing, menu.block, view})
+        end
+
+      # The playlist of the jukebox below went on (VMC-110).
+      {:chest, block, view} when kind == :progress and menu.kind == :chest ->
+        if view.revision == menu.view.revision do
+          if menu.playlist,
+            do:
+              send_packets(
+                state,
+                Valimc.Menus.Packets.playlist_property(menu.id, view[:playlist])
+              )
+
+          %{state | table_menu: %{menu | view: view, progress_dirty: false}}
+        else
+          refreshed(state, {:chest, block, view})
         end
 
       # A crafter whose `triggered` changed (VMC-032c6e) shows it.

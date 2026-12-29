@@ -140,10 +140,12 @@ defmodule Valimc.EnderChestTest do
     assert_receive {:event, {:chest_lid, _, ^at, true, lid, sound}}
     {_, native} = EnderChest.lid_event(at, true)
     assert body(lid) |> elem(1) == IO.iodata_to_binary(native)
-    # `block.ender_chest.open` (588), blocks, at the centre, volume 0.5.
+    # Blocks, at the centre, volume 0.5.
     {_, sound} = body(sound)
+    open = Valimc.Protocol.SoundEvents.holder("minecraft:block.ender_chest.open")
 
-    assert <<205, 4, 4, sx::signed-32, sy::signed-32, sz::signed-32, 0.5::float-32, _::binary>> =
+    assert <<^open::binary-size(byte_size(^open)), 4, sx::signed-32, sy::signed-32, sz::signed-32,
+             0.5::float-32, _::binary>> =
              sound
 
     assert {sx, sy, sz} == {8 * x + 4, 8 * y + 4, 8 * z + 4}
@@ -163,7 +165,8 @@ defmodule Valimc.EnderChestTest do
     refute_receive {:event, {:chest_lid, _, _, _, _, _}}, 20
     Region.unsubscribe_container(ctx.owner, second, second_ref)
     assert_receive {:event, {:chest_lid, _, ^at, false, _, sound}}
-    assert <<204, 4, 4, _::binary>> = sound |> body() |> elem(1)
+    close = Valimc.Protocol.SoundEvents.holder("minecraft:block.ender_chest.close")
+    assert <<^close::binary-size(byte_size(^close)), 4, _::binary>> = sound |> body() |> elem(1)
 
     # A removed chest closes its views silently.
     ref = make_ref()

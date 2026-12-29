@@ -69,7 +69,7 @@ ASK = [
     'team list red',
     'bossbar get kept:bar value',
 ]
-# The four sides of the pot moved to other names in 26.3.
+# The four sides of the pot have other names since 26.3.
 POT = 'data get block 10 120 8 sherds'
 MARK = 'setblock 7 120 7 gold_block'
 

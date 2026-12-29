@@ -32,6 +32,7 @@ public class HungerFoodOracle {
     public float getHealth(){return health;}
     public double getAttributeValue(Holder<Attribute> type){if(!type.equals(Attributes.MAX_HEALTH))throw new AssertionError(type);return 20;}
     public void heal(float amount){heal+=amount;}
+    public void healNaturally(float amount){heal+=amount;}
     public DamageSources damageSources(){return sources;}
     public boolean hurtServer(ServerLevel world,DamageSource source,float amount){if(!source.is(DamageTypes.STARVE))throw new AssertionError(source);damage+=amount;return true;}
   }

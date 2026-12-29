@@ -104,7 +104,7 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     {client, pid} = login(c)
     send_place(client, c.target)
     client = ack(client)
-    {:ok, dry} = Valimc.Blocks.ChestPlacement.single_state(90.0, 0)
+    dry = Valimc.Data.Blocks.state("chest", %{"facing" => "east"})
     assert Valimc.TestBlocks.get(c.target) == dry
     assert Valimc.TestConn.state(pid).inventory.slots[36] == ItemStack.new("chest")
     {x, y, z} = c.target
@@ -112,7 +112,7 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     :ok = Valimc.TestBlocks.set(wet, 89)
     send_place(client, wet, 1, 0.5, 1, 2)
     client = ack(client, 2)
-    {:ok, wet_state} = Valimc.Blocks.ChestPlacement.single_state(90.0, 89)
+    wet_state = Valimc.Data.Blocks.state("chest", %{"facing" => "east", "waterlogged" => "true"})
     assert Valimc.TestBlocks.get(wet) == wet_state
     assert Valimc.TestConn.state(pid).inventory.slots[45] == ItemStack.new("chest", 2)
 
@@ -203,8 +203,8 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     {x, y, z} = c.target
     for position <- [{x, y, z + 1}, {x + 1, y, z}], do: :ok = Valimc.TestBlocks.set(position, 0)
     {client, pid} = login(c)
-    {:ok, east} = Valimc.Blocks.ChestPlacement.single_state(90.0, 0)
-    {:ok, north} = Valimc.Blocks.ChestPlacement.single_state(0.0, 0)
+    east = Valimc.Data.Blocks.state("chest", %{"facing" => "east"})
+    north = Valimc.Data.Blocks.state("chest", %{"facing" => "north"})
     send_place(client, c.target)
     client = ack(client)
     assert Valimc.TestBlocks.get(c.target) == east
@@ -231,7 +231,7 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     east = {line, 64, z + 2}
     for position <- [west, east], do: :ok = Valimc.TestBlocks.set(position, 0)
     {client, pid} = login(c)
-    {:ok, chest} = Valimc.Blocks.ChestPlacement.single_state(90.0, 0)
+    chest = Valimc.Data.Blocks.state("chest", %{"facing" => "east"})
 
     send_place(client, west)
     client = ack(client)
@@ -404,11 +404,12 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     :ok = Valimc.TestBlocks.set(c.target, 89)
     send_place(client, c.target, 1, 0.5, 1, 2)
     client = ack(client, 2)
-    assert Valimc.TestBlocks.get(c.target) == 15_179
+    slab = &Valimc.Data.Blocks.state("oak_slab", %{"type" => &1, "waterlogged" => &2})
+    assert Valimc.TestBlocks.get(c.target) == slab.("bottom", "true")
     assert Valimc.TestConn.state(pid).inventory.slots[45].count == 10
     send_place(client, c.target, 1, 0.5, 1, 3)
     client = ack(client, 3)
-    assert Valimc.TestBlocks.get(c.target) == 15_182
+    assert Valimc.TestBlocks.get(c.target) == slab.("double", "false")
     assert Valimc.TestConn.state(pid).inventory.slots[45].count == 9
     assert Valimc.TestWorld.item_snapshot(c.key) == %{}
     Client.close(client)
@@ -420,7 +421,7 @@ defmodule Valimc.PlayerPlacementConnectionTest do
     {_fresh, fresh_pid} = login(c)
     assert Valimc.TestConn.state(fresh_pid).inventory.slots[36].count == 6
     assert Valimc.TestConn.state(fresh_pid).inventory.slots[45].count == 9
-    assert Valimc.TestBlocks.get(c.target) == 15_182
+    assert Valimc.TestBlocks.get(c.target) == slab.("double", "false")
   end
 
   test "survival body, occupied, reach and unloaded refusals preserve source stacks and counters",

@@ -14,6 +14,7 @@ defmodule Valimc.Commands.LootData.Modifiers do
   alias Valimc.Protocol.DataRegistries, as: Registries
 
   alias Valimc.Data.{Blocks, ComponentTypes, Float32, NBT}
+  alias Valimc.Living.Durability
   alias Valimc.Menus.Recipes
   alias Valimc.Menus.Recipes.Assembly
   alias Valimc.Protocol.ItemStack
@@ -64,10 +65,10 @@ defmodule Valimc.Commands.LootData.Modifiers do
     do: {required!(fields, "damage", &Numbers.read_float/1), flag(fields, "add", false)}
 
   defp arguments("enchant_with_levels", fields),
-    do: {required!(fields, "levels", &Numbers.read_int/1), enchantments(fields)}
+    do: {required!(fields, "levels", &Numbers.read_int/1), enchantments(fields), cost?(fields)}
 
   defp arguments("enchant_randomly", fields),
-    do: {enchantments(fields), flag(fields, "only_compatible", true)}
+    do: {enchantments(fields), flag(fields, "only_compatible", true), cost?(fields)}
 
   defp arguments("set_enchantments", fields) do
     levels =
@@ -334,6 +335,9 @@ defmodule Valimc.Commands.LootData.Modifiers do
 
   defp arguments(kind, _fields), do: refuse!("there is no function #{kind}")
 
+  # Only a trade may ask for this, which is made elsewhere (`Validation`).
+  defp cost?(fields), do: flag(fields, "include_additional_cost_component", false)
+
   defp flag(fields, key, default), do: optional!(fields, key, default, &flag!/1)
 
   # `ARGB.colorFromFloat` of an opaque colour.
@@ -495,7 +499,7 @@ defmodule Valimc.Commands.LootData.Modifiers do
     end
   end
 
-  defp apply(:enchant_with_levels, {levels, options}, stack, context) do
+  defp apply(:enchant_with_levels, {levels, options, _}, stack, context) do
     cost = Numbers.int(levels, context)
 
     enchantable =
@@ -514,7 +518,7 @@ defmodule Valimc.Commands.LootData.Modifiers do
     Enum.reduce(chosen, stack, &enchant/2)
   end
 
-  defp apply(:enchant_randomly, {options, compatible}, stack, _context) do
+  defp apply(:enchant_randomly, {options, compatible, _}, stack, _context) do
     book? = Stacks.is?(stack, "minecraft:book")
     options = options || Registries.enchantments()
     name = Stacks.name(stack)
@@ -623,8 +627,10 @@ defmodule Valimc.Commands.LootData.Modifiers do
             |> MapSet.difference(MapSet.new(Map.keys(set)))
       })
 
-    # `applyComponentsAndValidate`: what does not go together changes nothing.
-    if Stacks.empty?(next) or match?({:ok, _}, encoded(next)), do: next, else: stack
+    # `applyComponentsAndValidate`: what does not go together, or is worn
+    # through, changes nothing.
+    valid = match?({:ok, _}, encoded(next)) and not Durability.broken?(next)
+    if Stacks.empty?(next) or valid, do: next, else: stack
   end
 
   defp apply(:set_attributes, {modifiers, replace}, stack, context) do

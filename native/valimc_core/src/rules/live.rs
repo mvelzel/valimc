@@ -221,6 +221,10 @@ pub enum Action {
     Trample {
         pos: [i32; 3],
     },
+    /// Someone who may crack brittle ice stepping on it (`BrittleIceBlock.stepOn`).
+    Crack {
+        pos: [i32; 3],
+    },
     /// A burning body going out in the powder snow (which breaks where
     /// `melts`) or cauldron at `pos` (VMC-005f).
     Douse {
@@ -852,6 +856,7 @@ pub fn run_ticking(
             Action::Transform { pos, tool, face } => engine.transform(pos, tool, face),
             Action::Enchant { pos, placer } => engine.enchant(pos, placer).into(),
             Action::Trample { pos } => engine.trample(pos),
+            Action::Crack { pos } => i32::from(engine.crack_ice(pos)),
             Action::Douse { pos, melts } => engine.douse(pos, melts),
             Action::Harvest { pos } => engine.harvest(pos),
             Action::Edit { pos, flags, .. } if flags & 16 != 0 && !engine.golem_base(pos) => 0,
@@ -901,11 +906,13 @@ pub fn run_ticking(
                 kind,
                 retry,
                 secondary,
-            } => match engine.empty_bucket(pos, super::fluid::source_kind(kind), retry, secondary) {
-                Emptied::Failed => 0,
-                Emptied::Placed => 1,
-                Emptied::Evaporated => 2,
-            },
+            } => {
+                match engine.empty_bucket(pos, super::fluid::source_kind(kind), retry, secondary) {
+                    Emptied::Failed => 0,
+                    Emptied::Placed => 1,
+                    Emptied::Evaporated => 2,
+                }
+            }
             Action::Pickup { pos } => engine.pickup(pos).map_or(0, |item| item as i32 + 1),
             Action::PostProcess { pos } => i32::from(engine.post_process(pos)),
             Action::RandomTick { pos, .. } => {

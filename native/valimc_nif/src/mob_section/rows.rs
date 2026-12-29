@@ -80,6 +80,7 @@ pub(crate) fn effect(rules: &Rules, e: &Effect) -> Option<Value> {
     Some(match e {
         Effect::Trample(c) => Value::tuple([Value::atom("trample"), cell(c)]),
         Effect::Douse(c) => Value::tuple([Value::atom("douse"), cell(c)]),
+        Effect::CrackIce(c) => Value::tuple([Value::atom("crack"), cell(c)]),
         Effect::CrackEgg(c, s) => {
             Value::tuple([Value::atom("crack_egg"), cell(c), Value::Int(*s as i64)])
         }

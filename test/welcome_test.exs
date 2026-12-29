@@ -39,10 +39,10 @@ defmodule Valimc.WelcomeTest do
   # Up to what the server asks first.
   defp arrive(language) do
     client = Client.begin_login("Asked#{System.unique_integer([:positive])}")
-    {_compression, <<_, _::binary>> = body, client} = Client.read(client)
-    client = %{client | threshold: elem(Wire.take_varint(body), 0)}
+    {body, client} = Client.await(client, :login, "setup_compression")
     {_, client} = Client.await(client, :login, "login_finished")
     client = Client.send_packet(client, :login, "login_acknowledged", <<>>)
+    client = %{client | threshold: elem(Wire.take_varint(body), 0)}
     on_exit(fn -> Client.close(client) end)
     settings = [Wire.string(language), <<10, 0, 1, 127, 1, 0, 1, 0>>]
     Client.send_packet(client, :configuration, "client_information", settings)

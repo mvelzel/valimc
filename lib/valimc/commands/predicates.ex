@@ -17,7 +17,7 @@ defmodule Valimc.Commands.Predicates do
   def get(id), do: LootData.find(:predicate, id)
 
   @doc "`ResourceOrIdArgument.lootPredicate`: a test, and the reader after it."
-  def parse(reader), do: LootData.parse(reader, :predicate)
+  def parse(reader, context), do: LootData.parse(reader, :predicate, context)
 
   @doc "The test a condition's JSON describes, `{:ok, test}` or `{:error, reason}`."
   def read(json), do: LootData.read(:predicate, Text.from_json(json))

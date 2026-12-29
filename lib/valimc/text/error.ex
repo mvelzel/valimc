@@ -6,7 +6,8 @@ defmodule Valimc.Text.Error do
   alias Valimc.Text.Reader
   alias Valimc.Text
 
-  defstruct [:message, input: nil, cursor: -1]
+  # `problems` say what the message does not, for a function's own error.
+  defstruct [:message, input: nil, cursor: -1, problems: []]
 
   @doc "An error without context, as vanilla's `create(...)`."
   def new(key, args \\ []), do: %__MODULE__{message: Text.translatable(key, args)}

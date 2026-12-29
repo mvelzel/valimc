@@ -196,6 +196,7 @@ pub(crate) fn actions(packed: &[u8]) -> Result<Vec<Action>, Atom> {
                     face: r[14] as usize,
                 },
                 13 => Action::Trample { pos },
+                38 => Action::Crack { pos },
                 30 => Action::Douse {
                     pos,
                     melts: r[13] == 1,

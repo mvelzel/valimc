@@ -66,8 +66,9 @@ defmodule Valimc.Blocks.Noises do
       name in ["mud", "clay"] ->
         {:ground, name == "clay"}
 
-      name in ["ice", "frosted_ice", "water"] ->
-        {:melt, name == "water"}
+      # `WATER_EVAPORATES` leaves air.
+      name in ["ice", "frosted_ice", "brittle_ice", "water", "air"] ->
+        {:melt, {name in ["water", "air"], p["age"]}}
 
       true ->
         nil
@@ -116,6 +117,10 @@ defmodule Valimc.Blocks.Noises do
   # `Tilt.causesVibration`.
   defp noise(:tilt, _, tilt, _own?) when tilt in ["partial", "full"], do: :block_change
   defp noise(:ground, _, true, _own?), do: :block_change
-  defp noise(:melt, _, true, _own?), do: :block_destroy
+  defp noise(:melt, {false, _}, {true, _}, _own?), do: :block_destroy
+  # `CrackingIceBlock.slightlyMelt`.
+  defp noise(:melt, {false, age}, {false, next}, _own?) when age != nil and next != nil,
+    do: :block_change
+
   defp noise(_, _, _, _own?), do: nil
 end

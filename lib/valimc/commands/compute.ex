@@ -39,8 +39,8 @@ defmodule Valimc.Commands.Compute do
     result
   end
 
-  defp message({:ref, _, id}, what), do: {"command.compute.result.named.#{what}", [id]}
-  defp message(_, what), do: {"command.compute.result.unnamed.#{what}", []}
+  defp message({:ref, _, id}, what), do: {"commands.compute.result.named.#{what}", [id]}
+  defp message(_, what), do: {"commands.compute.result.unnamed.#{what}", []}
 
   @doc "The number of `/data modify … compute`, as a tag."
   def tag(from, arguments, source) do

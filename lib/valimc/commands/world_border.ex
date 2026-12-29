@@ -7,9 +7,8 @@ defmodule Valimc.Commands.WorldBorder do
   (`Valimc.World.Clock.border_command/2`); feedback and return values follow
   vanilla, numbers formatted as `String.format(Locale.ROOT, ...)` does.
   """
-  alias Valimc.Data.Float32
   alias Valimc.Text.Error
-  alias Valimc.Commands.Feedback
+  alias Valimc.Commands.{Feedback, Source}
   alias Valimc.Text
   alias Valimc.Text.Number
   alias Valimc.World.{Border, Clock}
@@ -35,7 +34,7 @@ defmodule Valimc.Commands.WorldBorder do
   def kind([form]) when form in ~w(get add set center), do: String.to_existing_atom(form)
 
   defp change(kind, arguments, source) do
-    operation = operation(kind, arguments, source.position)
+    operation = operation(kind, arguments, source)
 
     case Clock.border_command(operation, Valimc.World.Dimension.name(source.dimension)) do
       {:ok, outcome} ->
@@ -49,14 +48,16 @@ defmodule Valimc.Commands.WorldBorder do
   end
 
   @doc """
-  The border operation for a handler's parsed arguments at a source position:
+  The border operation for a handler's parsed arguments and its source:
   distances are doubles, damage values floats, a centre a float pair (`Vec2`).
   """
   def operation(:add, arguments, _), do: {:add, arguments["distance"], arguments["time"]}
   def operation(:set, arguments, _), do: {:set, arguments["distance"], ticks(arguments)}
 
-  def operation(:center, %{"pos" => {:world, [x, z]}}, {sx, _, sz}),
-    do: {:center, Float32.round(coordinate(x, sx)), Float32.round(coordinate(z, sz))}
+  def operation(:center, %{"pos" => position}, source) do
+    {x, z} = Source.vec2(source, position)
+    {:center, x, z}
+  end
 
   def operation(:damage_amount, arguments, _),
     do: {:damage_amount, arguments["damagePerBlock"]}
@@ -66,9 +67,6 @@ defmodule Valimc.Commands.WorldBorder do
   def operation(:warning_time, arguments, _), do: {:warning_time, arguments["time"]}
 
   defp ticks(arguments), do: Map.get(arguments, "time", 0)
-
-  defp coordinate({true, value}, origin), do: value + origin
-  defp coordinate({false, value}, _origin), do: value
 
   @doc "`/worldborder get`: the size rounded to a whole number and `floor(size + 0.5)`."
   def query(border) do

@@ -193,6 +193,9 @@ defmodule Valimc.Player.CreativeInventory do
         %{kind: :lectern, id: id, view: view} ->
           Valimc.Menus.Packets.lectern_properties(id, view)
 
+        %{kind: :chest, playlist: true, id: id, view: view} ->
+          Valimc.Menus.Packets.playlist_property(id, view[:playlist])
+
         _ ->
           []
       end

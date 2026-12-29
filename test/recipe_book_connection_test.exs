@@ -164,7 +164,7 @@ defmodule Valimc.RecipeBookConnectionTest do
     Client.send_packet(client, :play, "container_close", Wire.varint(id))
     client = content(client)
 
-    {:ok, furnace} = Valimc.Blocks.CookingBlocks.placement(:furnace, 0.0)
+    furnace = Valimc.Blocks.CookingBlocks.default_state(:furnace)
     :ok = Valimc.TestBlocks.set(target(ctx), furnace)
     client = open(client, ctx)
     id = client.inventory.container
@@ -292,7 +292,9 @@ defmodule Valimc.RecipeBookConnectionTest do
     assert Enum.count(client.inventory.items, &(&1 == ItemStack.new("diamond", 3))) == 1
     Client.send_packet(client, :play, "container_close", Wire.varint(client.inventory.container))
 
-    assert {:ok, "Unknown recipe: t:gems"} = command(ctx, "recipe give #{ctx.name} t:gems")
+    assert {:ok, "Can't find element 't:gems'" <> _} =
+             command(ctx, "recipe give #{ctx.name} t:gems")
+
     command(ctx, "recipe take #{ctx.name} *")
     {body, client} = Client.await(client, :play, "recipe_book_remove")
     assert body == IO.iodata_to_binary([1, Wire.varint(number(@planks))])

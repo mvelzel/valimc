@@ -14,7 +14,7 @@ defmodule Valimc.Blocks.Placement do
   owner adds the target's light and redstone power.
   """
   import Bitwise
-  alias Valimc.Data.Float32
+  alias Valimc.Data.{Float32, Mth}
   use Valimc.Data.Facts, "physics/placement.json"
   alias Valimc.Data.BlockFacts
   @count BlockFacts.count()
@@ -197,8 +197,8 @@ defmodule Valimc.Blocks.Placement do
   defp ordered_by_nearest(yaw, pitch) do
     pitch = Float32.round(pitch * Float32.round(:math.pi() / 180.0))
     yaw = Float32.round(-yaw * Float32.round(:math.pi() / 180.0))
-    {pitch_sin, pitch_cos} = {mth_sin(pitch), mth_cos(pitch)}
-    {yaw_sin, yaw_cos} = {mth_sin(yaw), mth_cos(yaw)}
+    {pitch_sin, pitch_cos} = {Mth.sin(pitch), Mth.cos(pitch)}
+    {yaw_sin, yaw_cos} = {Mth.sin(yaw), Mth.cos(yaw)}
     {x_pos, y_pos, z_pos} = {yaw_sin > 0.0, pitch_sin < 0.0, yaw_cos > 0.0}
     x_yaw = if x_pos, do: yaw_sin, else: -yaw_sin
     y_mag = if y_pos, do: -pitch_sin, else: pitch_sin
@@ -220,11 +220,6 @@ defmodule Valimc.Blocks.Placement do
 
     [a, b, c, bxor(c, 1), bxor(b, 1), bxor(a, 1)]
   end
-
-  # `Mth.sin` and `Mth.cos`: a 65,536-entry table of float sines.
-  defp mth_sin(v), do: sine(trunc(Float32.round(v * 10430.378)))
-  defp mth_cos(v), do: sine(trunc(Float32.round(v * 10430.378 + 16384.0)))
-  defp sine(i), do: Float32.round(:math.sin(band(i, 65535) * :math.pi() * 2.0 / 65536.0))
 
   defp offset({x, y, z}, 0), do: {x, y - 1, z}
   defp offset({x, y, z}, 1), do: {x, y + 1, z}

@@ -62,7 +62,7 @@ public class TableMenuClickOracle extends PlayerCraftingOracle {
     net.minecraft.network.protocol.game.ClientboundOpenScreenPacket.STREAM_CODEC.encode(open,new net.minecraft.network.protocol.game.ClientboundOpenScreenPacket(17,MenuType.CRAFTING,net.minecraft.network.chat.Component.translatable("container.crafting")));
     if(!io.netty.buffer.ByteBufUtil.hexDump(open).equals(facts.get("open").getAsString()))throw new AssertionError("Native open payload differs");
     var packets=facts.getAsJsonArray("packets");
-    if(packets.size()!=2398)throw new AssertionError("Incomplete table packet coverage");
+    if(packets.size()!=2440)throw new AssertionError("Incomplete table packet coverage");
     for(var entry:packets) {
       var row=entry.getAsJsonArray();var bytes=HexFormat.of().parseHex(row.get(2).getAsString());
       var buffer=new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.wrappedBuffer(bytes),access);
@@ -127,7 +127,7 @@ public class TableMenuClickOracle extends PlayerCraftingOracle {
       }
       for(boolean creative:new boolean[]{false,true})observe(manager,cases,creative,Map.of(),Map.of(),stack("oak_planks",17),new int[][]{action(ContainerInput.QUICK_CRAFT,-999,8),action(ContainerInput.QUICK_CRAFT,1,9),action(ContainerInput.QUICK_CRAFT,9,9),action(ContainerInput.QUICK_CRAFT,-999,10)});
       Files.writeString(Path.of(args[0]),new Gson().toJson(cases));
-      System.out.println("PASS:"+cases.size()+" actual CraftingMenu/ResultSlot click traces across1180 ordinary profiles, both permissions, result gestures, cursor/storage boundaries and hidden equipment.");
+      System.out.println("PASS:"+cases.size()+" actual CraftingMenu/ResultSlot click traces across 1201 ordinary profiles, both permissions, result gestures, cursor/storage boundaries and hidden equipment.");
     }
   }
 }

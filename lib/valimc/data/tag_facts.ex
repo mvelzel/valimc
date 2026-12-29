@@ -219,12 +219,15 @@ defmodule Valimc.Data.TagFacts do
           do: <<put(elem(old_flags, state), 16, state in jumped)>>
 
     crystal = MapSet.new(Tags.ids(tags, "block", "crystal_sound_blocks"))
+    wooden = members(tags, "block_sound_set", "minecraft:sounds_wooden")
     sounds = List.to_tuple(facts["step_sounds"]["types"])
 
     {rows, blocks} =
       facts["step_sounds"]["blocks"]
       |> Enum.with_index(fn row, block ->
-        List.replace_at(elem(sounds, row), 6, block in crystal)
+        sound = elem(sounds, row)
+        sound = List.replace_at(sound, 2, List.last(sound) in wooden)
+        List.replace_at(sound, 6, block in crystal)
       end)
       |> index()
 

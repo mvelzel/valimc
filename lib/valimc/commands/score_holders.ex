@@ -11,11 +11,11 @@ defmodule Valimc.Commands.ScoreHolders do
   alias Valimc.World.Scoreboard.Names
 
   @doc "Parse: `{:selector, selector}`, `:wildcard`, `{:uuid, uuid, text}` or `{:name, text}`."
-  def parse(%{"amount" => amount}, reader, allow_selectors) do
+  def parse(%{"multiple" => multiple}, reader, allow_selectors) do
     if Reader.at?(reader, ?@) do
       {selector, reader} = Selector.parse(reader, allow_selectors)
 
-      if amount == "single" and selector.max_results > 1,
+      if not multiple and selector.max_results > 1,
         do: Error.fail_at!("argument.entity.toomany", [], reader)
 
       {{:selector, selector}, reader}

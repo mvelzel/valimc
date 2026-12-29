@@ -263,22 +263,16 @@ defmodule Valimc.Commands.LootData.Places do
   defp place_of(value, order), do: Enum.find_index(order, &(&1 == value))
 
   defp fluid(%{kind: :empty}), do: "minecraft:empty"
-  defp fluid(%{kind: kind, source: true}), do: "minecraft:#{kind}"
-  defp fluid(%{kind: kind}), do: "minecraft:flowing_#{kind}"
+  defp fluid(%{kind: kind}), do: "minecraft:#{kind}"
 
   defp fluid_state?([], _fluid), do: true
   defp fluid_state?(_properties, %{kind: :empty}), do: false
 
   defp fluid_state?(properties, fluid) do
-    falling = {to_string(Map.get(fluid, :falling, false)), ["false", "true"]}
-
-    known =
-      if fluid.source,
-        do: %{"falling" => falling},
-        else: %{
-          "falling" => falling,
-          "level" => {to_string(fluid.amount), Enum.map(1..8, &to_string/1)}
-        }
+    known = %{
+      "source" => {to_string(fluid.source), ["true", "false"]},
+      "level" => {to_string(fluid.amount), Enum.map(1..8, &to_string/1)}
+    }
 
     Enum.all?(properties, fn {name, asked} ->
       case known do

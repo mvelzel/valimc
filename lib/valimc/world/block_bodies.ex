@@ -236,7 +236,7 @@ defmodule Valimc.World.BlockBodies do
   defp source(state) do
     cond do
       anvil?(state) -> :falling_anvil
-      Blocks.class(state) == "SpeleothemBlock" -> :falling_stalactite
+      FallingBlock.speleothem?(state) -> :falling_stalactite
       true -> :falling_block
     end
   end
@@ -244,7 +244,7 @@ defmodule Valimc.World.BlockBodies do
   defp facing(state), do: state |> Blocks.properties() |> Map.new() |> Map.take(["facing"])
 
   # The level events of an anvil that lands (1031), and of what breaks: an
-  # anvil (1029), a stalactite (1045, sulfur 1052), suspicious sand (its
+  # anvil (1029), a stalactite (1045, sulfur 1052, ice 1055), suspicious sand (its
   # block's break).
   defp landed(state), do: if(anvil?(state), do: [1031], else: [])
 
@@ -253,6 +253,7 @@ defmodule Valimc.World.BlockBodies do
       "AnvilBlock" -> [1029]
       "PointedDripstoneBlock" -> [1045]
       "SulfurSpikeBlock" -> [1052]
+      "IcicleBlock" -> [1055]
       "BrushableBlock" -> [{2001, state}]
       _ -> []
     end

@@ -51,6 +51,10 @@ pub const SIGNAL_SOURCE: u32 = 1 << 4;
 /// then its north, east, south and west side test shapes.
 pub const COVERS_WALL_POST: u32 = 1 << 5;
 pub const COVERS_WALL_SIDE: u32 = 1 << 6;
+/// How much further the same bits are for the outline shape.
+pub const OUTLINE_COVERS: u32 = 19;
+/// Its block entity holds items, and it is no half of a double chest.
+pub const SINGLE_CONTAINER: u32 = 1 << 29;
 /// `Block.isExceptionForConnection`.
 pub const CONNECTION_EXCEPTION: u32 = 1 << 10;
 /// Block classes: `IronBarsBlock` (bars and panes), `StairBlock`,
@@ -231,7 +235,7 @@ impl BlockTable {
             flags2: states
                 .flags
                 .iter()
-                .map(|&f| (f >> 32) as u32 & 0x1_ffff)
+                .map(|&f| (f >> 32) as u32 & (0x1_ffff | SINGLE_CONTAINER))
                 .collect(),
             block_entity_types: Vec::new(),
             fluid: states.fluid.clone(),

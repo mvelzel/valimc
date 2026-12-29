@@ -93,8 +93,9 @@ for row <- facts["cases"] do
          do: raise("Infinite-material mining changed the stack")
 end
 
-unless facts["item_declarations"] == 1658 and facts["infinite_gates"] == 18,
-  do: raise("Incomplete native durability controls")
+unless facts["item_declarations"] == Valimc.Protocol.ItemTypes.count() and
+         facts["infinite_gates"] == 18,
+       do: raise("Incomplete native durability controls")
 
 IO.puts(
   "PASS: #{length(facts["cases"])} native stock mining durability callbacks and infinite-material controls."

@@ -31,7 +31,7 @@ defmodule Valimc.Net.Connection do
   # handshake and status are a few hundred bytes, login its name, key and
   # cookie answers (at most 5 KiB) and the first configuration packets behind
   # them. Configuration and play keep `:max_packet_bytes`.
-  @small_frames %{handshake: 1024, status: 1024, login: 32_768}
+  @small_frames %{handshake: 4096, status: 1024, login: 32_768}
   # A connection's heap beyond this is a defect or an attack: it is killed
   # (VMC-077a). A player measured about 110 KB at view distance 2.
   @max_heap_bytes 64 * 1024 * 1024

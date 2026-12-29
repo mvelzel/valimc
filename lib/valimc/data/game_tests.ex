@@ -50,7 +50,8 @@ defmodule Valimc.Data.GameTests do
         max_attempts: Map.get(facts, "max_attempts", 1),
         required_successes: Map.get(facts, "required_successes", 1),
         sky_access: Map.get(facts, "sky_access", 0) not in [0, false],
-        padding: Map.get(facts, "padding", 0)
+        padding: Map.get(facts, "padding", 0),
+        manual_only: Map.get(facts, "manual_only", 0) not in [0, false]
       }
     end
   end

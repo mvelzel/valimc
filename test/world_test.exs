@@ -71,7 +71,8 @@ defmodule Valimc.WorldTest do
     assert :ok = Valimc.TestBlocks.set({12801, 64, 12801}, 1)
     changed = Valimc.TestWorld.chunk(key)
     refute changed == hd(frames)
-    assert {:ok, 46, _, <<>>} = Wire.next_frame(changed, 2_097_152, 256)
+    chunk = Valimc.Protocol.Data.id(:play, :clientbound, "level_chunk_with_light")
+    assert {:ok, ^chunk, _, <<>>} = Wire.next_frame(changed, 2_097_152, 256)
     assert Valimc.TestBlocks.get({12801, 64, 12801}) == 1
   end
 

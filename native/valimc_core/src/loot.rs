@@ -2136,12 +2136,12 @@ impl Loot {
                 stack
             }
             Function::LimitCount(min, max) => {
-                if let Some(min) = min {
-                    stack.count = stack.count.max(min.get(ctx));
-                }
+                // `IntLimit.clamp`: the most is at least the least.
+                let least = min.as_ref().map_or(i32::MIN, |min| min.get(ctx));
                 if let Some(max) = max {
                     stack.count = stack.count.min(max.get(ctx));
                 }
+                stack.count = stack.count.max(least);
                 stack
             }
             Function::CopyComponents => stack,

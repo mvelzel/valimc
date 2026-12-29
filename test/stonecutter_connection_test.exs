@@ -62,7 +62,7 @@ defmodule Valimc.StonecutterConnectionTest do
     ])
 
     {<<id, type, _title::binary>>, client} = Client.await(client, :play, "open_screen")
-    assert type == 24
+    assert type == Valimc.Menus.Menu.type_id("stonecutter")
     # Dirt stays out, stone goes in; nothing is chosen for it yet.
     client = client |> shown(&(&1.(29) != nil)) |> click(2, "quick_move")
     client = client |> shown(&(&1.(30) != nil)) |> click(29, "quick_move")

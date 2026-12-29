@@ -209,11 +209,14 @@ defmodule Valimc.Commands.Functions.Reader do
       {:ok, command} ->
         command
 
-      {:error, error} ->
-        throw(
-          {:refused,
-           Text.translatable("commands.function.error.parse", [id, command, message(error)])}
-        )
+      {:error, %{problems: []} = error} ->
+        parts = [id, command, message(error)]
+        throw({:refused, Text.translatable("commands.function.error.parse", parts)})
+
+      # What its loot data asks for in vain.
+      {:error, %{problems: problems}} ->
+        found = "Failed to validate function '#{id}':  at : [Error] #{Enum.join(problems, "; ")}"
+        throw({:refused, Text.translatable("commands.function.error.validation", [id, found])})
     end
   end
 

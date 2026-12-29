@@ -5,7 +5,7 @@ defmodule Valimc.Commands.Parser.Arguments do
   `supported/0` lists the parsers ValiMC parses; `Valimc.Commands` refuses to
   compile a handler whose path needs any other.
   """
-  alias Valimc.Data.{Float32, Tags}
+  alias Valimc.Data.Float32
   alias Valimc.Commands.Parser.{BlockInput, Coordinates, ItemInput}
   alias Valimc.Text.{Dialog, Identifier, Selector}
   alias Valimc.Text.{Error, Reader}
@@ -13,6 +13,8 @@ defmodule Valimc.Commands.Parser.Arguments do
 
   @int_min -2_147_483_648
   @int_max 2_147_483_647
+  @long_min -9_223_372_036_854_775_808
+  @long_max 9_223_372_036_854_775_807
 
   @supported ~w(minecraft:bool minecraft:integer minecraft:long minecraft:float minecraft:double
     minecraft:word minecraft:quoted_string minecraft:greedy_string minecraft:entity minecraft:gamemode minecraft:vec3 minecraft:vec2 minecraft:block_pos
@@ -21,8 +23,8 @@ defmodule Valimc.Commands.Parser.Arguments do
     minecraft:resource minecraft:resource_selector minecraft:resource_or_tag
     minecraft:resource_location
     minecraft:nbt_compound_tag minecraft:nbt_tag minecraft:component minecraft:particle
-    minecraft:dialog minecraft:column_pos minecraft:dimension minecraft:game_profile minecraft:resource_or_tag_key
-    minecraft:feature minecraft:resource_key minecraft:template_rotation minecraft:template_mirror
+    minecraft:dialog minecraft:column_pos minecraft:dimension minecraft:game_profile
+    minecraft:feature minecraft:template_rotation minecraft:template_mirror
     minecraft:slot_source minecraft:objective minecraft:objective_criteria minecraft:operation
     minecraft:scoreboard_slot minecraft:score_holder minecraft:team minecraft:team_color
     minecraft:style minecraft:int_range minecraft:float_range minecraft:nbt_path
@@ -48,8 +50,8 @@ defmodule Valimc.Commands.Parser.Arguments do
       bounded(
         reader,
         :long,
-        props["min"] || -9_223_372_036_854_775_808,
-        props["max"] || 9_223_372_036_854_775_807,
+        props["min"] || @long_min,
+        props["max"] || @long_max,
         "long"
       )
 
@@ -129,16 +131,23 @@ defmodule Valimc.Commands.Parser.Arguments do
   end
 
   def parse("minecraft:time", props, reader, _source) do
-    {value, reader} = Reader.read_float(reader)
+    {value, reader} = Reader.read_double(reader)
     {unit, reader} = Reader.read_unquoted_string(reader)
     factor = %{"d" => 24_000, "s" => 20, "t" => 1, "" => 1}[unit]
     unless factor, do: Error.fail_at!("argument.time.invalid_unit", [], reader)
     ticks = java_round(value, factor)
-    minimum = props["min"] || 0
+    {minimum, maximum} = {props["min"] || @int_min, props["max"] || @int_max}
 
-    if ticks < minimum,
-      do: Error.fail_at!("argument.time.tick_count_too_low", [minimum, ticks], reader),
-      else: {ticks, reader}
+    cond do
+      ticks < minimum ->
+        Error.fail_at!("argument.time.tick_count_too_low", [minimum, ticks], reader)
+
+      ticks > maximum ->
+        Error.fail_at!("argument.time.tick_count_too_high", [maximum, ticks], reader)
+
+      true ->
+        {ticks, reader}
+    end
   end
 
   def parse("minecraft:message", _props, reader, source) do
@@ -169,29 +178,20 @@ defmodule Valimc.Commands.Parser.Arguments do
   def parse("minecraft:resource", %{"registry" => registry}, reader, _source) do
     {id, reader} = Identifier.read(reader)
 
-    if Registries.entry?(registry, id),
+    if entry?(registry, id),
       do: {id, reader},
       else: Error.fail_at!("argument.resource.not_found", [id, registry], reader)
   end
 
   # `ResourceSelectorArgument`: the names a pattern with `*` and `?` fits.
+  # Looked up when the command runs (`Valimc.Commands.Tests`).
   def parse("minecraft:resource_selector", %{"registry" => registry}, reader, _source) do
     {pattern, reader} =
       Reader.take_while(reader, &(Identifier.allowed?(&1) or &1 in [?*, ??]))
 
     pattern = if String.contains?(pattern, ":"), do: pattern, else: "minecraft:" <> pattern
 
-    fits =
-      pattern
-      |> Regex.escape()
-      |> String.replace("\\*", ".*")
-      |> String.replace("\\?", ".")
-      |> then(&Regex.compile!("\\A" <> &1 <> "\\z"))
-
-    case Enum.filter(Valimc.Data.Registries.names(Tags.current(), registry), &(&1 =~ fits)) do
-      [] -> Error.fail_at!("argument.resource_selector.not_found", [pattern, registry], reader)
-      names -> {names, reader}
-    end
+    {{:matching, registry, pattern}, reader}
   end
 
   def parse("minecraft:resource_or_tag", %{"registry" => registry}, reader, _source) do
@@ -208,16 +208,13 @@ defmodule Valimc.Commands.Parser.Arguments do
     else
       {id, reader} = Identifier.read(reader)
 
-      if Registries.entry?(registry, id),
+      if entry?(registry, id),
         do: {{:resource, id}, reader},
         else: Error.fail_at!("argument.resource.not_found", [id, registry], reader)
     end
   end
 
   def parse("minecraft:resource_location", _props, reader, _source), do: Identifier.read(reader)
-
-  # `ResourceKeyArgument`: any identifier, checked when the command runs.
-  def parse("minecraft:resource_key", _props, reader, _source), do: Identifier.read(reader)
 
   # `ResourceOrIdArgument.feature`: a configured feature's id, or an inline one
   # (refused).
@@ -267,17 +264,6 @@ defmodule Valimc.Commands.Parser.Arguments do
       else: Error.fail_at!("argument.enum.invalid", [name], after_name)
   end
 
-  # `ResourceOrTagKeyArgument`: a key or `#tag`, checked only when the command runs.
-  def parse("minecraft:resource_or_tag_key", _props, reader, _source) do
-    if Reader.at?(reader, ?#) do
-      {id, reader} = Identifier.read(Reader.skip(reader))
-      {{:tag_key, id}, reader}
-    else
-      {id, reader} = Identifier.read(reader)
-      {{:key, id}, reader}
-    end
-  end
-
   def parse("minecraft:nbt_compound_tag", _props, reader, _source),
     do: Valimc.Text.Snbt.parse_compound(reader)
 
@@ -286,26 +272,26 @@ defmodule Valimc.Commands.Parser.Arguments do
   def parse("minecraft:nbt_path", _props, reader, _source),
     do: Valimc.Text.NbtPath.parse(reader)
 
-  def parse("minecraft:slot_source", _props, reader, _source),
-    do: Valimc.Commands.Slots.parse(reader)
+  def parse("minecraft:slot_source", props, reader, _source),
+    do: Valimc.Commands.Slots.parse(reader, props["context"])
 
   def parse("minecraft:item_slot", _props, reader, _source),
     do: Valimc.Commands.Slots.parse_single(reader)
 
-  def parse("minecraft:loot_table", _props, reader, _source),
-    do: Valimc.Commands.Loot.parse(reader)
+  def parse("minecraft:loot_table", props, reader, _source),
+    do: Valimc.Commands.Loot.parse(reader, props["context"])
 
-  def parse("minecraft:loot_modifier", _props, reader, _source),
-    do: Valimc.Commands.LootData.parse(reader, :modifier)
+  def parse("minecraft:loot_modifier", props, reader, _source),
+    do: Valimc.Commands.LootData.parse(reader, :modifier, props["context"])
 
-  def parse("minecraft:loot_predicate", _props, reader, _source),
-    do: Valimc.Commands.Predicates.parse(reader)
+  def parse("minecraft:loot_predicate", props, reader, _source),
+    do: Valimc.Commands.Predicates.parse(reader, props["context"])
 
-  def parse("minecraft:context_int_provider", _props, reader, _source),
-    do: Valimc.Commands.LootData.parse(reader, :int)
+  def parse("minecraft:context_int_provider", props, reader, _source),
+    do: Valimc.Commands.LootData.parse(reader, :int, props["context"])
 
-  def parse("minecraft:context_float_provider", _props, reader, _source),
-    do: Valimc.Commands.LootData.parse(reader, :float)
+  def parse("minecraft:context_float_provider", props, reader, _source),
+    do: Valimc.Commands.LootData.parse(reader, :float, props["context"])
 
   def parse("minecraft:uuid", _props, reader, _source) do
     {text, after_text} = Reader.take_while(reader, &(&1 == ?- or &1 in ?0..?9 or hex?(&1)))
@@ -466,6 +452,15 @@ defmodule Valimc.Commands.Parser.Arguments do
     end
   end
 
+  # Of what a world makes itself as well as of the registries the client knows.
+  defp entry?("minecraft:worldgen/structure", id),
+    do: MapSet.member?(Valimc.Commands.Facts.structures(), id)
+
+  defp entry?("minecraft:worldgen/template_pool", id), do: Valimc.Commands.Place.pool?(id)
+  defp entry?("minecraft:advancement", id), do: Valimc.Player.Advancements.Facts.get(id) != nil
+  defp entry?("minecraft:recipe", id), do: Valimc.Menus.Recipes.learnable?(id)
+  defp entry?(registry, id), do: Registries.entry?(registry, id)
+
   defp hex?(char), do: char in ?a..?f or char in ?A..?F
 
   defp bounded(reader, type, min, max, name) do
@@ -505,29 +500,16 @@ defmodule Valimc.Commands.Parser.Arguments do
   defp arg(value, :double), do: {:double, value}
   defp arg(value, _), do: value
 
-  # Java `Math.round(float * int)`: float arithmetic, then floor(x + 0.5) saturated to int.
+  # Java's `Math.round(double)` of `value * factor`: a long, the nearest one at the ends.
+  defp java_round(value, _factor) when value == :infinity or value >= 1.0e19, do: @long_max
+  defp java_round(value, _factor) when value == :neg_infinity or value <= -1.0e19, do: @long_min
+
   defp java_round(value, factor) do
-    product = Float32.round_or_infinity(mul(value, factor))
-
-    case product do
-      :infinity ->
-        @int_max
-
-      :neg_infinity ->
-        @int_min
-
-      p ->
-        p
-        |> Kernel.+(0.5)
-        |> Float32.round_or_infinity()
-        |> floor()
-        |> max(@int_min)
-        |> min(@int_max)
-    end
+    product = value * factor
+    whole = floor(product)
+    rounded = if product - whole >= 0.5, do: whole + 1, else: whole
+    rounded |> max(@long_min) |> min(@long_max)
   end
-
-  defp mul(value, _factor) when value in [:infinity, :neg_infinity], do: value
-  defp mul(value, factor), do: value * factor
 
   defp message_parts(reader, offset, acc) do
     cond do

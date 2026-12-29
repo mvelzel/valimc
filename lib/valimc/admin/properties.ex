@@ -19,6 +19,7 @@ defmodule Valimc.Admin.Properties do
   @settings [
     {"accepts-transfers", :accepts_transfers, :boolean},
     {"allow-flight", :allow_flight, :boolean},
+    {"allowed-connection-ids", :allowed_connection_ids, :text},
     {"broadcast-console-to-ops", :broadcast_console_to_ops, :boolean},
     {"broadcast-rcon-to-ops", :broadcast_rcon_to_ops, :boolean},
     {"bug-report-link", :bug_report_link, :text},
@@ -26,6 +27,7 @@ defmodule Valimc.Admin.Properties do
     {"command-spam-threshold-seconds", :command_spam_seconds, :integer},
     {"difficulty", :difficulty, {:one_of, @difficulties}},
     {"enable-code-of-conduct", :code_of_conduct, :boolean},
+    {"enable-legacy-status", :enable_legacy_status, :boolean},
     {"enable-query", :query, :boolean, "VALIMC_QUERY"},
     {"enable-rcon", :rcon, :boolean, "VALIMC_RCON"},
     {"enable-status", :enable_status, :boolean},
@@ -69,6 +71,7 @@ defmodule Valimc.Admin.Properties do
     {"server-port", :port, :integer, "VALIMC_PORT"},
     {"simulation-distance", :simulation_distance, {:clamp, 2, 32}},
     {"spawn-protection", :spawn_protection, :integer},
+    {"status-contact-details", :status_contact, :text},
     {"view-distance", :view_distance, {:clamp, 2, 32}},
     {"white-list", :white_list, :boolean}
   ]
@@ -77,6 +80,8 @@ defmodule Valimc.Admin.Properties do
   # file asks for more.
   @without %{
     "enable-jmx-monitoring" => "false",
+    # Every login has a key of its own.
+    "key-rotation-period-seconds" => "60",
     "management-server-enabled" => "false",
     "text-filtering-config" => ""
   }

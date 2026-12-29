@@ -17,7 +17,7 @@ defmodule Valimc.CookingBoundsTest do
       assert {:error, :invalid_menu_contents} = Menu.cooking_contents(cooking, %Inventory{})
     end
 
-    {:ok, block} = CookingBlocks.placement(:furnace, 0.0)
+    block = CookingBlocks.default_state(:furnace)
     state = %Cooking{slots: {ItemStack.new("raw_iron", 3), nil, nil}, progress: 49, total: 123}
 
     for slots <- [{ItemStack.new("coal", 99), nil, nil}, {}, {nil, :invalid, nil}],

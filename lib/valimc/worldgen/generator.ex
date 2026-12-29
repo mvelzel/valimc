@@ -82,9 +82,6 @@ defmodule Valimc.Worldgen.Generator do
          else: (_ -> :ok)
   end
 
-  @doc "The configured world's overworld spawn information (`Spec.client_info/2`)."
-  def client_info, do: Spec.client_info(Spec.current(), :overworld)
-
   @doc """
   Write `world.json` for a new vanilla world at `base` with `seed`, and its
   `settings.json` with vanilla's world spawn (VMC-027d). Decorated unless

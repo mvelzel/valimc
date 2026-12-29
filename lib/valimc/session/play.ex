@@ -565,8 +565,12 @@ defmodule Valimc.Session.Play do
   defp take_game_rules(rest, 0, entries), do: {:ok, Enum.reverse(entries), rest}
 
   defp take_game_rules(binary, count, entries) do
-    {key, binary} = Wire.take_string(binary, 32_767)
-    {value, binary} = Wire.take_string(binary, 32_767)
-    take_game_rules(binary, count - 1, [{key, value} | entries])
+    {id, binary} = Wire.take_varint(binary)
+    {value, binary} = Wire.take_string(binary, 64)
+
+    case Valimc.Data.BuiltinRegistries.name("minecraft:game_rule", id) do
+      nil -> :error
+      name -> take_game_rules(binary, count - 1, [{name, value} | entries])
+    end
   end
 end

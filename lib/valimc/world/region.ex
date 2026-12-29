@@ -1502,10 +1502,11 @@ defmodule Valimc.World.Region do
 
   defp section_call(state, key, message, from)
        when is_tuple(message) and elem(message, 0) in [:menu, :container_click] do
-    position = elem(message, if(elem(message, 0) == :menu, do: 3, else: 4))
+    {x, y, z} = position = elem(message, if(elem(message, 0) == :menu, do: 3, else: 4))
 
+    # A chest and the cells its other half may stand in.
     keys =
-      [position | Valimc.Blocks.ChestPlacement.neighbors(position)]
+      [position, {x - 1, y, z}, {x + 1, y, z}, {x, y, z - 1}, {x, y, z + 1}]
       |> Enum.map(fn {x, _, z} -> Grid.region_key(Grid.chunk_key(x, z)) end)
 
     case Valimc.World.ChestMenus.handle(

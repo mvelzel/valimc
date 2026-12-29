@@ -155,46 +155,38 @@ defmodule Valimc.Commands.LootData.SlotSources do
   slot was set and the state: the slots set in `state.set`, what is in them in `state.held`.
   """
   def replace(tree, {items, rest}, state) do
-    {done, _, state} = place(tree, {items, items, rest}, {[], [{0, nil}]}, state)
+    {done, _, state} = place(tree, {items, items, rest}, [{:limit, 0, nil}], state)
     {done, state}
   end
 
-  @doc "Puts what `change` makes of each stack into the slots of `tree` that hold one; gives as `replace/3`."
+  @doc "Puts what `change` makes of each stack into the slots of `tree`; gives as `replace/3`."
   def modify(tree, change, state) do
-    full = fn stack -> not Stacks.empty?(stack) end
-
     {_, state} =
-      visit(tree, {[full], [{0, nil}]}, {0, state}, fn stack, state ->
+      visit(tree, [{:limit, 0, nil}], {0, state}, fn stack, state ->
         {change.(stack), true, state}
       end)
 
     {length(state.set), state}
   end
 
-  # A selector is its tests and its counters, each with its limit (`SlotSelector`): the
-  # limits of one counter are one, the smallest.
-  defp select({tests, counters}, stack, state) do
-    if Enum.all?(counters, fn {id, limit} -> limit == nil or state.counts[id] < limit end) and
-         Enum.all?(tests, & &1.(stack)) do
-      counts =
-        Enum.reduce(counters, state.counts, fn {id, _}, c -> Map.update!(c, id, &(&1 + 1)) end)
+  # A selector is what is asked of a stack in turn (`SlotSelector`), the last asked for
+  # first: a test, or a limit, whose counter goes up whatever those after it say.
+  defp select([], _stack, state), do: {true, state}
 
-      {true, %{state | counts: counts}}
-    else
-      {false, state}
-    end
+  defp select([{:test, test} | rest], stack, state),
+    do: if(Items.passes?(test, stack), do: select(rest, stack, state), else: {false, state})
+
+  defp select([{:limit, id, limit} | rest], stack, state) do
+    if limit == nil or state.counts[id] < limit,
+      do: select(rest, stack, update_in(state.counts[id], &(&1 + 1))),
+      else: {false, state}
   end
 
-  defp filtered({tests, counters}, test),
-    do: {[(&Items.passes?(test, &1)) | tests], counters}
+  defp filtered(selector, test), do: [{:test, test} | selector]
 
-  # Any selector that counts goes on with its own count, though with the smaller limit.
-  defp limited({tests, [{id, now}]}, limit, state),
-    do: {{tests, [{id, min(now || limit, limit)}]}, state}
-
-  defp limited({tests, []}, limit, state) do
+  defp limited(selector, limit, state) do
     id = map_size(state.counts)
-    {{tests, [{id, limit}]}, put_in(state.counts[id], 0)}
+    {[{:limit, id, limit} | selector], put_in(state.counts[id], 0)}
   end
 
   # ---- Replacing: `{successes, items, state}` ----
@@ -229,7 +221,7 @@ defmodule Valimc.Commands.LootData.SlotSources do
   # Every item of the slots, whatever the selector says of it, whose own it is.
   defp place({:contents, tree, component}, items, selector, state) do
     {{done, items}, state} =
-      visit(tree, {[], []}, {{0, items}, state}, fn stack, {{done, items}, state} ->
+      visit(tree, [], {{0, items}, state}, fn stack, {{done, items}, state} ->
         {stack, more, items, state} = refill(stack, component, items, selector, state)
         {stack, false, {{done + more, items}, state}}
       end)
@@ -390,7 +382,7 @@ defmodule Valimc.Commands.LootData.SlotSources do
   end
 
   defp visit({:contents, tree, component}, selector, state, fun) do
-    visit(tree, {[], []}, state, fn stack, state ->
+    visit(tree, [], state, fn stack, state ->
       if Stacks.empty?(stack) do
         {stack, false, state}
       else

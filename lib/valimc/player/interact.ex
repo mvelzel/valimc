@@ -23,6 +23,7 @@ defmodule Valimc.Player.Interact do
     Attack,
     Buckets,
     Cargo,
+    Cooldowns,
     CreativeInventory,
     Input,
     Movement,
@@ -64,6 +65,10 @@ defmodule Valimc.Player.Interact do
 
         kind == :object and view.type == "minecraft:leash_knot" ->
           knot(state, hand, stack, view, owner, sneaking)
+
+        # What is cooling down keeps its hand from everything (`Player.interactOn`).
+        Cooldowns.active?(state, stack) ->
+          state
 
         # A boat takes its rider whatever it holds (VMC-046a2).
         kind == :object and Boat.boat?(view.type) ->

@@ -23,11 +23,13 @@ defmodule Valimc.ServerSettingsTest do
     Status.changed()
   end
 
-  defp status(client) do
-    Client.send_raw(
-      client,
-      Wire.frame(0, [Wire.varint(Valimc.protocol_version()), Wire.string("h"), <<1::16, 1>>])
-    )
+  defp intend(client, host \\ "h", intent \\ 1) do
+    version = Wire.varint(Valimc.protocol_version())
+    Client.send_raw(client, Wire.frame(0, [version, Wire.string(host), <<1::16, intent>>]))
+  end
+
+  defp status(client, host \\ "h") do
+    intend(client, host)
 
     Client.send_raw(client, Wire.frame(0, <<>>))
     {0, body, _} = Client.read(client)
@@ -80,14 +82,33 @@ defmodule Valimc.ServerSettingsTest do
     {:ok, <<255, _::16, text::binary>>} = :gen_tcp.recv(client.socket, 0, 5000)
     assert :unicode.characters_to_binary(text, {:utf16, :big}) =~ "§1\0127\0#{Valimc.version()}\0"
 
+    Application.put_env(:valimc, :enable_legacy_status, false)
+    client = Client.connect()
+    Client.send_raw(client, <<254, 1>>)
+    assert {:error, _} = :gen_tcp.recv(client.socket, 0, 500)
+
     Application.put_env(:valimc, :enable_status, false)
     client = Client.connect()
+    intend(client)
+    assert {:error, :closed} = :gen_tcp.recv(client.socket, 0, 5000)
+  end
 
-    Client.send_raw(
-      client,
-      Wire.frame(0, [Wire.varint(Valimc.protocol_version()), Wire.string("h"), <<1::16, 1>>])
-    )
+  test "only an address with an allowed id is answered, and the contact is shown" do
+    Application.put_env(:valimc, :allowed_connection_ids, "one, two")
+    Application.put_env(:valimc, :status_contact, "https://example.org/abuse")
+    Status.changed()
+    long = "h?_id=two&note=" <> String.duplicate("é", 1000)
+    assert status(Client.connect(), long)["contact"] == "https://example.org/abuse"
 
+    for host <- ["h", "h?_id=three"], intent <- [1, 2] do
+      client = Client.connect()
+      intend(client, host, intent)
+      assert {:error, :closed} = :gen_tcp.recv(client.socket, 0, 5000)
+    end
+
+    # An old list says no address at all.
+    client = Client.connect()
+    Client.send_raw(client, <<254, 1>>)
     assert {:error, :closed} = :gen_tcp.recv(client.socket, 0, 5000)
   end
 

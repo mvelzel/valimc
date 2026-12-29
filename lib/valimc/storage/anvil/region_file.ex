@@ -104,16 +104,17 @@ defmodule Valimc.Storage.Anvil.RegionFile do
 
   @doc """
   Every chunk of the region file at `path`: `{{cx, cz}, result}` per usable slot,
-  where result is as for `chunk/4`.
+  where result is as for `chunk/4`. With `wanted`, only those at the coordinates it
+  is true of.
   """
-  def chunks(path, max \\ NBT.disk_limits().bytes) do
+  def chunks(path, wanted \\ fn _ -> true end) do
     with {:ok, region} <- coords(path),
          {:ok, bytes} <- File.read(path) do
       where = {Path.dirname(path), region}
 
       {:ok,
-       for slot <- slots(bytes) do
-         {chunk_pos(region, elem(slot, 0)), chunk(bytes, slot, where, max)}
+       for slot <- slots(bytes), pos = chunk_pos(region, elem(slot, 0)), wanted.(pos) do
+         {pos, chunk(bytes, slot, where)}
        end}
     else
       :error -> {:error, :not_a_region_file}

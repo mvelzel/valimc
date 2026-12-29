@@ -24,7 +24,7 @@ defmodule Valimc.AnvilExportTest do
     assert File.exists?(Path.join(ctx.dir, "c.-1.-32.mcc"))
     refute File.exists?(path <> ".tmp")
 
-    {:ok, read} = RegionFile.chunks(path, 4_000_000)
+    {:ok, read} = RegionFile.chunks(path)
     assert Map.new(read) == Map.new(chunks, fn {chunk, bytes} -> {chunk, {:ok, bytes}} end)
     assert byte_size(File.read!(path)) |> rem(4096) == 0
 
@@ -51,7 +51,7 @@ defmodule Valimc.AnvilExportTest do
 
     {:compound, root} = tag
 
-    assert root["Status"] == {:string, "minecraft:full"} and
+    assert root["status"] == {:string, "minecraft:full"} and
              root["structures"] == extras["structures"]
 
     assert root["block_entities"] == NBT.list([entity])

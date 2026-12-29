@@ -68,7 +68,7 @@ defmodule Valimc.CookingConnectionTest do
       Containers.replace_cooking(containers, ctx.position, entry.revision, cooking, recipes)
 
     Valimc.TestDisk.write(ctx.base, ctx.key, :containers, containers)
-    {:ok, block} = Valimc.Blocks.CookingBlocks.placement(kind, 0.0)
+    block = Valimc.Blocks.CookingBlocks.default_state(kind)
     block = if cooking.burn_left > 0, do: block - 1, else: block
     Valimc.TestDisk.write(ctx.base, ctx.key, :blocks, %{ctx.position => block})
 

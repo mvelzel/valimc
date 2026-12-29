@@ -90,7 +90,9 @@ public class FluidOracle {
 
   static class Probe extends ServerLevel {
     // Only a bucket's pickup asks: for the item a fluid names.
-    @Override public net.minecraft.core.RegistryAccess registryAccess(){return net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);}
+    /** What is built in, and what blocks sound like. */
+    net.minecraft.core.RegistryAccess access;
+    @Override public net.minecraft.core.RegistryAccess registryAccess(){return access;}
     Map<BlockPos,BlockState> cells;Server server;RandomSource random;GameRules rules;
     LevelTicks<Block> blockTicks;LevelTicks<Fluid> fluidTicks;long time,subTick;boolean fireSpread;net.minecraft.world.attribute.EnvironmentAttributeSystem attributes;
     JsonArray writes=new JsonArray(),events=new JsonArray();
@@ -178,6 +180,8 @@ public class FluidOracle {
     var server=(Server)unsafe.allocateInstance(Server.class);server.registries=new ReloadableServerRegistries.Holder(lookup);
     var probe=kind.cast(unsafe.allocateInstance(kind));probe.server=server;probe.random=RandomSource.create(seed);
     probe.rules=new GameRules(FeatureFlags.DEFAULT_FLAGS);probe.cells=new HashMap<>();
+    probe.access=new net.minecraft.core.RegistryAccess.ImmutableRegistryAccess(java.util.stream.Stream.concat(BuiltInRegistries.REGISTRY.stream(),
+        java.util.stream.Stream.of(NetworkRegistries.mapped(lookup,net.minecraft.core.registries.Registries.BLOCK_SOUND_SET))).toList()).freeze();
     probe.writes=new JsonArray();probe.events=new JsonArray();
     var updater=Level.class.getDeclaredField("neighborUpdater");updater.setAccessible(true);
     updater.set(probe,new CollectingNeighborUpdater(probe,1_000_000));
@@ -462,8 +466,8 @@ public class FluidOracle {
         var pos=new BlockPos(MIN_X+random.nextInt(MAX_X-MIN_X),FLOOR_Y+(random.nextInt(4)==0?0:1+random.nextInt(3)),MIN_Z+random.nextInt(MAX_Z-MIN_Z));
         var action=new JsonArray();int roll=random.nextInt(100);
         if(roll<70){action.add("set");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(Block.getId(pick(random,true)));}
-        else if(roll<80){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(2);}
-        else if(roll<88){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(4);}
+        else if(roll<80){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(BuiltInRegistries.FLUID.getId(Fluids.WATER));}
+        else if(roll<88){action.add("empty");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());action.add(BuiltInRegistries.FLUID.getId(Fluids.LAVA));}
         else{action.add("pickup");action.add(pos.getX());action.add(pos.getY());action.add(pos.getZ());}
         actions.computeIfAbsent(t,k->new ArrayList<>()).add(action);
       }
@@ -492,7 +496,7 @@ public class FluidOracle {
               }
             }
             case "empty"->{
-              boolean done=(action.get(4).getAsInt()==2?water:lava).emptyContents(null,probe,pos,null);
+              boolean done=(action.get(4).getAsInt()==BuiltInRegistries.FLUID.getId(Fluids.WATER)?water:lava).emptyContents(null,probe,pos,null);
               items.add(done?1:0);if(done)emptied++;
             }
             default->{

@@ -58,6 +58,8 @@ pub enum Effect {
     CrackEgg([i32; 3], u16),
     /// `{:light_ore, cell, state}`.
     LightOre([i32; 3], u16),
+    /// `{:crack, cell}`: brittle ice it stands on.
+    CrackIce([i32; 3]),
     /// What its AI made (`mobs::ai::Effect`) that leaves it.
     Ai(AiEffect),
     /// An effect already in its owner's terms (the dragon's
@@ -1028,6 +1030,17 @@ fn ore(rules: &Rules, t: &Ticked, out: &mut Turned) {
     }
 }
 
+/// `BrittleIceBlock.stepOn` of a mob that may crack it, while mobs may grief.
+fn brittle(rules: &Rules, ty: Type, t: &Ticked, griefing: bool, out: &mut Turned) {
+    if let Some((cell, state)) = t.on_block
+        && griefing
+        && rules.facts.blocks.is(state, "brittle_ice")
+        && !rules.facts.entity_tag(ty.id, "does_not_break_brittle_ice")
+    {
+        out.effects.push(Effect::CrackIce(cell));
+    }
+}
+
 /// What bouncing makes: a shelf mushroom's sound (`Block.bounceOn`) and
 /// `GameEvent.BOUNCE`.
 fn bounce(rules: &Rules, t: &Ticked, out: &mut Turned) {
@@ -1855,6 +1868,7 @@ impl Tick {
         trample(rules, ty, mob, &t, ai.level, &mut ground);
         eggs(rules, mob, &t, tw.mob_griefing, ai.level, &mut ground);
         ore(rules, &t, &mut ground);
+        brittle(rules, ty, &t, tw.mob_griefing, &mut ground);
         honey(rules, ty, &t, ai.level, &mut ground);
         if t.bounced {
             bounce(rules, &t, &mut ground);

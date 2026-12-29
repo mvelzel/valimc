@@ -114,7 +114,7 @@ public class BlockCollisionOracle {
         }
       }
     }
-    if(grids.size()!=330||dynamic!=199)throw new AssertionError("State coverage differs");
+    if(grids.size()!=330||dynamic!=239)throw new AssertionError("State coverage differs: "+grids.size()+" "+dynamic);
     // Native entity-presence/fall-distance/tag branches, with controlled fixture tags.
     var unsafe=(Unsafe)field(Unsafe.class,"theUnsafe").get(null);var type=field(Entity.class,"type");
     var bind=Holder.Reference.class.getDeclaredMethod("bindTags",Collection.class);bind.setAccessible(true);

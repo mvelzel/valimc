@@ -31,7 +31,7 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   @crafter_fields @chest_fields ++ ~w(crafting_ticks_remaining disabled_slots triggered)
   @lectern_fields @metadata ++ ~w(Book Page)
   @pot_fields @metadata ++ ~w(sherds item)
-  @jukebox_fields @metadata ++ ~w(RecordItem ticks_since_song_started)
+  @jukebox_fields @metadata ++ ~w(RecordItem ticks_since_song_started playlist_position)
   @bookshelf_fields @metadata ++ ~w(Items last_interacted_slot)
   @shelf_fields @metadata ++ ~w(Items align_items_to_bottom)
   @storage Valimc.Blocks.Storage.sizes()
@@ -267,7 +267,13 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
           _ -> nil
         end
 
-      {:ok, %{kind: :jukebox, slots: {disc}, song: song}}
+      playlist =
+        case fields["playlist_position"] do
+          {:int, slot} -> slot
+          _ -> nil
+        end
+
+      {:ok, %{kind: :jukebox, slots: {disc}, song: song, playlist: playlist}}
     end
   end
 
@@ -287,8 +293,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
   defp one(nil), do: {:ok, nil}
   defp one(tag), do: ItemData.stack(tag)
 
-  # A lectern (VMC-032c6c, `loadAdditional`): its book and the page, clamped
-  # to the book's pages as `Mth.clamp` does (-1 for a book without pages).
+  # A lectern (VMC-032c6c, `loadAdditional`): its book and the page, one of the
+  # book's.
   defp lectern(fields) do
     alias Valimc.Blocks.Lectern
 
@@ -596,8 +602,8 @@ defmodule Valimc.Storage.Anvil.BlockEntity do
     end
   end
 
-  defp holder_fields(%{kind: :jukebox, slots: {disc}, song: song}) do
-    %{}
+  defp holder_fields(%{kind: :jukebox, slots: {disc}, song: song, playlist: playlist}) do
+    if(playlist, do: %{"playlist_position" => {:int, playlist}}, else: %{})
     |> then(&if(disc, do: Map.put(&1, "RecordItem", ItemData.tag(disc)), else: &1))
     |> then(fn fields ->
       case song do

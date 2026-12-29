@@ -98,6 +98,11 @@ config :valimc,
   # Their file's folder, which may hold a `server-icon.png`.
   server_folder: ".",
   enable_status: true,
+  enable_legacy_status: true,
+  # Whom to turn to, for a client that reports the server; and the ids of which a client
+  # must name one in its address (`host?_id=...`), separated by commas.
+  status_contact: "",
+  allowed_connection_ids: "",
   hide_online_players: false,
   query: false,
   query_port: 25_565,

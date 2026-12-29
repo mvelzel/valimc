@@ -377,6 +377,11 @@ defmodule Valimc.World.Section.Dispensers do
   # An armour stand stands in front, whatever is there, facing away.
   defp behave(:place_armor_stand, state, source) do
     record = Stands.made(source.stack, source.front, turn(source.step), false)
+    {x, y, z} = source.front
+
+    at = {x + 0.5, y * 1.0, z + 0.5}
+    # Besides the dispenser's click.
+    Sounds.play_at(at, "minecraft:entity.armor_stand.place", :block, 0.75, 0.8)
     {:done, state |> spent(source) |> Machines.adopt([record])}
   end
 

@@ -76,7 +76,10 @@ defmodule Valimc.Protocol.ItemStackTest do
              )
 
     assert {:error, :component_count_limit} =
-             ItemStack.decode(IO.iodata_to_binary(prefix(123)), :untrusted)
+             ItemStack.decode(
+               IO.iodata_to_binary(prefix(ItemTypes.component_count() + 1)),
+               :untrusted
+             )
 
     assert {:error, :truncated_component} =
              ItemStack.decode(IO.iodata_to_binary([prefix(1), id, <<3, 0>>]), :untrusted)

@@ -488,12 +488,8 @@ pub struct Start {
 
 impl Start {
     /// `StructureStart.createTag`.
-    pub fn save(&self, registry: &StructureRegistry) -> Nbt {
+    pub fn save(&self) -> Nbt {
         Nbt::Compound(vec![
-            (
-                "id".into(),
-                Nbt::string(&registry.structures[self.structure].id),
-            ),
             ("ChunkX".into(), Nbt::Int(self.chunk.0)),
             ("ChunkZ".into(), Nbt::Int(self.chunk.1)),
             ("references".into(), Nbt::Int(self.references)),

@@ -94,7 +94,9 @@ defmodule Valimc.World.Portal.EndPortal do
       _ ->
         Valimc.World.Dimension.within(:the_end, fn ->
           {x, y, z} = @spawn
-          platform = platform(Access.reader(), {x, y - 1, z})
+          # A spectator makes none.
+          platform =
+            if entry[:spectator], do: [], else: platform(Access.reader(), {x, y - 1, z})
 
           with :ok <- Access.destroy(platform),
                :ok <- Access.commit(platform) do

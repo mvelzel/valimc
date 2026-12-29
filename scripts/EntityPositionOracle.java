@@ -61,6 +61,7 @@ public class EntityPositionOracle {
           var row = new JsonObject(); row.addProperty("id",id);
           row.addProperty("x",pos.x); row.addProperty("y",pos.y); row.addProperty("z",pos.z);
           row.addProperty("yaw",(double)rotation[0]); row.addProperty("pitch",(double)rotation[1]);
+          row.addProperty("head_yaw",(double)(rotation[0]*.5f-7.25f));
           row.addProperty("ground",ground); row.addProperty("wire",encode(packet(row))); rows.add(row);
         }
       Files.writeString(Path.of(args[1]),new Gson().toJson(rows));

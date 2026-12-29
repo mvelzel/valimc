@@ -8,7 +8,7 @@
 
 use crate::worldgen::blocks::{
     BlockSet, BlockTable, CONNECTION_EXCEPTION, COVERS_WALL_POST, COVERS_WALL_SIDE, DOOR, FENCE,
-    FENCE_GATE, IRON_BARS, STAIRS, STURDY, WALL,
+    FENCE_GATE, IRON_BARS, OUTLINE_COVERS, STAIRS, STURDY, WALL,
 };
 
 /// `Direction` indices: down, up, north, south, west, east.
@@ -72,6 +72,8 @@ pub struct Connections {
     wooden_fences: BlockSet,
     walls: BlockSet,
     wall_post_override: BlockSet,
+    /// Above a wall their outline covers it, not what they collide with.
+    wall_side_shape_override: BlockSet,
     air: u16,
 }
 
@@ -82,6 +84,7 @@ impl Connections {
             wooden_fences: table.tag("minecraft:wooden_fences")?.clone(),
             walls: table.tag("minecraft:walls")?.clone(),
             wall_post_override: table.tag("minecraft:wall_post_override")?.clone(),
+            wall_side_shape_override: table.tag("minecraft:wall_side_shape_override")?.clone(),
             air: table.default_state("air")?,
         })
     }
@@ -221,7 +224,7 @@ impl Connections {
         for (i, &side) in SIDES.iter().enumerate() {
             let value = if !sides[i] {
                 "none"
-            } else if table.flag2(above, COVERS_WALL_SIDE << i) {
+            } else if self.covers(table, above, COVERS_WALL_SIDE << i) {
                 "tall"
             } else {
                 "low"
@@ -259,7 +262,20 @@ impl Connections {
         if high {
             return false;
         }
-        table.in_tag(above, &self.wall_post_override) || table.flag2(above, COVERS_WALL_POST)
+        table.in_tag(above, &self.wall_post_override) || self.covers(table, above, COVERS_WALL_POST)
+    }
+
+    /// `WallBlock.isCovered` of a test shape by the block above.
+    fn covers(&self, table: &BlockTable, above: u16, test: u32) -> bool {
+        let outline = table.in_tag(above, &self.wall_side_shape_override);
+        table.flag2(
+            above,
+            if outline {
+                test << OUTLINE_COVERS
+            } else {
+                test
+            },
+        )
     }
 }
 

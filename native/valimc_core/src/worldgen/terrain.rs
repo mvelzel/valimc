@@ -865,7 +865,9 @@ impl NoiseTerrain {
                 for (iy, (&state, &update)) in
                     column.blocks.iter().zip(&column.fluid_updates).enumerate()
                 {
-                    filled.blocks.push(if state == SOLID { solid } else { state });
+                    filled
+                        .blocks
+                        .push(if state == SOLID { solid } else { state });
                     if update {
                         filled
                             .fluid_updates

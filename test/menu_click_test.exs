@@ -8,7 +8,7 @@ defmodule Valimc.MenuClickTest do
   alias Valimc.Protocol.ItemStack
 
   defp furnace do
-    {:ok, block} = CookingBlocks.placement(:furnace, 0.0)
+    block = CookingBlocks.default_state(:furnace)
     Menu.cooking(block)
   end
 

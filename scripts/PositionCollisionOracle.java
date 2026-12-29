@@ -16,7 +16,7 @@ public class PositionCollisionOracle {
   public static void main(String[] args) throws Exception {
     SharedConstants.tryDetectVersion();Bootstrap.bootStrap();
     var maxOffset=net.minecraft.world.level.block.state.BlockBehaviour.class.getDeclaredMethod("getMaxHorizontalOffset");maxOffset.setAccessible(true);
-    var blocks=Set.of(net.minecraft.world.level.block.Blocks.BAMBOO,net.minecraft.world.level.block.Blocks.POINTED_DRIPSTONE,net.minecraft.world.level.block.Blocks.SULFUR_SPIKE);
+    var blocks=Set.of(net.minecraft.world.level.block.Blocks.BAMBOO,net.minecraft.world.level.block.Blocks.POINTED_DRIPSTONE,net.minecraft.world.level.block.Blocks.SULFUR_SPIKE,net.minecraft.world.level.block.Blocks.ICICLE);
     var positions=new ArrayList<BlockPos>();
     for(int x:new int[]{-30000000,-65536,-687,-1,0,1,687,65536,30000000})
       for(int z:new int[]{-30000000,-1,0,1,30000000}) {
@@ -27,7 +27,7 @@ public class PositionCollisionOracle {
     var cases=new JsonArray();int clipping=0;
     for(var state:Block.BLOCK_STATE_REGISTRY) {
       if(!blocks.contains(state.getBlock()))continue;
-      int id=Block.getId(state);double limit=((Float)maxOffset.invoke(state.getBlock())).doubleValue();
+      int id=Block.getId(state);double limit=state.hasOffsetFunction()?((Float)maxOffset.invoke(state.getBlock())).doubleValue():0.0;
       for(var pos:positions) {
         var offset=state.getOffset(pos);var shape=state.getCollisionShape(EmptyBlockGetter.INSTANCE,pos);
         var c=new JsonObject();c.addProperty("state",id);c.addProperty("limit",limit);c.add("position",vector(pos.getX(),pos.getY(),pos.getZ()));

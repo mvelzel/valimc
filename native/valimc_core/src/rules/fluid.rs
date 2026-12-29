@@ -1113,18 +1113,7 @@ impl<W: World> Engine<'_, W> {
             return Emptied::Placed;
         }
         if may_replace && !table.flag(state, LIQUID) && !table.is_air(state) {
-            // `Level.destroyBlock`: fire goes without its particles.
-            let block = table.block_of(state);
-            let fire =
-                block == self.rules.fire.fire_block() || block == self.rules.fire.soul_fire_block();
-            self.report.destroyed.push(super::updater::Destroyed {
-                pos,
-                state,
-                drops: true,
-                effects: !fire,
-            });
-            let remains = table.remains[state as usize];
-            self.set_block(pos, remains, ALL, UPDATE_LIMIT);
+            self.destroy(pos, true, UPDATE_LIMIT);
         }
         let legacy = self.fluids().legacy(source(kind));
         let old_fluid = Fluid::of(&table, state);

@@ -1,6 +1,6 @@
 ---
 name: minecraft-tester
-description: Dedicated ValiMC actual-client tester. Use for every real Minecraft 26.3 validation handoff (release, world, scenarios, evidence path). Plays the dedicated test client in the background and reports PASS/FAIL per scenario.
+description: Dedicated ValiMC actual-client tester. Use for every real Minecraft 26.4.1 validation handoff (release, world, scenarios, evidence path). Plays the dedicated test client in the background and reports PASS/FAIL per scenario.
 effort: low
 ---
 

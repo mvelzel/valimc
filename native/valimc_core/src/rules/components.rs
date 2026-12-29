@@ -1044,7 +1044,8 @@ impl<W: World> Engine<'_, W> {
 
     /// `TrappedChestBlockEntity.signalOpenCount`: more or fewer have the
     /// trapped chest at `pos` open; or the start block there begins its test
-    /// (`TestBlockEntity.trigger`).
+    /// (`TestBlockEntity.trigger`), or the jukebox its song or ends it
+    /// (`JukeboxBlockEntity.onSongChanged`).
     pub fn opened(&mut self, pos: [i32; 3]) {
         if !self.world.owns(pos) {
             return;
@@ -1054,7 +1055,7 @@ impl<W: World> Engine<'_, W> {
         if block == self.rules.redstone.trapped_chest {
             self.update_neighbors_at(pos, block, None);
             self.update_below(pos, state);
-        } else if block == self.rules.redstone.test {
+        } else if block == self.rules.redstone.test || block == self.rules.redstone.jukebox {
             self.update_neighbors_at(pos, block, None);
         }
     }

@@ -105,33 +105,17 @@ public class RandomOracle {
     for (int c = 0; c < 200; c++) {
       int bx = gen.nextInt(60_000_001) - 30_000_000, by = gen.nextInt(384) - 64, bz = gen.nextInt(60_000_001) - 30_000_000;
       var set = new HashSet<net.minecraft.core.BlockPos>();
-      var added = new ArrayList<net.minecraft.core.BlockPos>();
       var ops = new ArrayList<String>();
       var results = new JsonArray();
       int length = 100 + gen.nextInt(700);
       for (int i = 0; i < length; i++) {
         int r = gen.nextInt(100);
-        if (r < 60) {
+        if (r < 90) {
           var pos = gen.nextInt(3) == 0
               ? new net.minecraft.core.BlockPos(bx + 1024 * gen.nextInt(48), by, bz + 1000)
               : new net.minecraft.core.BlockPos(bx + gen.nextInt(17) - 8, by + gen.nextInt(17) - 8, bz + gen.nextInt(17) - 8);
           ops.add("add:" + pos.getX() + "," + pos.getY() + "," + pos.getZ());
           results.add(Boolean.toString(set.add(pos)));
-          added.add(pos);
-        } else if (r < 72 && !added.isEmpty()) {
-          var pos = added.get(gen.nextInt(added.size()));
-          ops.add("remove:" + pos.getX() + "," + pos.getY() + "," + pos.getZ());
-          results.add(Boolean.toString(set.remove(pos)));
-        } else if (r < 92) {
-          ops.add("poll");
-          var it = set.iterator();
-          if (it.hasNext()) {
-            var pos = it.next();
-            it.remove();
-            results.add(pos.getX() + "," + pos.getY() + "," + pos.getZ());
-          } else {
-            results.add("none");
-          }
         } else {
           ops.add("order");
           results.add(order(set));

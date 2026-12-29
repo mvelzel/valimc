@@ -50,14 +50,9 @@ defmodule Valimc.Commands.Locate do
   defp structure(%{"structure" => target}, source) do
     {printable, members} =
       case target do
-        {:key, id} ->
-          {id, if(MapSet.member?(Valimc.Commands.Facts.structures(), id), do: [id])}
-
-        {:tag_key, id} ->
-          {"#" <> id, Valimc.Protocol.Registries.tag("minecraft:worldgen/structure", id)}
+        {:resource, id} -> {id, [id]}
+        {:tag, id, members} -> {"#" <> id, members}
       end
-
-    unless members, do: Error.fail!("commands.locate.structure.invalid", [printable])
 
     {x, y, z} = source.position
     pos = {floor(x), floor(y), floor(z)}
@@ -88,7 +83,7 @@ defmodule Valimc.Commands.Locate do
         Error.fail!("commands.locate.structure.not_found", [printable])
 
       {fx, fy, fz, id} ->
-        name = if match?({:tag_key, _}, target), do: "#{printable} (#{id})", else: printable
+        name = if match?({:tag, _, _}, target), do: "#{printable} (#{id})", else: printable
         show(source, pos, {fx, fy, fz}, "commands.locate.structure.success", false, name, elapsed)
     end
   end

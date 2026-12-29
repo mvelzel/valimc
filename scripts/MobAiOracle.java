@@ -993,15 +993,15 @@ public class MobAiOracle {
 
   /**
    * How a step on each block and a fall onto it sound (its block sound set): `[volume,
-   * pitch, wood, step, fall, liquid, crystal]`, and by block id which; its
-   * states all sound the same.
+   * pitch, wood, step, fall, liquid, crystal, place, set]`, and by block id which; its
+   * states all sound the same, but for a cracked pot, which only breaks.
    */
   static JsonObject steps() throws Exception {
     var sets = StructureOracle.serverRegistries().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK_SOUND_SET);
     var types = new ArrayList<JsonArray>(); var blocks = new JsonArray();
     for (var block : BuiltInRegistries.BLOCK) {
       var own = new HashSet<JsonArray>();
-      for (var state : block.getStateDefinition().getPossibleStates()) {
+      for (var state : block instanceof net.minecraft.world.level.block.DecoratedPotBlock ? List.of(block.defaultBlockState()) : block.getStateDefinition().getPossibleStates()) {
         var holder = state.getSounds().map(sets::getOrThrow);
         var sound = holder.map(h -> h.value()).orElse(net.minecraft.world.level.block.sounds.BlockSoundSet.EMPTY);
         var row = new JsonArray();
@@ -1010,6 +1010,7 @@ public class MobAiOracle {
         row.add(soundId(sound.stepSound())); row.add(soundId(sound.fallSound()));
         row.add(state.liquid()); row.add(state.is(net.minecraft.tags.BlockTags.CRYSTAL_SOUND_BLOCKS));
         row.add(soundId(sound.placeSound()));
+        row.add(state.getSounds().map(key -> key.identifier().toString()).orElse(null));
         own.add(row);
       }
       if (own.size() != 1) throw new IllegalStateException(block + " sounds by its state");

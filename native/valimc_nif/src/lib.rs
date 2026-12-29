@@ -103,6 +103,7 @@ mod atoms {
         flags_mismatch,
         light_facts_missing,
         invalid_layers,
+        invalid_biomes,
         poisoned,
         not_owner,
         flat,

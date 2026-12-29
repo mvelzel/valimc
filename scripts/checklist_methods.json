@@ -98,7 +98,7 @@
 "AbstractFurnaceBlock.affectNeighborsAfterRemoval": ["redstone"],
 "AbstractFurnaceBlock.createBlockStateDefinition": ["abilities", "armor_damage"],
 "AbstractFurnaceBlock.getAnalogOutputSignal": ["redstone"],
-"AbstractFurnaceBlock.getStateForPlacement": ["cooking_placement"],
+"AbstractFurnaceBlock.getStateForPlacement": ["placement"],
 "AbstractFurnaceBlock.hasAnalogOutputSignal": ["hoppers", "pistons"],
 "AbstractFurnaceBlock.mirror": ["place"],
 "AbstractFurnaceBlock.rotate": ["place"],

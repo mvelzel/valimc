@@ -32,6 +32,7 @@ public final class ServerSettingsOracle {
     out.add("files", files());
     out.add("status", status());
     out.add("legacy", legacy());
+    out.add("addresses", addresses());
     out.add("query", query());
     out.add("welcome", welcome());
     out.add("conduct", conduct());
@@ -203,7 +204,7 @@ public final class ServerSettingsOracle {
           text(in, RANDOM.nextInt(12) == 0 ? "MC|PingHosT" : "MC|PingHost");
           ByteBuf body = Unpooled.buffer();
           body.writeByte(pick("73", "78", "74", "72").equals("72") ? 72 : 73 + RANDOM.nextInt(10));
-          text(body, pick("localhost", "é.example", ""));
+          text(body, pick("localhost", "é.example", "", "a.example?_id=one", "?b=2&_o=c:1"));
           body.writeInt(pick("a", "b", "c").equals("a") ? 65536 : RANDOM.nextInt(65536));
           if (RANDOM.nextInt(10) == 0) body.writeByte(0);
           in.writeShort(body.readableBytes() + (RANDOM.nextInt(12) == 0 ? 1 : 0));
@@ -218,11 +219,40 @@ public final class ServerSettingsOracle {
         @Override public String getServerVersion() { return SharedConstants.getCurrentVersion().name(); }
         @Override public int getPlayerCount() { return online; }
         @Override public int getMaxPlayers() { return max; }
-        @Override public boolean acceptsConnection(net.minecraft.network.Connection connection, net.minecraft.network.ServerConnectionDetails details) { return true; }
+        @Override public boolean acceptsConnection(net.minecraft.network.Connection connection, net.minecraft.network.ServerConnectionDetails details) {
+          row.addProperty("host", details.host().equals("unknown.invalid") ? "" : details.hostForIntentPacket());
+          return true;
+        }
       }, null));
       channel.writeInbound(in);
       ByteBuf reply = channel.readOutbound();
       if (reply != null) row.addProperty("reply", HEX.formatHex(ByteBufUtil.getBytes(reply)));
+      rows.add(row);
+    }
+    return rows;
+  }
+
+  // Which addresses `allowed-connection-ids` lets in.
+  private static JsonArray addresses() {
+    var rows = new JsonArray();
+    for (int i = 0; i < 400; i++) {
+      String ids = pick("", "one", "one, two", " two ,,a b", ",", "é");
+      String host = pick("play.example", "", "?") + pick("", "?_id=one", "?_id=two&x=1", "?x&_id=a+b", "?_id=a%20b", "?_id=one&_id=two",
+          "?_id=%C3%A9", "?_id", "?_id=", "?%5Fid=one", "?_id=one%2", "?_id=one=two", "?y=1?_id=one", "?&&_id=one");
+      var properties = new Properties();
+      properties.put("allowed-connection-ids", ids);
+      var settings = new DedicatedServerProperties(properties);
+      boolean accepted;
+      try {
+        accepted = settings.allowedConnectionIds.isEmpty() || settings.acceptsConnectionId(
+            net.minecraft.network.ServerConnectionDetails.fromIntentPacket(host, 25565).properties().get("_id"));
+      } catch (IllegalArgumentException unreadable) {
+        accepted = false;
+      }
+      var row = new JsonObject();
+      row.addProperty("ids", ids);
+      row.addProperty("host", host);
+      row.addProperty("accepted", accepted);
       rows.add(row);
     }
     return rows;

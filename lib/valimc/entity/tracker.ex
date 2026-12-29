@@ -114,7 +114,9 @@ defmodule Valimc.Entity.Tracker do
     {tracker, packets} =
       if rem(tracker.tick, tracker.interval) == 0 or changes != [] or impulse or teleported do
         tracker = %{tracker | teleport_delay: tracker.teleport_delay + 1}
-        entity = %{entity(view) | yaw: view.yaw, pitch: view.pitch}
+
+        entity =
+          Map.merge(entity(view), %{yaw: view.yaw, pitch: view.pitch, head_yaw: view.head_yaw})
 
         carried = Body.carried?(view.body)
 
@@ -216,7 +218,8 @@ defmodule Valimc.Entity.Tracker do
           | on_ground: entity.on_ground,
             teleport_delay: 0,
             base: position,
-            rotation: rotation
+            rotation: rotation,
+            head: EntityPackets.angle(entity.head_yaw)
         }
 
         {tracker, [sync(entity, entity.on_ground)]}

@@ -15,7 +15,7 @@ defmodule Valimc.Worldgen.StructureFile do
   # template never lists as full ones; shulker boxes and pistons have data anyway.
   @dynamic MapSet.new(
              ~w(moving_piston bamboo scaffolding powder_snow pointed_dripstone sulfur_spike
-                firefly_bush),
+                icicle firefly_bush),
              &Blocks.id/1
            )
   @air Blocks.default_state("air")

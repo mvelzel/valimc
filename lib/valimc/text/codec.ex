@@ -708,7 +708,7 @@ defmodule Valimc.Text.Codec do
         end
 
       {:string, action} ->
-        "Unknown element name:#{action}"
+        "Unknown element name: #{action}"
 
       _ ->
         "Not a string"
@@ -754,7 +754,7 @@ defmodule Valimc.Text.Codec do
              do: {:ok, {:compound, if(name, do: Map.put(fields, "name", name), else: fields)}}
 
       {:string, action} ->
-        {:error, "Unknown element name:#{action}"}
+        {:error, "Unknown element name: #{action}"}
 
       _ ->
         {:error, "Not a string"}

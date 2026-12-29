@@ -1,7 +1,10 @@
 defmodule Valimc.AnvilChunkTest do
   @moduledoc "Chunk NBT to section storage (VMC-021b); the `chunk_sections` oracle checks vanilla worlds."
   use ExUnit.Case, async: true
+  import Bitwise
+  alias Valimc.Native
   alias Valimc.Storage.Anvil.Chunk
+  alias Valimc.Storage.Schema
   alias Valimc.Protocol.Data
   alias Valimc.Data.Blocks
   alias Valimc.World.Blocks, as: Storage
@@ -9,13 +12,13 @@ defmodule Valimc.AnvilChunkTest do
   @plains Data.registry_id("minecraft:worldgen/biome", "minecraft:plains")
   @desert Data.registry_id("minecraft:worldgen/biome", "minecraft:desert")
 
-  defp chunk(status, sections, version \\ 5023) do
+  defp chunk(status, sections, version \\ Schema.data_version()) do
     {:compound,
      %{
        "DataVersion" => {:int, version},
        "xPos" => {:int, -3},
        "zPos" => {:int, 7},
-       "Status" => {:string, status},
+       "status" => {:string, status},
        "sections" => {:list, {:compound, sections}}
      }}
   end
@@ -24,7 +27,7 @@ defmodule Valimc.AnvilChunkTest do
   defp filled(slot),
     do:
       :binary.copy(
-        <<Enum.reduce(0..15, 0, &Bitwise.bor(&2, Bitwise.bsl(slot, &1 * 4)))::64>>,
+        <<Enum.reduce(0..15, 0, &(&2 ||| slot <<< (&1 * 4)))::64>>,
         256
       )
 
@@ -62,12 +65,12 @@ defmodule Valimc.AnvilChunkTest do
     assert map_size(cache) == 2
 
     {:ok, blocks} = Storage.new(Valimc.Data.Grid.region_key({-3, 7}))
-    assert :ok = Valimc.Native.put_column(blocks.ref, -3, 7, specs)
+    assert :ok = Native.put_column(blocks.ref, -3, 7, specs)
     assert Storage.get(blocks, {-48, 0, 112}) == log
     assert Storage.get(blocks, {-48, -64, 112}) == 0
     assert {:ok, states, biomes} = Storage.dump_column(blocks, {-3, 7})
-    assert byte_size(states) == 24 * 4096 * 2 and byte_size(biomes) == 24 * 64 * 2
-    assert binary_part(biomes, 4 * 128, 2) == <<@desert::16>>
+    assert byte_size(states) == 24 * 4096 * 2 and byte_size(biomes) == 24 * 4096 * 2
+    assert binary_part(biomes, 4 * 8192, 2) == <<@desert::16>>
   end
 
   test "other statuses are skipped; bad data versions and palettes are errors" do
@@ -111,8 +114,122 @@ defmodule Valimc.AnvilChunkTest do
     short = {[1, 2], :binary.copy(<<0>>, 8), 4, [@plains], <<>>, 0}
 
     assert {:error, _} =
-             Valimc.Native.put_column(blocks.ref, -3, 7, [short | List.duplicate(air, 23)])
+             Native.put_column(blocks.ref, -3, 7, [short | List.duplicate(air, 23)])
 
-    assert {:error, _} = Valimc.Native.put_column(blocks.ref, -3, 7, List.duplicate(air, 23))
+    assert {:error, _} = Native.put_column(blocks.ref, -3, 7, List.duplicate(air, 23))
+  end
+
+  # `BiomeManager.getBiome` (the quart whose fiddled corner is the closest), as
+  # `Native.upscale_biomes/4` has it for every block of a chunk.
+  defp zoom(seed, {x, y, z}) do
+    corner = {(x - 2) >>> 2, (y - 2) >>> 2, (z - 2) >>> 2}
+    {px, py, pz} = corner
+    part = fn v -> (v - 2 &&& 3) / 4 end
+
+    {_, quart} =
+      Enum.min_by(
+        for(i <- [0, 1], j <- [0, 1], k <- [0, 1], do: {i, j, k})
+        |> Enum.map(fn {i, j, k} ->
+          {cx, cy, cz} = quart = {px + i, py + j, pz + k}
+          {fx, fy, fz} = fiddles(seed, [cx, cy, cz, cx, cy, cz])
+
+          square =
+            (part.(z) - k + fz) ** 2 + (part.(y) - j + fy) ** 2 + (part.(x) - i + fx) ** 2
+
+          {square, quart}
+        end),
+        &elem(&1, 0)
+      )
+
+    quart
+  end
+
+  defp fiddles(seed, corners) do
+    a = Enum.reduce(corners, seed, &next(&2, &1))
+    b = next(a, seed)
+    {fiddle(a), fiddle(b), fiddle(next(b, seed))}
+  end
+
+  defp next(value, by),
+    do: long(value * long(value * 6_364_136_223_846_793_005 + 1_442_695_040_888_963_407) + by)
+
+  defp fiddle(value), do: (Integer.mod(value >>> 24, 1024) / 1024 - 0.5) * 0.9
+
+  defp long(value) do
+    <<value::signed-64>> = <<value::64>>
+    value
+  end
+
+  test "an older chunk's biomes per block come from the quarts around it" do
+    :rand.seed(:exsss, {1, 2, 3})
+    seed = -7_406_922_142_139_163_584
+    {cx, cz} = chunk = {-3, 7}
+    {first, count} = window = {-1, 2}
+    noise = fn -> for _ <- 1..(count * 64), into: <<>>, do: <<:rand.uniform(60)::16>> end
+    # The one to the south east was never made.
+    around = Enum.map(0..7, fn _ -> noise.() end) ++ [<<>>]
+    assert {:ok, sections} = Native.upscale_biomes(seed, chunk, window, around)
+    <<hashed::little-signed-64, _::binary>> = :crypto.hash(:sha256, <<seed::little-64>>)
+
+    at = fn {qx, qy, qz} ->
+      {x, z} = {qx - cx * 4, qz - cz * 4}
+      y = (qy - first * 4) |> max(0) |> min(count * 4 - 1)
+
+      {quarts, x, z} =
+        case Enum.at(around, div(x + 4, 4) * 3 + div(z + 4, 4)) do
+          <<>> -> {Enum.at(around, 4), x |> max(0) |> min(3), z |> max(0) |> min(3)}
+          quarts -> {quarts, x &&& 3, z &&& 3}
+        end
+
+      :binary.decode_unsigned(binary_part(quarts, (y * 16 + z * 4 + x) * 2, 2))
+    end
+
+    for {{palette, data, bits}, section} <- Enum.with_index(sections, first) do
+      wanted =
+        for y <- 0..15, z <- 0..15, x <- 0..15 do
+          at.(zoom(hashed, {cx * 16 + x, section * 16 + y, cz * 16 + z}))
+        end
+
+      assert {palette, data} ==
+               wanted |> Enum.map(&<<&1::16>>) |> IO.iodata_to_binary() |> Chunk.pack_reference(0)
+
+      assert bits == length(Integer.digits(length(palette) - 1, 2))
+    end
+
+    assert {:error, :invalid_biomes} = Native.upscale_biomes(seed, chunk, window, [<<>>])
+  end
+
+  test "an upgraded chunk with only its biomes to make again is a full one" do
+    names = ["minecraft:desert", "minecraft:plains"]
+    # The desert is the lower half.
+    halves = {:long_array, <<0xFFFFFFFF00000000::64>>}
+
+    section = %{
+      "Y" => {:byte, 0},
+      "noise_biomes" => {:compound, %{"palette" => {:list, {:string, names}}, "data" => halves}}
+    }
+
+    upgraded = fn target, again ->
+      {:compound, root} = chunk("minecraft:noise_biomes", [section])
+
+      retrogen = %{
+        "target_status" => {:string, target},
+        "statuses_to_rerun" => {:list, {:string, again}}
+      }
+
+      {:compound, Map.put(root, "retrogen", {:compound, retrogen})}
+    end
+
+    tag = upgraded.("minecraft:full", ["minecraft:biomes"])
+    assert {{:ok, %{noise: true}}, _} = Chunk.column(tag)
+
+    assert binary_part(Chunk.noise(tag), 4 * 128, 128) ==
+             :binary.copy(<<@desert::16>>, 32) <> :binary.copy(<<@plains::16>>, 32)
+
+    assert {{:skip, "minecraft:terrain"}, _} =
+             Chunk.column(upgraded.("minecraft:terrain", ["minecraft:biomes"]))
+
+    assert {{:skip, "minecraft:noise_biomes"}, _} =
+             Chunk.column(upgraded.("minecraft:full", ["minecraft:biomes", "minecraft:terrain"]))
   end
 end

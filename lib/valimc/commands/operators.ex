@@ -339,7 +339,8 @@ defmodule Valimc.Commands.Operators do
         _ -> [Source.player!(source)]
       end
 
-    packet = Packets.packet("transfer", [Wire.string(host), Wire.varint(port)])
+    # Without properties for the address.
+    packet = Packets.packet("transfer", [Wire.string(host), Wire.varint(port), Wire.varint(0)])
 
     for player <- players, do: Valimc.Player.PlayerList.deliver(player.pid, {:packet, packet})
 

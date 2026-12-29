@@ -9,7 +9,7 @@ defmodule Valimc.Blocks.Lectern do
     lectern with a book opens the `lectern` menu at its page. Any other
     main-hand use with an item consumes the click.
   - The menu's buttons turn the page (1 back, 2 on, 100 and up to a page)
-    within the book's pages, `Mth.clamp` as vanilla calls it; a turned page
+    within the book's pages; a turned page
     pulses the lectern (`powered` for two ticks, level event 1043, the rules'
     `{:page, position}`). Button 3 takes the book when the player may build.
   - A comparator reads the page's progress through the book; hoppers do not
@@ -96,8 +96,8 @@ defmodule Valimc.Blocks.Lectern do
 
   def button(_button, _page, _count), do: :invalid
 
-  @doc "`Mth.clamp(page, 0, count - 1)`: -1 for a book without pages."
-  def clamp(page, count), do: min(max(page, 0), count - 1)
+  @doc "`getPageInRange`: `page` within a book of `count` pages, the first without any."
+  def clamp(page, count), do: page |> min(count - 1) |> max(0)
 
   @doc "`getRedstoneSignal`: the page's progress through the book, plus one with a book."
   def signal(book, page) do

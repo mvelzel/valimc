@@ -259,14 +259,14 @@ defmodule Valimc.Commands.LootData.Numbers do
     (min == nil or value >= get.(min, context)) and (max == nil or value <= get.(max, context))
   end
 
-  @doc "`IntLimit.clamp`"
+  @doc "`IntLimit.clamp`: the most is at least the least."
   def clamp({min, max}, context, value) do
     min = min && int(min, context)
     max = max && int(max, context)
 
     cond do
       min != nil and value < min -> min
-      max != nil and value > max -> max
+      max != nil and value > max -> if(min != nil and min > max, do: min, else: max)
       true -> value
     end
   end
@@ -369,7 +369,7 @@ defmodule Valimc.Commands.LootData.Numbers do
     case kind do
       "sub" -> exact!(left - right)
       # `Integer.MIN_VALUE / -1` stays what it is.
-      "div" -> left |> div(right) |> wrapped()
+      "div" -> left |> div(right) |> exact!()
       "mod" -> rem(left, right)
       "floor_div" -> left |> Integer.floor_div(right) |> exact!()
       "floor_mod" -> Integer.mod(left, right)
@@ -466,13 +466,11 @@ defmodule Valimc.Commands.LootData.Numbers do
     if kind == "sub", do: Floats.sub(left, right), else: Floats.divide(left, right)
   end
 
-  # What is no number, or none a long holds, looks a corner of the table up.
-  defp turn(kind, :nan), do: turn(kind, 0.0)
-
-  defp turn("sin", value) when is_atom(value),
-    do: if(value == :infinity, do: Mth.sin(-1 / 10_430), else: 0.0)
-
-  defp turn("cos", value) when is_atom(value), do: turn("sin", value)
+  # What is no number looks the table's first entry up, one no long holds its last.
+  defp turn(_kind, :nan), do: 0.0
+  defp turn("sin", :infinity), do: Mth.sin(65_535 / 10_430.378350470453)
+  defp turn("cos", value) when is_atom(value), do: turn("sin", :infinity)
+  defp turn("sin", value) when is_atom(value), do: -turn("sin", :infinity)
   defp turn("sin", value), do: Mth.sin(value)
   defp turn("cos", value), do: Mth.cos(value)
 
@@ -561,9 +559,6 @@ defmodule Valimc.Commands.LootData.Numbers do
   # `Math.subtractExact` and its like.
   defp exact!(value) when value in -2_147_483_648..2_147_483_647, do: value
   defp exact!(_value), do: throw({:arithmetic, "integer overflow"})
-
-  defp wrapped(2_147_483_648), do: -2_147_483_648
-  defp wrapped(value), do: value
 
   # A product of ints past a long goes around.
   defp long(value) do

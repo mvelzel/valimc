@@ -26,7 +26,7 @@ All nineteen checkouts are pinned in `research/sources.lock.json` and downloaded
 
 ## Reference hierarchy and selected inspirations
 
-1. **Protocol/gameplay reference: vanilla 26.3.** Pin its jar hash and inspect relevant codecs/classes, using differential fixtures and client observations. Decompile privately when needed. This does not require copying its runtime internals.
+1. **Protocol/gameplay reference: vanilla 26.4.1.** Pin its jar hash and inspect relevant codecs/classes, using differential fixtures and client observations. Decompile privately when needed. This does not require copying its runtime internals.
 2. **Production engineering: Paper.** Preserve the vanilla player experience while freely optimizing BEAM ownership, region/chunk layout and scheduling. Paper, Pumpkin and SteelMC inform design without imposing internal or plugin compatibility contracts; record meaningful behavior tradeoffs and incomplete coverage.
 3. **Parallel ownership: Folia and Dragonfly.** Region constraints and owner transaction APIs are especially relevant to BEAM processes. Adopt explicit ordering/fencing/bounded handoffs, not the source language's locking/thread model. Inspect their actual boundary rules before changing ValiMC's region protocol.
 4. **Ground-up implementation structure: SteelMC and Pumpkin.** Study generation, protocol, inventories, pacing, persistence and tests, recording current omissions. Cross-check behavior with vanilla rather than choosing whichever rewrite is easier to port.
@@ -41,11 +41,11 @@ Folia's neighboring-region rules are especially relevant: adjacent simulation ca
 
 ## Current version evidence
 
-The pinned Mojang manifest selects Java **26.3**. The official jar's `version.json` reports network protocol **777**, data version **5023**, and Java **25**. The jar SHA-1 is `33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c`. The manifest response is saved in `research/mojang-version.json`; `priv/version.json` carries the pin for the code (VMC-068). [Minecraft 26.3 release](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)
+The pinned Mojang manifest selects Java **26.4.1**. The official jar's `version.json` reports network protocol **779**, data version **5141**, and Java **25**. The jar SHA-1 is `20079a472e74225dc17f924ae69eb7710b372f58`. The manifest response is saved in `research/mojang-version.json`; `priv/version.json` carries the pin for the code (VMC-068).
 
-`net.minecraft.data.Main --reports` generated the current packet and registry reports. A development-only Java harness enumerated synchronized registry names/entry keys, then a TCP oracle used the official 26.3 codecs to validate the Elixir server. This caught changes in login session IDs, teleport confirmations, section fluid counts, palette storage, light bit sets and entity movement encoding that older libraries did not cover.
+`net.minecraft.data.Main --reports` generated the current packet and registry reports. A development-only Java harness enumerated synchronized registry names/entry keys, then a TCP oracle used the official codecs to validate the Elixir server. This caught changes in login session IDs, teleport confirmations, section fluid counts, palette storage, light bit sets and entity movement encoding that older libraries did not cover.
 
-The graphical client's first connection exposed an additional gap: packet decoding alone does not check registry dependencies. Known-pack registry entries still need synchronized tags before the client can load dimensions, enchantments and other data. `ProtocolMetadata` now uses Mojang's server-data resource manager and tag loader to resolve 773 vanilla tags across 15 registries, with IDs matching the transmitted registry order. These generated facts are committed in `priv/protocol/tags.json`. The TCP oracle now feeds received registry entries and tags into Mojang's network registry loader; it reproduced the original failure and passes with the corrected tag packet.
+The graphical client's first connection exposed an additional gap: packet decoding alone does not check registry dependencies. Known-pack registry entries still need synchronized tags before the client can load dimensions, enchantments and other data. `ProtocolMetadata` now uses Mojang's server-data resource manager and tag loader to resolve vanilla's tags, with IDs matching the transmitted registry order. These generated facts are committed in `priv/protocol/tags.json`. The TCP oracle now feeds received registry entries and tags into Mojang's network registry loader; it reproduced the original failure and passes with the corrected tag packet.
 
 Elixir **1.20.5** and Erlang/OTP **29.2.1** were verified against their current release metadata and installed using asdf. The project-local `.tool-versions` selects them without changing the global tool versions. [Elixir release](https://github.com/elixir-lang/elixir/releases/tag/v1.20.5), [OTP release](https://github.com/erlang/otp/releases/tag/OTP-29.2.1)
 
@@ -68,7 +68,7 @@ The references are preserved as independent checkouts with their upstream licens
 
 ## Pumpkin and the Rust boundary
 
-Pumpkin (commit `8c4d18c`, October 2026) targets the same 26.3/777 protocol. Its
+Pumpkin (commit `8c4d18c`, October 2026) targets the 26.3/777 protocol. Its
 crates are GPL-3.0, git-only and pre-1.0, so ValiMC neither depends on nor ports
 them. Useful ideas, re-derived from vanilla rather than copied: a codegen-flattened
 density-function router with per-chunk caches, stage-by-stage worldgen parity

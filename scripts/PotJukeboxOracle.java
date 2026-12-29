@@ -39,6 +39,10 @@ import net.minecraft.world.level.levelgen.LegacyRandomSource;
  *   and `has_record`; every song played to its end through
  *   `JukeboxSongPlayer.tick` (the ticks of its note particles and its stop);
  *   and each disc's comparator output.
+ * - `playlists OUT [SCENES]`: a jukebox under a chest or another block that changes (VMC-110,
+ *   `JukeboxBlockEntity.tryToAdvancePlaylist`), ticked by its block's own ticker while discs go in
+ *   and out of both, uses pop its disc out and songs come to their end: after each step the
+ *   events, the jukebox, its song and playlist and the container's slots.
  */
 public class PotJukeboxOracle {
   static final BlockPos POS = new BlockPos(3, 64, -5);
@@ -46,10 +50,10 @@ public class PotJukeboxOracle {
   /** A level holding one block and its entity; records what the block sends. */
   static class World extends ServerLevel {
     BlockState state; BlockEntity entity; RegistryAccess access; RandomSource random;
-    List<JsonArray> events;
+    List<JsonArray> events;BlockState above;BlockEntity over;boolean hears;
     private World(){super(null,null,null,null,null,null, List.of(),false);}
-    public BlockState getBlockState(BlockPos pos){return pos.equals(POS)?state:Blocks.AIR.defaultBlockState();}
-    public BlockEntity getBlockEntity(BlockPos pos){return pos.equals(POS)?entity:null;}
+    public BlockState getBlockState(BlockPos pos){return pos.equals(POS)?state:above!=null&&pos.equals(POS.above())?above:Blocks.AIR.defaultBlockState();}
+    public BlockEntity getBlockEntity(BlockPos pos){return pos.equals(POS)?entity:pos.equals(POS.above())?over:null;}
     public boolean isClientSide(){return false;}
     public RegistryAccess registryAccess(){return access;}
     public RandomSource getRandom(){return random;}
@@ -67,7 +71,10 @@ public class PotJukeboxOracle {
       row.add(x-POS.getX());row.add(y-POS.getY());row.add(z-POS.getZ());row.add(count);row.add(dx);row.add(dy);row.add(dz);row.add(speed);
       events.add(row);return count;
     }
-    public void gameEvent(Holder<GameEvent> event,Vec3 at,GameEvent.Context context){}
+    public void gameEvent(Holder<GameEvent> event,Vec3 at,GameEvent.Context context){
+      if(!hears)return;
+      var row=new JsonArray();row.add("game_event");row.add(event.unwrapKey().orElseThrow().identifier().toString());events.add(row);
+    }
     public void updateNeighborsAt(BlockPos pos,Block block){}
     public int getNextEntityId(){return 1;}
     public boolean addFreshEntity(Entity entity){
@@ -106,7 +113,7 @@ public class PotJukeboxOracle {
     var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe");f.setAccessible(true);unsafe=(sun.misc.Unsafe)f.get(null);
     var out=new JsonObject();out.addProperty("version",Pin.VERSION);out.addProperty("data_version",Pin.DATA_VERSION);
     out.addProperty("server_sha1",Pin.SERVER_SHA1);
-    if(args[0].equals("facts"))facts(out);else cases(out);
+    switch(args[0]){case "facts"->facts(out);case "cases"->cases(out);default->playlists(out,args.length>2?Integer.parseInt(args[2]):400);}
     Files.writeString(Path.of(args[1]),new GsonBuilder().setPrettyPrinting().create().toJson(out)+"\n");
   }
 
@@ -163,6 +170,66 @@ public class PotJukeboxOracle {
     if(first instanceof InteractionResult.TryEmptyHandInteraction&&hand==InteractionHand.MAIN_HAND)
       return "without_item:"+outcome(world.state.useWithoutItem(world,user,hit));
     return "item:"+outcome(first);
+  }
+
+  /** What stands on the jukebox: containers of the tag, a chest's half, others, nothing. */
+  static List<BlockState> covers(){
+    var chest=Blocks.CHEST.defaultBlockState();
+    return List.of(chest,chest,chest,Blocks.TRAPPED_CHEST.defaultBlockState(),Blocks.COPPER_CHEST.waxed().weathered().defaultBlockState(),
+      chest.setValue(ChestBlock.TYPE,net.minecraft.world.level.block.state.properties.ChestType.LEFT),Blocks.BARREL.defaultBlockState(),Blocks.STONE.defaultBlockState(),Blocks.AIR.defaultBlockState());
+  }
+
+  static ItemStack any(Random random,List<Item> discs){
+    return switch(random.nextInt(4)){case 0->new ItemStack(Items.STONE,1+random.nextInt(5));case 1->ItemStack.EMPTY;default->new ItemStack(discs.get(random.nextInt(discs.size())));};
+  }
+
+  /** Another block on the jukebox, which hears of it; a container with a few things in it. */
+  static JsonArray cover(World world,Random random,List<Item> discs){
+    var states=covers();world.above=states.get(random.nextInt(states.size()));
+    world.over=world.above.getBlock() instanceof EntityBlock block?block.newBlockEntity(POS.above(),world.above):null;
+    var row=new JsonArray();row.add("cover");row.add(Block.getId(world.above));var slots=new JsonArray();row.add(slots);
+    if(world.over instanceof net.minecraft.world.Container container){
+      world.over.setLevel(world);
+      for(int i=random.nextInt(5);i>0;i--){int slot=random.nextInt(27);container.setItem(slot,any(random,discs));}
+      for(int i=0;i<27;i++)slots.add(stack(container.getItem(i)));
+    }
+    world.state.handleNeighborChanged(world,POS,Blocks.CHEST,null,false);
+    return row;
+  }
+
+  @SuppressWarnings("unchecked")
+  static void playlists(JsonObject out,int count)throws Exception{
+    var random=new Random(110L);var discs=new ArrayList<Item>();var scenes=new JsonArray();
+    for(var item:BuiltInRegistries.ITEM)if(item.components().has(DataComponents.JUKEBOX_PLAYABLE))discs.add(item);
+    int swaps=0,replays=0,popped=0;
+    for(int n=0;n<count;n++){
+      var box=new JukeboxBlockEntity(POS,Blocks.JUKEBOX.defaultBlockState());var world=world(Blocks.JUKEBOX.defaultBlockState(),box);world.hears=true;
+      var scene=new JsonArray();scenes.add(scene);
+      for(int t=0;t<30;t++){
+        world.events.clear();JsonArray did=new JsonArray();
+        int playlist=box.dataAccess.get(0);var before=box.getTheItem();boolean played=box.getSongPlayer().isPlaying();
+        switch(t==0?9:random.nextInt(11)){
+          case 0,1->{var held=new ItemStack(discs.get(random.nextInt(discs.size())));did.add("use");did.add(stack(held));use(world,user(false),held,InteractionHand.MAIN_HAND);}
+          case 2->{did.add("use");did.add(JsonNull.INSTANCE);use(world,user(false),ItemStack.EMPTY,InteractionHand.MAIN_HAND);}
+          case 3->{if(world.over instanceof net.minecraft.world.Container container){int slot=random.nextInt(27);var stack=any(random,discs);container.setItem(slot,stack.copy());did.add("slot");did.add(slot);did.add(stack(stack));}}
+          case 4,5,6->{var song=JukeboxSong.fromStack(box.getTheItem());if(box.getSongPlayer().isPlaying()&&song.isPresent()){long at=song.get().value().lengthInTicks()+18+random.nextInt(2);box.getSongPlayer().setSongWithoutPlaying(song.get(),at);did.add("at");did.add(at);}}
+          case 9->did=cover(world,random,discs);
+          default->{}
+        }
+        var ticker=((EntityBlock)world.state.getBlock()).getTicker(world,world.state,BlockEntityTypes.JUKEBOX);
+        if(ticker!=null)((BlockEntityTicker<JukeboxBlockEntity>)ticker).tick(world,POS,world.state,box);
+        var row=new JsonObject();row.add("did",did);row.addProperty("state",Block.getId(world.state));row.add("disc",stack(box.getTheItem()));
+        row.addProperty("ticks",box.getSongPlayer().isPlaying()?box.getSongPlayer().getTicksSinceSongStarted():-1);row.addProperty("playlist",box.dataAccess.get(0));
+        var slots=new JsonArray();if(world.over instanceof net.minecraft.world.Container container)for(int i=0;i<27;i++)slots.add(stack(container.getItem(i)));row.add("slots",slots);
+        var events=new JsonArray();for(var e:world.events)if(!e.get(0).getAsString().equals("set"))events.add(e);row.add("events",events);scene.add(row);
+        if(box.dataAccess.get(0)>=0&&box.dataAccess.get(0)!=playlist)swaps++;
+        if(did.isEmpty()&&played&&box.getTheItem()==before&&box.getSongPlayer().isPlaying()&&box.getSongPlayer().getTicksSinceSongStarted()==0)replays++;
+        for(var e:world.events)if(e.get(0).getAsString().equals("drop")&&e.get(2).getAsDouble()>2)popped++;
+      }
+    }
+    if(count>=400&&(swaps<200||replays<20||popped<20))throw new AssertionError("thin scenes: "+swaps+" "+replays+" "+popped);
+    out.add("playlists",scenes);
+    System.out.println("PASS: "+count+" jukeboxes under containers, "+swaps+" discs that followed another, "+replays+" played again, "+popped+" popped out above");
   }
 
   static void cases(JsonObject out)throws Exception{

@@ -33,6 +33,7 @@ public class PlayerFoodOracle {
     public float getHealth(){return health;}
     public double getAttributeValue(Holder<Attribute> attribute){if(attribute!=Attributes.MAX_HEALTH)throw new AssertionError(attribute);return 20;}
     public void heal(float amount){healed+=amount;}
+    public void healNaturally(float amount){healed+=amount;}
     public DamageSources damageSources(){return sources;}
     public boolean hurtServer(ServerLevel level,DamageSource source,float amount){
       if(!source.is(net.minecraft.world.damagesource.DamageTypes.STARVE))throw new AssertionError(source);

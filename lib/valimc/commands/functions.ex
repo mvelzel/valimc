@@ -34,7 +34,11 @@ defmodule Valimc.Commands.Functions do
   end
 
   @doc "What an argument of `minecraft:function` names: `{:ok, functions}` or an error."
-  def named({:tag, id}), do: {:ok, tag(id)}
+  def named({:tag, id}) do
+    if is_map_key(library().tags, id),
+      do: {:ok, tag(id)},
+      else: {:error, Error.new("arguments.function.tag.unknown", [id])}
+  end
 
   def named({:function, id}) do
     case get(id) do

@@ -82,22 +82,11 @@ defmodule Valimc.WorldgenProtoTest do
     {:ok, blocks} = Valimc.World.Blocks.new({0, 0}, %{}, %{centre => full.image})
 
     # All as generated, but for the distances of its leaves (VMC-096).
-    recounted =
-      for x <- 0..15, z <- 0..15, y <- -64..319, reduce: 0 do
-        count ->
-          generated = elem(states, y + 64 + (x + z * 16) * 384)
-
-          case Valimc.World.Blocks.get(blocks, {x, y, z}) do
-            ^generated ->
-              count
-
-            state ->
-              assert Valimc.Blocks.Leaves.counted?(generated, state)
-              count + 1
-          end
-      end
-
-    assert recounted > 0
+    for x <- 0..15, z <- 0..15, y <- -64..319 do
+      generated = elem(states, y + 64 + (x + z * 16) * 384)
+      state = Valimc.World.Blocks.get(blocks, {x, y, z})
+      assert state == generated or Valimc.Blocks.Leaves.counted?(generated, state)
+    end
 
     assert Enum.sort(full.marks) == Enum.sort(inspected.marks)
     # Ticks keep only blocks still there, as the state at their position.

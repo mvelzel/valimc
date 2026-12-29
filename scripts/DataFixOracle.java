@@ -16,11 +16,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
 
 /**
- * Older chunks as vanilla 26.3 upgrades them (VMC-028d).
+ * Older chunks as vanilla upgrades them (VMC-028d).
  *
  * <p>`CASES OUT`: CASES is JSON `{"cases": [{name, kind, nbt}]}` (kind `chunk` or `entities`, nbt
  * a chunk's root as named binary NBT in base64, at an older `DataVersion`); this oracle adds its
- * own 26.2 (4903) cases, one or more per fix between 26.2 and 26.3, and some of 1.21.11, and writes to OUT each case's
+ * own 26.2 (4903) and 26.3 (5023) cases, one or more per fix since, and some of 1.21.11, and writes to OUT each case's
  * input and what vanilla's chunk storage makes of it: `DataFixTypes.CHUNK` with the overworld's
  * data fixing context (`ChunkMap.getChunkDataFixContextTag`) or `DataFixTypes.ENTITY_CHUNK`, from
  * the chunk's version to the current one, the context removed and the current version stored, as
@@ -28,6 +28,7 @@ import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
  */
 public class DataFixOracle {
   static final int OLD = 4903;
+  static final int NEWER = 5023;
   // 1.21.11, the last release before 26.1; `Storage.DataFix.oldest/0`.
   static final int OLDEST = 4671;
 
@@ -186,6 +187,9 @@ public class DataFixOracle {
         + ", {Slot: 13b, id: \"minecraft:decorated_pot\", count: 1, components: {\"minecraft:pot_decorations\": [\"minecraft:a\", \"minecraft:b\","
         + " \"minecraft:c\", \"minecraft:d\", \"minecraft:e\"]}}"
         + ", {Slot: 14b, id: \"minecraft:cod_bucket\", count: 1, components: {\"minecraft:bucket_entity_data\": {BlockState: {Name: \"minecraft:stone\"}}}}"
+        + ", {Slot: 15b, id: \"minecraft:mace\", count: 1, components: {\"!minecraft:swing_animation\": {}, damage: 3, \"minecraft:tooltip_display\":"
+        + " {hide_tooltip: 0b, hidden_components: [\"minecraft:lore\", \"map_color\", \"minecraft:swing_animation\", \"damage\"]}}}"
+        + ", {Slot: 16b, id: \"minecraft:mace\", count: 1, components: {\"minecraft:tooltip_display\": {hidden_components: [\"minecraft:map_color\"]}}}"
         + "]";
     var blockEntities = ", block_entities: ["
         + "{id: \"minecraft:sign\", x: 48, y: 1, z: -32, keepPacked: 0b, is_waxed: 0b, front_text: " + TEXT + ", back_text: " + TEXT + "}"
@@ -247,7 +251,28 @@ public class DataFixOracle {
         + ", RootVehicle: {Attach: [I; 1, 2, 3, 4], Entity: {id: \"minecraft:horse\", UUID: [I; 1, 2, 3, 9], Passengers: " + oldEntities + "}}"
         + ", ender_pearls: [{id: \"minecraft:ender_pearl\", UUID: [I; 1, 2, 3, 10], ender_pearl_dimension: \"minecraft:overworld\", Item: "
         + "{id: \"minecraft:ender_pearl\", count: 1}}]}";
-    return List.of(
+    var sounds = "[{Slot: 0b, id: \"minecraft:bread\", count: 1, components: {\"minecraft:consumable\": {consume_seconds: 1.0f},"
+        + " \"minecraft:equippable\": {slot: \"head\"}}}, {Slot: 1b, id: \"minecraft:bread\", count: 1, components: {\"minecraft:consumable\":"
+        + " {sound: \"minecraft:entity.generic.drink\"}, \"minecraft:equippable\": {slot: \"head\", equip_sound: \"minecraft:item.armor.equip_wolf\"}}}"
+        + ", {Slot: 2b, id: \"minecraft:bread\", count: 1, components: {\"minecraft:equippable\": {slot: \"feet\", shearing_sound: {sound_id: \"a:b\"}}}}]";
+    var ticks = "[{i: \"minecraft:flowing_water\", x: 48, y: 1, z: -32, t: 5, p: 0}, {i: \"flowing_lava\", x: 49, y: 1, z: -32, t: 5, p: 0},"
+        + " {i: \"minecraft:water\", x: 50, y: 1, z: -32, t: 5, p: 0}, {i: \"a:b\", x: 51, y: 1, z: -32, t: 5, p: 0}]";
+    var newer = ", block_entities: [{id: \"minecraft:chest\", x: 53, y: 1, z: -32, keepPacked: 0b, Items: " + sounds + "}], fluid_ticks: " + ticks
+        + ", UpgradeData: {Indices: {}, neighbor_block_ticks: [], neighbor_fluid_ticks: " + ticks + "}, Heightmaps: {WORLD_SURFACE: [L; 1L],"
+        + " OCEAN_FLOOR: [L; 1L], MOTION_BLOCKING: [L; 1L], MOTION_BLOCKING_NO_LEAVES: [L; 1L], WORLD_SURFACE_WG: [L; 1L], OCEAN_FLOOR_WG: [L; 1L]}"
+        + ", blending_data: {min_section: 0, max_section: 16}, sections: [{Y: 0b, block_states: {palette: [\"minecraft:stone\"]},"
+        + " biomes: {palette: [\"minecraft:forest\", \"minecraft:desert\"], data: [L; 81985529216486895L]}}, {Y: 1b}]";
+    var cases = new ArrayList<String[]>();
+    for (var status : List.of("empty", "structure_starts", "structure_references", "biomes", "terrain", "features", "initialize_light", "light", "spawn", "full")) {
+      for (var target : new String[] {null, "empty", "biomes", "terrain", "light", "full"}) {
+        cases.add(new String[] {"26.3 " + status + " chunk" + (target == null ? "" : " retrogen to " + target), "chunk",
+            chunk("minecraft:" + status, newer + (target == null ? "" : String.format(retrogen, "minecraft:" + target)))
+                .replace("DataVersion: " + OLD, "DataVersion: " + NEWER)});
+      }
+    }
+    cases.add(new String[] {"26.3 chunk without status or sections", "chunk", "{DataVersion: " + NEWER + ", xPos: 0, zPos: 0, yPos: -4}"});
+    cases.add(new String[] {"26.3 player", "player", String.format(player, NEWER).replace("Inventory: " + items, "Inventory: " + sounds)});
+    cases.addAll(List.of(
         new String[] {"1.21.11 chunk", "chunk", chunk("minecraft:full", SECTIONS + ", block_entities: [{id: \"minecraft:bed\", x: 48, y: 1, z: -32, keepPacked: 0b}"
             + ", {id: \"minecraft:chest\", x: 49, y: 1, z: -32, keepPacked: 0b, Items: [" + beds.replaceFirst("\\{", "{Slot: 1b, ") + "]}]" + rest)
             .replace("DataVersion: " + OLD, "DataVersion: " + OLDEST)},
@@ -262,6 +287,7 @@ public class DataFixOracle {
         new String[] {"biomes chunk", "chunk", chunk("biomes", SECTIONS + rest)},
         new String[] {"chunk without status", "chunk", "{DataVersion: " + OLD + ", xPos: 0, zPos: 0, yPos: -4" + SECTIONS + rest + "}"},
         new String[] {"26.3 snapshot chunk", "chunk", snapshot},
-        new String[] {"entities", "entities", "{DataVersion: " + OLD + ", Position: [I; 3, -2], Entities: " + entities + "}"});
+        new String[] {"entities", "entities", "{DataVersion: " + OLD + ", Position: [I; 3, -2], Entities: " + entities + "}"}));
+    return cases;
   }
 }

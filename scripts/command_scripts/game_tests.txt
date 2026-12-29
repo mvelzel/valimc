@@ -150,6 +150,13 @@ test run always_pass
 data get block 8 111 11 data
 test run g:lost
 @step 4
+# One that is run by hand waits while there is another.
+test run g:m_hand
+@step 4
+data get block 8 111 11 data
+test run g:m_*
+@step 4
+data get block 8 111 11 data
 # Turned, with room around it and the sky above.
 test run g:turned
 data get block 8 111 11 data

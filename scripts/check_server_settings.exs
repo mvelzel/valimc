@@ -71,7 +71,8 @@ for row <- oracle["status"] do
     online: row["online"],
     sample: sample,
     icon: row["icon"] && hex.(row["icon"]),
-    signed: row["signed"]
+    signed: row["signed"],
+    contact: row["contact"]
   }
 
   # Vanilla leaves out what a client takes for granted.
@@ -87,10 +88,17 @@ for row <- oracle["legacy"] do
   facts = %{motd: row["motd"], online: row["online"], max: row["max"]}
 
   case Status.legacy(hex.(row["packet"]), fn -> facts end) do
-    {:ok, reply} -> same.(reply, hex.(row["reply"] || ""), row)
+    {:ok, reply, host} -> same.({reply, host}, {hex.(row["reply"] || ""), row["host"]}, row)
     :no -> same.(nil, row["reply"], row)
   end
 end
+
+for row <- oracle["addresses"] do
+  Application.put_env(:valimc, :allowed_connection_ids, row["ids"])
+  same.(Valimc.Net.Address.accepted?(row["host"]), row["accepted"], row)
+end
+
+Application.put_env(:valimc, :allowed_connection_ids, "")
 
 Enum.reduce(oracle["query"]["steps"], {Query.new(), 1_000_000}, fn step, {state, now} ->
   facts = fn ->

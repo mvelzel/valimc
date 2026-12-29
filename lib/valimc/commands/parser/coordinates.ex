@@ -7,32 +7,42 @@ defmodule Valimc.Commands.Parser.Coordinates do
   alias Valimc.Data.{Float32, Mth}
   alias Valimc.Text.{Error, Reader}
 
-  # {:world, [{relative, value}, ...]} or {:local, left, up, forwards}
+  # `{:world, [{relative, value}, ...]}`, `{:local, left, up, forwards}` or, of two, `{:local, left, forwards}`
 
   def vec3(reader, center \\ true) do
-    if Reader.at?(reader, ?^), do: local(reader), else: world(reader, :double, center, 3)
+    if Reader.at?(reader, ?^), do: local(reader), else: world(reader, :double, center)
   end
 
   def block_pos(reader) do
-    if Reader.at?(reader, ?^), do: local(reader), else: world(reader, :int, false, 3)
+    if Reader.at?(reader, ?^), do: local(reader), else: world(reader, :int, false)
   end
 
-  def vec2(reader, center \\ true) do
-    world(reader, :double, center, 2, "argument.pos2d.incomplete")
-  end
+  @doc "`vec2`: x and z."
+  def vec2(reader, center \\ true), do: flat(reader, :double, center)
 
   @doc "`column_pos`: two integer (or `~`) coordinates, x then z."
-  def column_pos(reader) do
-    start = reader.cursor
-    unless Reader.can_read?(reader), do: Error.fail_at!("argument.pos2d.incomplete", [], reader)
-    {x, reader} = coordinate(reader, :int, false)
+  def column_pos(reader), do: flat(reader, :int, false)
 
-    if Reader.at?(reader, ?\s) do
-      {z, reader} = coordinate(Reader.skip(reader), :int, false)
-      {{:world, [x, {true, 0.0}, z]}, reader}
+  defp flat(reader, kind, center) do
+    start = reader.cursor
+
+    if Reader.at?(reader, ?^) do
+      {left, reader} = local_double(reader, start)
+      {forwards, reader} = local_double(next(reader, start, "argument.pos2d.incomplete"), start)
+      {{:local, left, forwards}, reader}
     else
-      Error.fail_at!("argument.pos2d.incomplete", [], Reader.set_cursor(reader, start))
+      unless Reader.can_read?(reader), do: Error.fail_at!("argument.pos2d.incomplete", [], reader)
+      {x, reader} = coordinate(reader, kind, center)
+      reader = next(reader, start, "argument.pos2d.incomplete")
+      {z, reader} = coordinate(reader, kind, center)
+      {{:world, [x, {false, 0.0}, z]}, reader}
     end
+  end
+
+  defp next(reader, start, incomplete) do
+    if Reader.at?(reader, ?\s),
+      do: Reader.skip(reader),
+      else: Error.fail_at!(incomplete, [], Reader.set_cursor(reader, start))
   end
 
   def rotation(reader) do
@@ -45,27 +55,22 @@ defmodule Valimc.Commands.Parser.Coordinates do
 
     if Reader.at?(reader, ?\s) do
       {x, reader} = coordinate(Reader.skip(reader), :double, false)
-      {{:world, [x, y, {true, 0.0}]}, reader}
+      {{:world, [x, y, {false, 0.0}]}, reader}
     else
       Error.fail_at!("argument.rotation.incomplete", [], Reader.set_cursor(reader, start))
     end
   end
 
-  defp world(reader, kind, center, count, incomplete \\ "argument.pos3d.incomplete") do
+  defp world(reader, kind, center) do
     start = reader.cursor
 
     {values, reader} =
-      Enum.reduce(1..count, {[], reader}, fn index, {acc, reader} ->
+      Enum.reduce(1..3, {[], reader}, fn index, {acc, reader} ->
         reader =
-          cond do
-            index == 1 -> reader
-            Reader.at?(reader, ?\s) -> Reader.skip(reader)
-            true -> Error.fail_at!(incomplete, [], Reader.set_cursor(reader, start))
-          end
+          if index == 1, do: reader, else: next(reader, start, "argument.pos3d.incomplete")
 
-        # y is never centred; in two dimensions both components are horizontal.
-        centred = center and not (count == 3 and index == 2)
-        {value, reader} = coordinate(reader, kind, centred)
+        # y is never centred.
+        {value, reader} = coordinate(reader, kind, center and index != 2)
         {acc ++ [value], reader}
       end)
 
@@ -121,16 +126,8 @@ defmodule Valimc.Commands.Parser.Coordinates do
   defp local(reader) do
     start = reader.cursor
     {left, reader} = local_double(reader, start)
-
-    unless Reader.at?(reader, ?\s),
-      do: Error.fail_at!("argument.pos3d.incomplete", [], Reader.set_cursor(reader, start))
-
-    {up, reader} = local_double(Reader.skip(reader), start)
-
-    unless Reader.at?(reader, ?\s),
-      do: Error.fail_at!("argument.pos3d.incomplete", [], Reader.set_cursor(reader, start))
-
-    {forwards, reader} = local_double(Reader.skip(reader), start)
+    {up, reader} = local_double(next(reader, start, "argument.pos3d.incomplete"), start)
+    {forwards, reader} = local_double(next(reader, start, "argument.pos3d.incomplete"), start)
     {{:local, left, up, forwards}, reader}
   end
 
@@ -174,6 +171,14 @@ defmodule Valimc.Commands.Parser.Coordinates do
      sz + (fz * forwards + uz * up + lz * left)}
   end
 
+  # Along the ground: only the yaw counts (`LocalCoordinates.XZ`).
+  def position({:local, left, forwards}, {sx, sy, sz}, {yaw, _pitch}) do
+    yaw = radians(Float32.round(yaw + 90.0))
+    {cos, sin} = {Mth.cos(yaw), Mth.sin(yaw)}
+    {lx, _, lz} = cross({cos, 0.0, sin}, {0.0, 1.0, 0.0}) |> scale(-1.0)
+    {sx + (cos * forwards + lx * left), sy, sz + (sin * forwards + lz * left)}
+  end
+
   @radian Float32.round(:math.pi() / 180.0)
   defp radians(degrees), do: Float32.round(degrees * @radian)
 
@@ -189,7 +194,7 @@ defmodule Valimc.Commands.Parser.Coordinates do
   def rotation_of({:world, [x, y | _]}, {yaw, pitch}),
     do: {Float32.round_or_infinity(get(y, yaw)), Float32.round_or_infinity(get(x, pitch))}
 
-  def rotation_of({:local, _, _, _}, _), do: {0.0, 0.0}
+  def rotation_of(_local, _), do: {0.0, 0.0}
 
   @doc "Whether x, y and z are relative (`isXRelative` and so on)."
   def relative({:world, [x, y, z]}), do: {elem(x, 0), elem(y, 0), elem(z, 0)}
