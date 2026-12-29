@@ -375,6 +375,7 @@ public class RegistryPack {
     var out = new JsonObject();
     for (var part : record.getClass().getRecordComponents()) {
       var value = part.getAccessor().invoke(record);
+      if (value instanceof Optional<?> given) { if (given.isEmpty()) continue; value = given.get(); }
       var name = part.getName().replaceAll("Sounds?$", "").replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT);
       if (value instanceof Holder<?> h) out.addProperty(name, sound((Holder<SoundEvent>) h)); else out.add(name, voices(value));
     }

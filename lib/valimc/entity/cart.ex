@@ -15,7 +15,7 @@ defmodule Valimc.Entity.Cart do
   use Valimc.Data.Tags
   alias Valimc.Data.{EntityTypes, Float32, NBT}
   alias Valimc.Entity.{ItemBurning, Tags, Vehicle}
-  alias Valimc.Living.Burning
+  alias Valimc.Living.{Burning, DamageSource}
   alias Valimc.Protocol.ItemTypes
   alias Valimc.Text.{Reader, Snbt}
 
@@ -187,7 +187,7 @@ defmodule Valimc.Entity.Cart do
 
     hurt =
       if not Tags.invulnerable?(body.preserved),
-        do: &struck(&1, &2, &3 != :cactus, false, flat(cart.velocity))
+        do: &struck(&1, &2, DamageSource.ignites?(&3), false, flat(cart.velocity))
 
     with {:ok, data} <- blown(data, explodes),
          :ok <- fell(data, outcome.fell, explodes),

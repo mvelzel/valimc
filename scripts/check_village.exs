@@ -61,9 +61,10 @@ air = Valimc.Data.Blocks.default_state("air")
 
 # The beds they lie in and doors they open, which their own effects tell.
 furniture =
-  for tag <- ~w(minecraft:beds minecraft:doors),
-      block <- Valimc.Protocol.Registries.tag("minecraft:block", tag),
-      state <- Valimc.Data.Blocks.states(Valimc.Data.Blocks.name(block)),
+  for block <- 0..(Valimc.Data.Blocks.block_count() - 1),
+      name = Valimc.Data.Blocks.name(block),
+      String.ends_with?(name, ["_bed", "_door"]),
+      state <- Valimc.Data.Blocks.states(name),
       into: MapSet.new(),
       do: state
 

@@ -141,7 +141,7 @@ defmodule Valimc.Entity.Combat do
     do: %{
       creative: creative,
       by: hit[:attacker],
-      ignites: DamageSource.is?(source, :is_fire) or DamageSource.is?(source, :is_explosion)
+      ignites: DamageSource.ignites?(source)
     }
 
   @doc """

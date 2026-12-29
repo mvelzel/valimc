@@ -31,6 +31,9 @@ defmodule Valimc.Living.DamageSource do
   @doc "Whether the source's damage type is in the tag of the whole name `tag`; false for one there is not."
   def in_tag?(source, tag), do: tag in DamageTypes.tags(type(source))
 
+  @doc "Whether it lights a TNT minecart (`MinecartTNT.damageSourceIgnitesTnt`), of what is no projectile."
+  def ignites?(source), do: is?(source, :is_fire) or is?(source, :is_explosion)
+
   @doc "The registry name of the source's damage type (`minecraft:fall`)."
   def name(source), do: DamageTypes.name(type(source))
 

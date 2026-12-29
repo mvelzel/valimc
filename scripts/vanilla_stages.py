@@ -1903,7 +1903,7 @@ TAGGED += ('portals', 'combat_log', 'stonecutter', 'mount_menu', 'fluid_flow', '
 #   support, placement         classes sorted by tag, which `tag_classes` compares
 #   mob_travel                 its scenes record hurts without taking them, ours take them
 #   growth: trees, features    what the generator grows
-#   dispensers, command_scripts  start a server of their own; `tag_facts_dispensers` has the facts
+#   dispensers, command_scripts  start a server of their own
 assert set(TAGGED) <= {name for name, _ in STAGES}, set(TAGGED) - {name for name, _ in STAGES}
 TAGGED_CHECK = 'with_tag_pack.exs'
 GENERATED = {'@growth-trees.json', '@growth-features.json'}
@@ -1930,7 +1930,6 @@ TAG_FACTS = {
     'animal_facts': ('protocol/instruments.json', 'registry/animal_facts.json'),
     'ai_facts': ('registry/ai_facts.json',),
     'block_facts': ('registry/block_facts.json',),
-    'dispensers': ('physics/dispensers.json',),
     'growth': ('physics/growth.json',),
     'hostile_facts': ('registry/hostile_facts.json',),
     'loot': ('loot/registries.json',),

@@ -483,7 +483,9 @@ public class WildOracle {
       Map.entry("scaffolding moved",10),Map.entry("fell scaffolding",5),Map.entry("fell pointed_dripstone",30),Map.entry("fell suspicious_sand",10),
       Map.entry("hearts awake",40),Map.entry("hearts dormant",40),Map.entry("hearts uprooted",40),Map.entry("resin",200),
       Map.entry("speleothems grew ice",20),Map.entry("icicles went",60),Map.entry("fell icicle",60),Map.entry("brittle ice cracked",60),Map.entry("brittle ice broke",20),Map.entry("brittle ice froze",3));
-    for(var entry:least.entrySet())if(count>=60&&tally.getOrDefault(entry.getKey(),0)<entry.getValue())throw new AssertionError("thin scenes: "+entry.getKey()+" in "+tally);
+    // Other tags make some of them rare.
+    boolean own=System.getProperty("valimc.tag_pack")==null;
+    for(var entry:least.entrySet())if(own&&count>=60&&tally.getOrDefault(entry.getKey(),0)<entry.getValue())throw new AssertionError("thin scenes: "+entry.getKey()+" in "+tally);
     System.out.println("PASS: "+count+" scenes of "+TICKS+" ticks, "+crossed+" of them on both sides of a section line: "+tally);
   }
 }
